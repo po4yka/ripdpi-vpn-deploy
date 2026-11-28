@@ -1,0 +1,200 @@
+# Previews an ops pull request before the operator merges it (W7). The trusted
+# base runs: the pull request head is checked out only as data under pr/, never
+# over the trusted tree, and its commits are fetched into ops/ locally. Request
+# validation and the untrusted-input classifier run before any secret; only a
+# "preview" verdict releases the read-only plan credentials, and the plan uses
+# the base configuration with the validated boolean toggles applied.
+# Host operations (dry-run, deploy, verify, acceptance) get no credentialed
+# preview yet: their deploy inputs are not in the ops repository.
+name: pr-preview
+
+on:
+  pull_request_target:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-preview-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  BASE_SHA: ${{ github.event.pull_request.base.sha }}
+  HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+
+jobs:
+  classify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      verdict: ${{ steps.classify.outputs.verdict }}
+      plan_targets: ${{ steps.classify.outputs.plan_targets }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          path: ops
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: pr
+      - name: Fetch the pull request commits into the trusted clone
+        run: git -C ops fetch --quiet --no-tags "$GITHUB_WORKSPACE/pr" "$HEAD_SHA"
+      - name: Read the public revision from the trusted base
+        id: lock
+        run: |
+          revision="$(sed -n 's/^revision=\([0-9a-f]\{40\}\)$/\1/p' ops/upstream.lock)"
+          test -n "$revision"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          repository: po4yka/ripdpi-vpn-deploy
+          ref: ${{ steps.lock.outputs.revision }}
+          path: public
+      - name: Install pinned Python dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r public/requirements.txt
+      - name: Validate requests and classify the pull request
+        id: classify
+        run: |
+          python="$RUNNER_TEMP/venv/bin/python"
+          "$python" public/scripts/validate-ops-request.py --root ops --pr "$BASE_SHA" "$HEAD_SHA"
+          status=0
+          "$python" public/scripts/validate-ops-environments.py --root ops --pr "$BASE_SHA" "$HEAD_SHA" \
+            > "$RUNNER_TEMP/verdict.json" || status=$?
+          if [ "$status" -gt 1 ]; then exit "$status"; fi
+          "$python" - "$RUNNER_TEMP/verdict.json" <<'EOF'
+          import json, os, subprocess, sys, yaml
+          verdict = json.load(open(sys.argv[1]))
+          tofu, plan_targets, host = {"plan", "apply", "destroy", "dns"}, [], []
+          for path in verdict.get("requests", []):
+              text = subprocess.run(["git", "-C", "ops", "show", f"{os.environ['HEAD_SHA']}:{path}"],
+                                    capture_output=True, text=True, check=True).stdout
+              request = yaml.safe_load(text)
+              if request["operation"] in tofu:
+                  plan_targets += [target for target in request["targets"] if target not in plan_targets]
+              elif request["targets"]:
+                  host.append(request["operation"])
+          lines = [f"Verdict: {verdict['verdict']}"] + [f"- {reason}" for reason in verdict["reasons"]]
+          lines += [f"Plan preview: {', '.join(plan_targets)}"] if plan_targets else []
+          if host:
+              lines.append(f"No credentialed preview yet for: {', '.join(sorted(set(host)))}; the merge run validates them.")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write("\n".join(lines) + "\n")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write(f"verdict={verdict['verdict']}\nplan_targets={json.dumps(plan_targets)}\n")
+          EOF
+
+  plan:
+    needs: classify
+    if: needs.classify.outputs.verdict == 'preview' && needs.classify.outputs.plan_targets != '[]'
+    runs-on: ubuntu-24.04
+    environment: tofu-plan
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        target: ${{ fromJSON(needs.classify.outputs.plan_targets) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          path: ops
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: pr
+      - name: Fetch the pull request commits into the trusted clone
+        run: git -C ops fetch --quiet --no-tags "$GITHUB_WORKSPACE/pr" "$HEAD_SHA"
+      - name: Read the public revision from the trusted base
+        id: lock
+        run: |
+          revision="$(sed -n 's/^revision=\([0-9a-f]\{40\}\)$/\1/p' ops/upstream.lock)"
+          test -n "$revision"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          repository: po4yka/ripdpi-vpn-deploy
+          ref: ${{ steps.lock.outputs.revision }}
+          path: public
+      - name: Install pinned Python dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r public/requirements.txt
+      - name: Classify again and apply only the validated toggles to the base configuration
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          python="$RUNNER_TEMP/venv/bin/python"
+          "$python" public/scripts/validate-ops-request.py --root ops --pr "$BASE_SHA" "$HEAD_SHA"
+          "$python" public/scripts/validate-ops-environments.py --root ops --pr "$BASE_SHA" "$HEAD_SHA" \
+            > "$RUNNER_TEMP/verdict.json"
+          "$python" - "$RUNNER_TEMP/verdict.json" <<'EOF'
+          import json, re, sys
+          for toggle in json.load(open(sys.argv[1]))["toggles"]:
+              path = "ops/" + toggle["path"]
+              text = open(path).read()
+              pattern = re.compile(rf"^(\s*{re.escape(toggle['field'])}\s*=\s*){toggle['from']}(\s*)$", re.MULTILINE)
+              text, count = pattern.subn(rf"\g<1>{toggle['to']}\g<2>", text)
+              if count != 1:
+                  sys.exit(f"{toggle['path']}: cannot apply the toggle {toggle['field']}")
+              open(path, "w").write(text)
+          EOF
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4  # v2.0.2
+        with:
+          tofu_version: "1.13.10"
+          tofu_wrapper: false
+          checksums: c1f0d6b34d8328f963d3b1ad10896fae30a6c6890596190ffef477dab991090f
+      - name: Join the Tailnet with the pre-signed key
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c  # v4.4.0
+        with:
+          authkey: ${{ secrets.TS_AUTHKEY }}
+          tags: tag:ci-tofu
+          version: "1.104.4"
+          ping: ${{ vars.EGRESS_PROXY_HOST }}
+      - name: Plan through the egress proxy
+        env:
+          TARGET: ${{ matrix.target }}
+          TF_VAR_state_passphrase: ${{ secrets.STATE_PASSPHRASE }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.STATE_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.STATE_SECRET_ACCESS_KEY }}
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+          UPCLOUD_TOKEN: ${{ secrets.UPCLOUD_TOKEN }}
+          VULTR_API_KEY: ${{ secrets.VULTR_API_KEY }}
+          SCW_ACCESS_KEY: ${{ secrets.SCW_ACCESS_KEY }}
+          SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
+          PORKBUN_API_KEY: ${{ secrets.PORKBUN_API_KEY }}
+          PORKBUN_SECRET_API_KEY: ${{ secrets.PORKBUN_SECRET_API_KEY }}
+          HTTPS_PROXY: http://${{ vars.EGRESS_PROXY_HOST }}:3128
+          # Provider downloads go direct; provider APIs and the state backend use the proxy.
+          NO_PROXY: registry.opentofu.org,github.com,objects.githubusercontent.com,release-assets.githubusercontent.com
+        run: |
+          provider="${TARGET%%/*}"
+          environment="${TARGET#*/}"
+          printf 'include %s/ops/fleet.mk\n' "$GITHUB_WORKSPACE" > public/.fleet.mk
+          export PATH="$RUNNER_TEMP/venv/bin:$PATH" TF_PLAN_FILE="$RUNNER_TEMP/preview.tfplan"
+          make -C public --no-print-directory PROVIDER="$provider" ENV="$environment" init > "$RUNNER_TEMP/init.log" 2>&1 \
+            || { tail -n 20 "$RUNNER_TEMP/init.log" | grep -E '^(Error|│ Error)' ; exit 1; }
+          make -C public --no-print-directory PROVIDER="$provider" ENV="$environment" plan > "$RUNNER_TEMP/plan.log" 2>&1 \
+            || { grep -E 'Error|policy check' "$RUNNER_TEMP/plan.log" | head -n 20; exit 1; }
+          (cd public && TF_BACKEND_ROOT="$GITHUB_WORKSPACE/ops/config/backend" PROVIDER="$provider" ENV="$environment" \
+            scripts/terraform-env.sh show -json "$TF_PLAN_FILE") \
+            | python3 -c '
+          import collections, json, os, sys
+          plan, target = json.load(sys.stdin), os.environ["TARGET"]
+          counts = collections.Counter("/".join(change["change"]["actions"]) for change in plan.get("resource_changes", []))
+          lines = [f"### Plan {target}"] + [f"- {action}: {count}" for action, count in sorted(counts.items())]
+          open(os.environ["GITHUB_STEP_SUMMARY"], "a").write("\n".join(lines) + "\n")'
+          grep -E 'Terraform policy check' "$RUNNER_TEMP/plan.log" >> "$GITHUB_STEP_SUMMARY" || true
+          rm -f "$TF_PLAN_FILE"
