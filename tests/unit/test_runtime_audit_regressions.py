@@ -46,7 +46,7 @@ def named(items: list[dict], name: str) -> dict:
     )
 
 
-def run_play(tmp_path: Path, selected: list[dict], variables: dict, *, env=None):
+def run_play(tmp_path: Path, selected: list[dict], variables: dict, *, env=None, check: bool = False):
     play = tmp_path / "play.yml"
     play.write_text(
         yaml.safe_dump(
@@ -61,8 +61,12 @@ def run_play(tmp_path: Path, selected: list[dict], variables: dict, *, env=None)
             ]
         )
     )
+    command = ["ansible-playbook", "-i", "localhost,", "-c", "local", "-vv"]
+    if check:
+        command.append("--check")
+    command.append(str(play))
     return subprocess.run(
-        ["ansible-playbook", "-i", "localhost,", "-c", "local", "-vv", str(play)],
+        command,
         env={**os.environ, "ANSIBLE_NOCOLOR": "1", **(env or {})},
         capture_output=True,
         text=True,
@@ -734,6 +738,7 @@ def test_realm_role_defaults_preserve_standalone_tls_without_p2(
     account["ansible.builtin.debug"] = {"msg": spec}
     account["register"] = "realm_account"
     copy_tls = named(production, "Drop TLS material when not sharing the hysteria cert")
+    inspect_shared = named(production, "Inspect shared Hysteria TLS material before copying")
     shared_tls = named(production, "Copy only the shared TLS files into Realm authority")
     for tls_task in (copy_tls, shared_tls):
         copy_args = tls_task["ansible.builtin.copy"]
@@ -772,7 +777,7 @@ def test_realm_role_defaults_preserve_standalone_tls_without_p2(
         "ansible.builtin.debug": {"msg": "Realm TLS reload requested"},
     }]))
     probe = probe_role / "tasks/main.yml"
-    probe.write_text(yaml.safe_dump([account, copy_tls, shared_tls, checks]))
+    probe.write_text(yaml.safe_dump([account, copy_tls, inspect_shared, shared_tls, checks]))
     variables = {
         **yaml.safe_load((ANSIBLE / "group_vars/vpn-ci-p0p5.yml").read_text()),
         "hysteria_realm_listen_port": 8444,
@@ -805,6 +810,41 @@ def test_realm_role_defaults_preserve_standalone_tls_without_p2(
         destination = tmp_path / filename
         assert not destination.is_symlink()
         assert destination.read_text() == ("shared " + filename if share else expected)
+
+
+def test_realm_shared_tls_check_mode_skips_missing_fresh_sources(tmp_path):
+    role = ANSIBLE / "roles/hysteria-realm"
+    production = tasks("roles/hysteria-realm/tasks/main.yml")
+    inspect_shared = named(production, "Inspect shared Hysteria TLS material before copying")
+    shared_tls = named(production, "Copy only the shared TLS files into Realm authority")
+    copy_args = shared_tls["ansible.builtin.copy"]
+    copy_args.pop("owner")
+    copy_args.pop("group")
+    copy_args["dest"] = str(tmp_path) + "/{{ item.dest | basename }}"
+    probe_role = tmp_path / "probe-role"
+    (probe_role / "tasks").mkdir(parents=True)
+    (probe_role / "defaults").mkdir()
+    (probe_role / "handlers").mkdir()
+    (probe_role / "defaults/main.yml").write_bytes((role / "defaults/main.yml").read_bytes())
+    (probe_role / "handlers/main.yml").write_text(yaml.safe_dump([{
+        "name": "Restart hysteria-realm",
+        "ansible.builtin.debug": {"msg": "Realm TLS reload requested"},
+    }]))
+    (probe_role / "tasks/main.yml").write_text(yaml.safe_dump([inspect_shared, shared_tls]))
+    variables = {
+        **yaml.safe_load((ANSIBLE / "group_vars/vpn-ci-p0p5.yml").read_text()),
+        "hysteria_realm_listen_port": 8444,
+        "hysteria_config_dir": str(tmp_path / "missing-hysteria"),
+    }
+    variables["vpn"]["enable_hysteria"] = True
+    dry_run = run_play(
+        tmp_path, [{"ansible.builtin.include_role": {"name": str(probe_role)}}], variables, check=True
+    )
+    assert dry_run.returncode == 0, dry_run.stdout + dry_run.stderr
+    real_run = run_play(
+        tmp_path, [{"ansible.builtin.include_role": {"name": str(probe_role)}}], variables, check=False
+    )
+    assert real_run.returncode != 0
 
 
 def test_split_hop_molecule_verifies_the_production_forwarding_file(tmp_path):

@@ -139,6 +139,16 @@
     - not (hysteria_realm.share_hysteria_tls | default((vpn | default({})).enable_hysteria | default(false)) | bool)
     - (hysteria.cert_pem | default('') | length) > 0
 
+- name: Inspect shared Hysteria TLS material before copying
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    follow: false
+  loop:
+    - "{{ hysteria_config_dir }}/server.fullchain.pem"
+    - "{{ hysteria_config_dir }}/server.key"
+  register: _hysteria_realm_shared_tls_sources
+  when: hysteria_realm.share_hysteria_tls | default((vpn | default({})).enable_hysteria | default(false)) | bool
+
 - name: Copy only the shared TLS files into Realm authority
   ansible.builtin.copy:
     src: "{{ item.src }}"
@@ -153,7 +163,12 @@
       dest: "{{ hysteria_realm.tls_cert_path }}"
     - src: "{{ hysteria_config_dir }}/server.key"
       dest: "{{ hysteria_realm.tls_key_path }}"
-  when: hysteria_realm.share_hysteria_tls | default((vpn | default({})).enable_hysteria | default(false)) | bool
+  when:
+    - hysteria_realm.share_hysteria_tls | default((vpn | default({})).enable_hysteria | default(false)) | bool
+    - >-
+      not ansible_check_mode or
+      (_hysteria_realm_shared_tls_sources.results | default([])
+       | selectattr('stat.exists', 'defined') | selectattr('stat.exists') | list | length == 2)
   no_log: true
   diff: false
   notify: Restart hysteria-realm

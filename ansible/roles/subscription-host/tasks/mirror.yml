@@ -18,6 +18,9 @@
     mirror_source: "{{ subscription.mirror.source | default('') }}"
     mirror_key_path: "{{ subscription.mirror.ssh_key_path | default('/etc/vpn-subscription/mirror_ssh_key') }}"
     mirror_hosts_path: "{{ subscription.mirror.ssh_known_hosts_path | default('/etc/vpn-subscription/mirror_known_hosts') }}"
+    mirror_restic_password_path: "{{ subscription.mirror.restic_password_file | default('/etc/vpn-subscription/mirror_restic_password') }}"
+    mirror_restic_repo: "{{ subscription.mirror.restic_repo | default('') }}"
+    mirror_restic_backend: "{{ (subscription.mirror.backend | default('rsync')) == 'restic' }}"
     mirror_remote_rsync: >-
       {{ (subscription.mirror.backend | default('rsync')) == 'rsync'
          and (subscription.mirror.source | default('')) is match('^[^/][^:]*:') }}
@@ -34,6 +37,8 @@
       - mirror_source is not match('(?i)rsync://')
       - mirror_key_path is match(mirror_path) and '..' not in mirror_key_path.split('/')
       - mirror_hosts_path is match(mirror_path) and '..' not in mirror_hosts_path.split('/')
+      - mirror_restic_password_path is match(mirror_path) and '..' not in mirror_restic_password_path.split('/')
+      - not mirror_restic_backend or (mirror_restic_repo | length > 0 and mirror_restic_repo is match('^[^\r\n]+\Z'))
       - (subscription.mirror.interval | default('5min')) is match('^[1-9][0-9]{0,5}(s|min|h|d|w)\Z')
       - not mirror_remote_rsync or (subscription.mirror.ssh_known_hosts | default('') | trim | length > 0)
     fail_msg: >-
