@@ -37,6 +37,7 @@
 - [Multi-cohort host](/md/how-to/multi-cohort.md)
 - [Multi-operator RBAC](/md/how-to/multi-operator.md)
 - [Operator maintenance](/md/how-to/operator-maintenance.md)
+- [Run operations from the ops repository](/md/how-to/ops-workflows.md)
 - [Exact payload probes](/md/how-to/payload-throttle.md)
 - [Topology-aware multi-protocol probe matrix](/md/how-to/probe-matrix.md)
 - [Build and maintain an operator-owned public site](/md/how-to/public-site.md)

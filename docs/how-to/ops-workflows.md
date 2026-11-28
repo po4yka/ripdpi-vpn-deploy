@@ -1,0 +1,51 @@
+# Run operations from the ops repository
+
+> **Status:** Current · **Type:** how-to · **Tier:** TACTICAL · **Reviewed:** 2026-11-28
+
+## Purpose and scope
+
+Every operation that the operator runs from the MacBook can run from the private ops repository instead: a reviewed request file, merged by pull request, tells a trusted workflow what to do. This page defines the request file contract and its validator. The workflows, receipts and the cloud-session path are added by the later steps of task `CIC-1795329226354380` (W7) and documented here as they land.
+
+## Write a request
+
+Add one file `requests/<request-id>.yaml` to the ops repository in the same pull request as the change it acts on. The request ID is 3 to 63 lowercase letters, digits and hyphens, starts with a letter or digit, and equals the file name. A merged request is immutable: to run an operation again, add a new request.
+
+```yaml
+schema_version: 1
+request_id: deploy-node-c-release
+operation: deploy
+targets: [node-c]
+reason: roll out the pinned release
+```
+
+| Field | Required | Value |
+|---|---|---|
+| `schema_version` | yes | `1` |
+| `request_id` | yes | The file name without `.yaml` |
+| `operation` | yes | One operation from the table below |
+| `targets` | yes | A list of unique names; empty for `tailnet-policy` and `none` |
+| `parameters` | only where the table lists them | A mapping with exactly the listed keys |
+| `reason` | no | Text of at most 500 characters |
+
+| Operation | Targets | Parameters |
+|---|---|---|
+| `plan`, `apply`, `destroy`, `dns` | `<provider>/<environment>`, for which `config/tfvars/<provider>/<environment>.tfvars` exists | none |
+| `dry-run`, `deploy`, `verify`, `acceptance`, `rotate-credentials` | Inventory host aliases from `config/inventories/*.ini` | none |
+| `issue-device` | Inventory host aliases | `device` (lowercase name, at most 32 characters) and `recipient` (the device owner's age public key, `age1…`) |
+| `revoke-device` | Inventory host aliases | `device` |
+| `tailnet-policy` | none | none |
+| `none` | none | none |
+
+A pull request that changes anything outside `requests/`, `receipts/` and README files must add at least one request; use `operation: none` for a configuration change that needs no run.
+
+## Validate a request
+
+```bash
+scripts/validate-ops-request.py --root <ops checkout>
+```
+
+```bash
+scripts/validate-ops-request.py --root <ops checkout> --pr <base commit> <head commit>
+```
+
+The first form checks every `requests/*.yaml` (or the request files you name) against the targets of the working tree. The second form checks a pull request at its head commit: every added request must be valid, no merged request may change or disappear, and a change outside `requests/` needs a new request. The validator refuses unknown fields, operations, targets and parameters, a repeated YAML key, template or shell syntax (`{{`, `{%`, `$`, backticks, `;`, `|`, `&`, `<`, `>`, backslash) and values that look like secrets (private key headers, known token prefixes, long unbroken key-like strings). Only the `recipient` parameter may hold a long key, and only a well-formed age public key. Findings name fields and paths, never values. It exits 0 when clean, 1 with findings and 2 on usage or repository errors. It reads no credentials, so a workflow runs it before its first secret.
