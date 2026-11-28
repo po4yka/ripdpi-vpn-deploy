@@ -159,7 +159,7 @@ def field_report_block(document: dict) -> dict | None:
         return None
     endpoint, token, per_day = source.get("endpoint"), source.get("cohort_token"), source.get("max_reports_per_day")
     if (not isinstance(endpoint, str) or not re.fullmatch(r"https://[^\s/?#@]+(/[^\s#]*)?", endpoint)
-            or not isinstance(token, str) or not TOKEN.fullmatch(token)
+            or not isinstance(token, str) or not TOKEN.fullmatch(token) or token.lower().startswith("replace_with_")
             or type(per_day) is not int or not 1 <= per_day <= 24):
         raise ValueError("invalid-field-report-config")
     block = {"endpoint": endpoint, "cohort_token": token, "max_reports_per_day": per_day}

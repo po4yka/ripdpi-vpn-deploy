@@ -213,3 +213,29 @@ def test_share_refuses_foreign_qr_symlink_without_deleting_target(tmp_path):
         asyncio.run(share.run(ctx, options))
     assert target.read_text() == 'retained'
     assert not (out / 'index.html').exists()
+
+
+def test_share_default_output_allows_symlinked_root_and_refuses_escaped_share_dir(tmp_path):
+    real_root = tmp_path / 'real-root'
+    real_root.mkdir()
+    setup(real_root)
+    link_root = tmp_path / 'link-root'
+    link_root.symlink_to(real_root)
+    ctx = context(link_root)
+    private(ctx.secrets_file, SAMPLE)
+    options = args(real_root)
+    options.qr = False
+    asyncio.run(share.run(ctx, options))
+    assert (real_root / 'share/phone/index.html').is_file()
+
+    outside = tmp_path / 'outside'
+    outside.mkdir()
+    escaped_root = tmp_path / 'escaped-root'
+    escaped_root.mkdir()
+    setup(escaped_root)
+    (escaped_root / 'share').symlink_to(outside)
+    escaped_ctx = context(escaped_root)
+    private(escaped_ctx.secrets_file, SAMPLE)
+    with pytest.raises(ValueError, match='stay inside its own directory'):
+        asyncio.run(share.run(escaped_ctx, args(escaped_root)))
+    assert list(outside.iterdir()) == []

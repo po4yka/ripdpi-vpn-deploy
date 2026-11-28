@@ -113,7 +113,7 @@ async def subscription_port(ctx, secrets):
 async def run(ctx, args):
     make.validate_kv("CLIENT", args.client)
     out = Path(args.out) if args.out else ctx.root / "share" / args.client
-    if not args.out and out.resolve() != out:
+    if not args.out and out.resolve() != ctx.root.resolve() / "share" / args.client:
         raise ValueError("the default share output must stay inside its own directory")
     if not ctx.secrets_file.is_file():
         await make.target(ctx, "decrypt").run(ctx.explain)
