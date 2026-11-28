@@ -97,17 +97,27 @@ jobs:
 """
 
 
-def test_matrix_accepts_secrets_in_their_own_environments(ops):
-    workflow(ops, APPLY, [entry("tofu-apply", "VULTR_API_KEY"), entry("tofu-apply", "STATE_PASSPHRASE")])
+@pytest.mark.parametrize(("environment", "secret"), [
+    ("tofu-apply", "VULTR_API_KEY"),
+    # The pre-signed Tailnet auth key is the runner's Tailnet join in every tofu and deploy environment.
+    ("tofu-apply", "TS_AUTHKEY"), ("deploy", "TS_AUTHKEY"),
+])
+def test_matrix_accepts_secrets_in_their_own_environments(ops, environment, secret):
+    text = APPLY.replace("tofu-apply", environment).replace("secrets.VULTR_API_KEY", f"secrets.{secret}")
+    secrets = [secret, "STATE_PASSPHRASE"] if environment.startswith("tofu") else [secret]
+    if not environment.startswith("tofu"):
+        text = text.replace("make apply", "make deploy").replace("TF_VAR_state_passphrase: ${{ secrets.STATE_PASSPHRASE }}", "CI: true")
+    workflow(ops, text, [entry(environment, name) for name in secrets])
     result = run(ops)
     assert result.returncode == 0, result.stderr
-    assert "2 environment secret references" in result.stdout
+    assert f"{len(secrets)} environment secret references" in result.stdout
 
 
 @pytest.mark.parametrize(("environment", "command", "secret"), [
     ("deploy", "make deploy", "VULTR_API_KEY"),
-    # The tofu and deploy environments join the Tailnet through OIDC, so no Tailnet secret belongs there.
     ("tofu-apply", "make apply", "TS_CI_TOFU_OAUTH_SECRET"),
+    # The Tailnet join key never reaches the offline preparation environment.
+    ("ops-secrets", "make plan", "TS_AUTHKEY"),
 ])
 def test_matrix_rejects_a_secret_outside_its_environment(ops, environment, command, secret):
     workflow(ops, APPLY.replace("tofu-apply", environment).replace("make apply", command).replace(
