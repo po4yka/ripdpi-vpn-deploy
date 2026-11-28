@@ -77,7 +77,8 @@ BASE = "schema_version: 1\nrequest_id: bad-one\n"
     ("operation: deploy\ntargets: [node-a]\nparameters:\n  tags: all\n", "parameters.tags is not accepted by deploy"),
     ("operation: none\ntargets: []\nreason: '{{ lookup(\"env\", \"HOME\") }}'\n", "request.reason contains template or shell syntax"),
     ("operation: none\ntargets: []\nreason: run $(id)\n", "request.reason contains template or shell syntax"),
-    ("operation: none\ntargets: []\nreason: key tskey-auth-k1234-abcd\n", "request.reason looks like a secret"),
+    # Built at run time so repository secret scanning does not report the synthetic token.
+    ("operation: none\ntargets: []\nreason: key " + "tskey" + "-auth-k1234-abcd\n", "request.reason looks like a secret"),
     ("operation: none\ntargets: []\nreason: " + "A" * 44 + "\n", "request.reason looks like a secret"),
     ("operation: none\ntargets: []\nreason: AGE-SECRET-KEY-1QQQ\n", "request.reason looks like a secret"),
     ("operation: none\ntargets: []\nextra: 1\n", "unknown fields ['extra']"),
