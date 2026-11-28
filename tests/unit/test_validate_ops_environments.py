@@ -313,3 +313,20 @@ def test_pin_must_be_reachable_from_public_main(ops, tmp_path):
     head = commit(ops, {"upstream.lock": f"repository=https://example.invalid/public\nrevision={forked}\n"})
     result = run(ops, "--pr", base, head, "--public-repo", str(public), "--public-ref", "main")
     assert result.returncode == 1 and "not reachable" in json.loads(result.stdout)["reasons"][0]
+
+
+PREVIEW_TEMPLATE = (ROOT / "templates/ops-repo/.github/workflows/pr-preview.yml").read_text()
+PLAN_SECRETS = ["STATE_PASSPHRASE", "STATE_ACCESS_KEY_ID", "STATE_SECRET_ACCESS_KEY", "HCLOUD_TOKEN", "UPCLOUD_TOKEN",
+                "VULTR_API_KEY", "SCW_ACCESS_KEY", "SCW_SECRET_KEY", "PORKBUN_API_KEY", "PORKBUN_SECRET_API_KEY", "TS_AUTHKEY"]
+
+
+def test_preview_template_keeps_plan_secrets_behind_classification(ops):
+    workflow(ops, PREVIEW_TEMPLATE, [entry("tofu-plan", name) for name in PLAN_SECRETS])
+    result = run(ops)
+    assert result.returncode == 0, result.stderr
+    # Without the classification step, the Tailnet key would be the first secret a pull request reaches.
+    stripped = PREVIEW_TEMPLATE.replace("validate-ops-environments.py --root ops --pr", "true --root ops --pr")
+    workflow(ops, stripped)
+    result = run(ops)
+    assert result.returncode == 1
+    assert "uses a secret before validate-ops-environments.py --pr" in result.stderr
