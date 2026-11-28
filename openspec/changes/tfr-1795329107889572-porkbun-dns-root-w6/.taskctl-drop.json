@@ -1,0 +1,11 @@
+{
+  "change": "tfr-1795329107889572-porkbun-dns-root-w6",
+  "dropped_step_ids": [
+    "TFR-1795329184961660"
+  ],
+  "outcome": "dropped",
+  "prepared_at": "2026-11-28T16:02:44Z",
+  "reason": "No fleet domain uses Porkbun DNS: the fleet zone is delegated to Vultr DNS and its records are already managed as code by the Vultr root, so Porkbun is only the registrar and adopting Porkbun records would manage nothing (owner decision 2026-11-28).",
+  "schema": 1,
+  "task_id": "TFR-1795329107889572"
+}

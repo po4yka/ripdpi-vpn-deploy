@@ -12,7 +12,7 @@ New `terraform/ops/porkbun/**`, `terraform/policy/porkbun_scope*.rego`, `scripts
 
 - [x] TFR-1795329159424429 Vet and pin the Porkbun provider with lock-file hashes and record the vetting result #feature !high @item:TFR-1795329107889572
 - [x] TFR-1795329172302386 Add the Porkbun DNS root with encrypted remote state, mock_provider tests, scope policy and the import-block script #feature !high @item:TFR-1795329107889572
-- [ ] TFR-1795329184961660 Enable API access per managed domain, scope the keys and adopt existing records with an import-only plan and an empty follow-up plan (authorized live step) #feature !high @item:TFR-1795329107889572
+- TFR-1795329184961660 DROPPED: Enable API access per managed domain, scope the keys and adopt existing records with an import-only plan and an empty follow-up plan (authorized live step) #feature !high @item:TFR-1795329107889572
 
 ## Verification
 

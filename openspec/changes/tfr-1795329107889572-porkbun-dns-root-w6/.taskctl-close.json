@@ -1,0 +1,11 @@
+{
+  "change": "tfr-1795329107889572-porkbun-dns-root-w6",
+  "evidence_summary": "NS for the ops Vultr dns_zone resolve to vultr.com; the operator kit holds no Porkbun credentials; the vetted pinned provider (#794) and the terraform/ops/porkbun root with scope policy and adoption script (#795) are merged and stay unused",
+  "execution_sha256": "4018d1ea30a26c25274894e9725f09dde7ba4abc0ad886afe95f5121689f5308",
+  "issue_sha256": "8c96b1e24c60ef40795fa0f6d555453409da514577563bcd266d74379903ff90",
+  "outcome": "dropped",
+  "prepared_at": "2026-11-28T16:02:44Z",
+  "reason": "No fleet domain uses Porkbun DNS: the fleet zone is delegated to Vultr DNS and its records are already managed as code by the Vultr root, so Porkbun is only the registrar and adopting Porkbun records would manage nothing (owner decision 2026-11-28).",
+  "schema": 1,
+  "task_id": "TFR-1795329107889572"
+}
