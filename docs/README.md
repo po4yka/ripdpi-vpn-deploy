@@ -50,6 +50,7 @@ Complete one task against real infrastructure. Every guide names its preconditio
 | [Multi-operator RBAC](how-to/multi-operator.md) | Per-scope SOPS rules, role-scoped secrets files and audit-log boundaries for more than one operator | TACTICAL |
 | [Per-ASN payload-size throttling probe](how-to/payload-throttle.md) | Probe for a silent per-path throughput penalty above a response-size threshold | — |
 | [Build and maintain an operator-owned public site](how-to/public-site.md) | Create a site identity, write its content, build and check the bundle, deploy it and add articles | TACTICAL |
+| [Run operations from the ops repository](how-to/ops-workflows.md) | Write and validate the request files that run operations from the private ops repository | TACTICAL |
 | [Manage Porkbun DNS records](how-to/dns.md) | Change and adopt the DNS records of the managed Porkbun domains through the pinned OpenTofu root | TACTICAL |
 | [Converge the egress proxy node](how-to/egress-proxy.md) | Run the egress-proxy playbook on the Tailnet-only CONNECT proxy node | TACTICAL |
 | [Topology-aware multi-protocol probe matrix](how-to/probe-matrix.md) | Topology-aware authenticated probe matrix with paired single-IP and split-hop targets | RESEARCH |
