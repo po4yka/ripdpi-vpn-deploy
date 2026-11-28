@@ -12,9 +12,10 @@ validate pull-request input before its first secret, and have a catalog entry
 for every environment secret. Exit 0 when clean, 1 with findings.
 
 With --pr, the diff BASE..HEAD of OPS is classified before credentials load.
-Only boolean toggles on existing tfvars files may get an automatic credentialed
-preview; any other change waits for the operator's merge. Prints a JSON verdict
-and exits 0 for "preview", 1 for "defer".
+Only boolean toggles on existing tfvars files and newly added request files may get
+an automatic credentialed preview; any other change waits for the operator's merge.
+The caller validates the added requests with validate-ops-request.py --pr first.
+Prints a JSON verdict and exits 0 for "preview", 1 for "defer".
 
 With --public-repo, the upstream.lock revision (at HEAD in --pr mode) must be a
 commit reachable from PUBLIC_REF (default origin/main) of the public checkout.
@@ -65,6 +66,7 @@ PR_HEAD = re.compile(r"github\.event\.pull_request\.head|github\.head_ref")
 # Typed fields that an automatic preview may overlay on an existing target.
 PREVIEW_TOGGLES = {"enable_hysteria", "enable_backups", "enable_provider_firewall", "additional_public_ip"}
 TFVARS_PATH = re.compile(r"config/tfvars/[a-z0-9-]+/[A-Za-z0-9][A-Za-z0-9-]*\.tfvars")
+REQUEST_PATH = re.compile(r"requests/[a-z0-9][a-z0-9-]{2,62}\.yaml")
 ASSIGNMENT = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$")
 CATALOG_FIELDS = ("scope", "expires_at", "revoke_procedure")
 
@@ -234,7 +236,7 @@ def classify(root: Path, base: str, head: str) -> dict:
     for revision in (base, head):
         if git(root, "cat-file", "-e", f"{revision}^{{commit}}").returncode:
             raise SystemExit(f"validate-ops-environments: unknown commit {revision}")
-    reasons, toggles = [], []
+    reasons, toggles, requests = [], [], []
     if git(root, "merge-base", "--is-ancestor", base, head).returncode:
         reasons.append("head does not descend from the trusted base")
     raw = git(root, "diff", "--raw", "-M", "-z", "--no-ext-diff", base, head)
@@ -249,7 +251,10 @@ def classify(root: Path, base: str, head: str) -> dict:
         paths = fields[index + 1:index + 1 + count]
         index += 1 + count
         path = paths[-1]
-        if status != "M":
+        # A new regular request file is checked by validate-ops-request.py --pr.
+        if status == "A" and meta[1] == "100644" and REQUEST_PATH.fullmatch(path):
+            requests.append(path)
+        elif status != "M":
             reasons.append(f"{' -> '.join(paths)}: {status} change needs the operator's merge")
         elif meta[0] != meta[1] or "120000" in meta[:2]:
             reasons.append(f"{path}: mode or symlink change needs the operator's merge")
@@ -259,9 +264,9 @@ def classify(root: Path, base: str, head: str) -> dict:
             found, refused = tfvars_toggles(blob(root, base, path), blob(root, head, path), path)
             toggles += found
             reasons += refused
-    if not toggles and not reasons:
+    if not toggles and not requests and not reasons:
         reasons.append("no previewable change")
-    return {"verdict": "defer" if reasons else "preview", "reasons": reasons, "toggles": toggles}
+    return {"verdict": "defer" if reasons else "preview", "reasons": reasons, "toggles": toggles, "requests": requests}
 
 
 def main() -> int:

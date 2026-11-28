@@ -219,6 +219,36 @@ def test_untrusted_input_previews_a_boolean_toggle(ops):
                                    "from": "false", "to": "true"}]
 
 
+REQUEST = "schema_version: 1\nrequest_id: plan-p0\noperation: plan\ntargets: [upcloud/p0-upcloud]\n"
+
+
+@pytest.mark.parametrize(("files", "toggles"), [
+    ({"requests/plan-p0.yaml": REQUEST}, []),
+    ({"requests/plan-p0.yaml": REQUEST,
+      "config/tfvars/upcloud/p0-upcloud.tfvars": TFVARS.replace("enable_hysteria = false", "enable_hysteria = true")},
+     [{"path": "config/tfvars/upcloud/p0-upcloud.tfvars", "field": "enable_hysteria", "from": "false", "to": "true"}]),
+], ids=["request-only", "request-and-toggle"])
+def test_untrusted_input_previews_a_new_request(ops, files, toggles):
+    # validate-ops-request.py --pr checks the request itself before this classifier runs.
+    base = git(ops, "rev-parse", "HEAD")
+    head = commit(ops, files)
+    code, verdict = classify(ops, base, head)
+    assert code == 0 and verdict["verdict"] == "preview", verdict["reasons"]
+    assert verdict["requests"] == ["requests/plan-p0.yaml"] and verdict["toggles"] == toggles
+
+
+def test_untrusted_input_defers_a_changed_or_symlinked_request(ops):
+    commit(ops, {"requests/plan-p0.yaml": REQUEST})
+    base = git(ops, "rev-parse", "HEAD")
+    edited = commit(ops, {"requests/plan-p0.yaml": REQUEST + "reason: edited\n"})
+    code, verdict = classify(ops, base, edited)
+    assert code == 1 and any("requests/plan-p0.yaml" in reason for reason in verdict["reasons"])
+    (ops / "requests/linked-one.yaml").symlink_to("/etc/passwd")
+    linked = commit(ops, {})
+    code, verdict = classify(ops, edited, linked)
+    assert code == 1 and verdict["requests"] == []
+
+
 @pytest.mark.parametrize(("files", "reason"), [
     ({"config/inventories/current.ini": "[vpn]\np0 ansible_host=\"{{ lookup('pipe', 'id') }}\"\n"},
      "config/inventories/current.ini: changes to this path need the operator's merge"),
