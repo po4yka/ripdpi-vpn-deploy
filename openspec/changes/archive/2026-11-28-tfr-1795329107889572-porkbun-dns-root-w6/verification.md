@@ -1,7 +1,7 @@
 ---
 task_id: TFR-1795329107889572
 change: tfr-1795329107889572-porkbun-dns-root-w6
-commit_sha: null
+commit_sha: 0151f909044f775c35947805a207c6f288d94b6f
 local: not_applicable
 local_evidence: "Task dropped: No fleet domain uses Porkbun DNS: the fleet zone is delegated to Vultr DNS and its records are already managed as code by the Vultr root, so Porkbun is only the registrar and adopting Porkbun records would manage nothing (owner decision 2026-11-28)."
 remote_ci: not_applicable
