@@ -38,14 +38,16 @@ PROVIDERS = {"HCLOUD_TOKEN", "UPCLOUD_TOKEN", "VULTR_API_KEY", "SCW_ACCESS_KEY",
 CI_AGE = {"SOPS_AGE_KEY"}
 CI_SSH = {"CI_SSH_PRIVATE_KEY"}
 TAILNET_POLICY = {"TS_POLICY_OAUTH_CLIENT_ID", "TS_POLICY_OAUTH_SECRET"}
+# Tailnet Lock rejects unsigned node keys, so a runner joins with a reusable,
+# ephemeral, tagged auth key that a Tailnet Lock key signed in advance.
+TAILNET_JOIN = {"TS_AUTHKEY"}
 # A short-lived token that only writes the generated CI identities into their environments.
 CI_BOOTSTRAP = {"CI_BOOTSTRAP_TOKEN"}
 MATRIX = {
-    # The tofu and deploy environments join the Tailnet through OIDC trust credentials, which need no secret.
-    "tofu-plan": STATE | PROVIDERS,
-    "tofu-apply": STATE | PROVIDERS,
-    "deploy-check": CI_AGE | CI_SSH,
-    "deploy": CI_AGE | CI_SSH,
+    "tofu-plan": STATE | PROVIDERS | TAILNET_JOIN,
+    "tofu-apply": STATE | PROVIDERS | TAILNET_JOIN,
+    "deploy-check": CI_AGE | CI_SSH | TAILNET_JOIN,
+    "deploy": CI_AGE | CI_SSH | TAILNET_JOIN,
     "ops-secrets": CI_AGE,
     "tailnet-policy": TAILNET_POLICY,
     "ci-bootstrap": CI_BOOTSTRAP,

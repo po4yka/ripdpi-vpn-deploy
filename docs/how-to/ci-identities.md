@@ -1,6 +1,6 @@
 # CI identities and environments
 
-> **Status:** Current · **Type:** how-to · **Tier:** — · **Reviewed:** 2026-11-22
+> **Status:** Current · **Type:** how-to · **Tier:** — · **Reviewed:** 2026-11-28
 
 CI operates the fleet from the private ops repository with its own identities: a CI age recipient, a CI admin SSH key, two Tailnet tags and scoped provider and state tokens. Each identity lives only in the GitHub environments that need it, and the operator can revoke each one alone. This page covers the environment matrix, the pull-request gate and the order of the live setup.
 
@@ -16,7 +16,7 @@ CI operates the fleet from the private ops repository with its own identities: a
 | `tailnet-policy` | push to `main` | `TS_POLICY_OAUTH_*` only |
 | `ci-bootstrap` | push to `main` | `CI_BOOTSTRAP_TOKEN` only: a short-lived fine-grained token that writes the generated CI identities into their environments |
 
-The four `tofu-*` and `deploy*` environments join the Tailnet without a stored secret. Each has its own Tailscale OIDC trust credential: issuer GitHub, subject `repo:<owner>/<ops repo>:environment:<name>`, and only the `auth_keys` write scope bound to `tag:ci-tofu` or `tag:ci-deploy`. The environment variables `TS_OIDC_CLIENT_ID` and `TS_OIDC_AUDIENCE` hold its public identifiers. A job passes them to `tailscale/github-action` with `id-token: write` permission.
+The four `tofu-*` and `deploy*` environments join the Tailnet with the environment secret `TS_AUTHKEY`. The Tailnet uses Tailnet Lock, which rejects unsigned node keys, and a join through an OIDC trust credential gets no key that can be signed in advance, so each environment holds its own reusable, ephemeral auth key tagged only `tag:ci-tofu` or `tag:ci-deploy`, with an expiry of at most 90 days. Create it in the Tailscale admin console, sign it on a device that holds a Tailnet Lock key (`tailscale lock sign file:<key file>`), and store only the signed form. A job passes it to `tailscale/github-action` as `authkey`. Its catalog entry records the expiry; replace the key before it expires.
 
 Provider token names are `HCLOUD_TOKEN`, `UPCLOUD_TOKEN`, `VULTR_API_KEY`, `SCW_ACCESS_KEY`/`SCW_SECRET_KEY` and `PORKBUN_API_KEY`/`PORKBUN_SECRET_API_KEY`. Every environment allows deployments from `main` only. The ops repository's `operator-merge-gate` ruleset blocks direct pushes, force pushes and deletion on `main` and lets only the owner merge, so the operator's merge is the approval for every mutating run.
 
@@ -55,5 +55,5 @@ Each step is a live action that needs the operator's authorization:
 
 - **CI SSH key:** remove it from `admin_ssh_public_keys` and the inventory list, then deploy with the operator key. Do not deploy the removal with the CI key: `baseline` removes that key during the run, and the later plays lose their connection. `baseline` writes the admin `authorized_keys` exclusively from the list, so the key disappears from every node while the operator key stays. Delete the secret from `deploy-check` and `deploy`.
 - **CI age identity:** remove the CI recipient from `.sops.yaml`, run `sops updatekeys` and rotate the data key (`sops rotate -i`) of every affected document, then replace the credentials that the identity could read. Delete the secret from `deploy-check`, `deploy` and `ops-secrets`.
-- **Tailnet join:** delete the environment's OIDC trust credential in the Tailscale admin console, then delete its `TS_OIDC_*` variables.
+- **Tailnet join:** revoke the environment's auth key in the Tailscale admin console, remove any runner node it left, then delete the environment's `TS_AUTHKEY` secret.
 - **Tailnet policy and provider tokens:** revoke each one at its provider, following the `revoke_procedure` in its catalog entry, then delete the environment secret.
