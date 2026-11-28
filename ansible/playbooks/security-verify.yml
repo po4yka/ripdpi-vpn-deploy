@@ -246,6 +246,9 @@
               ['--native-acme'] if (vpn.enable_hysteria | default(false) | bool)
               and not (vpn_subscription_only | default(false) | bool)
               and hysteria is defined and hysteria.acme is defined else []
+            ) + (
+              ['--tailnet-ssh-range'] if (vpn.enable_tailnet_management | default(false) | bool)
+              and (firewall_tailnet_ssh_admit_range | default(false) | bool) else []
             )
           ) | map('quote') | join(' ') }}
       register: security_unexpected_public_listeners

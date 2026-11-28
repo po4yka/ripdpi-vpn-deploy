@@ -153,6 +153,7 @@ def _verify_listeners(
     dhcpv6_servers=None,
     dhcpv6_uplink: str = "uplink0",
     collector_ingress=None,
+    tailnet_ssh_range: bool = False,
 ) -> subprocess.CompletedProcess[str]:
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir(exist_ok=True)
@@ -199,7 +200,8 @@ def _verify_listeners(
             "--dhcpv6-servers-b64", base64.b64encode(json.dumps(
                 [] if dhcpv6_servers is None else dhcpv6_servers
             ).encode()).decode(),
-        ] + (["--native-acme"] if native_acme else []),
+        ] + (["--native-acme"] if native_acme else [])
+        + (["--tailnet-ssh-range"] if tailnet_ssh_range else []),
         capture_output=True,
         env=env,
         text=True,
@@ -260,10 +262,11 @@ def test_playbook_runs_repository_listener_verifier() -> None:
     (False, True, False, False), (True, True, True, False),
 ])
 @pytest.mark.parametrize('tailnet_enabled', [False, True])
+@pytest.mark.parametrize('admit_range', [False, True])
 @pytest.mark.parametrize('path_with_spaces', [False, True])
 def test_security_playbook_declares_transience_only_for_enabled_native_acme(
     tmp_path, enabled, native, subscription_only, expected,
-    tailnet_enabled, path_with_spaces,
+    tailnet_enabled, admit_range, path_with_spaces,
 ):
     from scripts.template_render import render_fragment
 
@@ -286,6 +289,7 @@ def test_security_playbook_declares_transience_only_for_enabled_native_acme(
         'firewall_effective_dhcpv6_uplink_interface': 'uplink0',
         'firewall_effective_dhcpv6_server_addresses': ['2001:db8::20'],
         'vpn_subscription_only': subscription_only, 'hysteria': {'acme': {}} if native else {},
+        'firewall_tailnet_ssh_admit_range': admit_range,
     })
     result = subprocess.run(['/bin/sh', '-c', command], capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -294,7 +298,8 @@ def test_security_playbook_declares_transience_only_for_enabled_native_acme(
         '--dhcpv6-uplink', 'uplink0', '--dhcpv6-servers-b64', 'WyIyMDAxOmRiODo6MjAiXQ==',
         '--collector-ingress-b64', 'e30=',
         '--tailnet-sources-b64', 'WyIxMDAuNjQuMC4yIl0=' if tailnet_enabled else 'W10=',
-    ] + (['--native-acme'] if expected else [])
+    ] + (['--native-acme'] if expected else []) + (
+        ['--tailnet-ssh-range'] if tailnet_enabled and admit_range else [])
 
     tailnet_check = next(
         item
@@ -632,6 +637,41 @@ def test_tailnet_ssh_resolves_exact_members_of_named_nft_sets(tmp_path: Path) ->
         )
         assert refused.returncode == 1
         assert "missing Tailnet SSH source rule" in refused.stdout
+
+
+def _tailnet_range_rule(address: str = "100.64.0.0", length: int = 10) -> dict:
+    rule = _nft_rule("tcp", 22, source_address=address, input_interface="tailscale0")
+    for expression in rule["rule"]["expr"]:
+        if expression.get("match", {}).get("left", {}).get("payload", {}).get("field") == "saddr":
+            expression["match"]["right"] = {"prefix": {"addr": address, "len": length}}
+    return rule
+
+
+def test_tailnet_ssh_range_is_admitted_only_when_declared_and_before_the_drop(
+    tmp_path: Path,
+) -> None:
+    drop = _nft_rule("tcp", 22, input_interface="tailscale0", verdict="drop")
+    public = _nft_rule("tcp", 22, source_restricted=True)
+
+    def verify(*rules: dict, declared: bool = True) -> subprocess.CompletedProcess[str]:
+        return _verify_listeners(tmp_path, [], "", nft_output=_nft_document(*rules),
+                                 include_tailnet_drop=False, tailnet_ssh_range=declared)
+
+    v4, v6 = _tailnet_range_rule(), _tailnet_range_rule("fd7a:115c:a1e0::", 48)
+    accepted = verify(v4, v6, drop, public)
+    assert accepted.returncode == 0, accepted.stdout + accepted.stderr
+
+    cases = [
+        (verify(v4, v6, drop, public, declared=False), "unexpected unrestricted firewall tcp 22"),
+        (verify(v4, drop, v6, public), "invalid Tailnet SSH drop ordering"),
+        (verify(drop, public), "invalid Tailnet SSH range rule count"),
+        (verify(v4, drop, public), "invalid Tailnet SSH range rule count"),
+        (verify(v4, v4, v6, drop, public), "invalid Tailnet SSH range rule count"),
+        (verify(_tailnet_range_rule("100.0.0.0", 8), v6, drop, public), "unexpected unrestricted firewall tcp 22"),
+    ]
+    for result, finding in cases:
+        assert result.returncode == 1
+        assert finding in result.stdout
 
 
 def test_icmp_type_accept_is_narrow_but_broad_icmp_accept_is_rejected(

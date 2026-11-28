@@ -123,6 +123,12 @@ before the public CIDR allowlist. Keep that drop even when the Tailnet role is
 disabled because a stale interface can outlive its inventory toggle. The live
 listener verifier requires the exact accept/drop/public ordering. The Xray
 offender sets follow the interface-scoped SSH decisions.
+`firewall_tailnet_ssh_admit_range` (default false) adds one accept per family
+from the Tailnet ranges (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`, as in the
+failsafe) after the set accepts and before that drop, for ephemeral CI
+runners whose addresses no reviewed set can hold; the Tailnet policy grant is
+then the only source control. `security-verify.yml` passes `--tailnet-ssh-range`
+so the verifier requires exactly those two rules; without the flag it refuses them.
 
 **Empty Tailnet sets omit `elements`** — nftables rejects `elements = { }`.
 The disabled checked-in fragment stays empty. An enabled first convergence and
