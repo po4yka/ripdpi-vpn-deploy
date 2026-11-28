@@ -4,7 +4,7 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PROVIDER="${PROVIDER:-upcloud}"
 ENV="${ENV:-prod}"
-case "$PROVIDER" in upcloud|hetzner|vultr|scaleway) ROOT_DIR="terraform/providers/${PROVIDER}" ;; egress-proxy) ROOT_DIR="terraform/ops/${PROVIDER}" ;; *) exit 2 ;; esac
+case "$PROVIDER" in upcloud|hetzner|vultr|scaleway) ROOT_DIR="terraform/providers/${PROVIDER}" ;; egress-proxy|porkbun) ROOT_DIR="terraform/ops/${PROVIDER}" ;; *) exit 2 ;; esac
 [[ "$ENV" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] || exit 2
 [[ $# == 1 && ( "$1" == check || "$1" == apply ) ]] || {
   echo 'usage: policy-plan.sh check|apply' >&2

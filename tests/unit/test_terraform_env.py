@@ -100,10 +100,11 @@ def test_non_init_refuses_to_create_missing_workspace(tmp_path: Path) -> None:
     ]
 
 
-# The egress root is an operations root under terraform/ops, not a VPN provider.
+# Operations roots live under terraform/ops; they hold no VPN node.
 @pytest.mark.parametrize(("provider", "root"), [
     ("scaleway", "terraform/providers/scaleway"),
     ("egress-proxy", "terraform/ops/egress-proxy"),
+    ("porkbun", "terraform/ops/porkbun"),
 ])
 def test_root_is_selected_for_the_provider(tmp_path: Path, provider: str, root: str) -> None:
     result = _run(
@@ -225,16 +226,18 @@ def test_plan_reads_selected_tfvars_file(tmp_path: Path, external: bool) -> None
     assert "-out=" + (str(plan_path) if external else "prod.tfplan") in arguments
 
 
-def test_egress_tfvars_resolve_under_the_operations_root() -> None:
+@pytest.mark.parametrize("root", ["egress-proxy", "porkbun"])
+def test_ops_tfvars_resolve_under_the_operations_root(root: str) -> None:
     env = {k: v for k, v in os.environ.items() if k != "TFVARS_ROOT"}
-    result = subprocess.run([sys.executable, "scripts/tofu_tfvars.py", "egress-proxy", "prod"], cwd=REPO_ROOT,
+    result = subprocess.run([sys.executable, "scripts/tofu_tfvars.py", root, "prod"], cwd=REPO_ROOT,
                             env=env, text=True, capture_output=True, check=True)
-    assert result.stdout.strip() == str(REPO_ROOT / "terraform/ops/egress-proxy/environments/prod.tfvars")
+    assert result.stdout.strip() == str(REPO_ROOT / f"terraform/ops/{root}/environments/prod.tfvars")
 
 
-def test_policy_plan_reads_the_egress_plan_from_the_operations_root(tmp_path: Path) -> None:
-    plan = REPO_ROOT / "terraform/ops/egress-proxy/policy-plan-fixture.tfplan"
-    env = {k: v for k, v in os.environ.items() if k != "TF_PLAN_FILE"} | {"PROVIDER": "egress-proxy", "ENV": "policy-plan-fixture"}
+@pytest.mark.parametrize("root", ["egress-proxy", "porkbun"])
+def test_policy_plan_reads_the_ops_plan_from_the_operations_root(tmp_path: Path, root: str) -> None:
+    plan = REPO_ROOT / f"terraform/ops/{root}/policy-plan-fixture.tfplan"
+    env = {k: v for k, v in os.environ.items() if k != "TF_PLAN_FILE"} | {"PROVIDER": root, "ENV": "policy-plan-fixture"}
     missing = subprocess.run(["bash", "scripts/policy-plan.sh", "check"], cwd=REPO_ROOT, env=env,
                              text=True, capture_output=True, check=False)
     assert missing.returncode == 1

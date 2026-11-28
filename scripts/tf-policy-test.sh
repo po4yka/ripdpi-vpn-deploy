@@ -17,7 +17,7 @@ usage() {
 	cat >&2 <<EOF
 Usage: ${0##*/} -p <provider> -e <environment>
 
-Plans terraform/providers/<provider> for <environment> via
+Plans terraform/providers/<provider> (or terraform/ops/<root>) for <environment> via
 scripts/terraform-env.sh, converts the plan to JSON, and runs
 the shared fail-closed gate against terraform/policy/.
 EOF
@@ -42,7 +42,7 @@ for bin in conftest tofu; do
 done
 
 case "$provider" in
-upcloud | hetzner | vultr | scaleway) ;;
+upcloud | hetzner | vultr | scaleway | egress-proxy | porkbun) ;;
 *) printf 'unsupported PROVIDER: %s\n' "$provider" >&2; exit 64 ;;
 esac
 if [[ ! "$env_name" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]]; then

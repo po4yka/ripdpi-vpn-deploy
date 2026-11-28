@@ -15,6 +15,8 @@ terraform/providers/*/*.tfstate.*
 terraform/providers/*/*.tfplan
 terraform/providers/*/environments/*.tfvars
 !terraform/providers/*/environments/*.tfvars.example
+# Porkbun adoption import blocks name real domains and record IDs.
+terraform/ops/porkbun/imports.tf
 
 # Ansible
 ansible/inventory/generated.ini

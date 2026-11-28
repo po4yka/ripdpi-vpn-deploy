@@ -17,6 +17,8 @@ Cross-provider policy layer above the per-provider `tofu test` suite. Every prov
 | `ssh_cidrs.rego` | `firewall_rules_pin_ssh_to_documented_cidrs` | An SSH allow rule on `var.ssh_port` references a source CIDR not present in `var.allowed_ssh_cidrs`. |
 | `listener_family.rego` | `closed_family_listener_rule` | A world-open provider rule admits a port of a `public_listeners` entry on the address family that the entry's `family` (`ipv4` or `ipv6`) closes. An absent or `dual` family closes nothing. |
 | `egress_address.rego` | `retained_primary_ip_is_not_auto_deleted` | An `hcloud_primary_ip` (the egress address in `terraform/ops/egress-proxy`) does not set `auto_delete = false`, so deleting its server would delete the address that provider API allowlists name. |
+| `porkbun_scope.rego` | `record_stays_in_a_managed_domain` | A `porkbun_dns_record` change creates, updates or deletes a record whose domain (before or after) is not in `var.managed_domains` of `terraform/ops/porkbun`. |
+| `porkbun_scope.rego` | `record_ttl_meets_the_minimum` | A changed `porkbun_dns_record` sets a TTL below Porkbun's 600-second minimum. |
 | `no_secrets_in_user_data.rego` | `cloud_init_user_data_contains_no_secrets` | A server resource's `user_data` contains a line-anchored plaintext assignment matching `(password\|token\|api_key\|secret)\s*[:=]\s*[^\s]{6,}`. The bare word `key` is excluded to avoid false-positives on SSH authorized_keys lines. |
 
 Fail-on-violation only — no `--warn` flag is passed (Open Question 6 resolution).

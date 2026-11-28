@@ -1046,7 +1046,7 @@ init:
 # inits on the same directory.
 TF_PROVIDER_ROOTS := $(addprefix terraform/providers/,upcloud hetzner vultr scaleway)
 # Operations roots hold no VPN node; they share tests and validation, not the provider workflow.
-TF_OPS_ROOTS := terraform/ops/egress-proxy
+TF_OPS_ROOTS := terraform/ops/egress-proxy terraform/ops/porkbun
 TF_VALIDATION_ROOTS := $(TF_PROVIDER_ROOTS) $(TF_OPS_ROOTS) terraform/exception/cascade-ingress
 TF_VALIDATION_ENV = TF_DATA_DIR="$(CURDIR)/$$root/.terraform-env/.validation" TF_WORKSPACE=default
 # Fixed, public value: tests encrypt only throwaway in-memory state.
