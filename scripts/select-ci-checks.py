@@ -84,7 +84,9 @@ JOB_NAMES = {
 
 
 # Mentions in these paths are prose, data or stubs, never a CI consumer of a script.
-MENTION_INERT = ("docs/", "openspec/", ".agents/", ".claude/", "tests/snapshot/", "tests/fixtures/", "tests/stubs/")
+# templates/ops-repo/ is copied into the private ops repository and runs only there.
+MENTION_INERT = ("docs/", "openspec/", ".agents/", ".claude/", "tests/snapshot/", "tests/fixtures/", "tests/stubs/",
+                 "templates/ops-repo/")
 TOKEN = re.compile(r"[\w-]+(?:\.[\w-]+)*")
 IMPORT = re.compile(r"\b(?:import|from)[ \t]+\.*([A-Za-z_][\w., \t]*)")
 MAKE_CALL = re.compile(r"\bmake\b|\$\(MAKE\)")
