@@ -17,7 +17,7 @@ REQUIRED = {
     "terraform.policy.admin_port", "terraform.policy.ssh_cidrs",
     "terraform.policy.secondary_ip", "terraform.policy.server_metadata",
     "terraform.policy.no_secrets_in_user_data", "terraform.policy.listener_family",
-    "terraform.policy.egress_address",
+    "terraform.policy.egress_address", "terraform.policy.porkbun_scope",
 }
 
 

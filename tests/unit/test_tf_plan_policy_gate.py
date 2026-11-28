@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CHECK = ROOT / "scripts/check-tf-plan.sh"
 NAMESPACES = (
     "admin_port", "ssh_cidrs", "secondary_ip", "server_metadata",
-    "no_secrets_in_user_data", "listener_family", "egress_address",
+    "no_secrets_in_user_data", "listener_family", "egress_address", "porkbun_scope",
 )
 
 

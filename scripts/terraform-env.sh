@@ -34,7 +34,7 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 case "$PROVIDER" in
   upcloud|hetzner|vultr|scaleway) ROOT_KIND=providers ;;
   # An operations root, not a VPN node provider (terraform/ops).
-  egress-proxy) ROOT_KIND=ops ;;
+  egress-proxy|porkbun) ROOT_KIND=ops ;;
   *) echo "unsupported PROVIDER: $PROVIDER" >&2; exit 2 ;;
 esac
 
