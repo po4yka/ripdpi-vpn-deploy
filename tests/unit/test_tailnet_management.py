@@ -329,6 +329,16 @@ def test_firewall_allows_only_exact_approved_tailnet_sources() -> None:
     assert rendered.index(tailnet_drop) < rendered.index(public_v4)
     assert rendered.index(tailnet_drop) < rendered.index(public_v6)
     assert 'iifname != "tailscale0"' not in rendered
+    tailnet_range = 'iifname "tailscale0" tcp dport 22022 ip saddr 100.64.0.0/10 accept'
+    tailnet_range_v6 = 'iifname "tailscale0" tcp dport 22022 ip6 saddr fd7a:115c:a1e0::/48 accept'
+    assert tailnet_range not in rendered
+    admitted = render_template(
+        ROOT / "ansible/roles/firewall/templates/nftables.conf.j2",
+        {**variables, "firewall_tailnet_ssh_admit_range": True},
+    )
+    assert admitted.count(tailnet_range) == 1 and admitted.count(tailnet_range_v6) == 1
+    assert (admitted.index("@vpn_tailnet_ssh_v6 accept") < admitted.index(tailnet_range)
+            < admitted.index(tailnet_range_v6) < admitted.index(tailnet_drop))
 
     disabled = merge_render_vars()
     disabled["vpn"] = {**disabled["vpn"], "enable_tailnet_management": False}
@@ -340,6 +350,10 @@ def test_firewall_allows_only_exact_approved_tailnet_sources() -> None:
     )
     assert tailnet_drop in disabled_rendered
     assert 'iifname "tailscale0" tcp dport 22022 ip saddr' not in disabled_rendered
+    assert tailnet_range not in render_template(
+        ROOT / "ansible/roles/firewall/templates/nftables.conf.j2",
+        {**disabled, "firewall_tailnet_ssh_admit_range": True},
+    )
 
     firewall_tasks = yaml.safe_load(
         (ROOT / "ansible/roles/firewall/tasks/main.yml").read_text()

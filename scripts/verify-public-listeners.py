@@ -123,6 +123,9 @@ def _decode_contract(
     return selectors, families
 
 
+TAILNET_RANGES = frozenset({"100.64.0.0/10", "fd7a:115c:a1e0::/48"})
+
+
 def _decode_tailnet_sources(encoded: str) -> frozenset[str]:
     try:
         raw = base64.b64decode(encoded, validate=True)
@@ -143,8 +146,9 @@ def _tailnet_addresses(document: object) -> frozenset[str]:
             address = ipaddress.ip_address(value)
         except ValueError as exc:
             raise ValueError("Tailnet source must be a canonical address") from exc
-        network = ipaddress.ip_network(
-            "100.64.0.0/10" if address.version == 4 else "fd7a:115c:a1e0::/48"
+        network = next(
+            ipaddress.ip_network(value) for value in TAILNET_RANGES
+            if ipaddress.ip_network(value).version == address.version
         )
         if str(address) != value or address not in network or value in result:
             raise ValueError(
@@ -591,6 +595,7 @@ def _violations(
     collector: CollectorIngress | None,
     native_acme: bool = False,
     families: dict[PortSelector, frozenset[str]] | None = None,
+    tailnet_ssh_range: bool = False,
 ) -> list[str]:
     families = families or {}
     violations: list[str] = []
@@ -600,6 +605,8 @@ def _violations(
     tailnet_seen = {source: 0 for source in tailnet_sources}
     tailnet_accept_positions: list[int] = []
     tailnet_drop_positions: list[int] = []
+    tailnet_range_positions: list[int] = []
+    tailnet_range_seen = {network: 0 for network in TAILNET_RANGES}
     public_ssh_positions: list[int] = []
     dhcpv6_counts = {'link-local': 0, 'approved-server': 0}
     dhcpv6_accept_positions: list[int] = []
@@ -660,6 +667,16 @@ def _violations(
             if tailnet_rule:
                 tailnet_seen[next(iter(rule.source_addresses))] += 1
                 tailnet_accept_positions.append(rule.position)
+                continue
+            if (
+                tailnet_ssh_range
+                and rule.input_interfaces == frozenset({"tailscale0"})
+                and len(rule.source_addresses) == 1
+                and rule.source_addresses <= TAILNET_RANGES
+                and not rule.unknown_predicate
+            ):
+                tailnet_range_seen[next(iter(rule.source_addresses))] += 1
+                tailnet_range_positions.append(rule.position)
                 continue
             if (
                 not rule.source_restricted
@@ -737,6 +754,9 @@ def _violations(
             violations.append("missing Tailnet SSH source rule")
         elif count > 1:
             violations.append("duplicate Tailnet SSH source rule")
+    if tailnet_ssh_range and any(count != 1 for count in tailnet_range_seen.values()):
+        violations.append("invalid Tailnet SSH range rule count")
+    tailnet_accept_positions += tailnet_range_positions
     if len(tailnet_drop_positions) != 1:
         violations.append("invalid Tailnet SSH drop ordering")
     else:
@@ -772,6 +792,7 @@ def main() -> int:
     parser.add_argument("--dhcpv6-uplink", required=True, type=_uplink)
     parser.add_argument("--dhcpv6-servers-b64", required=True)
     parser.add_argument("--native-acme", action="store_true")
+    parser.add_argument("--tailnet-ssh-range", action="store_true")
     args = parser.parse_args()
     try:
         expected, families = _decode_contract(args.contract_b64)
@@ -794,7 +815,7 @@ def main() -> int:
 
     violations = _violations(
         expected, firewall, sockets, args.ssh_port, tailnet_sources, dhcpv6_servers, collector,
-        args.native_acme, families,
+        args.native_acme, families, args.tailnet_ssh_range,
     )
     if violations:
         print("\n".join(violations))

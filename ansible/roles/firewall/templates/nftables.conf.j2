@@ -158,6 +158,10 @@ table inet filter {
 {% if vpn.enable_tailnet_management | default(false) %}
     iifname "tailscale0" tcp dport {{ ssh_port }} ip saddr @vpn_tailnet_ssh_v4 accept
     iifname "tailscale0" tcp dport {{ ssh_port }} ip6 saddr @vpn_tailnet_ssh_v6 accept
+{% if firewall_tailnet_ssh_admit_range | default(false) | bool %}
+    iifname "tailscale0" tcp dport {{ ssh_port }} ip saddr 100.64.0.0/10 accept comment "tailnet-ssh-range-v4"
+    iifname "tailscale0" tcp dport {{ ssh_port }} ip6 saddr fd7a:115c:a1e0::/48 accept comment "tailnet-ssh-range-v6"
+{% endif %}
 {% endif %}
     # A stale or unmanaged overlay interface never inherits the public SSH
     # allowlist. Exact managed Tailnet sources were accepted above.
