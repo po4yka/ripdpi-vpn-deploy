@@ -667,7 +667,7 @@ def test_tailnet_ssh_range_is_admitted_only_when_declared_and_before_the_drop(
         (verify(drop, public), "invalid Tailnet SSH range rule count"),
         (verify(v4, drop, public), "invalid Tailnet SSH range rule count"),
         (verify(v4, v4, v6, drop, public), "invalid Tailnet SSH range rule count"),
-        (verify(_tailnet_range_rule("100.0.0.0", 8), v6, drop, public), "unexpected unrestricted firewall tcp 22"),
+        (verify(_tailnet_range_rule("10.0.0.0", 8), v6, drop, public), "unexpected unrestricted firewall tcp 22"),
     ]
     for result, finding in cases:
         assert result.returncode == 1
