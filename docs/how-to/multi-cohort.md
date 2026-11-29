@@ -16,7 +16,7 @@ A typical mix:
 
 Mux and long-lived connections (2026-11): public measurements on one filtered mobile segment showed a flow going silent (no RST or FIN) after the client received about one TLS record (~16 KiB) from a hoster address, while many short connections passed. If the cut is a per-connection byte or packet counter, `mux` is the worst shape, so do not use `tls-cap-mux` as a mitigation for that cohort class until a per-connection test shows otherwise. Bytes per connection and connection lifetime are properties to measure for every cohort before it is recommended: record the largest transfer and the longest idle-free duration a single TCP connection survives on the cohort's path.
 
-`flow_mode: mux` is a native Xray client shape only. `scripts/client_payload.py` refuses it for sing-box and RIPDPI payloads with `P0 REALITY Mux.Cool requires an Xray client; sing-mux is incompatible`; use `make emit-xray` for a mux client.
+`flow_mode: mux` is a server and probe shape only: no recipient export carries it. `scripts/client_payload.py` refuses it for sing-box and RIPDPI payloads with `P0 REALITY Mux.Cool requires an Xray client; sing-mux is incompatible`, and `make emit-xray` emits only P1 XHTTP outbounds, so it carries no P0 REALITY entry either. The native Xray smoke and watchdog clients use Mux.Cool for this shape. A mux device client is configured by hand from the server shape.
 
 A single REALITY identity is what DPI active probing measures. Adding more cohort ports does not multiply your fingerprint surface — every inbound mimics the same donor site.
 
@@ -81,7 +81,7 @@ Rule (2026-11): every cohort keeps at least one TCP-capable entry (P0 or P1) on 
 
 Why: the 2026-11 report of a post-handshake cut on one filtered mobile segment named several hoster families at once, and the UDP entry sat on a family in that set. See [the placement decision](../decisions/0007-hoster-diverse-fallback-placement.md).
 
-Check status (blocker): this repository has no credential-free structure that maps a cohort to its hosts, their providers and their protocols. `HOSTS`/`COHORTS` pair a provider with a cohort only when `scripts/render-inventory.sh` runs against Terraform state, and `tests/fixtures/fleet-plan-sample.yaml` lists providers without protocols. A validator would read live inventory, so it is not added. The operator checks the rule by hand against the rendered inventory before a deploy.
+Check: `make hoster-placement-check HOSTS=<provider>:<env>,... COHORTS=<profile>,...` checks the rule over the same `HOSTS` and `COHORTS` that bundle emission uses. The provider root of each host names its hoster family, and the protocols come from the profile toggles in `ansible/group_vars/vpn-<profile>.yml`. It reads no state, inventory or secrets. It exits 1 when every TCP-capable entry sits on a family that also carries a UDP entry, and it passes a fleet without UDP entries. Run it before a deploy and before you change the hosts that a cohort's bundles name. Bundle emission does not run it, because a per-device bundle may name one host by design.
 
 ## Not multi-cohort (intentionally)
 
