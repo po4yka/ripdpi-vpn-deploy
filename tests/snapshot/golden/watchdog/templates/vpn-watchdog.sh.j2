@@ -200,7 +200,7 @@ reality_canary_round_trip() {
 # move an exact body several records long in both directions through the same owned client.
 reality_bulk_round_trip() {
   local socks_port="$1"
-  local body moved expected="200 ${XRAY_REALITY_PROBE_BULK_BYTES} ${XRAY_REALITY_PROBE_BULK_BYTES}"
+  local body moved curl_rc=0 expected="200 ${XRAY_REALITY_PROBE_BULK_BYTES} ${XRAY_REALITY_PROBE_BULK_BYTES}"
   body="$(mktemp)"
   if ! "$WATCHDOG_BULK_BODY_BIN" "$XRAY_REALITY_PROBE_BULK_BYTES" > "$body"; then
     rm -f "$body"
@@ -212,13 +212,13 @@ reality_bulk_round_trip() {
     --max-time "$XRAY_REALITY_PROBE_TIMEOUT" \
     --noproxy '' --proxy "socks5h://127.0.0.1:${socks_port}" \
     --data-binary "@${body}" -H 'Content-Type: application/octet-stream' -H 'Expect:' \
-    "${XRAY_REALITY_PROBE_BULK_URL}?bytes=${XRAY_REALITY_PROBE_BULK_BYTES}")" || true
+    "${XRAY_REALITY_PROBE_BULK_URL}?bytes=${XRAY_REALITY_PROBE_BULK_BYTES}")" || curl_rc=$?
   rm -f "$body"
   kill -0 "$xray_probe_pid" 2>/dev/null || return 1
   socks_listener_owned "$socks_port" || return 1
-  if [[ "$moved" != "$expected" ]]; then
+  if (( curl_rc != 0 )) || [[ "$moved" != "$expected" ]]; then
     # probe() discards this function's output; the result list reaches the journal and the alert body.
-    probe_results+=("INFO  bulk canary moved status/down/up ${moved:-none}, expected ${expected}")
+    probe_results+=("INFO  bulk canary rc=${curl_rc} moved status/down/up ${moved:-none}, expected ${expected}")
     canary_request_failed=1
     return 1
   fi

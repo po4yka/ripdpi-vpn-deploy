@@ -642,12 +642,12 @@ def test_cancel_after_collection_does_not_publish_or_update_state(tmp_path, monk
             "rotation_candidate",
         ),
         (
-            # The direct bulk control can stall under the same cut; it still proves the vantage is online.
+            # Control and profiles share one payload origin: a stalled origin must not close every policy.
             {
                 "sentinel-a": _report("tls-freeze-a", _all("blocked"), control="stalled"),
                 "sentinel-b": _report("udp-filtered-b", _all("stalled"), control="stalled"),
             },
-            "rotation_candidate",
+            "unknown",
         ),
         (
             {

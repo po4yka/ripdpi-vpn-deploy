@@ -142,7 +142,10 @@ if os.environ.get("IN_AWG_NETNS") == "1":
         print(ipv6_stderr, file=sys.stderr)
         raise SystemExit(7)
 # The stub reports the uploaded body length as both directions, as the payload origin echoes it.
-body = pathlib.Path(sys.argv[sys.argv.index("--data-binary") + 1].removeprefix("@")).read_bytes()
+body_path = pathlib.Path(sys.argv[sys.argv.index("--data-binary") + 1].removeprefix("@"))
+with pathlib.Path(os.environ["CALL_LOG"]).open("a") as log:
+    log.write(f"body-mode {{body_path.stat().st_mode & 0o777:o}}\\n")
+body = body_path.read_bytes()
 print(f"200 0.040000 {{len(body)}} {{len(body)}}", end="")
 """,
     )
@@ -385,6 +388,9 @@ def test_sentinel_reports_authenticated_data_plane_success_without_secrets(
             assert profile["target_address_family"] == "unknown"
             assert "fresh_handshake" not in profile
     assert payload["control"]["verdict"] == "ok"
+    # The root-run probe keeps its bulk body private: every curl read it at the mkstemp mode.
+    modes = {line.split()[1] for line in (tmp_path / "calls.log").read_text().splitlines() if line.startswith("body-mode ")}
+    assert modes == {"600"}
     assert {item["profile"]: item["verdict"] for item in payload["profiles"]} == {
         "p0-reality": "ok",
         "p1-xhttp": "ok",
@@ -1269,6 +1275,9 @@ def test_stalled_variant_with_a_blocked_one_reports_the_stall():
     {"probe_url": "https://www.gstatic.com/generate_204"},
     # The payload origin serves only this exact path.
     {"probe_url": "https://www.gstatic.com/prefix/__throttle_probe"},
+    # The schema admits only HTTPS; the runner refuses other schemes even without an AWG profile.
+    {"probe_url": "http://www.gstatic.com/__throttle_probe", "amneziawg": None},
+    {"probe_url": "file:///__throttle_probe", "amneziawg": None},
     {"expected_status": 204},
     {"bulk_bytes": 16384},
     {"bulk_bytes": None},
@@ -1277,8 +1286,8 @@ def test_zero_body_or_short_bulk_configuration_is_refused_before_any_probe(tmp_p
     config, env = _setup(tmp_path)
     document = json.loads(config.read_text())
     document.update(change)
-    if change.get("bulk_bytes", 0) is None:
-        del document["bulk_bytes"]
+    for key in [key for key, value in change.items() if value is None]:
+        del document[key]
     config.write_text(json.dumps(document))
     result = _run(config, env)
     assert result.returncode == 2 and "invalid bulk probe" in result.stderr

@@ -318,6 +318,9 @@ tests:
         values: '0+20x120'
       - series: 'vpn_field_report_stalls_total{environment="staging",node="{{ origin }}",protocol="xhttp",stall_direction="download",stall_end_mode="silence",stall_bytes_bucket="16k_to_20k",network="{{ network }}"}'
         values: '0+20x120'
+      # A retained counter that did not grow in the window must not appear as "=0" in stall_shape.
+      - series: 'vpn_field_report_stalls_total{environment="staging",node="{{ origin }}",protocol="xhttp",stall_direction="upload",stall_end_mode="rst",stall_bytes_bucket="lt_16k",network="{{ network }}"}'
+        values: '5x120'
 {% endif %}
       # One report each minute, except one large report that carries every attempt. In untrusted-origin
       # an enrolled node that is no configured subscription host sends the whole divergence.

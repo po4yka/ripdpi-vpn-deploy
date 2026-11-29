@@ -17,3 +17,4 @@
       - /usr/local/sbin/vpn-watchdog.sh
       - /usr/local/libexec/vpn-watchdog-notify.py
       - /usr/local/libexec/vpn-watchdog-state.py
+      - /usr/local/libexec/vpn-watchdog-bulk-body.py

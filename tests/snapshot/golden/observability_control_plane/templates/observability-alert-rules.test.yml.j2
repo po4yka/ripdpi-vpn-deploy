@@ -442,6 +442,9 @@ tests:
         values: '0+20x120'
       - series: 'vpn_field_report_stalls_total{environment="staging",node="vpn-sub",protocol="xhttp",stall_direction="download",stall_end_mode="silence",stall_bytes_bucket="16k_to_20k",network="as64500"}'
         values: '0+20x120'
+      # A retained counter that did not grow in the window must not appear as "=0" in stall_shape.
+      - series: 'vpn_field_report_stalls_total{environment="staging",node="vpn-sub",protocol="xhttp",stall_direction="upload",stall_end_mode="rst",stall_bytes_bucket="lt_16k",network="as64500"}'
+        values: '5x120'
       # One report each minute, except one large report that carries every attempt. In untrusted-origin
       # an enrolled node that is no configured subscription host sends the whole divergence.
       - series: 'vpn_field_report_network_reports_total{environment="staging",node="vpn-sub",protocol="xhttp",network="as64500"}'
@@ -480,6 +483,9 @@ tests:
         values: '0+20x120'
       - series: 'vpn_field_report_stalls_total{environment="staging",node="vpn-sub",protocol="xhttp",stall_direction="download",stall_end_mode="silence",stall_bytes_bucket="16k_to_20k",network="as64500"}'
         values: '0+20x120'
+      # A retained counter that did not grow in the window must not appear as "=0" in stall_shape.
+      - series: 'vpn_field_report_stalls_total{environment="staging",node="vpn-sub",protocol="xhttp",stall_direction="upload",stall_end_mode="rst",stall_bytes_bucket="lt_16k",network="as64500"}'
+        values: '5x120'
       # One report each minute, except one large report that carries every attempt. In untrusted-origin
       # an enrolled node that is no configured subscription host sends the whole divergence.
       - series: 'vpn_field_report_network_reports_total{environment="staging",node="vpn-sub",protocol="xhttp",network="as64500"}'
@@ -512,6 +518,9 @@ tests:
         values: '0+20x120'
       - series: 'vpn_field_report_stalls_total{environment="staging",node="vpn-sub",protocol="xhttp",stall_direction="download",stall_end_mode="silence",stall_bytes_bucket="16k_to_20k",network="as64500"}'
         values: '0+20x120'
+      # A retained counter that did not grow in the window must not appear as "=0" in stall_shape.
+      - series: 'vpn_field_report_stalls_total{environment="staging",node="vpn-sub",protocol="xhttp",stall_direction="upload",stall_end_mode="rst",stall_bytes_bucket="lt_16k",network="as64500"}'
+        values: '5x120'
       # One report each minute, except one large report that carries every attempt. In untrusted-origin
       # an enrolled node that is no configured subscription host sends the whole divergence.
       - series: 'vpn_field_report_network_reports_total{environment="staging",node="vpn-sub",protocol="xhttp",network="as64500"}'
@@ -536,6 +545,9 @@ tests:
         values: '0+20x120'
       - series: 'vpn_field_report_stalls_total{environment="staging",node="vpn-sub",protocol="xhttp",stall_direction="download",stall_end_mode="silence",stall_bytes_bucket="16k_to_20k",network="as64500"}'
         values: '0+20x120'
+      # A retained counter that did not grow in the window must not appear as "=0" in stall_shape.
+      - series: 'vpn_field_report_stalls_total{environment="staging",node="vpn-sub",protocol="xhttp",stall_direction="upload",stall_end_mode="rst",stall_bytes_bucket="lt_16k",network="as64500"}'
+        values: '5x120'
       # One report each minute, except one large report that carries every attempt. In untrusted-origin
       # an enrolled node that is no configured subscription host sends the whole divergence.
       - series: 'vpn_field_report_network_reports_total{environment="staging",node="vpn-sub",protocol="xhttp",network="as64500"}'
@@ -584,6 +596,9 @@ tests:
         values: '0+20x120'
       - series: 'vpn_field_report_stalls_total{environment="staging",node="vpn-sub",protocol="xhttp",stall_direction="download",stall_end_mode="silence",stall_bytes_bucket="16k_to_20k",network="as64500"}'
         values: '0+20x120'
+      # A retained counter that did not grow in the window must not appear as "=0" in stall_shape.
+      - series: 'vpn_field_report_stalls_total{environment="staging",node="vpn-sub",protocol="xhttp",stall_direction="upload",stall_end_mode="rst",stall_bytes_bucket="lt_16k",network="as64500"}'
+        values: '5x120'
       # One report each minute, except one large report that carries every attempt. In untrusted-origin
       # an enrolled node that is no configured subscription host sends the whole divergence.
       - series: 'vpn_field_report_network_reports_total{environment="staging",node="vpn-sub",protocol="xhttp",network="as64500"}'
@@ -613,6 +628,9 @@ tests:
         values: '0+20x120'
       - series: 'vpn_field_report_stalls_total{environment="staging",node="vpn-p0",protocol="xhttp",stall_direction="download",stall_end_mode="silence",stall_bytes_bucket="16k_to_20k",network="as64500"}'
         values: '0+20x120'
+      # A retained counter that did not grow in the window must not appear as "=0" in stall_shape.
+      - series: 'vpn_field_report_stalls_total{environment="staging",node="vpn-p0",protocol="xhttp",stall_direction="upload",stall_end_mode="rst",stall_bytes_bucket="lt_16k",network="as64500"}'
+        values: '5x120'
       # One report each minute, except one large report that carries every attempt. In untrusted-origin
       # an enrolled node that is no configured subscription host sends the whole divergence.
       - series: 'vpn_field_report_network_reports_total{environment="staging",node="vpn-p0",protocol="xhttp",network="as64500"}'
@@ -642,6 +660,9 @@ tests:
         values: '0+20x120'
       - series: 'vpn_field_report_stalls_total{environment="staging",node="vpn-sub",protocol="xhttp",stall_direction="download",stall_end_mode="silence",stall_bytes_bucket="16k_to_20k",network="other"}'
         values: '0+20x120'
+      # A retained counter that did not grow in the window must not appear as "=0" in stall_shape.
+      - series: 'vpn_field_report_stalls_total{environment="staging",node="vpn-sub",protocol="xhttp",stall_direction="upload",stall_end_mode="rst",stall_bytes_bucket="lt_16k",network="other"}'
+        values: '5x120'
       # One report each minute, except one large report that carries every attempt. In untrusted-origin
       # an enrolled node that is no configured subscription host sends the whole divergence.
       - series: 'vpn_field_report_network_reports_total{environment="staging",node="vpn-sub",protocol="xhttp",network="other"}'
@@ -674,6 +695,9 @@ tests:
         values: '0+20x120'
       - series: 'vpn_field_report_stalls_total{environment="staging",node="vpn-sub",protocol="xhttp",stall_direction="download",stall_end_mode="silence",stall_bytes_bucket="16k_to_20k",network="unknown"}'
         values: '0+20x120'
+      # A retained counter that did not grow in the window must not appear as "=0" in stall_shape.
+      - series: 'vpn_field_report_stalls_total{environment="staging",node="vpn-sub",protocol="xhttp",stall_direction="upload",stall_end_mode="rst",stall_bytes_bucket="lt_16k",network="unknown"}'
+        values: '5x120'
       # One report each minute, except one large report that carries every attempt. In untrusted-origin
       # an enrolled node that is no configured subscription host sends the whole divergence.
       - series: 'vpn_field_report_network_reports_total{environment="staging",node="vpn-sub",protocol="xhttp",network="unknown"}'
