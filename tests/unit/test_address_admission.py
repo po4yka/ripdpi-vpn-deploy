@@ -167,7 +167,7 @@ def test_cli_prints_the_tier_warning_of_an_admitted_address(tmp_path, monkeypatc
 
 @pytest.mark.parametrize(('asn', 'ack', 'refused', 'warning'), (
     pytest.param(24940, '', 'AS24940 (hetzner) is in the Avoid tier', None, id='avoid-refused'),
-    pytest.param(20473, '13335, 20473', None, 'AS20473 (vultr) is in the Avoid tier and is admitted only because',
+    pytest.param(20473, '13335, AS20473', None, 'AS20473 (vultr) is in the Avoid tier and is admitted only because',
                  id='avoid-acknowledged'),
     pytest.param(202053, '', None, 'AS202053 (upcloud) is not measured', id='unmeasured-warns'),
     pytest.param(64496, '', None, 'AS64496 (unlisted) is not measured', id='unlisted-warns'),
@@ -197,3 +197,24 @@ def test_missing_or_unknown_asn_record_refuses(tmp_path):
         assert str(error.value) == message
     with pytest.raises(gate.AdmissionRefused, match='set ADDRESS_ASN_FILE'):
         gate.require('192.0.2.10', env={k: v for k, v in env.items() if k != 'ADDRESS_ASN_FILE'}, now=NOW)
+
+
+def test_asn_record_matches_the_address_value_not_its_spelling(tmp_path):
+    env = write_vantage(tmp_path, [attestation('2001:db8::1', checked_at=FRESH)])
+    # probe-asn prints the address as the operator typed it; a non-ASCII digit string is no ASN.
+    Path(env['ADDRESS_ASN_FILE']).write_text('make: entering\n2001:DB8:0::1\t24940\t\t\t\n')
+    with pytest.raises(gate.AdmissionRefused, match='AS24940'):
+        gate.require('2001:db8::1', env=env, now=NOW)
+    Path(env['ADDRESS_ASN_FILE']).write_text('2001:db8::1\t\u0662\u0664\t\t\t\n')
+    with pytest.raises(gate.AdmissionRefused, match='no ASN record'):
+        gate.require('2001:db8::1', env=env, now=NOW)
+
+
+def test_malformed_tier_file_refuses_without_a_local_path(tmp_path, monkeypatch):
+    tiers = tmp_path / 'tiers.json'
+    tiers.write_text('{"entries": [{"asn": true}]}')
+    monkeypatch.setattr(gate, 'TIERS', tiers)
+    env = write_vantage(tmp_path, [attestation('192.0.2.10', checked_at=FRESH)])
+    with pytest.raises(gate.AdmissionRefused) as error:
+        gate.require('192.0.2.10', env=env, now=NOW)
+    assert str(error.value) == gate.TIERS_INVALID

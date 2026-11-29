@@ -18,6 +18,7 @@ SCHEMA = ROOT / 'contract' / 'node-address-check.schema.json'
 MAX_AGE = dt.timedelta(days=7)
 CLOCK_SKEW = dt.timedelta(minutes=5)
 MAX_FILE_BYTES = 16384
+MAX_ASN_FILE_BYTES = 1048576
 TIERS = ROOT / 'contract' / 'hoster-asn-tiers.json'
 
 NOT_CONFIGURED = 'address-admission: set ADDRESS_ATTESTATION_DIR and ADDRESS_VANTAGE_KEYS before bundle admission'
@@ -32,9 +33,10 @@ BLOCK_CLOSED = ('address-admission: two independent filtered-side vantages faile
 ASN_NOT_CONFIGURED = ('address-admission: set ADDRESS_ASN_FILE to the probe-asn records of the node addresses '
                       'before bundle admission')
 ASN_UNKNOWN = ('address-admission: no ASN record for a node address; append the output of '
-               'make probe-asn HOST=<node-address> to ADDRESS_ASN_FILE')
+               'scripts/probe-asn.sh <node-address> to ADDRESS_ASN_FILE')
 AVOID = ('address-admission: AS{asn} ({family}) is in the Avoid tier of contract/hoster-asn-tiers.json; '
          'recreate the node on another hoster family, or list the ASN in ADDRESS_AVOID_ASN_ACK to accept the risk')
+TIERS_INVALID = 'address-admission: contract/hoster-asn-tiers.json is unreadable or malformed'
 AVOID_ACKNOWLEDGED = ('address-admission: WARNING: AS{asn} ({family}) is in the Avoid tier and is admitted only because '
                       'ADDRESS_AVOID_ASN_ACK lists it; a post-handshake cut on the hoster family affects this node')
 NOT_MEASURED = ('address-admission: WARNING: AS{asn} ({family}) is not measured under the post-handshake cut; '
@@ -155,14 +157,24 @@ def decide(evidence: list[Evidence], address: str) -> None:
 def recorded_asn(records: Path, address: str) -> int:
     """ASN of the newest probe-asn record (IP, ASN, PREFIX, COUNTRY, ORG; tab-separated) for the address."""
     try:
-        lines = records.read_text(encoding='utf-8').splitlines()
-    except (OSError, UnicodeDecodeError):
+        with records.open('rb') as handle:
+            data = handle.read(MAX_ASN_FILE_BYTES + 1)
+        if len(data) > MAX_ASN_FILE_BYTES:
+            raise ValueError('ASN record file too large')
+        lines = data.decode('utf-8').splitlines()
+        node = ipaddress.ip_address(address)
+    except (OSError, ValueError):
         raise AdmissionRefused(ASN_NOT_CONFIGURED) from None
     asn = None
     for line in lines:
         fields = line.split('\t')
-        if len(fields) >= 2 and fields[0] == address:
-            asn = int(fields[1]) if fields[1].isdecimal() and int(fields[1]) > 0 else None
+        try:
+            seen = ipaddress.ip_address(fields[0])
+        except ValueError:
+            continue  # not a probe-asn record line
+        if seen == node and len(fields) >= 2:
+            value = fields[1]
+            asn = int(value) if value.isascii() and value.isdigit() and int(value) > 0 else None
     if asn is None:
         raise AdmissionRefused(ASN_UNKNOWN)
     return asn
@@ -176,11 +188,16 @@ def tier_warning(address: str, env) -> str | None:
     asn = recorded_asn(Path(records), address)
     spec = importlib.util.spec_from_file_location('hoster_avoid_asns', ROOT / 'scripts' / 'hoster-avoid-asns.py')
     tiers = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(tiers)
-    entry = next((e for e in tiers.load(TIERS) if e['asn'] == asn), {'family': 'unlisted', 'tier': 'unmeasured'})
+    try:
+        spec.loader.exec_module(tiers)
+        entries = tiers.load(TIERS)
+    except (OSError, SystemExit):  # load() exits with a diagnostic that names a local path
+        raise AdmissionRefused(TIERS_INVALID) from None
+    entry = next((e for e in entries if e['asn'] == asn), {'family': 'unlisted', 'tier': 'unmeasured'})
     text = {'asn': asn, 'family': entry['family']}
     if entry['tier'] == 'avoid':
-        if str(asn) not in env.get('ADDRESS_AVOID_ASN_ACK', '').replace(',', ' ').split():
+        acknowledged = {value.upper().removeprefix('AS') for value in env.get('ADDRESS_AVOID_ASN_ACK', '').replace(',', ' ').split()}
+        if str(asn) not in acknowledged:
             raise AdmissionRefused(AVOID.format(**text))
         return AVOID_ACKNOWLEDGED.format(**text)
     return NOT_MEASURED.format(**text) if entry['tier'] == 'unmeasured' else None
