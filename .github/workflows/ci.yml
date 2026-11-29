@@ -274,11 +274,11 @@ jobs:
         with:
           galaxy: "true"
 
+      # Run from the repository root like `make validate`, so the root .yamllint.yml applies.
       - name: ansible-lint
-        working-directory: ansible
         env:
-          ANSIBLE_CONFIG: ./ansible.cfg
-        run: ansible-lint --offline
+          ANSIBLE_CONFIG: ansible/ansible.cfg
+        run: ansible-lint --offline ansible
 
       - name: ansible-playbook --syntax-check
         working-directory: ansible
