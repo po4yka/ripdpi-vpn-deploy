@@ -18,7 +18,7 @@ MAX_EVIDENCE = 16
 MAX_VARIANTS = 16
 ALIAS = re.compile(r"^[a-z][a-z0-9-]{0,63}$")
 DECISIONS = frozenset({"healthy", "degraded", "unknown", "rotation_candidate"})
-VERDICTS = frozenset({"ok", "blocked", "throttled", "error", "unknown"})
+VERDICTS = frozenset({"ok", "blocked", "stalled", "reset", "throttled", "error", "unknown"})
 # Sentinel profile -> client field-report protocol enum value.
 PROTOCOLS = {
     "p0-reality": "vless-reality",
@@ -26,7 +26,7 @@ PROTOCOLS = {
     "p2-hysteria2": "hysteria2",
     "p2-amneziawg": "amneziawg",
 }
-SUCCESS = {"ok": 1, "throttled": 1, "blocked": 0, "error": 0}
+SUCCESS = {"ok": 1, "throttled": 1, "blocked": 0, "stalled": 0, "reset": 0, "error": 0}
 # Upper bounds in seconds; the same bounds as the client field-report latency histogram.
 BUCKETS = (0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0)
 MAX_DURATION_MS = 600_000

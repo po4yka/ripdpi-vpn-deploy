@@ -133,7 +133,7 @@ def test_adapter_exports_one_hot_profile_variant_control_and_timestamp_evidence(
     assert "monitoring_errors" not in metrics
 
 
-@pytest.mark.parametrize("verdict", ["ok", "blocked", "throttled", "error", "unknown"])
+@pytest.mark.parametrize("verdict", ["ok", "blocked", "stalled", "reset", "throttled", "error", "unknown"])
 def test_adapter_preserves_each_canonical_profile_verdict_as_one_hot_evidence(
     tmp_path: Path, verdict: str
 ) -> None:

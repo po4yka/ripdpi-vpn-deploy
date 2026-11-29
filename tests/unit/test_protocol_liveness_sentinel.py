@@ -141,7 +141,9 @@ if os.environ.get("IN_AWG_NETNS") == "1":
     if ipv6_stderr is not None and "--ipv6" in args:
         print(ipv6_stderr, file=sys.stderr)
         raise SystemExit(7)
-print("204 0.040000", end="")
+# The stub reports the uploaded body length as both directions, as the payload origin echoes it.
+body = pathlib.Path(sys.argv[sys.argv.index("--data-binary") + 1].removeprefix("@")).read_bytes()
+print(f"200 0.040000 {{len(body)}} {{len(body)}}", end="")
 """,
     )
     _write_executable(
@@ -301,8 +303,9 @@ signal.pause()
                     "runner_sha256": hashlib.sha256(SCRIPT.read_bytes()).hexdigest(),
                     "public_profile_digest": "b" * 64,
                 },
-                "probe_url": "https://www.gstatic.com/generate_204",
-                "expected_status": 204,
+                "probe_url": "https://www.gstatic.com/__throttle_probe",
+                "expected_status": 200,
+                "bulk_bytes": 131072,
                 "timeout_seconds": 15,
                 "degraded_after_ms": 3000,
                 "expected_runtime": {"sing_box": "1.14.0", "xray": "26.10.31", "awg": "1.0.0", "awg_toolchain": toolchain_id},
@@ -466,13 +469,15 @@ def test_awg_probe_command_keeps_hostname_resolution_inside_namespace():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     command = module.curl_command(
-        {"probe_url": "https://fixture.example/", "timeout_seconds": 1},
+        {"probe_url": "https://fixture.example/__throttle_probe", "timeout_seconds": 1, "bulk_bytes": 65536,
+         "bulk_body": "/run/fixture-body"},
         [],
         ["ip", "netns", "exec", "vpn-live-fixture"],
     )
     assert command[:4] == ["ip", "netns", "exec", "vpn-live-fixture"]
     assert "--resolve" not in command
-    assert command[-1] == "https://fixture.example/"
+    assert command[-1] == "https://fixture.example/__throttle_probe?bytes=65536"
+    assert command[command.index("--data-binary") + 1] == "@/run/fixture-body"
 
 
 @pytest.mark.parametrize("first_family", ["ipv4", "ipv6"])
@@ -482,7 +487,7 @@ def test_awg_namespace_curl_requires_both_families_and_resolves_hostname_inside_
     config, env = _setup(tmp_path)
     document = json.loads(config.read_text())
     env["AWG_FIRST_FAMILY"] = first_family
-    document["probe_url"] = "https://dual-stack.fixture/"
+    document["probe_url"] = "https://dual-stack.fixture/__throttle_probe"
     config.write_text(json.dumps(document))
 
     result = _run(config, env)
@@ -498,7 +503,7 @@ def test_awg_namespace_curl_requires_both_families_and_resolves_hostname_inside_
     assert len({tuple(command[:4]) for command in commands}) == 1
     for command in commands:
         assert "--resolve" not in command
-        assert command[-1] == "https://dual-stack.fixture/"
+        assert command[-1] == "https://dual-stack.fixture/__throttle_probe?bytes=131072"
     awg = next(
         item for item in json.loads(result.stdout)["profiles"] if item["profile"] == "p2-amneziawg"
     )
@@ -1157,7 +1162,8 @@ def test_unstarted_curl_does_not_claim_attempted_payload(monkeypatch):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     monkeypatch.setattr(module.subprocess, "Popen", lambda *_a, **_k: (_ for _ in ()).throw(FileNotFoundError()))
-    variants = module.parallel_curl_probes({"timeout_seconds": 1, "probe_url": "https://fixture/"}, [["--socks5-hostname", "127.0.0.1:18081"]])
+    variants = module.parallel_curl_probes({"timeout_seconds": 1, "probe_url": "https://fixture/__throttle_probe",
+                                            "bulk_bytes": 65536, "bulk_body": "/run/fixture-body"}, [["--socks5-hostname", "127.0.0.1:18081"]])
     result = module.aggregate_variants("p0-reality", variants)
     assert result["payload_transport"] == "unknown"
     assert result["target_address_family"] == "unknown"
@@ -1199,3 +1205,74 @@ def test_awg_ipv6_policy_refusal_is_distinct_from_network_failure(tmp_path, atte
     assert awg["family_results"]["ipv6"]["error_kind"] == error_kind
     assert (awg.get("fresh_handshake"), awg["dns_through_tunnel"], awg["authenticated_handshake"]) == (
         (True, True, True) if proven else (None, False, False))
+
+
+def _sentinel_module(name):
+    spec = importlib.util.spec_from_file_location(name, SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+BULK = {"expected_status": 200, "degraded_after_ms": 3000, "bulk_bytes": 131072}
+
+
+@pytest.mark.parametrize(("code", "stdout", "expected"), [
+    # Both directions moved the whole body after the handshake.
+    pytest.param(0, "200 0.250 131072 131072", {"verdict": "ok", "bulk_bytes_received": 131072}, id="bulk-round-trip"),
+    # A zero-body answer is what a post-handshake cut still lets through; it is never liveness.
+    pytest.param(0, "204 0.040 0 131072", {"verdict": "error", "error_kind": "unexpected_response"}, id="zero-body"),
+    pytest.param(28, "200 15.0 16384 131072", {"verdict": "stalled", "error_kind": "post_handshake_stall",
+                                               "stall_direction": "download", "bulk_bytes_received": 16384},
+                 id="timeout-after-one-record-is-a-download-stall"),
+    pytest.param(28, "000 15.0 0 32768", {"verdict": "stalled", "stall_direction": "upload", "bulk_bytes_sent": 32768},
+                 id="timeout-with-partial-upload-is-an-upload-stall"),
+    pytest.param(28, "000 15.0 0 0", {"verdict": "blocked", "error_kind": "timeout"}, id="timeout-with-zero-bytes"),
+    pytest.param(56, "200 1.2 16384 131072", {"verdict": "reset", "error_kind": "connection_reset",
+                                              "bulk_bytes_received": 16384}, id="reset-mid-body"),
+    pytest.param(18, "200 1.2 20000 131072", {"verdict": "reset", "error_kind": "connection_reset"}, id="early-close"),
+    pytest.param(7, "000 0.1 0 0", {"verdict": "blocked", "error_kind": "network"}, id="connect-failure"),
+])
+def test_bulk_probe_separates_stall_reset_and_silence(code, stdout, expected):
+    module = _sentinel_module("sentinel_bulk_classify")
+    result = module.classify_curl(subprocess.CompletedProcess(["curl"], code, stdout, ""), BULK)
+    assert {key: result.get(key) for key in expected} == expected
+
+
+def test_bulk_body_is_the_payload_origin_body():
+    module = _sentinel_module("sentinel_bulk_payload")
+    sys.path.insert(0, str(REPO_ROOT / "scripts"))
+    try:
+        from payload_probe_content import payload
+    finally:
+        sys.path.remove(str(REPO_ROOT / "scripts"))
+    # serve-payload-probe.py answers 200 only for this exact body; a drift would read as a stall everywhere.
+    assert module.bulk_payload(131072) == payload(131072)
+    assert len(module.bulk_payload(65536)) == 65536
+
+
+def test_stalled_variant_with_a_blocked_one_reports_the_stall():
+    module = _sentinel_module("sentinel_bulk_aggregate")
+    result = module.aggregate_variants("p0-reality", [
+        {"verdict": "blocked", "duration_ms": 100, "error_kind": "timeout"},
+        {"verdict": "stalled", "duration_ms": 15000, "error_kind": "post_handshake_stall"},
+    ])
+    assert result["verdict"] == "stalled" and [item["verdict"] for item in result["variants"]] == ["blocked", "stalled"]
+
+
+@pytest.mark.parametrize("change", [
+    {"probe_url": "https://www.gstatic.com/generate_204"},
+    {"expected_status": 204},
+    {"bulk_bytes": 16384},
+    {"bulk_bytes": None},
+])
+def test_zero_body_or_short_bulk_configuration_is_refused_before_any_probe(tmp_path, change):
+    config, env = _setup(tmp_path)
+    document = json.loads(config.read_text())
+    document.update(change)
+    if change.get("bulk_bytes", 0) is None:
+        del document["bulk_bytes"]
+    config.write_text(json.dumps(document))
+    result = _run(config, env)
+    assert result.returncode == 2 and "invalid bulk probe" in result.stderr
+    assert "curl" not in (tmp_path / "calls.log").read_text() if (tmp_path / "calls.log").exists() else True

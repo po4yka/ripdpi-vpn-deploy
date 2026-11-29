@@ -86,8 +86,8 @@ def _config(tmp_path: Path, *, quorum: int = 2, awg_ipv6: str | None = None) -> 
         yaml.safe_dump(
             {
                 "schema_version": 2,
-                "probe_url": "https://www.gstatic.com/generate_204",
-                "expected_status": 204,
+                "probe_url": "https://www.gstatic.com/__throttle_probe",
+                "expected_status": 200,
                 "probe_timeout_seconds": 15,
                 "degraded_after_ms": 3000,
                 "stale_after_seconds": 120,
@@ -390,7 +390,8 @@ def test_report_target_identity_is_exact_and_post_apply(tmp_path, mutation):
 
 @pytest.mark.parametrize("variants,verdict", [(["blocked", "blocked"], "blocked"),
     (["blocked", "ok"], "ok"), (["error", "throttled"], "throttled"),
-    (["blocked", "error"], "error"), (["unknown", "blocked"], "unknown")])
+    (["blocked", "error"], "error"), (["unknown", "blocked"], "unknown"),
+    (["blocked", "stalled"], "stalled"), (["reset", "blocked"], "reset"), (["stalled", "ok"], "ok")])
 def test_profile_verdict_must_match_runner_variant_semantics(tmp_path, variants, verdict):
     module = runpy.run_path(str(SCRIPT))
     config = yaml.safe_load(_config(tmp_path).read_text())
@@ -631,6 +632,21 @@ def test_cancel_after_collection_does_not_publish_or_update_state(tmp_path, monk
                 "sentinel-b": _report("udp-filtered-b", _all("blocked")),
             },
             "rotation_candidate",
+        ),
+        (
+            # A post-handshake stall on one vantage and a reset on another close the policy like a block.
+            {
+                "sentinel-a": _report("tls-freeze-a", _all("stalled")),
+                "sentinel-b": _report("udp-filtered-b", _all("reset")),
+            },
+            "rotation_candidate",
+        ),
+        (
+            {
+                "sentinel-a": _report("tls-freeze-a", {**_all("ok"), "p0-reality": "stalled"}),
+                "sentinel-b": _report("udp-filtered-b", _all("ok")),
+            },
+            "degraded",
         ),
         (
             {

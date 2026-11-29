@@ -57,10 +57,13 @@ Old unversioned plans require explicit conversion to this contract. Old progress
 
 Store the operator configuration at `~/.config/vpn-provision/liveness.yaml` with mode `0600`. Sentinel IDs and policy names must describe technical path signatures, not carriers, operators, or geography.
 
+`probe_url` must be an operator-owned HTTPS origin that runs `scripts/serve-payload-probe.py` behind its reverse proxy. Every probe, the direct control included, POSTs an exact `bulk_bytes` body (64 to 256 KiB, default 128 KiB) to `probe_url?bytes=<bulk_bytes>`; the origin answers 200 only after it read that exact body and then returns the same number of bytes. A probe passes only when curl reports `bulk_bytes` downloaded and uploaded. A zero-body URL such as a 204 endpoint is refused: a post-handshake cut lets the TCP and TLS handshake and the first TLS record (about 16 KiB) through and then drops the flow without a reset, so a zero-body answer passes during the cut.
+
 ```yaml
 schema_version: 2
-probe_url: https://www.gstatic.com/generate_204
-expected_status: 204
+probe_url: https://payload-origin.example/__throttle_probe
+expected_status: 200
+bulk_bytes: 131072
 probe_timeout_seconds: 15
 degraded_after_ms: 3000
 stale_after_seconds: 120
@@ -186,7 +189,7 @@ These limits come from one complete split-hop staging rollout. Plan for them bef
 
 ## Decision and promotion behavior
 
-Run `make protocol-liveness LIVENESS_CONFIG=~/.config/vpn-provision/liveness.yaml` to inspect one redacted evaluation. `ok` and `throttled` prove the profile completed authenticated data-plane traffic; `blocked` contributes to rotation only when the direct control succeeds; `unknown` and `error` inhibit rotation.
+Run `make protocol-liveness LIVENESS_CONFIG=~/.config/vpn-provision/liveness.yaml` to inspect one redacted evaluation. `ok` and `throttled` prove the profile moved the bulk body in both directions through authenticated data-plane traffic. Three verdicts report a delivery failure and contribute to rotation only when the direct control succeeds: `stalled` (curl timed out after bytes moved: `stall_direction` is `download` when response bytes arrived, `upload` when only request bytes left; `bulk_bytes_received` and `bulk_bytes_sent` record the counts), `reset` (the flow was torn down by a reset or an early close, curl exit 18, 35, 52 or 56) and `blocked` (nothing moved before the timeout, or the connect failed). `unknown` and `error` inhibit rotation. Through the local SOCKS client curl counts bytes that the client accepted, so an upload stall marks the direction without proving where on the path the upload stopped.
 
 For SSH transaction confirmation, materialize a separate same-owner `0600` JSON file and invoke the fixed proof directly:
 
@@ -250,7 +253,7 @@ A retry preserves the epoch and reuses only an exact committed assignment, execu
 
 For monitoring without a warm spare, run `make monitor-protocol-liveness LIVENESS_CONFIG=~/.config/vpn-provision/liveness.yaml`. It stores the latest redacted evidence beneath `${XDG_STATE_HOME:-~/.local/state}/vpn-deploy/protocol-liveness`, sends ntfy alerts on unhealthy transitions and recovery to the service that `NTFY_URL` names, using `watchdog_secrets`, retries failed delivery, and emits at most one reminder per day while the state is unchanged. Evaluator startup, timeout, and output failures become persisted `unknown` evidence and alerts instead of silently leaving stale state. Notification credentials normally come from an owner-controlled `0600` materialized secrets file; unattended runs materialize it through `decrypt-secrets.sh` and remove it immediately. Explicit `NTFY_TOPIC`/`NTFY_TOKEN` environment overrides are supported for isolated testing and operator-controlled one-shot runs.
 
-A sentinel fails its policy only when every required logical profile is blocked. A logical profile with multiple endpoint variants remains alive when any variant succeeds; variants are executed concurrently within one bounded probe stage, and redacted per-variant verdicts remain in the evidence. A policy becomes `rotation_candidate` only when `min_failed_vantages` sentinels fail. Three consecutive two-minute candidate evaluations issue the existing OTP; no command promotes automatically.
+A sentinel fails its policy only when every required logical profile is `stalled`, `reset` or `blocked`. A logical profile with multiple endpoint variants remains alive when any variant succeeds; variants are executed concurrently within one bounded probe stage, and redacted per-variant verdicts remain in the evidence. A policy becomes `rotation_candidate` only when `min_failed_vantages` sentinels fail. Three consecutive two-minute candidate evaluations issue the existing OTP; no command promotes automatically.
 
 `make promote-spare PROVIDER=… BLUE_ENV=… GREEN_ENV=… OTP=… LIVENESS_CONFIG=…` (the watcher prints the first four) reruns the probes before consuming the OTP. It also requires `ANSIBLE_SSH_PRIVATE_KEY_FILE`, `GREEN_SOPS_FILE` and `DEVICE_MIGRATION_PLAN`, the inputs that [blue-green](../how-to/rollback.md) refuses without. When one of them is unset, promotion stops and the OTP stays pending. Promotion is refused if liveness recovered, evidence became indeterminate, the candidate policy changed, the configuration hash changed, or provider/environment binding changed. Blue-green verification and the existing operator traffic-pivot confirmation remain mandatory.
 

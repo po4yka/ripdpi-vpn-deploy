@@ -30,7 +30,16 @@ from uuid import uuid4
 
 DEFAULT_CONFIG = Path("/etc/vpn-liveness/config.json")
 DEFAULT_LOCK = Path("/run/lock/vpn-protocol-liveness.lock")
-NETWORK_FAILURE_CODES = {7, 28, 35, 52, 56}
+TIMEOUT_CODE = 28
+# Receive failure, empty reply, TLS failure, and a body that ended before its length: the flow was torn
+# down by a reset or a close, unlike a timeout where it went silent.
+RESET_CODES = {18, 35, 52, 56}
+# Network verdicts that prove the path does not deliver. stalled: bytes moved after the handshake, then the
+# flow went silent (the post-handshake cut); reset: the flow was torn down; blocked: nothing moved.
+BLOCKED = {"stalled", "reset", "blocked"}
+FAILURE_ORDER = ("error", "unknown", "stalled", "reset", "blocked")
+PAYLOAD_PREFIX = b"vpn-deploy-payload-v1:"
+BULK_LIMITS = (65536, 262144)
 AUTH_ERROR = re.compile(r"auth|credential|invalid user|rejected|bad certificate", re.IGNORECASE)
 # curl -v trace lines; certificate "Authority" text in them must not read as an authentication error.
 CURL_TRACE_PREFIXES = ("* ", "> ", "< ", "{ ", "} ")
@@ -300,20 +309,34 @@ def xray_version() -> str:
     return "missing"
 
 
+def bulk_payload(size: int) -> bytes:
+    """The exact body that scripts/payload_probe_content.payload defines and the origin verifies and returns."""
+    return b"".join(hashlib.sha256(PAYLOAD_PREFIX + counter.to_bytes(8, "big")).digest()
+                    for counter in range((size + 31) // 32))[:size]
+
+
 def classify_curl(result: subprocess.CompletedProcess[str], config: dict) -> dict:
     duration_ms = None
     status = 0
+    received = sent = None
     parts = result.stdout.strip().split()
-    if len(parts) == 2:
+    if len(parts) == 4:
         try:
             status = int(parts[0])
             duration_ms = round(float(parts[1]) * 1000)
+            received, sent = int(parts[2]), int(parts[3])
         except ValueError:
             # Malformed curl write-out stays an unexpected response below.
-            pass
-    if result.returncode == 0 and status == config["expected_status"] and duration_ms is not None:
+            received = sent = None
+    size = config["bulk_bytes"]
+    moved = {"bulk_bytes_received": received, "bulk_bytes_sent": sent} if received is not None else {}
+    # The origin answers 200 only after it read the exact uploaded body, then returns the same length:
+    # both directions moved several TLS records after the handshake.
+    if (result.returncode == 0 and status == config["expected_status"] and duration_ms is not None
+            and received == size and sent == size):
         verdict = "throttled" if duration_ms > config["degraded_after_ms"] else "ok"
-        return {"verdict": verdict, "duration_ms": duration_ms, "http_status": status, "payload_transport": "tcp-https"}
+        return {"verdict": verdict, "duration_ms": duration_ms, "http_status": status,
+                "payload_transport": "tcp-https", **moved}
     lines = result.stderr.splitlines()
     attempts = [line for line in lines if line.startswith("* connect to ") and " failed: " in line]
     # EACCES on every attempt is an ICMP administratively-prohibited reply: a server policy refusal
@@ -322,9 +345,24 @@ def classify_curl(result: subprocess.CompletedProcess[str], config: dict) -> dic
         return {"verdict": "blocked", "duration_ms": duration_ms, "error_kind": "policy_refused", "payload_transport": "tcp-https"}
     if AUTH_ERROR.search("\n".join(line for line in lines if not line.startswith(CURL_TRACE_PREFIXES))):
         return {"verdict": "error", "duration_ms": duration_ms, "error_kind": "authentication", "payload_transport": "tcp-https"}
-    if result.returncode in NETWORK_FAILURE_CODES:
-        return {"verdict": "blocked", "duration_ms": duration_ms, "error_kind": "network", "payload_transport": "tcp-https"}
-    return {"verdict": "error", "duration_ms": duration_ms, "error_kind": "unexpected_response", "payload_transport": "tcp-https"}
+    if result.returncode == TIMEOUT_CODE and received:
+        # The response started, so the request went through; the download then went silent.
+        return {"verdict": "stalled", "duration_ms": duration_ms, "error_kind": "post_handshake_stall",
+                "stall_direction": "download", "payload_transport": "tcp-https", **moved}
+    if result.returncode == TIMEOUT_CODE and sent:
+        # Some request bytes left, no response byte came back. Through a local proxy curl counts bytes the
+        # proxy accepted, so this marks an upload stall without proving where the upload stopped.
+        return {"verdict": "stalled", "duration_ms": duration_ms, "error_kind": "post_handshake_stall",
+                "stall_direction": "upload", "payload_transport": "tcp-https", **moved}
+    if result.returncode in RESET_CODES:
+        return {"verdict": "reset", "duration_ms": duration_ms, "error_kind": "connection_reset",
+                "payload_transport": "tcp-https", **moved}
+    if result.returncode in {7, TIMEOUT_CODE}:
+        return {"verdict": "blocked", "duration_ms": duration_ms,
+                "error_kind": "timeout" if result.returncode == TIMEOUT_CODE else "network",
+                "payload_transport": "tcp-https", **moved}
+    return {"verdict": "error", "duration_ms": duration_ms, "error_kind": "unexpected_response",
+            "payload_transport": "tcp-https", **moved}
 
 
 def curl_command(config: dict, extra: list[str] | None = None, prefix: list[str] | None = None) -> list[str]:
@@ -335,9 +373,15 @@ def curl_command(config: dict, extra: list[str] | None = None, prefix: list[str]
         "-o",
         "/dev/null",
         "-w",
-        "%{http_code} %{time_total}",
+        "%{http_code} %{time_total} %{size_download} %{size_upload}",
         "--max-time",
         str(config["timeout_seconds"]),
+        "--data-binary",
+        "@" + config["bulk_body"],
+        "-H",
+        "Content-Type: application/octet-stream",
+        "-H",
+        "Expect:",
     ]
     # An AWG namespace uses its own route, while a SOCKS request must never
     # honor a NO_PROXY bypass. Neither path may inherit an ambient proxy.
@@ -346,7 +390,7 @@ def curl_command(config: dict, extra: list[str] | None = None, prefix: list[str]
     else:
         command.extend(["--proxy", "", "--noproxy", "*"])
     command.extend(extra or [])
-    command.append(config["probe_url"])
+    command.append(f'{config["probe_url"]}?bytes={config["bulk_bytes"]}')
     return command
 
 
@@ -474,13 +518,12 @@ def aggregate_variants(profile: str, variants: list[dict], refs: list[str] | Non
         if matching:
             best = min(matching, key=lambda item: item.get("duration_ms") or sys.maxsize)
             return {**process_result(profile, best), "variants": evidence}
-    if variants and all(item["verdict"] == "blocked" for item in variants):
-        best = min(variants, key=lambda item: item.get("duration_ms") or sys.maxsize)
-        return {**process_result(profile, best), "variants": evidence}
-    for verdict in ("error", "unknown", "blocked"):
+    for verdict in FAILURE_ORDER:
         matching = [item for item in variants if item["verdict"] == verdict]
         if matching:
-            return {**process_result(profile, matching[0]), "variants": evidence}
+            first = (min(matching, key=lambda item: item.get("duration_ms") or sys.maxsize)
+                     if verdict in BLOCKED else matching[0])
+            return {**process_result(profile, first), "variants": evidence}
     return {
         **process_result(profile, {"verdict": "error", "duration_ms": None, "error_kind": "no_variants"}),
         "variants": evidence,
@@ -561,7 +604,7 @@ def probe_runtime_profiles(runtime: str, settings: dict, config: dict, control_a
                 for result in variants
             ]
             for index, result in enumerate(variants):
-                if not control_alive and result["verdict"] == "blocked":
+                if not control_alive and result["verdict"] in BLOCKED:
                     variants[index] = {
                         **result,
                         "verdict": "unknown",
@@ -576,7 +619,7 @@ def probe_runtime_profiles(runtime: str, settings: dict, config: dict, control_a
         if process.poll() is None:
             return [process_result(profile, {"verdict": "error", "duration_ms": None,
                                              "error_kind": "cleanup"}) for profile in sorted(profile_ports)]
-        if any(item["verdict"] == "blocked" for item in results):
+        if any(item["verdict"] in BLOCKED for item in results):
             try:
                 if AUTH_ERROR.search(log_path.read_text(encoding="utf-8", errors="replace")):
                     results = [
@@ -590,12 +633,12 @@ def probe_runtime_profiles(runtime: str, settings: dict, config: dict, control_a
                                     "verdict": "error",
                                     "error_kind": "authentication",
                                 }
-                                if variant["verdict"] == "blocked"
+                                if variant["verdict"] in BLOCKED
                                 else variant
                                 for variant in item.get("variants") or []
                             ],
                         }
-                        if item["verdict"] == "blocked"
+                        if item["verdict"] in BLOCKED
                         else item
                         for item in results
                     ]
@@ -735,7 +778,7 @@ def probe_awg(config: dict, control_alive: bool, toolchain: dict) -> dict:
             result["fresh_handshake"] = True
             result["dns_through_tunnel"] = True
             result["authenticated_handshake"] = True
-        if not control_alive and result["verdict"] == "blocked":
+        if not control_alive and result["verdict"] in BLOCKED:
             result = {**result, "verdict": "unknown", "duration_ms": None, "error_kind": "control_unavailable"}
     except (OSError, subprocess.SubprocessError, RuntimeError, ValueError) as exc:
         result = {"verdict": "error", "duration_ms": None, "error_kind": type(exc).__name__.lower()}
@@ -795,6 +838,15 @@ def main() -> int:
         print(f"vpn-protocol-liveness: invalid config: {exc}", file=sys.stderr)
         return 2
 
+    probe_url = config.get("probe_url")
+    if (type(config.get("bulk_bytes")) is not int or not BULK_LIMITS[0] <= config["bulk_bytes"] <= BULK_LIMITS[1]
+            or config.get("expected_status") != 200 or not isinstance(probe_url, str)
+            or urlparse(probe_url).path.rsplit("/", 1)[-1] != "__throttle_probe"
+            or urlparse(probe_url).query or urlparse(probe_url).fragment):
+        print("vpn-protocol-liveness: invalid bulk probe: probe_url must be the payload origin path, "
+              "expected_status 200 and bulk_bytes within bounds", file=sys.stderr)
+        return 2
+
     try:
         validate_sing_box(config)
     except (AttributeError, TypeError, ValueError):
@@ -847,37 +899,50 @@ def main() -> int:
             print("vpn-protocol-liveness: another probe is active", file=sys.stderr)
             return 75
 
-        control = curl_probe(config)
-        control_alive = control["verdict"] in {"ok", "throttled"}
-        runtime = {}
-        if "sing_box" in config:
-            runtime["sing_box"] = command_version([engine("sing-box"), "version"])
-        if "xray" in config:
-            runtime["xray"] = xray_version()
-        if toolchain is not None:
-            runtime["awg"] = command_version([toolchain["binaries"]["awg"], "--version"])
-            runtime["awg_toolchain"] = toolchain["id"]
-        if runtime != config["expected_runtime"]:
-            profiles = error_profiles(config, "runtime_mismatch")
-        else:
-            sing_box = config.get("sing_box") or {"config": "", "profiles": {}}
-            profiles = probe_runtime_profiles("sing-box", sing_box, config, control_alive) if sing_box["profiles"] else []
-            if "xray" in config:
-                profiles.extend(probe_runtime_profiles("xray", config["xray"], config, control_alive))
-            if toolchain is not None:  # set exactly when "amneziawg" is configured (verified above)
-                profiles.append(probe_awg(config, control_alive, toolchain))
-        payload = {
-            "schema_version": 2,
-            "sentinel": config["sentinel"],
-            "observed_at": int(time.time()),
-            "control": control,
-            "profiles": profiles,
-            "runtime": runtime,
-            "provenance": config["provenance"],
-            "target_identity": config["target_identity"],
-        }
+        # Private per-run body file; curl reads it for every probe, including inside an AWG namespace.
+        body_fd, body_name = tempfile.mkstemp(prefix="vpn-liveness-bulk-")
+        try:
+            with os.fdopen(body_fd, "wb") as body:
+                body.write(bulk_payload(config["bulk_bytes"]))
+            os.chmod(body_name, 0o644)
+            config["bulk_body"] = body_name
+            payload = probe_all(config, toolchain)
+        finally:
+            Path(body_name).unlink(missing_ok=True)
         print(json.dumps(payload, sort_keys=True))
     return 0
+
+
+def probe_all(config: dict, toolchain: dict | None) -> dict:
+    control = curl_probe(config)
+    control_alive = control["verdict"] in {"ok", "throttled"}
+    runtime = {}
+    if "sing_box" in config:
+        runtime["sing_box"] = command_version([engine("sing-box"), "version"])
+    if "xray" in config:
+        runtime["xray"] = xray_version()
+    if toolchain is not None:
+        runtime["awg"] = command_version([toolchain["binaries"]["awg"], "--version"])
+        runtime["awg_toolchain"] = toolchain["id"]
+    if runtime != config["expected_runtime"]:
+        profiles = error_profiles(config, "runtime_mismatch")
+    else:
+        sing_box = config.get("sing_box") or {"config": "", "profiles": {}}
+        profiles = probe_runtime_profiles("sing-box", sing_box, config, control_alive) if sing_box["profiles"] else []
+        if "xray" in config:
+            profiles.extend(probe_runtime_profiles("xray", config["xray"], config, control_alive))
+        if toolchain is not None:  # set exactly when "amneziawg" is configured (verified above)
+            profiles.append(probe_awg(config, control_alive, toolchain))
+    return {
+        "schema_version": 2,
+        "sentinel": config["sentinel"],
+        "observed_at": int(time.time()),
+        "control": control,
+        "profiles": profiles,
+        "runtime": runtime,
+        "provenance": config["provenance"],
+        "target_identity": config["target_identity"],
+    }
 
 
 def terminate_on_signal(_signum: int, _frame: object) -> None:

@@ -768,7 +768,7 @@ def install(config_path, sid, client, registry_path, *, read_awg_stdin=False, st
             if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", user):
                 raise InstallError("unsafe-remote-user")
             _ssh(sentinel, "sudo -n true", environment, executor=executor)
-            runner_config = {"schema_version": 2, "sentinel": sid, "probe_url": config["probe_url"], "expected_status": config["expected_status"],
+            runner_config = {"schema_version": 2, "sentinel": sid, "probe_url": config["probe_url"], "expected_status": config["expected_status"], "bulk_bytes": config.get("bulk_bytes", 131072),
                              "timeout_seconds": config.get("probe_timeout_seconds", 15), "degraded_after_ms": config.get("degraded_after_ms", 3000),
                              "expected_runtime": expected, "provenance": provenance, "target_identity": target_identity, **profiles["runtime"]}
             metadata = {"generation_id": generation, "required_profiles": required, "ssh_user": user,
