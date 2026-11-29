@@ -39,12 +39,13 @@ Store these four secrets on the `ci-real-deploy` environment, not at repository 
   "reality_target": "target.example.test:443",
   "reality_server_name": "target.example.test",
   "probe_url": "https://probe.example.test/204",
+  "bulk_probe_url": "https://payload.example.test/__throttle_probe",
   "recovery_age_recipient": "<operator-age-public-recipient>",
   "research": {}
 }
 ```
 
-Use real minimal cloud templates, an owned REALITY endpoint that accepts the configured TLS name, and an owned HTTPS probe returning status 204. The recovery recipient is an operator-held age public key; its private key never enters CI. The Tailnet policy must already allow ordinary OpenSSH from the CI controller's tag to the guest's tag. The OAuth client's tag ownership must permit issuing that tag and preauthorizing ephemeral devices. Neither CI nor the bootstrap controller edits ACLs, approves arbitrary devices or uses Tailscale SSH.
+Use real minimal cloud templates, an owned REALITY endpoint that accepts the configured TLS name, and an owned HTTPS probe returning status 204 (the watchdog canary), and `bulk_probe_url`: an owned `scripts/serve-payload-probe.py` origin at the exact path `/__throttle_probe` for the liveness sentinel's bulk round trip. The recovery recipient is an operator-held age public key; its private key never enters CI. The Tailnet policy must already allow ordinary OpenSSH from the CI controller's tag to the guest's tag. The OAuth client's tag ownership must permit issuing that tag and preauthorizing ephemeral devices. Neither CI nor the bootstrap controller edits ACLs, approves arbitrary devices or uses Tailscale SSH.
 
 P4 requires `research.dns_morph_bridge` with a real HTTPS `binary_url` and its reviewed `binary_sha256`; there is no public upstream daemon release. P5 requires `research.hysteria_realm` with reviewed `linux_amd64_sha256` and `linux_arm64_sha256` for the role's pinned release. These prerequisites are checked before provision. Both still prove P0 through the canonical sentinel; their additional service checks are not P4/P5 client-path acceptance. The disposable `vpn-ci-p0p4` profile explicitly sets `dns_morph_bridge_allow_echo_only: true`. Its empty endpoint checks configuration and process state only. Ordinary DNS-Morph profiles require a data-plane endpoint and retain the default `false` echo selector. Neither the CI service check nor Molecule's shell stub proves a DNS-Morph handshake or forwarding.
 

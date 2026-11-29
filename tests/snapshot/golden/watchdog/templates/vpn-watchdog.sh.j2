@@ -204,6 +204,7 @@ reality_bulk_round_trip() {
   body="$(mktemp)"
   if ! "$WATCHDOG_BULK_BODY_BIN" "$XRAY_REALITY_PROBE_BULK_BYTES" > "$body"; then
     rm -f "$body"
+    probe_results+=("INFO  bulk canary body unavailable; reality_probe_bulk_bytes must be 65536..262144")
     return 1
   fi
   # curl prints the write-out on failure too, so a stall still reports the bytes that moved.

@@ -31,13 +31,18 @@ from uuid import uuid4
 DEFAULT_CONFIG = Path("/etc/vpn-liveness/config.json")
 DEFAULT_LOCK = Path("/run/lock/vpn-protocol-liveness.lock")
 TIMEOUT_CODE = 28
-# Receive failure, empty reply, TLS failure, and a body that ended before its length: the flow was torn
-# down by a reset or a close, unlike a timeout where it went silent.
-RESET_CODES = {18, 35, 52, 56}
+# Partial body, TLS failure, empty reply, send and receive failure, HTTP/2 framing and stream errors: the
+# flow was torn down by a reset or a close, unlike a timeout where it went silent.
+RESET_CODES = {16, 18, 35, 52, 55, 56, 92}
+# Connect failure, and the local SOCKS client reporting that its outbound could not connect.
+CONNECT_CODES = {7, 97}
 # Network verdicts that prove the path does not deliver. stalled: bytes moved after the handshake, then the
 # flow went silent (the post-handshake cut); reset: the flow was torn down; blocked: nothing moved.
 BLOCKED = {"stalled", "reset", "blocked"}
 FAILURE_ORDER = ("error", "unknown", "stalled", "reset", "blocked")
+# A stalled control still proves the vantage reaches the internet: a cut that also stalls the direct bulk
+# control must keep the profiles' delivery failures, not turn them into indeterminate evidence.
+CONTROL_REACHED = {"ok", "throttled", "stalled"}
 PAYLOAD_PREFIX = b"vpn-deploy-payload-v1:"
 BULK_LIMITS = (65536, 262144)
 AUTH_ERROR = re.compile(r"auth|credential|invalid user|rejected|bad certificate", re.IGNORECASE)
@@ -345,21 +350,20 @@ def classify_curl(result: subprocess.CompletedProcess[str], config: dict) -> dic
         return {"verdict": "blocked", "duration_ms": duration_ms, "error_kind": "policy_refused", "payload_transport": "tcp-https"}
     if AUTH_ERROR.search("\n".join(line for line in lines if not line.startswith(CURL_TRACE_PREFIXES))):
         return {"verdict": "error", "duration_ms": duration_ms, "error_kind": "authentication", "payload_transport": "tcp-https"}
-    if result.returncode == TIMEOUT_CODE and received:
-        # The response started, so the request went through; the download then went silent.
+    if result.returncode == TIMEOUT_CODE and (received or status):
+        # The origin answers only after it read the whole upload: any response means the download went silent.
         return {"verdict": "stalled", "duration_ms": duration_ms, "error_kind": "post_handshake_stall",
                 "stall_direction": "download", "payload_transport": "tcp-https", **moved}
     if result.returncode == TIMEOUT_CODE and sent:
-        # Some request bytes left, no response byte came back. Through a local proxy curl counts bytes the
-        # proxy accepted, so this marks an upload stall without proving where the upload stopped.
+        # Request bytes left and no response came back. Through a local proxy curl counts bytes the proxy
+        # accepted, so this marks an upload stall without proving where the upload stopped.
         return {"verdict": "stalled", "duration_ms": duration_ms, "error_kind": "post_handshake_stall",
                 "stall_direction": "upload", "payload_transport": "tcp-https", **moved}
     if result.returncode in RESET_CODES:
         return {"verdict": "reset", "duration_ms": duration_ms, "error_kind": "connection_reset",
                 "payload_transport": "tcp-https", **moved}
-    if result.returncode in {7, TIMEOUT_CODE}:
-        return {"verdict": "blocked", "duration_ms": duration_ms,
-                "error_kind": "timeout" if result.returncode == TIMEOUT_CODE else "network",
+    if result.returncode in CONNECT_CODES | {TIMEOUT_CODE}:
+        return {"verdict": "blocked", "duration_ms": duration_ms, "error_kind": "network",
                 "payload_transport": "tcp-https", **moved}
     return {"verdict": "error", "duration_ms": duration_ms, "error_kind": "unexpected_response",
             "payload_transport": "tcp-https", **moved}
@@ -841,7 +845,7 @@ def main() -> int:
     probe_url = config.get("probe_url")
     if (type(config.get("bulk_bytes")) is not int or not BULK_LIMITS[0] <= config["bulk_bytes"] <= BULK_LIMITS[1]
             or config.get("expected_status") != 200 or not isinstance(probe_url, str)
-            or urlparse(probe_url).path.rsplit("/", 1)[-1] != "__throttle_probe"
+            or urlparse(probe_url).path != "/__throttle_probe"
             or urlparse(probe_url).query or urlparse(probe_url).fragment):
         print("vpn-protocol-liveness: invalid bulk probe: probe_url must be the payload origin path, "
               "expected_status 200 and bulk_bytes within bounds", file=sys.stderr)
@@ -915,7 +919,7 @@ def main() -> int:
 
 def probe_all(config: dict, toolchain: dict | None) -> dict:
     control = curl_probe(config)
-    control_alive = control["verdict"] in {"ok", "throttled"}
+    control_alive = control["verdict"] in CONTROL_REACHED
     runtime = {}
     if "sing_box" in config:
         runtime["sing_box"] = command_version([engine("sing-box"), "version"])

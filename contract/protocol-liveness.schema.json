@@ -16,7 +16,7 @@
     "probe_url": {
       "description": "Operator-owned HTTPS origin path served by scripts/serve-payload-probe.py. Every probe POSTs an exact bulk_bytes body to it and must receive the same number of bytes back: a zero-body check passes during a post-handshake cut, so it is never liveness evidence.",
       "type": "string",
-      "pattern": "^https://[^?#]+/__throttle_probe$"
+      "pattern": "^https://[^/?#]+/__throttle_probe$"
     },
     "expected_status": { "const": 200 },
     "bulk_bytes": {

@@ -90,8 +90,8 @@ def _config(tmp_path: Path) -> Path:
         yaml.safe_dump(
             {
                 "schema_version": 2,
-                "probe_url": "https://probe.example/",
-                "expected_status": 204,
+                "probe_url": "https://probe.example/__throttle_probe",
+                "expected_status": 200,
                 "stale_after_seconds": 120,
                 "expected_runtime": {
                     "sing_box": "1.14.0",

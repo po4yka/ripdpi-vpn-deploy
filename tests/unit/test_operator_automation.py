@@ -396,7 +396,7 @@ if goal=='deploy':
               'state_directory': str(state), 'runtime_parent': str(runtime),
               'age_identity': str(identity), 'log_recipient': recipient, 'nodes': [],
               'liveness_config': str(kit / 'liveness.yml'), 'liveness_inputs': []}
-    live = {'schema_version': 2, 'probe_url': 'https://probe.example.org/check', 'expected_status': 204,
+    live = {'schema_version': 2, 'probe_url': 'https://probe.example.org/__throttle_probe', 'expected_status': 200,
             'expected_runtime': {'awg': '1.0.0', 'awg_toolchain': 'a' * 64},
             'policies': [{'id': 'udp', 'required_profiles': ['p2-amneziawg'], 'min_failed_vantages': 1}],
             'sentinels': []}

@@ -1227,11 +1227,16 @@ BULK = {"expected_status": 200, "degraded_after_ms": 3000, "bulk_bytes": 131072}
                  id="timeout-after-one-record-is-a-download-stall"),
     pytest.param(28, "000 15.0 0 32768", {"verdict": "stalled", "stall_direction": "upload", "bulk_bytes_sent": 32768},
                  id="timeout-with-partial-upload-is-an-upload-stall"),
-    pytest.param(28, "000 15.0 0 0", {"verdict": "blocked", "error_kind": "timeout"}, id="timeout-with-zero-bytes"),
+    pytest.param(28, "000 15.0 0 0", {"verdict": "blocked", "error_kind": "network"}, id="timeout-with-zero-bytes"),
     pytest.param(56, "200 1.2 16384 131072", {"verdict": "reset", "error_kind": "connection_reset",
                                               "bulk_bytes_received": 16384}, id="reset-mid-body"),
     pytest.param(18, "200 1.2 20000 131072", {"verdict": "reset", "error_kind": "connection_reset"}, id="early-close"),
     pytest.param(7, "000 0.1 0 0", {"verdict": "blocked", "error_kind": "network"}, id="connect-failure"),
+    # The origin sends headers only after the whole upload, so headers without body bytes are a download stall.
+    pytest.param(28, "200 15.0 0 131072", {"verdict": "stalled", "stall_direction": "download"},
+                 id="headers-then-silence-is-a-download-stall"),
+    pytest.param(55, "000 2.0 0 32768", {"verdict": "reset", "error_kind": "connection_reset"}, id="send-failure-mid-upload"),
+    pytest.param(97, "000 0.2 0 0", {"verdict": "blocked", "error_kind": "network"}, id="socks-outbound-connect-failure"),
 ])
 def test_bulk_probe_separates_stall_reset_and_silence(code, stdout, expected):
     module = _sentinel_module("sentinel_bulk_classify")
@@ -1262,6 +1267,8 @@ def test_stalled_variant_with_a_blocked_one_reports_the_stall():
 
 @pytest.mark.parametrize("change", [
     {"probe_url": "https://www.gstatic.com/generate_204"},
+    # The payload origin serves only this exact path.
+    {"probe_url": "https://www.gstatic.com/prefix/__throttle_probe"},
     {"expected_status": 204},
     {"bulk_bytes": 16384},
     {"bulk_bytes": None},
