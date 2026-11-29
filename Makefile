@@ -168,8 +168,13 @@ override PAYLOAD_SCHEME_LITERAL := $(value SCHEME)
 override PAYLOAD_ECHO_PATH_LITERAL := $(value ECHO_PATH)
 override PAYLOAD_TIMEOUT_LITERAL := $(value TIMEOUT)
 override PAYLOAD_NO_STATE_LITERAL := $(value NO_STATE)
-export PAYLOAD_HOST_LITERAL PAYLOAD_PORT_LITERAL PAYLOAD_SIZES_LITERAL PAYLOAD_ASN_LITERAL PAYLOAD_SOCKS_PORT_LITERAL PAYLOAD_UPLOAD_LITERAL PAYLOAD_CA_FILE_LITERAL PAYLOAD_SCHEME_LITERAL PAYLOAD_ECHO_PATH_LITERAL PAYLOAD_TIMEOUT_LITERAL PAYLOAD_NO_STATE_LITERAL
-unexport HOST PORT SIZES ASN SOCKS_PORT UPLOAD CA_FILE SCHEME ECHO_PATH TIMEOUT NO_STATE MAKEFLAGS MFLAGS
+override PAYLOAD_CONNECTION_LITERAL := $(value CONNECTION)
+override PAYLOAD_STREAM_TOTAL_LITERAL := $(value STREAM_TOTAL)
+override PAYLOAD_STREAM_CHUNK_LITERAL := $(value STREAM_CHUNK)
+override PAYLOAD_UPLOAD_SIZES_LITERAL := $(value UPLOAD_SIZES)
+override PAYLOAD_IDLE_LITERAL := $(value IDLE)
+export PAYLOAD_HOST_LITERAL PAYLOAD_PORT_LITERAL PAYLOAD_SIZES_LITERAL PAYLOAD_ASN_LITERAL PAYLOAD_SOCKS_PORT_LITERAL PAYLOAD_UPLOAD_LITERAL PAYLOAD_CA_FILE_LITERAL PAYLOAD_SCHEME_LITERAL PAYLOAD_ECHO_PATH_LITERAL PAYLOAD_TIMEOUT_LITERAL PAYLOAD_NO_STATE_LITERAL PAYLOAD_CONNECTION_LITERAL PAYLOAD_STREAM_TOTAL_LITERAL PAYLOAD_STREAM_CHUNK_LITERAL PAYLOAD_UPLOAD_SIZES_LITERAL PAYLOAD_IDLE_LITERAL
+unexport HOST PORT SIZES ASN SOCKS_PORT UPLOAD CA_FILE SCHEME ECHO_PATH TIMEOUT NO_STATE CONNECTION STREAM_TOTAL STREAM_CHUNK UPLOAD_SIZES IDLE MAKEFLAGS MFLAGS
 MAKEOVERRIDES :=
 .PHONY: probe-payload-throttle
 probe-payload-throttle:
@@ -186,6 +191,11 @@ probe-payload-throttle:
 	  if test -n "$${PAYLOAD_ECHO_PATH_LITERAL}"; then set -- "$$@" --echo-path "$${PAYLOAD_ECHO_PATH_LITERAL}"; fi; \
 	  if test -n "$${PAYLOAD_TIMEOUT_LITERAL}"; then set -- "$$@" --timeout "$${PAYLOAD_TIMEOUT_LITERAL}"; fi; \
 	  case "$${PAYLOAD_NO_STATE_LITERAL:-0}" in 1) set -- "$$@" --no-state ;; 0) ;; *) echo "NO_STATE must be 0 or 1" >&2; exit 2 ;; esac; \
+	  case "$${PAYLOAD_CONNECTION_LITERAL:-0}" in 1) set -- "$$@" --connection-checks ;; 0) ;; *) echo "CONNECTION must be 0 or 1" >&2; exit 2 ;; esac; \
+	  if test -n "$${PAYLOAD_STREAM_TOTAL_LITERAL}"; then set -- "$$@" --stream-total "$${PAYLOAD_STREAM_TOTAL_LITERAL}"; fi; \
+	  if test -n "$${PAYLOAD_STREAM_CHUNK_LITERAL}"; then set -- "$$@" --stream-chunk "$${PAYLOAD_STREAM_CHUNK_LITERAL}"; fi; \
+	  if test -n "$${PAYLOAD_UPLOAD_SIZES_LITERAL}"; then set -- "$$@" --upload-sizes "$${PAYLOAD_UPLOAD_SIZES_LITERAL}"; fi; \
+	  if test -n "$${PAYLOAD_IDLE_LITERAL}"; then set -- "$$@" --idle "$${PAYLOAD_IDLE_LITERAL}"; fi; \
 	  exec ./scripts/probe-payload-throttle.sh "$$@"
 else ifneq ($(filter setup-yubikey,$(MAKECMDGOALS)),)
 ifneq ($(MAKECMDGOALS),setup-yubikey)
@@ -984,7 +994,7 @@ help:
 	@echo "  xray-diagnostics           Fresh redacted Xray counters via local StatsService"
 	@echo "  tspu-canary                Daily DPI rule-drift probes (in-cohort box)"
 	@echo "  test-tls-policing HOST=…   Probe the ~12-concurrent-TLS policing rule"
-	@echo "  probe-payload-throttle HOST=… Probe per-ASN ~16 KiB payload throttling"
+	@echo "  probe-payload-throttle HOST=… Probe per-ASN ~16 KiB payload throttling (CONNECTION=1: per-connection cuts)"
 	@echo "  snell-refinement BUNDLE=… CONFIG=… VANTAGE=…  Run staged Snell refinement matrix"
 	@echo "  fleet-status [HOSTS=…]     Strict inventory observations; client health remains separate"
 	@echo "  install-operator-crons     Wire all of the above into crontab as a managed block"

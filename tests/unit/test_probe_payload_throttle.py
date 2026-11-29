@@ -278,7 +278,7 @@ def test_one_mib_verified_tls_download_upload_through_explicit_socks(tmp_path):
 @pytest.mark.parametrize("size", [1, 32768, 262144, 1048576])
 def test_head_returns_exact_object_metadata_without_body(size):
     with origin() as port, socket.create_connection(("127.0.0.1", port), timeout=2) as connection:
-        connection.sendall(f"HEAD /__throttle_probe?bytes={size} HTTP/1.1\r\nHost: localhost\r\n\r\n".encode())
+        connection.sendall(f"HEAD /__throttle_probe?bytes={size} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n".encode())
         wire = bytearray()
         while chunk := connection.recv(4096):
             wire.extend(chunk)
@@ -519,3 +519,147 @@ def test_injected_curl_exit_classification(tmp_path, monkeypatch, exit_code, err
         assert cliff["verdict"] == "error"
         assert cliff["error_kind"] == error_kind
         assert cliff["threshold_bytes"] is None
+
+
+@contextmanager
+def cutting_origin(down=None, up=None, end="silence", idle_cut=False):
+    """Raw HTTP/1.1 origin that stops answering after a per-connection byte count.
+
+    down/up count cumulative bytes this server sent/received on one connection;
+    idle_cut stops answering when a connection pauses between requests.
+    """
+    listener = socket.create_server(("127.0.0.1", 0))
+    release = threading.Event()
+
+    def cut(connection):
+        if end == "silence":
+            release.wait(5)
+        elif end == "rst":
+            connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, b"\x01\x00\x00\x00\x00\x00\x00\x00")
+
+    def serve(connection):
+        sent = got = 0
+        buffer = b""
+        with connection:
+            while True:
+                connection.settimeout(0.5 if idle_cut and sent else 10)
+                while b"\r\n\r\n" not in buffer:
+                    try:
+                        chunk = connection.recv(4096)
+                    except TimeoutError:
+                        return cut(connection)
+                    if not chunk:
+                        return
+                    got += len(chunk)
+                    buffer += chunk
+                    if up is not None and got >= up:
+                        return cut(connection)
+                head, _, buffer = buffer.partition(b"\r\n\r\n")
+                size = int(head.split(b"bytes=")[1].split()[0])
+                length = int(head.lower().split(b"content-length:")[1].split()[0]) if b"content-length:" in head.lower() else 0
+                while len(buffer) < length:
+                    chunk = connection.recv(65536)
+                    if not chunk:
+                        return
+                    got += len(chunk)
+                    buffer += chunk
+                    if up is not None and got >= up:
+                        return cut(connection)
+                buffer = buffer[length:]
+                response = b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % size + probe.payload(size)
+                allowed = len(response) if down is None else down - sent
+                connection.sendall(response[:allowed])
+                sent += min(allowed, len(response))
+                if allowed < len(response):
+                    return cut(connection)
+
+    def accept():
+        while True:
+            try:
+                connection, _ = listener.accept()
+            except OSError:
+                return
+            threading.Thread(target=serve, args=(connection,), daemon=True).start()
+
+    threading.Thread(target=accept, daemon=True).start()
+    try:
+        yield listener.getsockname()[1]
+    finally:
+        release.set()
+        listener.close()
+
+
+def steps(result):
+    return {row["mode"] if row["mode"] != "upload" else f"upload-{row['bytes']}": row for row in result["connection"]["steps"]}
+
+
+def test_connection_checks_pass_against_the_real_canary(tmp_path):
+    with origin() as port:
+        result = run_probe(tmp_path, port, "--sizes", "1024", "--connection-checks", "--idle", "1", "--timeout", "2")
+    assert result["connection"]["verdict"] == "ok"
+    rows = steps(result)
+    assert set(rows) == {"reuse", "fresh", "upload-20480", "upload-65536", "idle-resume"}
+    assert all(row["completed"] and row["end"] is None and row["stall_bytes"] is None for row in rows.values())
+    assert rows["reuse"]["requests"] == rows["fresh"]["requests"] == 12
+
+
+@pytest.mark.parametrize("end", ["silence", "fin", "rst"])
+def test_reused_connection_stalls_at_cumulative_byte_while_fresh_connections_pass(tmp_path, end):
+    with cutting_origin(down=20000, end=end) as port:
+        result = run_probe(tmp_path, port, "--sizes", "1024", "--connection-checks", "--upload-sizes", "4096",
+                           "--idle", "1", "--timeout", "1")
+    rows = steps(result)
+    assert result["connection"]["verdict"] == "per-connection-cut"
+    assert rows["fresh"]["completed"] and rows["fresh"]["requests"] == 12
+    assert rows["upload-4096"]["completed"] and rows["idle-resume"]["completed"]
+    assert not rows["reuse"]["completed"] and rows["reuse"]["direction"] == "download"
+    assert rows["reuse"]["end"] == end
+    assert 0 < rows["reuse"]["requests"] < 12
+    if end != "rst":  # a reset may discard bytes still queued at the client
+        assert rows["reuse"]["stall_bytes"] == 20000
+
+
+@pytest.mark.parametrize("end", ["silence", "fin"])
+def test_large_upload_without_reply_reports_upload_direction(tmp_path, end):
+    with cutting_origin(up=20000, end=end) as port:
+        result = run_probe(tmp_path, port, "--sizes", "1024", "--connection-checks", "--upload-sizes", "1024,20480",
+                           "--idle", "1", "--timeout", "1")
+    rows = steps(result)
+    assert result["connection"]["verdict"] == "failed"
+    assert rows["upload-1024"]["completed"] and rows["reuse"]["completed"] and rows["fresh"]["completed"]
+    assert not rows["upload-20480"]["completed"]
+    assert rows["upload-20480"]["direction"] == "upload" and rows["upload-20480"]["end"] == end
+    assert rows["upload-20480"]["stall_bytes"] >= 20480
+
+
+def test_idle_then_resume_reports_the_resume_phase(tmp_path):
+    with cutting_origin(idle_cut=True) as port:
+        result = run_probe(tmp_path, port, "--sizes", "1024", "--connection-checks", "--upload-sizes", "1024",
+                           "--idle", "1", "--timeout", "1")
+    rows = steps(result)
+    assert rows["reuse"]["completed"] and rows["fresh"]["completed"]
+    row = rows["idle-resume"]
+    assert not row["completed"] and row["phase"] == "resume" and row["end"] == "silence"
+    assert row["stall_bytes"] > 8192  # the first chunk plus its headers arrived before the pause
+
+
+def test_keepalive_refusal_is_not_reported_as_a_cut(tmp_path):
+    class Closing(canary.Handler):
+        def send_header(self, name, value):
+            super().send_header(name, value)
+            if name == "Content-Length":
+                super().send_header("Connection", "close")
+
+    with origin(Closing) as port:
+        result = run_probe(tmp_path, port, "--sizes", "1024", "--connection-checks", "--idle", "1", "--timeout", "2")
+    row = steps(result)["reuse"]
+    assert not row["completed"] and row["error_kind"] == "no-keepalive" and row["end"] is None
+
+
+@pytest.mark.parametrize("args", [["--stream-chunk", "200", "--stream-total", "100"], ["--stream-chunk", "1", "--stream-total", "257"],
+                                  ["--idle", "0"], ["--idle", "61"], ["--upload-sizes", "20480,1024"]])
+def test_invalid_connection_inputs_before_network(tmp_path, args):
+    handler = type("Response", (Fault,), {"requests": []})
+    with origin(handler) as port:
+        result = run_probe(tmp_path, port, "--connection-checks", *args)
+    assert result["verdict"] == "error" and handler.requests == []

@@ -12,7 +12,7 @@ Run the bounded stdlib canary on loopback:
 python3 scripts/serve-payload-probe.py --host 127.0.0.1 --port 8080
 ```
 
-Place `/__throttle_probe` behind an existing operator-owned HTTPS reverse proxy, forwarding query strings and POST bodies unchanged. Disable response compression and caching for that route; retain ordinary TLS verification and bounded request sizes/deadlines. The canary serves GET `?bytes=N` and HEAD with the same exact Content-Length and no response body. POST requires `Content-Length: N` and the canonical N-byte request body, then returns the same bytes. It rejects chunked uploads, invalid sizes and incorrect content. Each connection has a 10-second total deadline, closes after the response, and four bounded workers permit concurrent body and latency controls without serializing them. The default loopback bind is not public TLS termination.
+Place `/__throttle_probe` behind an existing operator-owned HTTPS reverse proxy, forwarding query strings and POST bodies unchanged. Disable response compression and caching for that route; retain ordinary TLS verification and bounded request sizes/deadlines. The canary serves GET `?bytes=N` and HEAD with the same exact Content-Length and no response body. POST requires `Content-Length: N` and the canonical N-byte request body, then returns the same bytes. It rejects chunked uploads, invalid sizes and incorrect content. Each request has a 10-second deadline. A connection stays open for the next request (keep-alive) until the client sends `Connection: close`, 256 requests are served, or a read is idle for 10 seconds. Four bounded workers permit concurrent body and latency controls without serializing them. The default loopback bind is not public TLS termination.
 
 Canonical content is the first N bytes of concatenated SHA256 digests of ASCII `vpn-deploy-payload-v1:` followed by an unsigned eight-byte big-endian counter starting at zero. Supported N is 1..1048576. Both sides compute this content independently; response headers are not evidence of body integrity.
 
@@ -32,11 +32,30 @@ scripts/probe-payload-throttle.sh --host control.example --asn AS64500 \
   --sizes 1024,4096,16384,32768,65536 --socks-port 1080 --upload
 ```
 
-`make probe-payload-throttle` takes `HOST` (required) and the optional variables `PORT`, `SIZES`, `ASN`, `SOCKS_PORT`, `UPLOAD` (`0` or `1`), `CA_FILE`, `SCHEME`, `ECHO_PATH`, `TIMEOUT` and `NO_STATE`. They map to the script flags of the same names.
+`make probe-payload-throttle` takes `HOST` (required) and the optional variables `PORT`, `SIZES`, `ASN`, `SOCKS_PORT`, `UPLOAD` (`0` or `1`), `CA_FILE`, `SCHEME`, `ECHO_PATH`, `TIMEOUT`, `NO_STATE`, and the connection-check variables `CONNECTION`, `STREAM_TOTAL`, `STREAM_CHUNK`, `UPLOAD_SIZES` and `IDLE`. They map to the script flags of the same names.
 
 `--socks-port` selects a loopback SOCKS5 endpoint and resolves the origin name through SOCKS. It requires `--asn` so metadata lookup cannot issue direct DNS/whois traffic. Failure never retries directly. Without it, curl explicitly uses the current direct/TUN route. The probe ignores ambient proxy variables, `NO_PROXY` and `.curlrc`; it never follows redirects. HTTPS is the default; `--ca-file` selects an explicit owned CA when needed. `--scheme http` is for local endpoint testing and does not provide authenticated origin identity.
 
 `--upload` adds a POST at every size through the same selected path and verifies the echoed body. `--timeout` bounds each transfer (1..30 seconds, default 15). The ladder must contain 1..16 unique ascending sizes, each at most 1048576 bytes. Downloads are capped independently of Content-Length. Total worst-case transfer time is the number of steps times the timeout, doubled with upload. Optional ASN lookup has a separate 10-second budget; `--asn AS<number>` avoids it.
+
+## Per-connection byte cuts
+
+The size ladder opens a new connection for each size, so it cannot find a cut that depends on the bytes already moved on one connection. Add `CONNECTION=1` (flag `--connection-checks`) to run these steps after the ladder, with the same path, TLS and SOCKS settings:
+
+- `reuse`: `--stream-total` bytes (default 98304) in chunks of `--stream-chunk` bytes (default 8192) on ONE keep-alive connection, as sequential requests.
+- `fresh`: the same total in the same chunks, but each chunk on a NEW connection. Each fresh connection stays below 16384 bytes.
+- `upload`: one exact POST for each size in `--upload-sizes` (default 20480,65536), each on a new connection. Sizes above 16384 test the client-to-server direction.
+- `idle-resume`: on one connection, one chunk, then `--idle` seconds of silence (1..60, default 3), then one more chunk.
+
+Every step checks status 200, the exact length and the canonical bytes. Keep the chunk below 16384 bytes and the total above it. The origin closes a connection that is idle for 10 seconds, so a longer `--idle` tests the origin, not the path.
+
+The JSON gets a `connection` object with `verdict` and `steps`. Each step has `mode`, `direction` (`download` or `upload`), `completed`, `end` and `stall_bytes`. When a step does not complete, `end` is `silence` (no data until `--timeout`), `rst` (connection reset) or `fin` (orderly close), and `stall_bytes` is the position of the stop. For a download it is the cumulative application bytes received on that connection, including HTTP headers. For an upload it is the bytes given to the TCP stack, because the client cannot see how many bytes the server received. A step can also carry `error_kind` (`payload-mismatch`, `unexpected-response` or `no-keepalive`) instead of `end`. `idle-resume` adds `phase` (`idle` or `resume`) to show where it stopped.
+
+- `ok`: every step completed.
+- `per-connection-cut`: `reuse` failed and `fresh` completed. This is the signature of a byte counter on one connection: many short connections pass, one long connection stops at about the same `stall_bytes`.
+- `failed`: any other failure. Read the steps: a failed `upload` with passing `reuse` shows a cut that acts client-to-server; a failed `idle-resume` shows a cut after idle time.
+
+The connection verdict is separate from the main `verdict`. Origin faults can look the same, so repeat the run and compare a second owned origin before you conclude anything.
 
 ## Results and limits
 
