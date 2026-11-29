@@ -82,7 +82,9 @@
           - _egress_proxy_log.stdout_lines | select('search', ' example.com 403 .* TCP_DENIED') | list | length >= 1
           - _egress_proxy_log.stdout_lines | select('search', ' 198.51.100.7 403 .* TCP_DENIED') | list | length == 1
           - _egress_proxy_log.stdout_lines | select('search', ' github.com 403 .* TCP_DENIED') | list | length == 1
-          - _egress_proxy_log.stdout_lines | select('search', ' api.upcloud.com (200|502|503) [0-9]+ (?!TCP_DENIED)[A-Z_]+') | list | length >= 1
+          - >-
+            _egress_proxy_log.stdout_lines | select('search', ' api.upcloud.com (200|502|503) [0-9]+ (?!TCP_DENIED)[A-Z_]+')
+            | list | length >= 1
           - _egress_proxy_log.stdout_lines | select('search', ' api.vultr.com 403 .* TCP_DENIED') | list | length >= 1
 
     - name: Enumerate sockets that squid owns
@@ -171,14 +173,18 @@
 
     - name: Assert the exposure score stays at or below the floor
       vars:
-        _score: "{{ _egress_proxy_security.stdout | regex_search('Overall exposure level for squid.service: ([0-9.]+)', '\\1') | first | float }}"
+        _score: >-
+          {{ _egress_proxy_security.stdout | regex_search('Overall exposure level for squid.service: ([0-9.]+)', '\1')
+          | first | float }}
       ansible.builtin.assert:
         that:
           - _score | float <= egress_proxy_exposure_floor | float
         success_msg: "exposure {{ _score }} <= {{ egress_proxy_exposure_floor }}"
 
     - name: Read effective unit properties and the unit text
-      ansible.builtin.command: systemctl show squid.service -p User -p NoNewPrivileges -p ProtectSystem -p CapabilityBoundingSet -p Restart -p PIDFile
+      ansible.builtin.command: >-
+        systemctl show squid.service -p User -p NoNewPrivileges -p ProtectSystem
+        -p CapabilityBoundingSet -p Restart -p PIDFile
       register: _egress_proxy_unit
       changed_when: false
 

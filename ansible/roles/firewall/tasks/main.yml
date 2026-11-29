@@ -200,7 +200,9 @@
   ansible.builtin.assert:
     that:
       - firewall_tailnet_extra_tcp_ports is sequence and firewall_tailnet_extra_tcp_ports is not string
-      - firewall_tailnet_extra_tcp_ports | select('integer') | reject('boolean') | list | length == firewall_tailnet_extra_tcp_ports | length
+      - >-
+        firewall_tailnet_extra_tcp_ports | select('integer') | reject('boolean') | list | length
+        == firewall_tailnet_extra_tcp_ports | length
       - firewall_tailnet_extra_tcp_ports | select('lt', 1) | list | length == 0
       - firewall_tailnet_extra_tcp_ports | select('gt', 65535) | list | length == 0
       - firewall_tailnet_extra_tcp_ports | unique | list | length == firewall_tailnet_extra_tcp_ports | length
