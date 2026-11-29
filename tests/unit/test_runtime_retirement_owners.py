@@ -84,11 +84,11 @@ def test_absent_producer_file_needs_no_removed_account(authority, monkeypatch):
 
 
 @pytest.mark.parametrize("custom", [False, True])
-@pytest.mark.parametrize("role,filename", [
-    ("monitoring", "vpn_xray.prom"),
-    ("honeypot", "vpn_honeypot.prom"),
+@pytest.mark.parametrize("role,filenames", [
+    ("monitoring", ("vpn_xray.prom", "vpn_tcp_stall.prom")),
+    ("honeypot", ("vpn_honeypot.prom",)),
 ])
-def test_consumers_expand_their_actual_metric_writer(tmp_path, role, filename, custom):
+def test_consumers_expand_their_actual_metric_writer(tmp_path, role, filenames, custom):
     """Ansible must expand owner-map keys before the validator checks paths."""
     import yaml
 
@@ -107,7 +107,7 @@ def test_consumers_expand_their_actual_metric_writer(tmp_path, role, filename, c
                      if task["name"] == "Validate complete declared runtime authority before stopping units")
     play = [{
         "hosts": "localhost", "connection": "local", "gather_facts": False, "become": False,
-        "vars": {**defaults, **retire["vars"], "expected_owners": {f"{directory}/{filename}": account},
+        "vars": {**defaults, **retire["vars"], "expected_owners": {f"{directory}/{filename}": account for filename in filenames},
                  "ansible_python_interpreter": sys.executable},
         "tasks": [
             {"name": "Evaluate the real validator request", "ansible.builtin.set_fact": {
