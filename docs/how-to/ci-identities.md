@@ -29,6 +29,7 @@ Provider token names are `HCLOUD_TOKEN`, `UPCLOUD_TOKEN`, `VULTR_API_KEY`, `SCW_
 - preview environments run no mutating command (`make apply`, `deploy*`, `rotate-*`, `issue-*`, `tofu apply`, `sops` writes and similar);
 - a `pull_request_target` job checks out the pull request head only into a separate directory and runs the `--pr` classifier before its first secret;
 - `secrets: inherit`, the whole `secrets` context and dynamic environment names are refused;
+- a `tailscale/github-action` join passes `--accept-routes` in `args` exactly when it joins as `tag:ci-deploy`, so deploy runners reach node public SSH through the egress node's `/32` subnet routes and no other runner takes routes;
 - each environment secret has a `catalog.json` entry with `authority: gh-environment`, `environment`, `secret`, `scope`, `expires_at` and `revoke_procedure`.
 
 With `--public-repo <public checkout>` it also refuses an `upstream.lock` revision that `origin/main` of the public repository does not contain.
