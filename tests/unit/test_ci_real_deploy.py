@@ -31,7 +31,8 @@ def config():
         "debian13": "00112233-4455-4677-8899-aabbccddeeff",
         "ubuntu2404": "00112233-4455-4677-8899-aabbccddee00",
     }, "reality_target": "example.test:443", "reality_server_name": "example.test",
-        "probe_url": "https://example.test/204", "recovery_age_recipient": "age1" + "a" * 58,
+        "probe_url": "https://example.test/204",
+        "bulk_probe_url": "https://example.test/__throttle_probe", "recovery_age_recipient": "age1" + "a" * 58,
         "research": {"dns_morph_bridge": {"binary_url": "https://example.test/bridge", "binary_sha256": "a" * 64},
                      "hysteria_realm": {"linux_amd64_sha256": "b" * 64, "linux_arm64_sha256": "c" * 64}}}
 

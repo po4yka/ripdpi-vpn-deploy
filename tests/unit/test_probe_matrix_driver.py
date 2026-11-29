@@ -38,6 +38,16 @@ def https_control(tmp_path: Path, monkeypatch):
             self.send_response(204)
             self.end_headers()
 
+        def do_POST(self):  # noqa: N802 - stdlib callback name
+            # The sentinel's bulk round trip: the payload origin returns as many bytes as it read.
+            requests.append(self.path.split("?", 1)[0])
+            size = int(self.headers["Content-Length"])
+            self.rfile.read(size)
+            self.send_response(200)
+            self.send_header("Content-Length", str(size))
+            self.end_headers()
+            self.wfile.write(b"\0" * size)
+
         def log_message(self, _format, *_args):
             return
 
@@ -66,7 +76,7 @@ def https_control(tmp_path: Path, monkeypatch):
 
 
 @pytest.fixture(params=["matrix", "sentinel", "sentinel-parallel"])
-def real_curl_probe(request):
+def real_curl_probe(request, tmp_path):
     name = request.param
     path = DRIVER if name == "matrix" else REPO_ROOT / "scripts" / "vpn-protocol-liveness.py"
     spec = importlib.util.spec_from_file_location("loopback_probe", path)
@@ -76,7 +86,11 @@ def real_curl_probe(request):
     def run(control, port=None):
         if name == "matrix":
             return module.curl_probe({"control": control}, proxy_port=port)
-        config = {**control, "probe_url": control["url"]}
+        body = tmp_path / "bulk-body"
+        body.write_bytes(module.bulk_payload(65536))
+        # The fixture answers the matrix GET with 204 and the sentinel bulk POST with 200.
+        config = {**control, "probe_url": control["url"], "bulk_bytes": 65536, "bulk_body": str(body),
+                  "expected_status": 200 if control["expected_status"] == 204 else 299}
         extra = ["--socks5-hostname", f"127.0.0.1:{port}"] if port is not None else []
         if name == "sentinel-parallel":
             return module.parallel_curl_probes(config, [extra])[0]

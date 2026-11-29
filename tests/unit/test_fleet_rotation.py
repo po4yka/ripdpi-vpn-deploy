@@ -271,7 +271,7 @@ def liveness(rotation, tmp_path, monkeypatch):
     target = {"inventory_alias": "node-c", "public_service_address_sha256":
               hashlib.sha256(b"192.0.2.9").hexdigest(), "deployable_digest": "f" * 64,
               "applied_at": 1_700_000_000}
-    config = {"schema_version": 2, "probe_url": "https://probe.example.org/check", "expected_status": 204,
+    config = {"schema_version": 2, "probe_url": "https://probe.example.org/__throttle_probe", "expected_status": 200,
               "expected_runtime": {"awg": "1.0.0", "awg_toolchain": "a" * 64},
               "policies": [{"id": "udp", "required_profiles": ["p2-amneziawg"], "min_failed_vantages": 1}],
               "sentinels": [{"id": "witness", "ssh_target": "sentinel-a", "vantage": "external",

@@ -202,7 +202,7 @@ def test_actual_consumed_top_level_awg_view_cannot_hide_behind_valid_instance(tm
 @pytest.mark.parametrize(("failed_seeds", "message"), (
     (TEST_SEEDS[:2], "two independent filtered-side vantages failed the /24 block of a node; recreate the node"),
     (TEST_SEEDS[:1], "one filtered-side vantage failed a node address"),
-    ((), "no fresh filtered-side TCP and TLS result"),
+    ((), "no fresh filtered-side TCP, TLS and bulk result"),
 ))
 def test_refused_node_address_never_appears_in_a_bundle(tmp_path, failed_seeds, message):
     test_bundle_uses_feature_host_and_emits_ingress_topology(tmp_path, "upcloud:p0,vultr:p2", "p0,p2", 0)

@@ -29,7 +29,7 @@ import tofu_state
 ROOT = Path(__file__).resolve().parents[1]
 PROFILES = tuple(name.removeprefix("ci-") for name in CI_PROFILES)
 CONFIG_FIELDS = {"tailnet", "tag", "templates", "reality_target", "reality_server_name",
-                 "probe_url", "recovery_age_recipient", "research"}
+                 "probe_url", "bulk_probe_url", "recovery_age_recipient", "research"}
 
 
 class DeploymentError(ValueError):
@@ -63,6 +63,8 @@ def validate_config(value, distro, profile):
     if (not re.fullmatch(r"[A-Za-z0-9.-]+:[1-9][0-9]{0,4}", value["reality_target"])
             or not re.fullmatch(r"[A-Za-z0-9.-]+", value["reality_server_name"])
             or not value["probe_url"].startswith("https://")
+            # Liveness needs a payload origin: a zero-body canary passes during a post-handshake cut.
+            or not re.fullmatch(r"https://[^/?#]+/__throttle_probe", value["bulk_probe_url"])
             or not re.fullmatch(r"age1[0-9a-z]{58}", value["recovery_age_recipient"])):
         raise DeploymentError("ci-endpoint-configuration-invalid")
     if profile == "p0p4":
@@ -100,7 +102,7 @@ def promotion_intent(work, config, profile, environment, alias, address, digest)
     runtime = {"sing_box": "1.14.3"} if "p2-hysteria2" in required else {}
     if "p0-reality" in required or "p1-xhttp" in required:
         runtime["xray"] = "26.10.31"
-    liveness = {"schema_version": 2, "probe_url": config["probe_url"], "expected_status": 204,
+    liveness = {"schema_version": 2, "probe_url": config["bulk_probe_url"], "expected_status": 200,
                 "expected_runtime": runtime,
                 "policies": [{"id": "ci-profile", "required_profiles": required, "min_failed_vantages": 1}],
                 "sentinels": [{"id": "ci-sentinel", "ssh_target": "ci-liveness", "policy": "ci-profile",

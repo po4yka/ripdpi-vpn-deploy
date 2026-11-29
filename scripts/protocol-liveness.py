@@ -39,6 +39,8 @@ VERDICTS = {"ok", "throttled", "stalled", "reset", "blocked", "unknown", "error"
 ALIVE = {"ok", "throttled"}
 # Delivery failures with a healthy control: a post-handshake stall, a torn-down flow, or nothing moved.
 BLOCKED = {"stalled", "reset", "blocked"}
+# A stalled bulk control still proves the vantage reaches the internet; the sentinel applies the same rule.
+CONTROL_REACHED = ALIVE | {"stalled"}
 REMOTE_COMMAND = ["sudo", "-n", "/usr/local/sbin/vpn-protocol-liveness"]
 RUNTIME_KEYS = {"sing_box", "xray", "awg", "awg_toolchain"}
 PROVENANCE_KEYS = {"controller_revision", "runner_sha256", "client_generation_id", "public_profile_digest", "vantage"}
@@ -355,7 +357,7 @@ def aggregate(config: dict, reports: dict[str, dict], errors: list[str]) -> dict
         profile_results = {item["profile"]: item for item in report["profiles"]}
         profiles = {name: item["verdict"] for name, item in profile_results.items()}
         required = policy["required_profiles"]
-        control_alive = report["control"]["verdict"] in ALIVE
+        control_alive = report["control"]["verdict"] in CONTROL_REACHED
         profile_verdicts = [profiles[name] for name in required]
         all_blocked = control_alive and all(verdict in BLOCKED for verdict in profile_verdicts)
         if all_blocked:
