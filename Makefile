@@ -1905,7 +1905,7 @@ probe-asn:
 	@test -n "$${HOST:-}" || { echo "usage: make probe-asn HOST=mirror.example.com"; exit 1; }
 	./scripts/probe-asn.sh "$${HOST}"
 
-# Credential-free: HOSTS and COHORTS reach the checks through the environment, never the shell command line.
+# Credential-free: HOSTS and COHORTS reach the checks through the environment, not through recipe shell text.
 hoster-placement-check transport-activation-check: export HOSTS := $(value HOSTS)
 hoster-placement-check transport-activation-check: export COHORTS := $(value COHORTS)
 hoster-placement-check:
