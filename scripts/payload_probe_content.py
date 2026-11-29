@@ -20,6 +20,7 @@ import time
 
 MAX_BYTES = 1048576
 PREFIX = b"vpn-deploy-payload-v1:"
+MAX_STREAM_CHUNK = 15360
 NETWORK_ERRORS = {5, 6, 7, 16, 18, 28, 35, 52, 55, 56, 92, 97}
 
 
@@ -66,9 +67,12 @@ def arguments(argv):
     args = parser.parse_args(argv)
     args.sizes = sizes_value(args.sizes)
     args.upload_sizes = sizes_value(args.upload_sizes)
-    if not 1 <= args.stream_chunk <= args.stream_total <= MAX_BYTES or args.stream_total > 256 * args.stream_chunk:
+    # A fresh connection must stay below the 16384-byte boundary with its HTTP headers.
+    if (not 1 <= args.stream_chunk <= MAX_STREAM_CHUNK or args.stream_chunk > args.stream_total
+            or args.stream_total > MAX_BYTES or args.stream_total > 256 * args.stream_chunk):
         raise ValueError("invalid-stream")
-    if not 1 <= args.idle <= 60:
+    # The owned origin closes a connection after 10 idle seconds, less the time of the previous request.
+    if not 1 <= args.idle <= 8:
         raise ValueError("invalid-idle")
     if not 1 <= args.port <= 65535 or not 1 <= args.timeout <= 30:
         raise ValueError("invalid-bounds")
@@ -225,7 +229,10 @@ def guarded(call, *arguments):
 
 
 def socks_connect(args):
-    sock = socket.create_connection(("127.0.0.1", args.socks_port), args.timeout)
+    try:
+        sock = socket.create_connection(("127.0.0.1", args.socks_port), args.timeout)
+    except OSError:
+        raise Mismatch("proxy-failure") from None
     try:
         sock.settimeout(args.timeout)
 
@@ -234,17 +241,17 @@ def socks_connect(args):
             while len(data) < count:
                 piece = sock.recv(count - len(data))
                 if not piece:
-                    raise ConnectionResetError
+                    raise Mismatch("proxy-failure")
                 data += piece
             return data
         sock.sendall(b"\x05\x01\x00")
         if read(2) != b"\x05\x00":
-            raise ConnectionResetError
+            raise Mismatch("proxy-failure")
         name = args.host.encode()
         sock.sendall(b"\x05\x01\x00\x03" + bytes([len(name)]) + name + args.port.to_bytes(2, "big"))
         version, status, _, kind = read(4)
         if version != 5 or status != 0 or kind not in (1, 3, 4):
-            raise ConnectionResetError
+            raise Mismatch("proxy-failure")
         read({1: 4, 4: 16}.get(kind) or read(1)[0])
         read(2)
     except BaseException:
@@ -261,12 +268,17 @@ class Connection:
         self.sock = guarded(self.open)
 
     def open(self):
-        sock = socks_connect(self.args) if self.args.socks_port else socket.create_connection(
-            (self.args.host, self.args.port), self.args.timeout)
-        sock.settimeout(self.args.timeout)
+        context = None
         if self.args.scheme == "https":
             try:
                 context = ssl.create_default_context(cafile=None if self.args.ca_file is None else str(self.args.ca_file))
+            except (OSError, ValueError):
+                raise Mismatch("tls-config") from None
+        sock = socks_connect(self.args) if self.args.socks_port else socket.create_connection(
+            (self.args.host, self.args.port), self.args.timeout)
+        sock.settimeout(self.args.timeout)
+        if context is not None:
+            try:
                 sock = context.wrap_socket(sock, server_hostname=self.args.host)
             except BaseException:
                 sock.close()
@@ -377,6 +389,8 @@ def connection_checks(args) -> dict:
         connection = Connection(args)
         try:
             connection.exchange("GET", args.stream_chunk)
+            if connection.closing:
+                raise Mismatch("no-keepalive")
             record["phase"] = "idle"
             time.sleep(args.idle)
             record["phase"] = "resume"
@@ -390,7 +404,8 @@ def connection_checks(args) -> dict:
     steps.append(observe("idle-resume", "download", resume, chunk=args.stream_chunk, idle_seconds=args.idle, phase="before-idle"))
     if all(step["completed"] for step in steps):
         verdict = "ok"
-    elif not steps[0]["completed"] and steps[1]["completed"]:
+    # Only a cut of the reused connection is the signature; a refused keep-alive is an origin fault.
+    elif steps[0]["end"] is not None and steps[1]["completed"]:
         verdict = "per-connection-cut"
     else:
         verdict = "failed"
