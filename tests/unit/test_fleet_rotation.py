@@ -165,7 +165,23 @@ def test_block_hints_are_refused_outside_plan_mode(rotation, plan, tmp_path, mon
     assert not (tmp_path / ".omc").exists()
 
 
-@pytest.mark.parametrize(("field", "value"), [("protocol", "x\x1b[2Jy"), ("stage_mix", "x\x1b[2Jy"), ("stage_mix", 5)])
+@pytest.mark.parametrize("stall_shape,expected", [
+    ("download/silence/16k_to_20k=1200 ", "; stall shape download/silence/16k_to_20k=1200; "),
+    ("none", "tcp_reset=1200; Network"),
+])
+def test_block_hint_prints_the_stall_shape_that_the_alert_action_names(rotation, plan, tmp_path, capsys,
+                                                                       stall_shape, expected):
+    alert = json.loads(json.dumps(BLOCKED_ALERT))
+    alert["annotations"]["stall_shape"] = stall_shape
+    hints = tmp_path / "alerts.json"
+    hints.write_text(json.dumps([{**alert, "status": {"state": "active"}}]))
+    assert rotation.run_plan(plan, root=tmp_path, dry_run=True, hints=hints) == 0
+    out = capsys.readouterr().out
+    assert expected in out and ("stall shape" in out) == (stall_shape != "none")
+
+
+@pytest.mark.parametrize(("field", "value"), [("protocol", "x\x1b[2Jy"), ("stage_mix", "x\x1b[2Jy"), ("stage_mix", 5),
+                                              ("stall_shape", "x\x1b[2Jy"), ("stall_shape", 5)])
 def test_block_hint_fields_with_control_characters_are_not_printed(rotation, plan, tmp_path, capsys, field, value):
     alert = json.loads(json.dumps(BLOCKED_ALERT))
     (alert["labels"] if field == "protocol" else alert["annotations"])[field] = value

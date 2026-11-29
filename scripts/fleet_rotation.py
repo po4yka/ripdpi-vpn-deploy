@@ -341,6 +341,14 @@ def block_hints(path):
             lines.append("  hint: one blocked-network alert has unprintable fields; read it in the alert panel")
             continue
         protocol, network, country, stages, hint = fields
+        # The alert action points the operator at stall_shape; print it under the same plain-text rule.
+        stall = annotations.get("stall_shape", "")
+        stall = stall.strip() if isinstance(stall, str) else stall
+        if stall and stall != "none":
+            if not isinstance(stall, str) or not HINT_TEXT.match(stall):
+                lines.append("  hint: one blocked-network alert has unprintable fields; read it in the alert panel")
+                continue
+            stages = f"{stages}; stall shape {stall}"
         lines.append(f"  hint: {protocol} blocked in {network} ({country}); stages {stages}; {hint}")
     return lines
 

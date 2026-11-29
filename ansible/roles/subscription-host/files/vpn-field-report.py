@@ -65,6 +65,8 @@ UNKNOWN = "unknown"
 # body before it connects, so a real request finishes far inside it.
 REQUEST_DEADLINE_SECONDS = 5
 STALL_FIELDS = ("stall_direction", "stall_end_mode", "stall_bytes_bucket")
+# Stall shapes may use at most this fraction (1/8) of max_series; the rest stays for attempts and failures.
+STALL_SHARE = 8
 
 
 def load_validator(validator_path: str, schema_path: str):
@@ -265,7 +267,11 @@ class Aggregate:
                 if stage == "post_handshake_stall":
                     # The stall shape fields are optional in the contract; an absent one counts as unknown.
                     shape = tuple(bucket.get(field, UNKNOWN) for field in STALL_FIELDS)
-                    self._bump(self.stalls, (protocol, *shape, network_label), (protocol, *shape, OTHER), attempts)
+                    # Stall shapes are diagnostic detail: their own small cap keeps a report from spending the
+                    # shared budget that attempts and failures need, and overflow folds into one set per protocol.
+                    self._bump(self.stalls, (protocol, *shape, network_label),
+                               (protocol, UNKNOWN, UNKNOWN, UNKNOWN, OTHER), attempts,
+                               cap=self.max_series // STALL_SHARE)
                 self._bump(self.endpoint_failures, (protocol, server_ref), (protocol, OTHER), attempts)
             counts = self.latency.setdefault(protocol, [0] * len(self.bounds))
             for index, count in enumerate(bucket["latency_ms_histogram"]):
@@ -277,10 +283,10 @@ class Aggregate:
                 self.country.observe(country_key, now)
         self.reports += 1
 
-    def _bump(self, table: dict, key: tuple, overflow: tuple, value: int) -> None:
+    def _bump(self, table: dict, key: tuple, overflow: tuple, value: int, cap: int | None = None) -> None:
         # Past the series budget a new label set folds into its protocol's "other" set,
         # so the export stays under the node scrape sample limit whatever clients send.
-        if key not in table and self.series >= self.max_series:
+        if key not in table and (self.series >= self.max_series or (cap is not None and len(table) >= cap)):
             key = overflow
         if key not in table:
             self.series += 1

@@ -39,8 +39,9 @@ VERDICTS = {"ok", "throttled", "stalled", "reset", "blocked", "unknown", "error"
 ALIVE = {"ok", "throttled"}
 # Delivery failures with a healthy control: a post-handshake stall, a torn-down flow, or nothing moved.
 BLOCKED = {"stalled", "reset", "blocked"}
-# A stalled bulk control still proves the vantage reaches the internet; the sentinel applies the same rule.
-CONTROL_REACHED = ALIVE | {"stalled"}
+# Control and profiles share one payload origin, so only a delivered control makes profile failures evidence;
+# a stalled origin must stay indeterminate instead of closing every policy at once.
+CONTROL_REACHED = ALIVE
 REMOTE_COMMAND = ["sudo", "-n", "/usr/local/sbin/vpn-protocol-liveness"]
 RUNTIME_KEYS = {"sing_box", "xray", "awg", "awg_toolchain"}
 PROVENANCE_KEYS = {"controller_revision", "runner_sha256", "client_generation_id", "public_profile_digest", "vantage"}

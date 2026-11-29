@@ -271,6 +271,9 @@ def test_avoid_tier_lists_post_handshake_cut_hosters_and_not_unmeasured_ones():
         "{}",
         '{"entries": [{"asn": "x", "family": "f", "tier": "avoid"}]}',
         '{"entries": [{"asn": 1, "family": "f", "tier": "acceptable"}]}',
+        # JSON true would print as AS "True"; a non-string family names no hoster.
+        '{"entries": [{"asn": true, "family": "f", "tier": "avoid"}]}',
+        '{"entries": [{"asn": 1, "family": 7, "tier": "avoid"}]}',
     ],
 )
 def test_avoid_tier_helper_fails_closed(tmp_path, content):

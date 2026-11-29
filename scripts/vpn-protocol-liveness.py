@@ -40,9 +40,9 @@ CONNECT_CODES = {7, 97}
 # flow went silent (the post-handshake cut); reset: the flow was torn down; blocked: nothing moved.
 BLOCKED = {"stalled", "reset", "blocked"}
 FAILURE_ORDER = ("error", "unknown", "stalled", "reset", "blocked")
-# A stalled control still proves the vantage reaches the internet: a cut that also stalls the direct bulk
-# control must keep the profiles' delivery failures, not turn them into indeterminate evidence.
-CONTROL_REACHED = {"ok", "throttled", "stalled"}
+# Control and every profile share one payload origin: a stalled control can be a stalled origin, so it must
+# leave the profiles' failures indeterminate rather than count them as delivery evidence.
+CONTROL_REACHED = {"ok", "throttled"}
 PAYLOAD_PREFIX = b"vpn-deploy-payload-v1:"
 BULK_LIMITS = (65536, 262144)
 AUTH_ERROR = re.compile(r"auth|credential|invalid user|rejected|bad certificate", re.IGNORECASE)
@@ -845,8 +845,7 @@ def main() -> int:
     probe_url = config.get("probe_url")
     if (type(config.get("bulk_bytes")) is not int or not BULK_LIMITS[0] <= config["bulk_bytes"] <= BULK_LIMITS[1]
             or config.get("expected_status") != 200 or not isinstance(probe_url, str)
-            or urlparse(probe_url).path != "/__throttle_probe"
-            or urlparse(probe_url).query or urlparse(probe_url).fragment):
+            or re.fullmatch(r"https://[^/?#]+/__throttle_probe", probe_url) is None):
         print("vpn-protocol-liveness: invalid bulk probe: probe_url must be the payload origin path, "
               "expected_status 200 and bulk_bytes within bounds", file=sys.stderr)
         return 2
@@ -903,12 +902,11 @@ def main() -> int:
             print("vpn-protocol-liveness: another probe is active", file=sys.stderr)
             return 75
 
-        # Private per-run body file; curl reads it for every probe, including inside an AWG namespace.
+        # Private 0600 per-run body file; every curl runs as this user, including inside an AWG namespace.
         body_fd, body_name = tempfile.mkstemp(prefix="vpn-liveness-bulk-")
         try:
             with os.fdopen(body_fd, "wb") as body:
                 body.write(bulk_payload(config["bulk_bytes"]))
-            os.chmod(body_name, 0o644)
             config["bulk_body"] = body_name
             payload = probe_all(config, toolchain)
         finally:

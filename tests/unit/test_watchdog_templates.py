@@ -10,6 +10,7 @@ from copy import deepcopy
 from pathlib import Path
 
 import pytest
+import yaml
 from jinja2 import UndefinedError
 
 from scripts.template_render import merge_render_vars, render_fragment, render_template, template_environment
@@ -803,3 +804,23 @@ def test_reality_target_probe_requires_h2_over_a_trusted_tls13_handshake(tmp_pat
                             input=_reality_target_handshake_probe(), text=True, capture_output=True, env=environment, timeout=30)
     thread.join(10)
     assert result.returncode == expected, result.stderr
+
+
+def _tasks(tasks):
+    for task in tasks or []:
+        if isinstance(task, dict):
+            for nested in ("block", "rescue", "always"):
+                yield from _tasks(task.get(nested))
+            yield task
+
+
+def test_disable_retires_every_file_that_enable_installs():
+    tasks = REPO_ROOT / "ansible" / "roles" / "watchdog" / "tasks"
+    installed = {task[module]["dest"] for task in _tasks(yaml.safe_load((tasks / "enable.yml").read_text()))
+                 for module in ("ansible.builtin.copy", "ansible.builtin.template")
+                 if isinstance(task.get(module), dict) and "{{" not in str(task[module].get("dest", "{{"))}
+    retire = next(task for task in _tasks(yaml.safe_load((tasks / "disable.yml").read_text()))
+                  if "runtime_retire_paths" in (task.get("vars") or {}))
+    # A file left behind after disable keeps root-owned runtime authority that nothing else owns.
+    assert "/usr/local/libexec/vpn-watchdog-bulk-body.py" in installed
+    assert installed <= set(retire["vars"]["runtime_retire_paths"])

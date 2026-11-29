@@ -851,3 +851,26 @@ def test_post_handshake_stall_shape_is_counted_and_absent_fields_read_unknown(tm
     assert samples['vpn_field_report_failures_total{protocol="vless-reality",failure_stage="post_handshake_stall",network="other"}'] == 15
     # Other failure stages never produce a stall series.
     assert sum(1 for key in samples if key.startswith("vpn_field_report_stalls_total")) == 2
+
+
+def test_stall_shapes_have_their_own_small_series_cap(tmp_path):
+    # max_series 16 leaves stall shapes 16 // 8 = 2 label sets before they fold into one set per protocol.
+    aggregate = _module().Aggregate(_config(tmp_path, max_series=16), [50, 100, 250, 500, 1000, 2500, 5000, "+Inf"])
+    report = copy.deepcopy(GOLDEN)
+    for direction, end_mode, size in (("upload", "rst", "lt_16k"), ("download", "fin", "ge_64k"),
+                                      ("upload", "silence", "20k_to_64k")):
+        report["buckets"].append({"server_ref": "p0-reality-upcloud-prod", "protocol": "vless-reality",
+                                  "outcome": "failure", "failure_stage": "post_handshake_stall",
+                                  "stall_direction": direction, "stall_end_mode": end_mode,
+                                  "stall_bytes_bucket": size, "attempts": 5,
+                                  "latency_ms_histogram": [0, 0, 0, 0, 0, 0, 0, 5]})
+    aggregate.add(report, 0)
+    samples = _samples(aggregate.render())
+    stalls = {key: value for key, value in samples.items() if key.startswith("vpn_field_report_stalls_total")}
+    shape = 'vpn_field_report_stalls_total{protocol="vless-reality",stall_direction="%s",stall_end_mode="%s",stall_bytes_bucket="%s",network="other"}'
+    # The golden shape and the first added one keep their labels; the other two fold into the overflow set.
+    assert stalls == {shape % ("download", "silence", "16k_to_20k"): 9, shape % ("upload", "rst", "lt_16k"): 5,
+                      shape % ("unknown", "unknown", "unknown"): 10}
+    # Attempts and failures keep their own label sets.
+    assert samples['vpn_field_report_failures_total{protocol="vless-reality",failure_stage="post_handshake_stall",network="other"}'] == 24
+    assert samples['vpn_field_report_attempts_total{protocol="vless-reality",network="other",country="other"}'] == 73

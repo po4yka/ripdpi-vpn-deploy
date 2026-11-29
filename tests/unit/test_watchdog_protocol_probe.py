@@ -51,6 +51,7 @@ def _run_watchdog(
     kicks_per_outage: int = 3,
     bulk_url: str = "",
     bulk_moved: str = "200 131072 131072",
+    bulk_rc: int = 0,
 ) -> subprocess.CompletedProcess[str]:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
@@ -105,6 +106,7 @@ def _run_watchdog(
         "  [[ \"$(wc -c < \"$body\")\" -eq 131072 ]] || exit 9\n"
         "  printf '%s' \"${BULK_MOVED}\"\n"
         "  [[ ${BULK_MOVED} == '200 131072 131072' ]] || exit 28\n"
+        "  exit \"${BULK_RC:-0}\"\n"
         "elif printf '%s\\n' \"$@\" | grep -q -- '--proxy'; then\n"
         "  printf '%s' \"${CANARY_STATUS}\"\n"
         '  touch "${CANARY_LOG}"\n'
@@ -180,6 +182,7 @@ def _run_watchdog(
             "XRAY_REALITY_PROBE_BULK_BYTES": "131072",
             "WATCHDOG_BULK_BODY_BIN": str(REPO_ROOT / "ansible/roles/watchdog/files/vpn-watchdog-bulk-body.py"),
             "BULK_MOVED": bulk_moved,
+            "BULK_RC": str(bulk_rc),
             "CANARY_STATUS": canary_status,
             "FOREIGN_AFTER_START": "true" if foreign_after_start else "false",
             "REPLACE_DURING_CANARY": "true" if replace_during_canary else "false",
@@ -496,7 +499,7 @@ def test_bulk_canary_cut_after_one_record_fails_although_the_zero_body_canary_pa
 
     assert result.returncode != 0
     assert "FAIL  xray REALITY TCP/443 round-trip" in result.stdout
-    assert "bulk canary moved status/down/up 200 16384 131072" in result.stdout
+    assert "bulk canary rc=28 moved status/down/up 200 16384 131072" in result.stdout
     # A failed client round trip alone never restarts a healthy server.
     assert not (tmp_path / "recovery.log").exists()
 
@@ -510,3 +513,12 @@ def test_bulk_canary_body_is_the_payload_origin_body():
     helper = REPO_ROOT / "ansible/roles/watchdog/files/vpn-watchdog-bulk-body.py"
     assert subprocess.run([sys.executable, str(helper), "131072"], capture_output=True, check=True).stdout == payload(131072)
     assert subprocess.run([sys.executable, str(helper), "16384"], capture_output=True).returncode == 2
+
+
+def test_bulk_canary_curl_failure_fails_even_with_full_byte_counts(tmp_path):
+    # A transfer that curl reports as failed (here an HTTP/2 stream error after the body) is not delivery.
+    result = _run_watchdog(tmp_path, bulk_url=BULK_URL, bulk_rc=92)
+
+    assert result.returncode != 0
+    assert "FAIL  xray REALITY TCP/443 round-trip" in result.stdout
+    assert "bulk canary rc=92 moved status/down/up 200 131072 131072" in result.stdout
