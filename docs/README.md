@@ -119,6 +119,7 @@ Accepted architecture decision records, numbered and immutable. Index: [decision
 | [ADR — domestic-entry AmneziaWG GeoIP-split cascade](decisions/0004-geoip-split-cascade.md) | Domestic-entry AmneziaWG cascade with a GeoIP split; implementation-only, hosting not authorized | EXCEPTION |
 | [ADR — Per-ASN allowlist attestation gate for the domestic cascade entry node](decisions/0005-per-asn-allowlist-attestation.md) | Empirical, expiring, fail-closed per-ASN allowlist attestation gate for the cascade ingress | EXCEPTION |
 | [PQ-REALITY adoption policy](decisions/0006-pq-reality-adoption.md) | HOLD / STAGING / PRODUCTION policy for VLESS Encryption over REALITY | — |
+| [ADR — hoster-diverse fallback placement](decisions/0007-hoster-diverse-fallback-placement.md) | Each cohort keeps a TCP entry on a different hoster family than its UDP entry; the UDP-unaffected assumption is disputed until measured | — |
 
 ## Research
 

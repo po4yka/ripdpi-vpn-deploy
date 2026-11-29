@@ -94,6 +94,7 @@
 - [ADR — domestic-entry AmneziaWG GeoIP-split cascade](/md/decisions/0004-geoip-split-cascade.md)
 - [ADR — Per-ASN allowlist attestation gate for the domestic cascade entry node](/md/decisions/0005-per-asn-allowlist-attestation.md)
 - [PQ-REALITY adoption policy](/md/decisions/0006-pq-reality-adoption.md)
+- [ADR — hoster-diverse fallback placement and the disputed UDP assumption](/md/decisions/0007-hoster-diverse-fallback-placement.md)
 - [Architecture decision records](/md/decisions/README.md)
 
 ## Research
