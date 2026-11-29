@@ -54,8 +54,9 @@ if [[ -f "$STATE_FILE" ]]; then
   old_asn="$(awk -F'\t' '{print $2}' "$STATE_FILE")"
 fi
 
-# ASN tier blocklist (must mirror validate-reality-target.sh step 8).
-AVOID_ASNS=(13335 16276 24940 14061 26383 216071)
+# ASN tier blocklist from contract/hoster-asn-tiers.json; fails closed if unreadable.
+AVOID_ASNS_LIST="$("${REPO_ROOT}/scripts/hoster-avoid-asns.py")"
+read -r -a AVOID_ASNS <<<"$AVOID_ASNS_LIST"
 
 in_avoid_tier() {
   local asn="$1"

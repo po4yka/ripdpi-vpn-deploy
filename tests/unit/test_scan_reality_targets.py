@@ -5,8 +5,11 @@ are not evidence of a real TLS scan or public-target reachability.
 """
 from __future__ import annotations
 
+import json
 import os
+import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -14,6 +17,8 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 STUBS_BIN = REPO_ROOT / "tests" / "stubs" / "bin"
 SCRIPT = REPO_ROOT / "scripts" / "scan-reality-targets.sh"
+HELPER = REPO_ROOT / "scripts" / "hoster-avoid-asns.py"
+TIERS_FILE = REPO_ROOT / "contract" / "hoster-asn-tiers.json"
 
 
 def _run(args: list[str], tmp_path: Path | None = None, **kwargs) -> subprocess.CompletedProcess:
@@ -231,7 +236,10 @@ def test_candidate_validation_failure_is_propagated(tmp_path):
     import shutil
     root = tmp_path / 'repo'; scripts = root / 'scripts'; scripts.mkdir(parents=True)
     shutil.copy2(SCRIPT, scripts / SCRIPT.name)
-    validator = scripts / 'validate-reality-target.sh'
+    shutil.copy2(HELPER, scripts / HELPER.name)
+    (root / 'contract').mkdir()
+    shutil.copy2(TIERS_FILE, root / 'contract' / TIERS_FILE.name)
+    validator =scripts / 'validate-reality-target.sh'
     validator.write_text('#!/bin/sh\nexit 9\n'); validator.chmod(0o755)
     cache = tmp_path / 'cache'; cache.mkdir()
     scanner = cache / 'RealiTLScanner-v0.2.1'
@@ -243,3 +251,54 @@ def test_candidate_validation_failure_is_propagated(tmp_path):
                             capture_output=True, text=True, timeout=5,
                             env={**os.environ, 'TOOL_CACHE': str(cache), 'PATH': f"{commands}:{os.environ['PATH']}"})
     assert result.returncode == 9
+
+
+def test_avoid_tier_lists_post_handshake_cut_hosters_and_not_unmeasured_ones():
+    result = subprocess.run([sys.executable, str(HELPER)], capture_output=True, text=True, timeout=10, check=False)
+    assert result.returncode == 0
+    avoid = result.stdout.split()
+    for asn in ("20473", "51167", "24940", "16276", "14061", "13335"):
+        assert asn in avoid
+    for asn in ("202053", "12876"):
+        assert asn not in avoid
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        None,
+        "not json",
+        "{}",
+        '{"entries": [{"asn": "x", "family": "f", "tier": "avoid"}]}',
+        '{"entries": [{"asn": 1, "family": "f", "tier": "acceptable"}]}',
+    ],
+)
+def test_avoid_tier_helper_fails_closed(tmp_path, content):
+    path = tmp_path / "tiers.json"
+    if content is not None:
+        path.write_text(content)
+    result = subprocess.run([sys.executable, str(HELPER), str(path)], capture_output=True, text=True, timeout=10, check=False)
+    assert result.returncode != 0
+    assert result.stdout == ""
+    assert "hoster-avoid-asns" in result.stderr
+
+
+def test_scan_script_fails_closed_without_tier_file(tmp_path):
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    shutil.copy2(SCRIPT, scripts / SCRIPT.name)
+    shutil.copy2(HELPER, scripts / HELPER.name)
+    result = subprocess.run(["bash", str(scripts / SCRIPT.name), "--cidr", "192.0.2.7/32"],
+                            capture_output=True, text=True, timeout=10, check=False)
+    assert result.returncode != 0
+    assert "hoster-avoid-asns" in result.stderr
+
+
+def test_provider_notes_table_matches_tier_file():
+    entries = json.loads(TIERS_FILE.read_text())["entries"]
+    text = (REPO_ROOT / "docs/reference/provider-notes.md").read_text()
+    rows = [line for line in text.splitlines() if line.startswith("|")]
+    assert "contract/hoster-asn-tiers.json" in text
+    for e in entries:
+        label = "Avoid" if e["tier"] == "avoid" else "Unmeasured"
+        assert any(r.startswith(f"| {label} |") and f"AS{e['asn']}" in r for r in rows), e

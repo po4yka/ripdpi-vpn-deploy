@@ -45,8 +45,9 @@ REALI_BIN="${TOOL_CACHE}/RealiTLScanner-${REALI_VERSION}"
 # Discovery-only popularity heuristic; independent of TLS/HTTP hygiene.
 OVERUSED_RE='^(([a-zA-Z0-9_-]+\.)+)?(cloudflare\.com|microsoft\.com|apple\.com|google\.com|discord\.com|icloud\.com)$'
 
-# ASN tier blocklist (see docs/reference/provider-notes.md).
-AVOID_ASNS=(13335 16276 24940 14061 26383 216071)
+# ASN tier blocklist from contract/hoster-asn-tiers.json; fails closed if unreadable.
+AVOID_ASNS_LIST="$("${REPO_ROOT}/scripts/hoster-avoid-asns.py")"
+read -r -a AVOID_ASNS <<<"$AVOID_ASNS_LIST"
 
 usage() {
   sed -n '2,/^set -euo/p' "$0" | sed '$d' >&2

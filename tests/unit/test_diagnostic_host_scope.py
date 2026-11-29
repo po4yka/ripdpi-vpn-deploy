@@ -19,6 +19,9 @@ def test_explicit_host_scripts_do_not_read_primary_address(tmp_path):
     binaries.mkdir()
     for name in ['burn-check.sh', 'probing-summary.sh', 'asn-drift.sh']:
         shutil.copyfile(ROOT / 'scripts' / name, scripts / name)
+    shutil.copy2(ROOT / 'scripts' / 'hoster-avoid-asns.py', scripts / 'hoster-avoid-asns.py')
+    (tmp_path / 'contract').mkdir()
+    shutil.copy2(ROOT / 'contract' / 'hoster-asn-tiers.json', tmp_path / 'contract' / 'hoster-asn-tiers.json')
     executable(scripts / 'terraform-env.sh', '''#!/bin/sh
 case "$*" in
   'output -raw admin_user') echo admin ;;
