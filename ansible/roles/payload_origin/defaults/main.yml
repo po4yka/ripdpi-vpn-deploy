@@ -1,0 +1,26 @@
+---
+# Dedicated HTTPS origin for scripts/serve-payload-probe.py. The host holds no fleet secret.
+# Runs from ansible/playbooks/payload-origin.yml, not site.yml; there is no vpn.enable_* toggle.
+
+# Public DNS name of the origin (A/AAAA point at this host). Required; the role refuses an empty value.
+payload_origin_server_name: ""
+
+# Exact Debian 13 versions (apt-cache policy <name>); a superseded pin fails the install closed.
+payload_origin_nginx_version: "1.26.3-3+deb13u11"
+payload_origin_certbot_version: "4.0.0-2+deb13u1"
+
+# HTTP-01 issuance through the port-80 webroot. Molecule turns it off and supplies its own certificate.
+payload_origin_acme: true
+# Optional ACME account contact; empty registers without an email address.
+payload_origin_acme_email: ""
+# Internal: the tasks set it from the certificate state for each site render; false renders only the port-80 site.
+payload_origin_tls_ready: false
+payload_origin_certificate: "/etc/letsencrypt/live/{{ payload_origin_server_name }}/fullchain.pem"
+payload_origin_certificate_key: "/etc/letsencrypt/live/{{ payload_origin_server_name }}/privkey.pem"
+
+# Loopback port of the canary; nginx is its only client.
+payload_origin_probe_port: 8080
+
+# Per source address: a promotion run sends a few probes per profile, an operator ladder 10-32 requests.
+payload_origin_rate: 10r/s
+payload_origin_burst: 40

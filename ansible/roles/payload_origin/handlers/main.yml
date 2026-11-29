@@ -1,0 +1,14 @@
+---
+- name: Restart payload probe
+  ansible.builtin.systemd_service:
+    name: payload-probe
+    state: restarted
+    daemon_reload: true
+  # A first dry-run only plans the install, so the unit does not exist yet.
+  when: not ansible_check_mode
+
+- name: Reload nginx
+  ansible.builtin.systemd_service:
+    name: nginx
+    state: reloaded
+  when: not ansible_check_mode

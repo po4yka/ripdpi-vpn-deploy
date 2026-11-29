@@ -311,7 +311,7 @@ jobs:
           - subscription-host network-exposure-gate dns-morph-bridge hysteria-realm
           - transport-egress tailnet-management cascade-egress
           - xray honeypot observability_control_plane intrusion_prevention
-          - firewall monitoring split-hop-egress package_updates egress-proxy
+          - firewall monitoring split-hop-egress package_updates egress-proxy payload_origin
           - backup warp-outbound nginx-xhttp watchdog
           - snell split-hop-ingress probe-matrix-target policy-ratelimit reality-self-steal liveness-sentinel
     steps:
