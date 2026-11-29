@@ -1,4 +1,4 @@
-"""Filtered-side node address admission: contract, signature, freshness and the /24 refusal rule."""
+"""Filtered-side node address admission: contract, signature, freshness, bulk evidence and the /24 refusal rule."""
 from __future__ import annotations
 
 import base64
@@ -35,7 +35,7 @@ def test_golden_fixture_pins_schema_and_canonical_signed_bytes():
     # The producer signs exactly these bytes; this literal is the cross-repo canonicalization pin.
     assert gate.signed_bytes(golden) == (
         b'{"address":"192.0.2.10","checked_at":"2026-11-27T09:00:00Z","port":443,'
-        b'"probes":{"icmp":"no_reply","tcp":"pass","tls":"pass"},"schema_version":1,'
+        b'"probes":{"bulk":"pass","icmp":"no_reply","tcp":"pass","tls":"pass"},"schema_version":2,'
         b'"vantage":{"network_type":"cellular","side":"filtered"}}')
     assert golden['signature']['public_key'] == 'iojj3XQJ8ZX9UtstPLpdcspnCb8dlBIb83SIAbQPb1w='
     key = base64.b64decode(golden['signature']['public_key'])
@@ -77,6 +77,13 @@ def test_golden_fixture_pins_schema_and_canonical_signed_bytes():
                   attestation('2001:db8::2', tcp='fail', tls='not_run', seed=B, checked_at=FRESH)], '2001:db8::1',
                  gate.ONE_FAILED, id='ipv6-judged-by-its-own-address'),
     pytest.param([], '192.0.2.10', gate.NO_RESULT, id='no-result'),
+    pytest.param([attestation('192.0.2.10', bulk='fail', checked_at=FRESH)], '192.0.2.10', gate.ONE_FAILED,
+                 id='handshake-passes-but-bulk-is-cut'),
+    pytest.param([attestation('192.0.2.10', bulk='not_run', checked_at=FRESH)], '192.0.2.10', gate.NO_RESULT,
+                 id='handshake-only-is-not-evidence'),
+    pytest.param([attestation('192.0.2.10', bulk='fail', checked_at=FRESH),
+                  attestation('192.0.2.77', bulk='fail', seed=B, checked_at=FRESH)], '192.0.2.10', gate.BLOCK_CLOSED,
+                 id='two-vantages-with-bulk-cut-close-the-block'),
 ))
 def test_admission_decision(tmp_path, records, address, expected):
     assert refusal(tmp_path, records, address) == expected
@@ -101,8 +108,14 @@ def resigned(record, **changes):
     pytest.param(attestation('192.0.2.10', seed=b'\x09' * 32, checked_at=FRESH), id='untrusted-key'),
     pytest.param(attestation('192.0.2.10', checked_at=NOW + dt.timedelta(hours=1)), id='future'),
     pytest.param(resigned(attestation('192.0.2.10', checked_at=FRESH), probes={'tcp': 'fail', 'tls': 'pass',
-                                                                              'icmp': 'not_run'}),
+                                                                              'bulk': 'not_run', 'icmp': 'not_run'}),
                  id='tls-pass-without-tcp'),
+    pytest.param(resigned(attestation('192.0.2.10', checked_at=FRESH), probes={'tcp': 'pass', 'tls': 'fail',
+                                                                              'bulk': 'pass', 'icmp': 'not_run'}),
+                 id='bulk-pass-without-tls'),
+    pytest.param(resigned(attestation('192.0.2.10', checked_at=FRESH), schema_version=1,
+                          probes={'tcp': 'pass', 'tls': 'pass', 'icmp': 'not_run'}),
+                 id='version-1-handshake-only-record'),
     pytest.param(resigned(attestation('192.0.2.10', checked_at=FRESH), address='192.0.2.010'), id='non-canonical'),
     pytest.param(resigned(attestation('192.0.2.10', checked_at=FRESH), checked_at='2026-02-31T00:00:00Z'),
                  id='impossible-date'),

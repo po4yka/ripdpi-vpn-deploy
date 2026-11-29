@@ -20,14 +20,15 @@ def public_key(seed: bytes) -> str:
     return base64.b64encode(raw).decode()
 
 
-def attestation(address: str, *, tcp='pass', tls='pass', icmp='not_run', seed=TEST_SEEDS[0],
+def attestation(address: str, *, tcp='pass', tls='pass', bulk=None, icmp='not_run', seed=TEST_SEEDS[0],
                 checked_at: dt.datetime | None = None) -> dict:
     when = checked_at or dt.datetime.now(dt.timezone.utc) - dt.timedelta(hours=1)
     record = {
-        'schema_version': 1, 'address': address, 'port': 443,
+        'schema_version': 2, 'address': address, 'port': 443,
         'checked_at': when.strftime('%Y-%m-%dT%H:%M:%SZ'),
         'vantage': {'side': 'filtered', 'network_type': 'cellular'},
-        'probes': {'tcp': tcp, 'tls': tls, 'icmp': icmp},
+        # bulk follows tls unless a test sets it: it runs only on a completed handshake.
+        'probes': {'tcp': tcp, 'tls': tls, 'bulk': bulk or (tls if tls == 'pass' else 'not_run'), 'icmp': icmp},
     }
     value = Ed25519PrivateKey.from_private_bytes(seed).sign(signed_bytes(record))
     record['signature'] = {'algorithm': 'ed25519', 'public_key': public_key(seed),
