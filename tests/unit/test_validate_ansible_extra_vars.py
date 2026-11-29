@@ -63,6 +63,25 @@ def test_collector_override_uses_bounded_private_contract(tmp_path, policy, acce
             validator.validate(path)
 
 
+@pytest.mark.parametrize('value,accepted', [
+    ({'approved_sources': ['100.64.0.3', 'fd7a:115c:a1e0::3']}, True),
+    ({'approved_sources': []}, False),
+    ({'approved_sources': ['192.0.2.3']}, False),
+    ({'approved_sources': ['100.64.0.0/10']}, False),
+    ({'approved_sources': ['100.64.0.3', '100.64.0.3']}, False),
+    ({'approved_sources': ['fd7a:115c:a1e0:0::3']}, False),
+    ({'approved_sources': ['100.64.0.3'], 'enabled': True}, False),
+    (['100.64.0.3'], False),
+])
+def test_tailnet_sources_override_admits_only_exact_tailnet_addresses(tmp_path, value, accepted):
+    path = write_yaml(tmp_path, {'tailnet_management': value})
+    if accepted:
+        validator.validate(path)
+    else:
+        with pytest.raises(ValueError, match='tailnet_management must hold only exact canonical'):
+            validator.validate(path)
+
+
 @pytest.mark.parametrize('root,snapshot,accepted', [
     ('/run/vpn-acme-restore-a1b2c3d4', 'a'*64, True),
     ('/etc', 'a'*64, False), ('/run/vpn-acme-restore-a1b2c3d4/../other', 'a'*64, False),
