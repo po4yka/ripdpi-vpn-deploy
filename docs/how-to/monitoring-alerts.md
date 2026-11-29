@@ -128,7 +128,7 @@ First check: Find which detector metric reports errors, then read the journal of
 
 ### tcp-stall
 
-Established connections on a public listener hold unsent or unacknowledged data, or unread received data, and make no progress for the stall window (60 seconds by default). The count has only protocol (listener class p0, p1) and state (unacked, unsent, unread) labels. A client that vanished without a reset also counts until the kernel gives up, so one short peak is normal; a count that stays above zero points to a post-handshake stall.
+Established connections on a public listener hold unsent or unacknowledged data, or unread received data, and make no progress for the stall window (60 seconds by default). The count has only protocol (listener class p0, p1) and state (unacked, unsent, unread) labels. A client that vanished without a reset also counts until the kernel gives up, about 15 minutes, so the alert waits 20 minutes of a continuous nonzero count; a count that stays above zero that long points to repeated post-handshake stalls.
 
 First check: Read vpn_tcp_stalled_connections by protocol and state on the node. A count that stays above zero for several minutes points to a post-handshake stall on that listener.
 
