@@ -86,6 +86,27 @@ def test_admission_task_refuses_before_mutation(tmp_path, destinations, port, ac
         assert 'invalid-tailnet-ssh-relay' in result.stdout
 
 
+@pytest.mark.parametrize('override,observed,accepted', [
+    # The Molecule AWG fixture puts 8.8.8.8 on a dummy link, so the re-gathered default_ipv4 is lo.
+    ('eth0', 'lo', True), ('', 'eth0', True), ('', 'lo', False)])
+def test_admission_uses_the_pinned_ipv4_uplink_of_the_molecule_scenario(tmp_path, override, observed, accepted):
+    scenario = yaml.safe_load((ROLE / 'molecule/default/converge.yml').read_text())[0]['vars']
+    assert scenario['firewall_dhcpv4_uplink_interface'] == 'eth0'
+    play = [{
+        'hosts': 'localhost', 'connection': 'local', 'gather_facts': False, 'become': False,
+        'vars': {**{key: scenario[key] for key in ('vpn', 'firewall_tailnet_ssh_relay')},
+                 'firewall_dhcpv4_uplink_interface': override,
+                 'role_path': str(ROLE), 'ansible_python_interpreter': sys.executable,
+                 'ansible_facts': {'default_ipv4': {'interface': observed}}},
+        'tasks': [{'name': 'Admit relay', 'ansible.builtin.import_tasks': str(ROLE / 'tasks/ssh-relay-admission.yml')}],
+    }]
+    path = tmp_path / 'scenario.yml'
+    path.write_text(yaml.safe_dump(play))
+    result = subprocess.run(['ansible-playbook', '-i', 'localhost,', str(path)], capture_output=True, text=True,
+                            timeout=60, check=False, env={**os.environ, 'ANSIBLE_CONFIG': str(ROOT / 'ansible/ansible.cfg')})
+    assert (result.returncode == 0) is accepted, result.stdout + result.stderr
+
+
 def test_admission_precedes_firewall_mutation():
     names = [task['name'] for task in yaml.safe_load((ROLE / 'tasks/main.yml').read_text())]
     assert names.index('Admit Tailnet SSH relay scope before firewall mutation') < names.index(
@@ -111,6 +132,9 @@ def test_render_forwards_and_masquerades_only_the_relay_match(awg):
     forward_chain = rendered.split('chain forward {', 1)[1].split('\n  }', 1)[0].splitlines()
     assert forward_chain.index('    ct state established,related accept') < forward_chain.index(forward)
     assert 'table inet nat {' in rendered
+    pinned = render_template(template, {**variables, 'firewall_dhcpv4_uplink_interface': 'ens3'}).splitlines()
+    assert [line for line in pinned if 'tailnet-ssh-relay' in line] == [
+        rule.replace('oifname "eth0"', 'oifname "ens3"') for rule in (forward, nat)]
     # The relay adds exactly these two rules; every other line keeps its AWG/Hysteria shape.
     assert [line for line in lines if line not in inert.splitlines()] == [
         '    # CI public SSH relay: Tailnet clients reach only the listed node SSH addresses.', forward,

@@ -290,7 +290,7 @@ table inet filter {
 {% endif %}
 {% if firewall_tailnet_ssh_relay | default({}) %}
     # CI public SSH relay: Tailnet clients reach only the listed node SSH addresses.
-    iifname "tailscale0" oifname "{{ ansible_facts.default_ipv4.interface }}" ip saddr 100.64.0.0/10 ip daddr { {{ firewall_tailnet_ssh_relay.destinations | join(', ') }} } tcp dport {{ firewall_tailnet_ssh_relay.port }} ct state new counter accept comment "tailnet-ssh-relay"
+    iifname "tailscale0" oifname "{{ dhcpv4_uplink }}" ip saddr 100.64.0.0/10 ip daddr { {{ firewall_tailnet_ssh_relay.destinations | join(', ') }} } tcp dport {{ firewall_tailnet_ssh_relay.port }} ct state new counter accept comment "tailnet-ssh-relay"
 {% endif %}
 {% for forwarding in firewall_forward_interface_contract | default([]) %}
     # Additive forwarding contract: {{ forwarding.name }}.
@@ -392,7 +392,7 @@ table inet nat {
   chain postrouting {
     type nat hook postrouting priority 100;
 {% if ssh_relay %}
-    iifname "tailscale0" oifname "{{ ansible_facts.default_ipv4.interface }}" ip saddr 100.64.0.0/10 ip daddr { {{ ssh_relay.destinations | join(', ') }} } tcp dport {{ ssh_relay.port }} counter masquerade comment "tailnet-ssh-relay-nat"
+    iifname "tailscale0" oifname "{{ dhcpv4_uplink }}" ip saddr 100.64.0.0/10 ip daddr { {{ ssh_relay.destinations | join(', ') }} } tcp dport {{ ssh_relay.port }} counter masquerade comment "tailnet-ssh-relay-nat"
 {% endif %}
 {% for inst in _awg_inst if vpn.enable_amneziawg | default(false) %}
 {% for family, uplink, suffix in ([('ipv4', awg_forward_interface, ''), ('ipv6', awg_forward6_interface, 'v6-')] if awg_split_uplinks else [('', awg_forward_interface, '')]) %}
