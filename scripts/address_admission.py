@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Admit a node address into a client bundle only on fresh, signed filtered-side TCP, TLS and bulk-transfer evidence."""
+"""Admit a node address into a client bundle only on fresh, signed filtered-side TCP, TLS and bulk-transfer evidence
+and only when its recorded ASN is outside the Avoid tier of contract/hoster-asn-tiers.json."""
 from __future__ import annotations
 
 import argparse
 import base64
+import importlib.util
 import datetime as dt
 import ipaddress
 import json
@@ -16,6 +18,7 @@ SCHEMA = ROOT / 'contract' / 'node-address-check.schema.json'
 MAX_AGE = dt.timedelta(days=7)
 CLOCK_SKEW = dt.timedelta(minutes=5)
 MAX_FILE_BYTES = 16384
+TIERS = ROOT / 'contract' / 'hoster-asn-tiers.json'
 
 NOT_CONFIGURED = 'address-admission: set ADDRESS_ATTESTATION_DIR and ADDRESS_VANTAGE_KEYS before bundle admission'
 INVALID = 'address-admission: an attestation is malformed, unsigned, from the future or from an untrusted vantage'
@@ -25,6 +28,17 @@ ONE_FAILED = ('address-admission: one filtered-side vantage failed a node addres
               'recheck from a second independent vantage or recreate the node')
 BLOCK_CLOSED = ('address-admission: two independent filtered-side vantages failed the /24 block of a node; '
                 'recreate the node with a new address')
+
+ASN_NOT_CONFIGURED = ('address-admission: set ADDRESS_ASN_FILE to the probe-asn records of the node addresses '
+                      'before bundle admission')
+ASN_UNKNOWN = ('address-admission: no ASN record for a node address; append the output of '
+               'make probe-asn HOST=<node-address> to ADDRESS_ASN_FILE')
+AVOID = ('address-admission: AS{asn} ({family}) is in the Avoid tier of contract/hoster-asn-tiers.json; '
+         'recreate the node on another hoster family, or list the ASN in ADDRESS_AVOID_ASN_ACK to accept the risk')
+AVOID_ACKNOWLEDGED = ('address-admission: WARNING: AS{asn} ({family}) is in the Avoid tier and is admitted only because '
+                      'ADDRESS_AVOID_ASN_ACK lists it; a post-handshake cut on the hoster family affects this node')
+NOT_MEASURED = ('address-admission: WARNING: AS{asn} ({family}) is not measured under the post-handshake cut; '
+                'usable, not claimed safe')
 
 
 class AdmissionRefused(ValueError):
@@ -138,12 +152,50 @@ def decide(evidence: list[Evidence], address: str) -> None:
     raise AdmissionRefused(ONE_FAILED if failed else NO_RESULT)
 
 
-def require(address: str, *, env=os.environ, now: dt.datetime | None = None) -> None:
-    """Raise AdmissionRefused unless a trusted filtered-side vantage reached the address."""
+def recorded_asn(records: Path, address: str) -> int:
+    """ASN of the newest probe-asn record (IP, ASN, PREFIX, COUNTRY, ORG; tab-separated) for the address."""
+    try:
+        lines = records.read_text(encoding='utf-8').splitlines()
+    except (OSError, UnicodeDecodeError):
+        raise AdmissionRefused(ASN_NOT_CONFIGURED) from None
+    asn = None
+    for line in lines:
+        fields = line.split('\t')
+        if len(fields) >= 2 and fields[0] == address:
+            asn = int(fields[1]) if fields[1].isdecimal() and int(fields[1]) > 0 else None
+    if asn is None:
+        raise AdmissionRefused(ASN_UNKNOWN)
+    return asn
+
+
+def tier_warning(address: str, env) -> str | None:
+    """Raise AdmissionRefused for an unacknowledged Avoid-tier ASN; return the warning to print, if any."""
+    records = env.get('ADDRESS_ASN_FILE')
+    if not records:
+        raise AdmissionRefused(ASN_NOT_CONFIGURED)
+    asn = recorded_asn(Path(records), address)
+    spec = importlib.util.spec_from_file_location('hoster_avoid_asns', ROOT / 'scripts' / 'hoster-avoid-asns.py')
+    tiers = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tiers)
+    entry = next((e for e in tiers.load(TIERS) if e['asn'] == asn), {'family': 'unlisted', 'tier': 'unmeasured'})
+    text = {'asn': asn, 'family': entry['family']}
+    if entry['tier'] == 'avoid':
+        if str(asn) not in env.get('ADDRESS_AVOID_ASN_ACK', '').replace(',', ' ').split():
+            raise AdmissionRefused(AVOID.format(**text))
+        return AVOID_ACKNOWLEDGED.format(**text)
+    return NOT_MEASURED.format(**text) if entry['tier'] == 'unmeasured' else None
+
+
+def require(address: str, *, env=os.environ, now: dt.datetime | None = None) -> str | None:
+    """Raise AdmissionRefused unless a trusted filtered-side vantage reached the address and its ASN is admitted.
+
+    Return the hoster-tier warning; bundle paths keep stderr clean, so only the operator CLI prints it.
+    """
     directory, keys = env.get('ADDRESS_ATTESTATION_DIR'), env.get('ADDRESS_VANTAGE_KEYS')
     if not directory or not keys or not Path(directory).is_dir():
         raise AdmissionRefused(NOT_CONFIGURED)
     decide(load(Path(directory), Path(keys), now or dt.datetime.now(dt.timezone.utc)), address)
+    return tier_warning(address, env)
 
 
 def main() -> int:
@@ -151,10 +203,12 @@ def main() -> int:
     parser.add_argument('address', help='node address exactly as the bundle publishes it')
     args = parser.parse_args()
     try:
-        require(args.address)
+        warning = require(args.address)
     except AdmissionRefused as error:
         print(error, file=sys.stderr)
         return 1
+    if warning:
+        print(warning, file=sys.stderr)
     print('address-admission: admitted')
     return 0
 

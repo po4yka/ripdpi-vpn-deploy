@@ -6,7 +6,7 @@ The sanitized mapping and last observed convergence state of the accepted four-h
 
 ## ASN / hoster risk tiers (filtered-network threat model, 2026-05)
 
-Source: repository-local deployment measurements and operator validation. The machine-readable source of truth is `contract/hoster-asn-tiers.json`; `scripts/asn-drift.sh` and `scripts/scan-reality-targets.sh` read the Avoid tier from it, and `tests/unit/test_scan_reality_targets.py` checks that this table matches it.
+Source: repository-local deployment measurements and operator validation. The machine-readable source of truth is `contract/hoster-asn-tiers.json`; `scripts/asn-drift.sh` and `scripts/scan-reality-targets.sh` read the Avoid tier from it, `scripts/address_admission.py` refuses a node address in an unacknowledged Avoid-tier ASN before it enters a RIPDPI bundle ([admission](../how-to/deploy.md#admit-a-new-node-address-into-ripdpi-bundles)), and `tests/unit/test_scan_reality_targets.py` checks that this table matches it.
 
 | Tier | Provider / ASN | Notes |
 |---|---|---|
