@@ -652,12 +652,27 @@ def test_keepalive_refusal_is_not_reported_as_a_cut(tmp_path):
 
     with origin(Closing) as port:
         result = run_probe(tmp_path, port, "--sizes", "1024", "--connection-checks", "--idle", "1", "--timeout", "2")
-    row = steps(result)["reuse"]
-    assert not row["completed"] and row["error_kind"] == "no-keepalive" and row["end"] is None
+    rows = steps(result)
+    assert all(rows[mode]["error_kind"] == "no-keepalive" and rows[mode]["end"] is None for mode in ("reuse", "idle-resume"))
+    assert rows["fresh"]["completed"] and result["connection"]["verdict"] == "failed"
+
+
+def test_local_proxy_failure_is_not_a_path_reset(tmp_path):
+    unused = socket.socket()
+    unused.bind(("127.0.0.1", 0))
+    proxy = unused.getsockname()[1]
+    unused.close()  # nothing listens there, so the proxy connect is refused
+    with origin(canary.Handler) as port:
+        result = run_probe(tmp_path, port, "--sizes", "1024", "--connection-checks", "--idle", "1", "--timeout", "1",
+                           "--socks-port", str(proxy), "--asn", "AS64496")
+    rows = steps(result)
+    assert {row.get("error_kind") for row in rows.values()} == {"proxy-failure"}
+    assert all(row["end"] is None for row in rows.values()) and result["connection"]["verdict"] == "failed"
 
 
 @pytest.mark.parametrize("args", [["--stream-chunk", "200", "--stream-total", "100"], ["--stream-chunk", "1", "--stream-total", "257"],
-                                  ["--idle", "0"], ["--idle", "61"], ["--upload-sizes", "20480,1024"]])
+                                  ["--idle", "0"], ["--idle", "9"], ["--upload-sizes", "20480,1024"],
+                                  ["--stream-chunk", "15361", "--stream-total", "98304"]])
 def test_invalid_connection_inputs_before_network(tmp_path, args):
     handler = type("Response", (Fault,), {"requests": []})
     with origin(handler) as port:
