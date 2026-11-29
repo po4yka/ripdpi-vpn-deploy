@@ -113,6 +113,36 @@ def test_matrix_accepts_secrets_in_their_own_environments(ops, environment, secr
     assert f"{len(secrets)} environment secret references" in result.stdout
 
 
+JOIN = """
+on:
+  push:
+    branches: [main]
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    environment: deploy
+    steps:
+      - uses: tailscale/github-action@0000000000000000000000000000000000000000
+        with:
+          authkey: ${{ secrets.TS_AUTHKEY }}
+          tags: TAGS
+"""
+
+
+@pytest.mark.parametrize(("tags", "args", "accepted"), [
+    ("tag:ci-deploy", "--accept-routes", True), ("tag:ci-deploy", "--accept-dns=false --accept-routes", True),
+    ("tag:ci-deploy", None, False), ("tag:ci-deploy", "--accept-routes=false", False),
+    ("tag:ci-tofu", None, True), ("tag:ci-tofu", "--accept-routes", False),
+])
+def test_runner_tailnet_join_accepts_routes_only_as_ci_deploy(ops, tags, args, accepted):
+    text = JOIN.replace("TAGS", tags) + (f"          args: {args}\n" if args else "")
+    workflow(ops, text, [entry("deploy", "TS_AUTHKEY")])
+    result = run(ops)
+    assert (result.returncode == 0) is accepted, result.stdout + result.stderr
+    if not accepted:
+        assert "must pass --accept-routes exactly when it joins as tag:ci-deploy" in result.stdout + result.stderr
+
+
 @pytest.mark.parametrize(("environment", "command", "secret"), [
     ("deploy", "make deploy", "VULTR_API_KEY"),
     ("tofu-apply", "make apply", "TS_CI_TOFU_OAUTH_SECRET"),
