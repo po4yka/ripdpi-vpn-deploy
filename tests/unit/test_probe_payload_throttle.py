@@ -547,13 +547,15 @@ def cutting_origin(down=None, up=None, end="silence", idle_cut=False):
                     try:
                         chunk = connection.recv(4096)
                     except TimeoutError:
-                        return cut(connection)
+                        cut(connection)
+                        return
                     if not chunk:
                         return
                     got += len(chunk)
                     buffer += chunk
                     if up is not None and got >= up:
-                        return cut(connection)
+                        cut(connection)
+                        return
                 head, _, buffer = buffer.partition(b"\r\n\r\n")
                 size = int(head.split(b"bytes=")[1].split()[0])
                 length = int(head.lower().split(b"content-length:")[1].split()[0]) if b"content-length:" in head.lower() else 0
@@ -564,14 +566,16 @@ def cutting_origin(down=None, up=None, end="silence", idle_cut=False):
                     got += len(chunk)
                     buffer += chunk
                     if up is not None and got >= up:
-                        return cut(connection)
+                        cut(connection)
+                        return
                 buffer = buffer[length:]
                 response = b"HTTP/1.1 200 OK\r\nContent-Length: %d\r\n\r\n" % size + probe.payload(size)
                 allowed = len(response) if down is None else down - sent
                 connection.sendall(response[:allowed])
                 sent += min(allowed, len(response))
                 if allowed < len(response):
-                    return cut(connection)
+                    cut(connection)
+                    return
 
     def accept():
         while True:

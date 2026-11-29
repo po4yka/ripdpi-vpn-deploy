@@ -272,6 +272,7 @@ class Connection:
         if self.args.scheme == "https":
             try:
                 context = ssl.create_default_context(cafile=None if self.args.ca_file is None else str(self.args.ca_file))
+                context.minimum_version = ssl.TLSVersion.TLSv1_2
             except (OSError, ValueError):
                 raise Mismatch("tls-config") from None
         sock = socks_connect(self.args) if self.args.socks_port else socket.create_connection(
