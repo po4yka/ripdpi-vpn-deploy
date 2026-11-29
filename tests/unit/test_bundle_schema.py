@@ -12,7 +12,7 @@ Threats caught here:
      ripdpi_cohort_fingerprint.py) and the parse side (Kotlin): the paired
      golden pins the exact hash both must produce.
   3. The schema's contract version drifts from the version the client supports.
-  4. The client field-report v1 contract (contract/client-field-report.schema.json
+  4. The client field-report v2 contract (contract/client-field-report.schema.json
      plus scripts/validate-field-report.py) admits identifying data, a
      mis-paired failure_stage or a histogram that does not sum to attempts.
 
@@ -699,7 +699,7 @@ def test_full_bundle_hopping_matches_one_outbound(tmp_path, mode):
 
 
 # ---------------------------------------------------------------------------
-# Client field report v1. Every report-*.json negative fixture is rejected for
+# Client field report v2. Every report-*.json negative fixture is rejected for
 # its named reason, and diagnostics never echo the rejected value.
 # ---------------------------------------------------------------------------
 def _run_report_validator(path):
@@ -724,7 +724,10 @@ REPORT_NEGATIVE_REASONS = {
     "report-start-seconds.json": "pattern constraint failed at /window/start_utc\n",
     "report-attempts-below-5.json": "minimum constraint failed at /buckets/2/attempts\n",
     "report-app-version-patch.json": "pattern constraint failed at /client/app_version\n",
-    "report-schema-version-2.json": "const constraint failed at /schema_version\n",
+    "report-schema-version-1.json": "const constraint failed at /schema_version\n",
+    # Stall shape fields describe only a post-handshake stall and carry a byte bucket, never a byte count.
+    "report-stall-field-without-stall-stage.json": "not constraint failed at /buckets/1\n",
+    "report-stall-bytes-exact-count.json": "enum constraint failed at /buckets/3/stall_bytes_bucket\n",
     # Python's $ also matches before a trailing newline; the contract keeps the ECMA-262 end-of-input anchor.
     "report-country-trailing-newline.json": "pattern constraint failed at /network/country\n",
     # Draft 2020-12 counts 64500.0 as an integer; the contract admits only a JSON integer.
@@ -749,9 +752,16 @@ REPORT_NEGATIVE_REASONS = {
 
 def test_report_schema_version_pin():
     schema = json.loads(REPORT_SCHEMA.read_text())
-    assert schema["x-contract-version"] == 1
-    assert schema["properties"]["schema_version"]["const"] == 1
+    assert schema["x-contract-version"] == 2
+    assert schema["properties"]["schema_version"]["const"] == 2
     assert schema["x-latency-bounds-ms"] == [50, 100, 250, 500, 1000, 2500, 5000, "+Inf"]
+    # Shared with the RIPDPI client: these exact names and boundaries are the cross-repo stall vocabulary.
+    assert schema["x-stall-bytes-bounds"] == [16384, 20480, 65536]
+    bucket = schema["$defs"]["bucket"]["properties"]
+    assert "post_handshake_stall" in bucket["failure_stage"]["enum"]
+    assert bucket["stall_direction"]["enum"] == ["download", "upload"]
+    assert bucket["stall_end_mode"]["enum"] == ["silence", "rst", "fin"]
+    assert bucket["stall_bytes_bucket"]["enum"] == ["lt_16k", "16k_to_20k", "20k_to_64k", "ge_64k"]
 
 
 @pytest.mark.parametrize("golden", [REPORT_GOLDEN, REPORT_GOLDEN_SIM], ids=["server-hint", "sim"])

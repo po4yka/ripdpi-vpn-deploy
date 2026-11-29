@@ -150,7 +150,7 @@ def test_status_codes_and_only_an_accepted_report_changes_metrics(ingest):
     assert _post(config, json.dumps(GOLDEN).encode()) == 202
     accepted = _metrics(config)
     assert accepted != empty
-    assert _samples(accepted)['vpn_field_report_attempts_total{protocol="vless-reality",network="other",country="other"}'] == 49
+    assert _samples(accepted)['vpn_field_report_attempts_total{protocol="vless-reality",network="other",country="other"}'] == 58
 
     extra = copy.deepcopy(GOLDEN)
     extra["device_id"] = "x"
@@ -414,8 +414,8 @@ def test_one_report_adds_at_most_the_attempts_cap(tmp_path):
     assert samples['vpn_field_report_failures_total{protocol="xhttp",failure_stage="tcp_reset",network="other"}'] == 750
     assert samples['vpn_field_report_latency_seconds_count{protocol="xhttp"}'] == 1000
     assert samples["vpn_field_report_capped_reports_total"] == 1
-    # The golden report holds 49 vless-reality attempts and stays under the cap.
-    assert samples['vpn_field_report_attempts_total{protocol="vless-reality",network="other",country="other"}'] == 49
+    # The golden report holds 58 vless-reality attempts and stays under the cap.
+    assert samples['vpn_field_report_attempts_total{protocol="vless-reality",network="other",country="other"}'] == 58
     # Each report counts once for each protocol it holds, whatever its size or bucket count.
     assert samples['vpn_field_report_network_reports_total{protocol="xhttp",network="other"}'] == 1
     assert samples['vpn_field_report_network_reports_total{protocol="vless-reality",network="other"}'] == 1
@@ -834,3 +834,20 @@ def test_refresh_script_pins_only_a_dataset_the_ingest_can_load(tmp_path):
     assert refused.returncode != 0 and not list(cache.iterdir())
     assert subprocess.run(["bash", str(script)], capture_output=True, text=True, timeout=30,
                           env={**env, "STUB_DATASET": str(good), "IP_ASN_DATASET_URL": "http://iptoasn.com/x"}).returncode == 1
+
+
+def test_post_handshake_stall_shape_is_counted_and_absent_fields_read_unknown(tmp_path):
+    aggregate = _module().Aggregate(_config(tmp_path), [50, 100, 250, 500, 1000, 2500, 5000, "+Inf"])
+    report = copy.deepcopy(GOLDEN)
+    report["buckets"].append({"server_ref": "p0-reality-upcloud-prod", "protocol": "vless-reality", "outcome": "failure",
+                              "failure_stage": "post_handshake_stall", "stall_direction": "upload",
+                              "attempts": 6, "latency_ms_histogram": [0, 0, 0, 0, 0, 0, 0, 6]})
+    aggregate.add(report, 0)
+    samples = _samples(aggregate.render())
+    stalls = 'vpn_field_report_stalls_total{protocol="vless-reality",stall_direction="%s",stall_end_mode="%s",stall_bytes_bucket="%s",network="other"}'
+    # The golden stall bucket names its whole shape; the added one names only its direction.
+    assert samples[stalls % ("download", "silence", "16k_to_20k")] == 9
+    assert samples[stalls % ("upload", "unknown", "unknown")] == 6
+    assert samples['vpn_field_report_failures_total{protocol="vless-reality",failure_stage="post_handshake_stall",network="other"}'] == 15
+    # Other failure stages never produce a stall series.
+    assert sum(1 for key in samples if key.startswith("vpn_field_report_stalls_total")) == 2

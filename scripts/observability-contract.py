@@ -41,7 +41,7 @@ FORBIDDEN_LABEL = re.compile(
 )
 ALLOWED_LABELS = frozenset(
     {"node", "role", "profile", "policy", "severity", "vantage", "state", "protocol",
-     "failure_stage", "network", "country", "server_ref"}
+     "failure_stage", "stall_direction", "stall_end_mode", "stall_bytes_bucket", "network", "country", "server_ref"}
 )
 EVIDENCE_STATES = frozenset(
     {
