@@ -3,6 +3,13 @@
 # in client mode against its own server listeners with the first client's
 # credentials, fetches https://www.google.com/generate_204, asserts 204.
 #
+# This is a zero-body configuration check, a weaker signal than liveness. A
+# post-handshake cut lets the handshake and the first TLS record through, so a
+# 204 passes during the cut, and a check from the VPS itself never crosses the
+# filtered path. Filtered-path delivery evidence is the bulk stage of the node
+# address check (contract/node-address-check.schema.json) and of the protocol
+# liveness sentinels (contract/protocol-liveness.schema.json).
+#
 # Hysteria similar. AmneziaWG is intentionally skipped — userspace AWG would
 # need a peer + routing setup that materially mutates the host network.
 # Watchdog already covers the AWG-up case.

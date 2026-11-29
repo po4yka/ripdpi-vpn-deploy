@@ -116,7 +116,7 @@ the finite oneshot deadline prevent a notification stall from disabling probes.
   main service child, then execs the actual sender with its original arguments,
   stdin and environment. Diagnostics never read credential contents and retain
   the required invocation and actual-notification failure.
-- **The canary is part of the contract** — it must be operator-owned, have valid public TLS, and return `watchdog_secrets.reality_probe_expected_status` (default `204`). A normal public site root can use `200` without exposing a dedicated health endpoint. Canary failure correctly makes the
+- **The canary is part of the contract** — it must be operator-owned, have valid public TLS, and return `watchdog_secrets.reality_probe_expected_status` (default `204`). A normal public site root can use `200` without exposing a dedicated health endpoint. That zero-body check passes during a post-handshake cut; `watchdog_secrets.reality_probe_bulk_url` (a `serve-payload-probe.py` origin) adds a round trip that must move `reality_probe_bulk_bytes` both ways, doubling each probe's share of the service deadline. Canary failure correctly makes the
   protocol signal red.
 - **On-node is not outside-in** — self-dialing the public listener validates
   protocol configuration but cannot detect transit filtering that affects other

@@ -284,6 +284,14 @@
     group: root
     mode: "0750"
 
+- name: Install bulk canary body helper
+  ansible.builtin.copy:
+    src: vpn-watchdog-bulk-body.py
+    dest: /usr/local/libexec/vpn-watchdog-bulk-body.py
+    owner: root
+    group: root
+    mode: '0755'
+
 - name: Install atomic watchdog recovery budget helper
   ansible.builtin.copy:
     src: vpn-watchdog-state.py

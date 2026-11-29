@@ -21,6 +21,10 @@ set -euo pipefail
 : "${XRAY_REALITY_PROBE_URL:=}"
 : "${XRAY_REALITY_PROBE_EXPECTED_STATUS:=204}"
 : "${XRAY_REALITY_PROBE_TIMEOUT:=15}"
+# Payload-origin path (serve-payload-probe.py); empty keeps only the zero-body canary, a weaker signal.
+: "${XRAY_REALITY_PROBE_BULK_URL:=}"
+: "${XRAY_REALITY_PROBE_BULK_BYTES:=131072}"
+: "${WATCHDOG_BULK_BODY_BIN:=/usr/local/libexec/vpn-watchdog-bulk-body.py}"
 : "${XRAY_REALITY_TARGET:=}"
 : "${XRAY_REALITY_SNI:=}"
 : "${WATCHDOG_STATE_BIN:=/usr/local/libexec/vpn-watchdog-state.py}"
@@ -188,6 +192,35 @@ reality_canary_round_trip() {
   # Only a request that the owned client sent and that failed speaks about the
   # server; a lost client or a foreign listener does not.
   [[ "$status" == "$XRAY_REALITY_PROBE_EXPECTED_STATUS" ]] || { canary_request_failed=1; return 1; }
+  [[ -n "$XRAY_REALITY_PROBE_BULK_URL" ]] || return 0
+  reality_bulk_round_trip "$socks_port"
+}
+
+# A post-handshake cut passes the zero-body canary and drops the flow after the first TLS record:
+# move an exact body several records long in both directions through the same owned client.
+reality_bulk_round_trip() {
+  local socks_port="$1"
+  local body moved expected="200 ${XRAY_REALITY_PROBE_BULK_BYTES} ${XRAY_REALITY_PROBE_BULK_BYTES}"
+  body="$(mktemp)"
+  if ! "$WATCHDOG_BULK_BODY_BIN" "$XRAY_REALITY_PROBE_BULK_BYTES" > "$body"; then
+    rm -f "$body"
+    return 1
+  fi
+  # curl prints the write-out on failure too, so a stall still reports the bytes that moved.
+  moved="$(curl -sS -o /dev/null -w '%{http_code} %{size_download} %{size_upload}' \
+    --max-time "$XRAY_REALITY_PROBE_TIMEOUT" \
+    --noproxy '' --proxy "socks5h://127.0.0.1:${socks_port}" \
+    --data-binary "@${body}" -H 'Content-Type: application/octet-stream' -H 'Expect:' \
+    "${XRAY_REALITY_PROBE_BULK_URL}?bytes=${XRAY_REALITY_PROBE_BULK_BYTES}")" || true
+  rm -f "$body"
+  kill -0 "$xray_probe_pid" 2>/dev/null || return 1
+  socks_listener_owned "$socks_port" || return 1
+  if [[ "$moved" != "$expected" ]]; then
+    # probe() discards this function's output; the result list reaches the journal and the alert body.
+    probe_results+=("INFO  bulk canary moved status/down/up ${moved:-none}, expected ${expected}")
+    canary_request_failed=1
+    return 1
+  fi
 }
 
 probe_reality_listeners() {
