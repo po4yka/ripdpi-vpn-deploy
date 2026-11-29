@@ -13,7 +13,7 @@ Public: `scripts/validate-ops-request.py`, `scripts/encrypt-client-artifact.sh`,
 - [x] CIC-1795329330531652 Add the request file contract and validator with tests #feature !high @item:CIC-1795329226354380
 - [ ] CIC-1795329344563256 Add the PR preview workflow with plan and dry-run summaries in the preview environments #feature !high @item:CIC-1795329226354380
 - [ ] CIC-1795888009355403 Move per-node deploy extra variables, SSH contexts and site bundles into the ops repository with validation #feature !high @item:CIC-1795329226354380
-- [ ] CIC-1795888121887784 Admit CI runners on node guest firewalls through the Tailnet range under the tag grant #feature !high @item:CIC-1795329226354380
+- [x] CIC-1795888121887784 Admit CI runners on node guest firewalls through the Tailnet range under the tag grant #feature !high @item:CIC-1795329226354380
 - [ ] CIC-1795885925209188 Supply the deploy inputs that CI host previews need (SSH key path, private extra variables, site bundles) and add the deploy-check dry-run preview #feature !high @item:CIC-1795329226354380
 - [ ] CIC-1795329358597258 Add the merge execution workflow with read-only routing, protected request claims and interrupted-operation reconciliation, encrypted saved plans and receipts #feature !high @item:CIC-1795329226354380
 - [ ] CIC-1795329376420274 Add scheduled drift, verify and acceptance and the offline preparation and separately approved activation for rotate, issue and revoke #feature !high @item:CIC-1795329226354380
