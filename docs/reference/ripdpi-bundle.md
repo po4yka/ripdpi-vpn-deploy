@@ -80,13 +80,13 @@ Optional opt-in configuration for anonymous client field reports. Absent when th
 | `max_reports_per_day` | integer | 1 to 24. |
 | `network_hint_endpoint` | string | Optional. `https://` URL of the [network hint](#client-network-hint-v1), same rules as `endpoint`. Absent: the client sends only `network.source` `sim` or `none`. |
 
-## Client field report v1
+## Client field report v2
 
 [`contract/client-field-report.schema.json`](../../contract/client-field-report.schema.json) is the canonical contract for one report, checked by `scripts/validate-field-report.py`. [`contract/client-field-report.golden.json`](../../contract/client-field-report.golden.json) is the golden `server_hint` report and [`contract/client-field-report.golden-sim.json`](../../contract/client-field-report.golden-sim.json) the golden `sim` report; `contract/negative/report-*.json` are the rejected cases. RIPDPI vendors the schema and fixtures byte-identically. Every object sets `additionalProperties: false`.
 
 | Field | Rule |
 |---|---|
-| `schema_version` | `1`. |
+| `schema_version` | `2`. Version 1 reports are refused. |
 | `window.start_utc` | UTC instant rounded down to the hour: minutes and seconds are `00`. |
 | `window.duration_hours` | 1 to 24. |
 | `client.app_version` | `major.minor` only. |
@@ -108,7 +108,9 @@ The client never looks up its own ASN or public address. The network identity co
 
 The schema enforces these rules with `if`/`then` on `network.source`; `contract/negative/report-*source*`, `report-sim-*`, `report-server-hint-*`, `report-none-*` and `report-operator-*` are the rejected cases.
 
-Each bucket has `server_ref` (the bundle `endpoints` key), `protocol` (`vless-reality`, `xhttp`, `hysteria2`, `amneziawg`, `naiveproxy` or `local-desync`), `outcome` (`success` or `failure`), `attempts` and `latency_ms_histogram`. `failure_stage` is present if and only if `outcome` is `failure`; it is one of `dns`, `tcp_connect`, `tcp_reset`, `tls_handshake`, `reality_auth`, `quic_handshake`, `proxy_auth`, `protocol_error`, `idle_timeout`, `throttled` or `unknown`.
+Each bucket has `server_ref` (the bundle `endpoints` key), `protocol` (`vless-reality`, `xhttp`, `hysteria2`, `amneziawg`, `naiveproxy` or `local-desync`), `outcome` (`success` or `failure`), `attempts` and `latency_ms_histogram`. `failure_stage` is present if and only if `outcome` is `failure`; it is one of `dns`, `tcp_connect`, `tcp_reset`, `tls_handshake`, `reality_auth`, `quic_handshake`, `proxy_auth`, `protocol_error`, `idle_timeout`, `throttled`, `post_handshake_stall` or `unknown`.
+
+`post_handshake_stall` is a flow that completed its TCP and TLS (or REALITY) handshake, moved some application bytes and then stopped delivering in one direction. Only such a bucket may carry three optional categorical fields: `stall_direction` (`download` or `upload`), `stall_end_mode` (`silence`, `rst` or `fin`) and `stall_bytes_bucket` (`lt_16k`, `16k_to_20k`, `20k_to_64k` or `ge_64k`, split at 16384, 20480 and 65536 application bytes, `x-stall-bytes-bounds` in the schema). They split a bucket further and carry no byte count, so the 5-attempt floor below applies to each split bucket. The ingest counts them in `vpn_field_report_stalls_total`, an absent field as `unknown`, and the network-block alert shows the top two shapes as `stall_shape`.
 
 `latency_ms_histogram` is an array of exactly 8 attempt counts aligned with the fixed upper bounds 50, 100, 250, 500, 1000, 2500, 5000 and +Inf milliseconds (`x-latency-bounds-ms` in the schema). The counts sum to `attempts`; the validator checks this sum because the schema cannot express it.
 
