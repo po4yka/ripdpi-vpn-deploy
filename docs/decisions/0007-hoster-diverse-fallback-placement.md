@@ -20,5 +20,5 @@ Current placement does not survive a cut across a hoster family. The UDP tier (H
 ## Consequences
 
 - A fleet with every entry on one family, or with the UDP entry as its only non-TCP-family entry, breaks rule 1.
-- The rule is checked by hand: the repository has no credential-free cohort-to-provider mapping to validate against.
+- `make hoster-placement-check` checks the rule over `HOSTS`, `COHORTS` and the profile toggles, without state or secrets; see [multi-cohort](../how-to/multi-cohort.md#fleet-placement-across-hoster-families).
 - Provider choice for a new node follows the ASN tiers in [provider notes](../reference/provider-notes.md); this record adds only the diversity constraint.

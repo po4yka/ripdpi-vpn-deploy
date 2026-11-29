@@ -45,6 +45,8 @@ Variables (override on command line):
   renew-self-steal-cert      Reissue the P0 self-steal pair into a new SOPS document when due
   probe-sni-survival         EXIT_IP=… bare/www SNI survival probe (run from a filtered vantage)
   probe-asn HOST=…           Team Cymru ASN lookup
+  hoster-placement-check     TCP entry on a hoster family without UDP (HOSTS, COHORTS; no state)
+  transport-activation-check Missing fallback activation preconditions (HOSTS, COHORTS; CONFIG_ONLY=1)
   install-hooks              Install pre-commit hooks
   task-tools                 Install pinned mdtask and OpenSpec tools
   task-check                 Validate task, mdtask, OpenSpec, board, and history contracts

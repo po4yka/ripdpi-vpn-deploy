@@ -44,6 +44,8 @@ The server producer changes and paired Android changes in [PR #709](https://gith
 
 Ordinary TCP service reachability passed. It does not prove automatic failover. AmneziaWG remains outside the imported selector pool. All-candidate failure must retain the encrypted selection rather than select direct. Use [XHTTP delivery profiles](xhttp-delivery-profiles.md), [the bundle contract](ripdpi-bundle.md#ripdpipayload_failover) and [owned control probes](../how-to/payload-throttle.md) before activation.
 
+`make transport-activation-check HOSTS=<provider>:<env>,... COHORTS=<profile>,...` names each missing precondition of the three capabilities above. Each item has a prefix: `config:` items are checked from the profiles in `ansible/group_vars` and the owned payload probe body, `client:` names the client runtime behaviour that the capability needs, and `evidence:` names device or live evidence that the check cannot see and always lists. With `CONFIG_ONLY=1` it passes when no `config:` item is missing. It reads no state, inventory or secrets and changes no default; `client_payload_failover` stays `null` in `ansible/group_vars/all.yml`.
+
 ## Functional and monitoring checks
 
 - Fresh REALITY, XHTTP, Hysteria2 and AmneziaWG cloud-sentinel checks passed authenticated traffic and tunnel DNS. AmneziaWG had a fresh handshake.
