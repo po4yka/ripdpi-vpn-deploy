@@ -1,12 +1,15 @@
-"""Contract of the egress node playbook; it cannot run offline, so assert its structure."""
+"""Contract of the egress node playbook; it cannot run offline, so assert its structure and run its expressions."""
 
+import os
 from pathlib import Path
+import subprocess
+import sys
 
+import pytest
 import yaml
 
-PLAY = yaml.safe_load(
-    (Path(__file__).resolve().parents[2] / "ansible/playbooks/egress-proxy.yml").read_text()
-)[0]
+ROOT = Path(__file__).resolve().parents[2]
+PLAY = yaml.safe_load((ROOT / "ansible/playbooks/egress-proxy.yml").read_text())[0]
 
 
 def test_egress_playbook_runs_exactly_the_four_roles_on_the_egress_group() -> None:
@@ -45,4 +48,37 @@ def test_egress_tag_is_read_and_required_exactly_before_any_role() -> None:
     assert read["ansible.builtin.command"]["argv"][:3] == ["tailscale", "status", "--json"]
     assert names.index(read["name"]) < names.index(gate["name"])
     assert "egress_tailnet_tags == ['tag:egress']" in gate["ansible.builtin.assert"]["that"]
-    assert not any("tailscale" in str(t) for t in PLAY["tasks"])
+    # Tasks touch only the advertised routes; nothing can change the enrolled tag or identity.
+    commands = [t["ansible.builtin.command"]["argv"] for t in PLAY["tasks"] if "ansible.builtin.command" in t]
+    assert commands == [
+        ["tailscale", "get", "advertise-routes"],
+        ["tailscale", "set", "--advertise-routes={{ egress_ssh_relay_destinations | sort | join(',') }}"],
+    ]
+
+
+@pytest.mark.parametrize(("current", "runs"), [
+    ("", True), ("192.0.2.10/32,203.0.113.20/32\n", False), ("203.0.113.20/32,192.0.2.10/32", False),
+    ("192.0.2.10/32", True), ("192.0.2.10/32,203.0.113.20/32,198.51.100.1/32", True)])
+def test_route_set_runs_only_when_the_advertised_set_differs(tmp_path, current, runs) -> None:
+    task = next(t for t in PLAY["tasks"] if t["name"] == "Advertise exactly the SSH relay destinations as Tailnet routes")
+    marker = tmp_path / "set"
+    play = [{"hosts": "localhost", "connection": "local", "gather_facts": False, "become": False,
+             "vars": {"ansible_python_interpreter": sys.executable,
+                      "egress_advertised_routes": {"stdout": current},
+                      "egress_ssh_relay_destinations": ["192.0.2.10/32", "203.0.113.20/32"]},
+             "tasks": [{"ansible.builtin.copy": {"dest": str(marker), "content": "x", "mode": "0600"},
+                        "when": task["when"]}]}]
+    path = tmp_path / "when.yml"
+    path.write_text(yaml.safe_dump(play))
+    result = subprocess.run(["ansible-playbook", "-i", "localhost,", str(path)], capture_output=True, text=True,
+                            timeout=60, check=False, env={**os.environ, "ANSIBLE_CONFIG": str(ROOT / "ansible/ansible.cfg")})
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert marker.exists() is runs
+
+
+def test_routes_are_advertised_after_the_firewall_and_before_the_tailnet_check() -> None:
+    names = [t.get("ansible.builtin.include_role", {}).get("name") or t["name"] for t in PLAY["tasks"]]
+
+    assert names.index("firewall") < names.index("Advertise exactly the SSH relay destinations as Tailnet routes")
+    assert names.index("Advertise exactly the SSH relay destinations as Tailnet routes") < names.index("tailnet-management")
+    assert PLAY["vars"]["tailnet_management_advertised_routes"] == "{{ egress_ssh_relay_destinations }}"
