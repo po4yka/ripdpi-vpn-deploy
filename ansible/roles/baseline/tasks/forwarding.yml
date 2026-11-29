@@ -69,7 +69,8 @@
     (baseline_defer_awg_forwarding | default(false) | bool and
      baseline_retained_awg_forwarding.stdout | default('0') == '1') or
     (vpn.enable_split_hop_egress | default(false) | bool) or
-    (baseline_forwarding_split_hop_egress_active | default(false) | bool)
+    (baseline_forwarding_split_hop_egress_active | default(false) | bool) or
+    (baseline_forwarding_tailnet_ssh_relay_active | default(false) | bool)
 
 - name: Remove forwarding override when no routing workload is enabled
   ansible.builtin.file:
@@ -80,7 +81,8 @@
     not (baseline_defer_awg_forwarding | default(false) | bool and
          baseline_retained_awg_forwarding.stdout | default('0') == '1') and
     not (vpn.enable_split_hop_egress | default(false) | bool) and
-    not (baseline_forwarding_split_hop_egress_active | default(false) | bool)
+    not (baseline_forwarding_split_hop_egress_active | default(false) | bool) and
+    not (baseline_forwarding_tailnet_ssh_relay_active | default(false) | bool)
 
 - name: Ensure baseline policy helper directory
   ansible.builtin.file:

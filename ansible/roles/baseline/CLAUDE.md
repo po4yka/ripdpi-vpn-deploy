@@ -54,7 +54,7 @@ Only retained managed symlinks are restored; custom resolver replacement refuses
 without overwrite. Legacy migrations without a retained original target cannot
 be safely inferred from an upstream symlink and need explicit reconciliation.
 
-**Forwarding has one owner** — `tasks/forwarding.yml` removes the retired split-hop fragment and publishes priority-91 IPv4 forwarding for AWG or split-hop egress, with IPv6 only for AWG. Direct split-hop convergence reuses this entry point and explicitly passes `baseline_forwarding_split_hop_egress_active`; an active role requires forwarding even when the site-selection toggle is false. Without an active caller or enabled routing profile, baseline removes the override.
+**Forwarding has one owner** — `tasks/forwarding.yml` removes the retired split-hop fragment and publishes priority-91 IPv4 forwarding for AWG, split-hop egress or the egress node's Tailnet SSH relay, with IPv6 only for AWG. Direct split-hop convergence reuses this entry point and explicitly passes `baseline_forwarding_split_hop_egress_active`; the egress playbook passes `baseline_forwarding_tailnet_ssh_relay_active` only after its pre_tasks admitted the relay contract; an active role requires forwarding even when the site-selection toggle is false. Without an active caller or enabled routing profile, baseline removes the override.
 
 For SSH recovery helper or unit changes, inspect the [bundle and controller consumers](../../../scripts/DESIGN-NOTES.md#ssh-recovery--install-sshd-recoverypy-make-install-ssh-recovery).
 
@@ -148,7 +148,7 @@ when optional congestion tuning and a mandatory setting fail together.
 - **Moduli pruning is optional and idempotent** — when
   `security_controls.ssh_prune_moduli` is true, `/etc/ssh/moduli` is pruned to
   groups with field 5 >= 3071, with `/etc/ssh/moduli.prev` as local backup.
-- **IP forwarding is conditional** — enabled for AWG or split-hop egress; the override is removed when both are disabled. Avoids forwarding on P0-only nodes.
+- **IP forwarding is conditional** — enabled for AWG, split-hop egress or the Tailnet SSH relay; the override is removed when all are disabled. Avoids forwarding on P0-only nodes.
 
 ## Pitfalls
 

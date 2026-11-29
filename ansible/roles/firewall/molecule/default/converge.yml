@@ -28,6 +28,9 @@
     firewall_tailnet_collector_ingress:
       address: 100.64.0.2
       sources: [100.64.0.3, 100.64.0.4]
+    firewall_tailnet_ssh_relay:
+      destinations: [192.0.2.10/32, 203.0.113.20/32]
+      port: 22
     amneziawg:
       listen_port: 51820
     amneziawg_secrets:

@@ -288,6 +288,10 @@ table inet filter {
     # Plaintext gateway packets are confined to the verified TUN before this underlay.
     iifname "rpd-warp-host" ip saddr 10.250.254.2 meta l4proto { tcp, udp } accept
 {% endif %}
+{% if firewall_tailnet_ssh_relay | default({}) %}
+    # CI public SSH relay: Tailnet clients reach only the listed node SSH addresses.
+    iifname "tailscale0" oifname "{{ ansible_facts.default_ipv4.interface }}" ip saddr 100.64.0.0/10 ip daddr { {{ firewall_tailnet_ssh_relay.destinations | join(', ') }} } tcp dport {{ firewall_tailnet_ssh_relay.port }} ct state new counter accept comment "tailnet-ssh-relay"
+{% endif %}
 {% for forwarding in firewall_forward_interface_contract | default([]) %}
     # Additive forwarding contract: {{ forwarding.name }}.
     ct state new iifname "{{ forwarding.input_interface }}" oifname "{{ forwarding.output_interface }}" accept
@@ -374,7 +378,8 @@ table inet filter {
 {% set hysteria_hopping = (vpn.enable_hysteria | default(false)) and (hysteria_port_range | default('') | length > 0) %}
 {# A single-family hopping range must not reach the listener port on the closed family. #}
 {% set hopping_family = public_listener_contract | default([]) | selectattr('protocol', 'equalto', 'udp') | selectattr('port_range', 'equalto', hysteria_port_range | default('')) | map(attribute='family', default=none) | first | default(none) %}
-{% if (vpn.enable_amneziawg | default(false)) or hysteria_hopping %}
+{% set ssh_relay = firewall_tailnet_ssh_relay | default({}) %}
+{% if (vpn.enable_amneziawg | default(false)) or hysteria_hopping or ssh_relay %}
 table inet nat {
 {% if hysteria_hopping %}
   chain prerouting {
@@ -383,10 +388,13 @@ table inet nat {
     iifname { {% for iface in public_ifaces %}"{{ iface }}"{{ ', ' if not loop.last else '' }}{% endfor %} } fib daddr type local {{ 'meta nfproto ' ~ hopping_family ~ ' ' if hopping_family in ['ipv4', 'ipv6'] else '' }}udp dport {{ hysteria_port_range }} counter redirect to :{{ hysteria_port }} comment "hysteria-port-hopping"
   }
 {% endif %}
-{% if vpn.enable_amneziawg | default(false) %}
+{% if (vpn.enable_amneziawg | default(false)) or ssh_relay %}
   chain postrouting {
     type nat hook postrouting priority 100;
-{% for inst in _awg_inst %}
+{% if ssh_relay %}
+    iifname "tailscale0" oifname "{{ ansible_facts.default_ipv4.interface }}" ip saddr 100.64.0.0/10 ip daddr { {{ ssh_relay.destinations | join(', ') }} } tcp dport {{ ssh_relay.port }} counter masquerade comment "tailnet-ssh-relay-nat"
+{% endif %}
+{% for inst in _awg_inst if vpn.enable_amneziawg | default(false) %}
 {% for family, uplink, suffix in ([('ipv4', awg_forward_interface, ''), ('ipv6', awg_forward6_interface, 'v6-')] if awg_split_uplinks else [('', awg_forward_interface, '')]) %}
 {% set match = 'meta nfproto ' ~ family ~ ' ' if family else '' %}
 {% if terraform_nat_source_port_range | default('') != '' %}
