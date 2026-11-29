@@ -10,6 +10,7 @@ watchdog:
   hysteria_probe_socks_port: 31110
   reality_probe_client: watchdog
   reality_probe_timeout: 15
+  reality_probe_bulk_bytes: 131072  # bulk canary body per direction when watchdog_secrets.reality_probe_bulk_url is set
   reality_probe_socks_port: 31082
   # Provider: none (default), ntfy or pushover. With none the watchdog still
   # probes and recovers but sends nothing off the node. A provider needs

@@ -49,6 +49,8 @@ def _run_watchdog(
     xray_config_invalid: bool = False,
     kicks_per_hour: int = 1,
     kicks_per_outage: int = 3,
+    bulk_url: str = "",
+    bulk_moved: str = "200 131072 131072",
 ) -> subprocess.CompletedProcess[str]:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
@@ -98,7 +100,12 @@ def _run_watchdog(
     )
     _executable(
         bin_dir / "curl",
-        "if printf '%s\\n' \"$@\" | grep -q -- '--proxy'; then\n"
+        "if printf '%s\\n' \"$@\" | grep -q -- '--data-binary'; then\n"
+        "  body=\"$(printf '%s\\n' \"$@\" | sed -n 's/^@//p')\"\n"
+        "  [[ \"$(wc -c < \"$body\")\" -eq 131072 ]] || exit 9\n"
+        "  printf '%s' \"${BULK_MOVED}\"\n"
+        "  [[ ${BULK_MOVED} == '200 131072 131072' ]] || exit 28\n"
+        "elif printf '%s\\n' \"$@\" | grep -q -- '--proxy'; then\n"
         "  printf '%s' \"${CANARY_STATUS}\"\n"
         '  touch "${CANARY_LOG}"\n'
         '  if [[ ${REPLACE_DURING_CANARY:-false} == true ]]; then touch "${REPLACED_SOCKS_MARKER}"; fi\n'
@@ -169,6 +176,10 @@ def _run_watchdog(
             "XRAY_REALITY_PROBE_URL": "https://canary.example.test/healthz",
             "XRAY_REALITY_PROBE_EXPECTED_STATUS": expected_status,
             "XRAY_REALITY_PROBE_TIMEOUT": "3",
+            "XRAY_REALITY_PROBE_BULK_URL": bulk_url,
+            "XRAY_REALITY_PROBE_BULK_BYTES": "131072",
+            "WATCHDOG_BULK_BODY_BIN": str(REPO_ROOT / "ansible/roles/watchdog/files/vpn-watchdog-bulk-body.py"),
+            "BULK_MOVED": bulk_moved,
             "CANARY_STATUS": canary_status,
             "FOREIGN_AFTER_START": "true" if foreign_after_start else "false",
             "REPLACE_DURING_CANARY": "true" if replace_during_canary else "false",
@@ -468,3 +479,34 @@ def test_a_red_run_that_selects_no_unit_ends_the_outage(tmp_path):
 
     assert diagnostic_only.returncode != 0
     assert (tmp_path / "state.outage").read_text() == "0\n"
+
+
+BULK_URL = "https://canary.example.test/__throttle_probe"
+
+
+def test_bulk_canary_round_trip_reports_success(tmp_path):
+    result = _run_watchdog(tmp_path, bulk_url=BULK_URL)
+
+    assert result.returncode == 0, result.stderr
+    assert "OK    xray REALITY TCP/443 round-trip" in result.stdout
+
+
+def test_bulk_canary_cut_after_one_record_fails_although_the_zero_body_canary_passes(tmp_path):
+    result = _run_watchdog(tmp_path, bulk_url=BULK_URL, bulk_moved="200 16384 131072")
+
+    assert result.returncode != 0
+    assert "FAIL  xray REALITY TCP/443 round-trip" in result.stdout
+    assert "bulk canary moved status/down/up 200 16384 131072" in result.stdout
+    # A failed client round trip alone never restarts a healthy server.
+    assert not (tmp_path / "recovery.log").exists()
+
+
+def test_bulk_canary_body_is_the_payload_origin_body():
+    sys.path.insert(0, str(REPO_ROOT / "scripts"))
+    try:
+        from payload_probe_content import payload
+    finally:
+        sys.path.remove(str(REPO_ROOT / "scripts"))
+    helper = REPO_ROOT / "ansible/roles/watchdog/files/vpn-watchdog-bulk-body.py"
+    assert subprocess.run([sys.executable, str(helper), "131072"], capture_output=True, check=True).stdout == payload(131072)
+    assert subprocess.run([sys.executable, str(helper), "16384"], capture_output=True).returncode == 2

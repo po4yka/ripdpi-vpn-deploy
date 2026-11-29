@@ -21,6 +21,8 @@ NGINX_SITE = REPO_ROOT / "ansible" / "roles" / "nginx-xhttp" / "templates" / "si
 
 def _multi_cohort_vars() -> dict:
     vars_ = deepcopy(merge_render_vars())
+    # The budget literals below count one zero-body canary per probe; the bulk canary has its own test.
+    vars_["watchdog_secrets"].pop("reality_probe_bulk_url", None)
     vars_["vpn_service_address"] = "192.0.2.50"
     vars_["vpn"]["enable_nginx_xhttp"] = False
     vars_["watchdog_reality_probes"] = [
@@ -704,6 +706,21 @@ def test_p1_only_retains_backend_sandbox_paths_and_recovery_budget():
     environment = render_template(TEMPLATES / "vpn-watchdog.env.j2", variables)
     assert "ENABLE_XRAY=false" in environment and "ENABLE_NGINX_XHTTP=true" in environment
     assert "XHTTP_BACKEND_PORT=10085" in environment
+
+
+def test_bulk_canary_doubles_each_probe_budget_and_reaches_the_script():
+    variables = _multi_cohort_vars()
+    variables["vpn"].update(enable_xray_reality=False, enable_nginx_xhttp=True, enable_hysteria=False)
+    variables["watchdog_reality_probes"] = []
+    baseline = render_template(TEMPLATES / "vpn-watchdog.service.j2", variables)
+    variables["watchdog_secrets"]["reality_probe_bulk_url"] = "https://canary.example.test/__throttle_probe"
+    unit = render_template(TEMPLATES / "vpn-watchdog.service.j2", variables)
+    seconds = lambda text: int(text.split("TimeoutStartSec=", 1)[1].split("s", 1)[0])
+    # Two probes (the XHTTP frontend and its backend) each add one more request of the 15 s probe timeout.
+    assert seconds(unit) - seconds(baseline) == 2 * 15
+    environment = render_template(TEMPLATES / "vpn-watchdog.env.j2", variables)
+    assert 'XRAY_REALITY_PROBE_BULK_URL="https://canary.example.test/__throttle_probe"' in environment
+    assert "XRAY_REALITY_PROBE_BULK_BYTES=131072" in environment
 
 
 def test_subscription_only_has_no_absent_transport_probes():
