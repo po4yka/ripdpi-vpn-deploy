@@ -35,8 +35,10 @@ from disposable_liveness_executor import ExecutorError, executor_command, load_b
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = REPO_ROOT / "contract" / "protocol-liveness.schema.json"
 PROFILES = set(json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))["$defs"]["profile"]["enum"])
-VERDICTS = {"ok", "throttled", "blocked", "unknown", "error"}
+VERDICTS = {"ok", "throttled", "stalled", "reset", "blocked", "unknown", "error"}
 ALIVE = {"ok", "throttled"}
+# Delivery failures with a healthy control: a post-handshake stall, a torn-down flow, or nothing moved.
+BLOCKED = {"stalled", "reset", "blocked"}
 REMOTE_COMMAND = ["sudo", "-n", "/usr/local/sbin/vpn-protocol-liveness"]
 RUNTIME_KEYS = {"sing_box", "xray", "awg", "awg_toolchain"}
 PROVENANCE_KEYS = {"controller_revision", "runner_sha256", "client_generation_id", "public_profile_digest", "vantage"}
@@ -330,7 +332,8 @@ def validate_report(raw: str, sentinel: dict, config: dict, now: int) -> tuple[d
                         return None, f"{sentinel['id']}: invalid endpoint variant reference"
                     variant_refs.add(ref)
             variant_verdicts = {variant["verdict"] for variant in variants}
-            expected_verdict = next(value for value in ("ok", "throttled", "error", "unknown", "blocked") if value in variant_verdicts)
+            expected_verdict = next(value for value in ("ok", "throttled", "error", "unknown", "stalled", "reset", "blocked")
+                                    if value in variant_verdicts)
             if verdict != expected_verdict:
                 return None, f"{sentinel['id']}: inconsistent endpoint variant verdict"
         seen.add(name)
@@ -354,10 +357,10 @@ def aggregate(config: dict, reports: dict[str, dict], errors: list[str]) -> dict
         required = policy["required_profiles"]
         control_alive = report["control"]["verdict"] in ALIVE
         profile_verdicts = [profiles[name] for name in required]
-        all_blocked = control_alive and all(verdict == "blocked" for verdict in profile_verdicts)
+        all_blocked = control_alive and all(verdict in BLOCKED for verdict in profile_verdicts)
         if all_blocked:
             failed_by_policy[policy["id"]] += 1
-        if any(verdict in {"blocked", "throttled"} for verdict in profile_verdicts):
+        if any(verdict in BLOCKED | {"throttled"} for verdict in profile_verdicts):
             degraded = True
         if any(variant["verdict"] != "ok" for name in required
                for variant in profile_results[name].get("variants") or []):
