@@ -287,20 +287,21 @@ tests:
   - interval: 1m
     input_series:
       - series: 'vpn_tcp_stalled_connections{environment="staging",node="vpn-p0",protocol="p0",state="unacked"}'
-        values: '0x2 2x20'
+        values: '0x2 2x30'
       - series: 'vpn_tcp_stalled_connections{environment="staging",node="vpn-p0",protocol="p1",state="unread"}'
-        values: '0x2 1x20'
+        values: '0x2 1x30'
+      # One vanished client: counted until the kernel gives up after about 15 minutes.
       - series: 'vpn_tcp_stalled_connections{environment="staging",node="vpn-p1",protocol="p0",state="unacked"}'
-        values: '0x20'
+        values: '0x2 1x15 0x15'
       - series: 'vpn_tcp_stall_collection_success{environment="staging",node="vpn-p0"}'
-        values: '1x20'
+        values: '1x32'
       - series: 'vpn_tcp_stall_collection_success{environment="staging",node="vpn-p1"}'
-        values: '1x20'
+        values: '1x32'
     alert_rule_test:
-      - eval_time: 3m
+      - eval_time: 15m
         alertname: ObservabilityStalledEstablishedConnections
         exp_alerts: []
-      - eval_time: 12m
+      - eval_time: 24m
         alertname: ObservabilityStalledEstablishedConnections
         exp_alerts:
           - exp_labels: {component: detector, environment: staging, node: vpn-p0, severity: warning}

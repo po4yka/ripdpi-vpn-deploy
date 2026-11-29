@@ -46,7 +46,8 @@ def classify(tokens: list[str], ports: dict[int, str], stall_ms: int) -> tuple[s
         last = {k: int(info.get(k, 0)) for k in ("lastsnd", "lastrcv", "lastack")}
     except ValueError as exc:
         raise CollectionError("unexpected ss field") from exc
-    if unacked > 0 and last["lastack"] >= stall_ms:
+    # lastsnd too: an idle tunnel that just sent has unacked data and an old lastack for about one RTT.
+    if unacked > 0 and last["lastack"] >= stall_ms and last["lastsnd"] >= stall_ms:
         return listener, "unacked"
     if send_q > 0 and unacked == 0 and last["lastsnd"] >= stall_ms:
         return listener, "unsent"
@@ -126,12 +127,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--timeout", type=float, default=5.0)
     args = parser.parse_args(argv)
 
+    if args.stall_seconds < 1:
+        parser.error("stall-seconds must be positive")
     ports = {port: name for name, port in args.listener}
-    if len(ports) != len(args.listener) or args.stall_seconds < 1:
-        parser.error("listener ports must be unique and stall-seconds positive")
 
     collected_at = int(time.time())
     try:
+        # One port may serve one protocol only; a conflict publishes the failure metric instead of a guess.
+        if len({(name, port) for name, port in args.listener}) != len(ports):
+            raise CollectionError("listener port assigned to two protocols")
         try:
             result = subprocess.run(
                 [args.ss_bin, "-H", "-t", "-i", "-n", "-O", "state", "established"],

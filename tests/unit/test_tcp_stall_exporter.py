@@ -78,7 +78,24 @@ def test_unparseable_ss_output_publishes_failure_metric(tmp_path: Path) -> None:
     assert "vpn_tcp_stalled_connections" not in metrics
 
 
-def test_duplicate_listener_port_is_rejected(tmp_path: Path) -> None:
-    result, _ = _run(tmp_path, "", "--listener", "p2=443")
+def test_port_assigned_to_two_protocols_publishes_failure_metric(tmp_path: Path) -> None:
+    result, metrics = _run(tmp_path, "", "--listener", "p2=443")
 
-    assert result.returncode == 2
+    assert result.returncode == 1
+    assert _samples(metrics)["vpn_tcp_stall_collection_success"] == "0"
+
+
+def test_unacked_data_just_sent_on_an_idle_tunnel_is_not_stalled(tmp_path: Path) -> None:
+    line = "0 0 10.0.0.5:443 198.51.100.7:50001 cubic unacked:3 lastsnd:20 lastrcv:90000 lastack:90000\n"
+    result, metrics = _run(tmp_path, line)
+
+    assert result.returncode == 0, result.stderr
+    assert _samples(metrics)['vpn_tcp_stalled_connections{protocol="p0",state="unacked"}'] == "0"
+
+
+def test_a_second_port_of_one_protocol_is_counted(tmp_path: Path) -> None:
+    line = "0 4096 10.0.0.5:8444 198.51.100.7:50001 cubic lastsnd:70000 lastrcv:70000 lastack:70000\n"
+    result, metrics = _run(tmp_path, line, "--listener", "p0=8444")
+
+    assert result.returncode == 0, result.stderr
+    assert _samples(metrics)['vpn_tcp_stalled_connections{protocol="p0",state="unsent"}'] == "1"
