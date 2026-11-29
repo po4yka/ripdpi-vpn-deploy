@@ -222,6 +222,52 @@
     - not ansible_check_mode
     - _monitoring_xray_stats_enabled | bool
 
+- name: Install stalled-connection exporter
+  ansible.builtin.copy:
+    src: tcp-stall-exporter.py
+    dest: /usr/local/sbin/tcp-stall-exporter
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install stalled-connection exporter service
+  ansible.builtin.template:
+    src: tcp-stall-exporter.service.j2
+    dest: /etc/systemd/system/tcp-stall-exporter.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd
+    - Restart stalled-connection exporter timer
+
+- name: Install stalled-connection exporter timer
+  ansible.builtin.template:
+    src: tcp-stall-exporter.timer.j2
+    dest: /etc/systemd/system/tcp-stall-exporter.timer
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd
+    - Restart stalled-connection exporter timer
+
+- name: Collect initial stalled-connection counts through the hardened unit
+  ansible.builtin.systemd_service:
+    name: tcp-stall-exporter.service
+    state: started
+    daemon_reload: true
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Enable stalled-connection exporter timer
+  ansible.builtin.systemd_service:
+    name: tcp-stall-exporter.timer
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: not ansible_check_mode
+
 # Monitoring owns exporter lifecycle and runs after the AWG role, so the textfile
 # directory exists; the exporter artifacts stay with the AmneziaWG role.
 - name: Reconcile the aggregate AmneziaWG handshake exporter

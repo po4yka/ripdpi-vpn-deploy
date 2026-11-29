@@ -42,6 +42,8 @@ instead of granting group or world read access.
 
 **Xray rotation never restarts Xray** — the pinned runtime has no log-reopen signal and holds a busy log open with `O_APPEND` (it reopens by path only after an idle minute), so the policy uses `copytruncate` and runs no script. The earlier `postrotate` recovery restarted Xray on every TCP node at the same daily minute and dropped all client sessions. Lines written between the copy and the truncate can be lost; that is accepted for diagnostic logs.
 
+**Stalled connections need a textfile exporter** — node_exporter's tcpstat, netstat and sockstat collectors give per-state counts and queue totals, not "holds data with no progress for N seconds" per listener, so `files/tcp-stall-exporter.py` reads `ss -tin` once a minute. It writes only `protocol` (listener class: p0 from `xray_port`, p1 from `nginx_xhttp_public_port`) and `state` (unacked, unsent, unread) counts; peer addresses never leave the process. A vanished client counts until the kernel gives up, so the alert needs a sustained count.
+
 ## What's done well
 
 - **Logrotate with retention** — monitoring owns one package-wide Nginx policy

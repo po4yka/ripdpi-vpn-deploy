@@ -63,6 +63,16 @@
         cmd: systemctl is-active --quiet xray-stats-exporter.timer
       changed_when: false
 
+    - name: Stalled-connection exporter timer is enabled and active
+      ansible.builtin.command:
+        cmd: systemctl is-active --quiet tcp-stall-exporter.timer
+      changed_when: false
+
+    - name: Stalled-connection exporter emits only aggregate counts
+      ansible.builtin.command:
+        cmd: grep -q '^vpn_tcp_stall_collection_success 1$' /var/lib/node_exporter/textfile/vpn_tcp_stall.prom
+      changed_when: false
+
     - name: Xray stats exporter emits redacted counters
       ansible.builtin.command:
         cmd: >-
