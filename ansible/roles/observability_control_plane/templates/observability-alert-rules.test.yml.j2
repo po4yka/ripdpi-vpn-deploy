@@ -309,12 +309,14 @@ tests:
       - series: 'vpn_field_report_failures_total{environment="staging",node="{{ origin }}",protocol="xhttp",failure_stage="tcp_reset",network="{{ network }}"}'
         values: '0+1x120'
 {% else %}
-      # 70 percent of 6000 attempts per hour fail: 50 per minute in TLS, 20 per minute by reset.
+      # 70 percent of 6000 attempts per hour fail: 50 per minute in TLS, 20 per minute by a silent download stall.
       - series: 'vpn_field_report_attempts_total{environment="staging",node="{{ origin }}",protocol="xhttp",network="{{ network }}",country="ZZ"}'
         values: '0+100x120'
       - series: 'vpn_field_report_failures_total{environment="staging",node="{{ origin }}",protocol="xhttp",failure_stage="tls_handshake",network="{{ network }}"}'
         values: '0+50x120'
-      - series: 'vpn_field_report_failures_total{environment="staging",node="{{ origin }}",protocol="xhttp",failure_stage="tcp_reset",network="{{ network }}"}'
+      - series: 'vpn_field_report_failures_total{environment="staging",node="{{ origin }}",protocol="xhttp",failure_stage="post_handshake_stall",network="{{ network }}"}'
+        values: '0+20x120'
+      - series: 'vpn_field_report_stalls_total{environment="staging",node="{{ origin }}",protocol="xhttp",stall_direction="download",stall_end_mode="silence",stall_bytes_bucket="16k_to_20k",network="{{ network }}"}'
         values: '0+20x120'
 {% endif %}
       # One report each minute, except one large report that carries every attempt. In untrusted-origin
@@ -332,14 +334,15 @@ tests:
           - exp_labels: {component: field-report, environment: staging, node: field-reports, protocol: xhttp, network: as64500, country: ZZ, severity: warning}
             exp_annotations:
               value: "xhttp in as64500 ZZ 70% failed"
-              stage_mix: "tls_handshake=3000 tcp_reset=1200 "
+              stage_mix: "tls_handshake=3000 post_handshake_stall=1200 "
+              stall_shape: "download/silence/16k_to_20k=1200 "
               rotation_hint: "Client reports show this network blocking the protocol while the sentinel sees it healthy. Consider a fresh endpoint for it in the next fleet-rotate plan."
               incident_family: field-report-network-block
               evidence_class: sentinel-client-divergence
               source_generation: "{{ observability_control_plane.alerting.source_generation }}"
               summary: A protocol is blocked in one network while the sentinel sees it healthy.
               runbook: docs/how-to/monitoring-alerts.md#field-report-network-block
-              action: "Read stage_mix and rotation_hint, then run fleet-rotate in PLAN mode with --block-hints. You decide on any rotation."
+              action: "Read stage_mix, stall_shape and rotation_hint, then run fleet-rotate in PLAN mode with --block-hints. You decide on any rotation."
 {% else %}
         exp_alerts: []
 {% endif %}

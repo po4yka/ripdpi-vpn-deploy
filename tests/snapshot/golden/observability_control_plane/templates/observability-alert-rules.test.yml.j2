@@ -433,12 +433,14 @@ tests:
         values: '1x120'
       - series: 'vpn_protocol_probe_complete_until_seconds{environment="staging",node="protocol-liveness",protocol="xhttp"}'
         values: '180+60x120'
-      # 70 percent of 6000 attempts per hour fail: 50 per minute in TLS, 20 per minute by reset.
+      # 70 percent of 6000 attempts per hour fail: 50 per minute in TLS, 20 per minute by a silent download stall.
       - series: 'vpn_field_report_attempts_total{environment="staging",node="vpn-sub",protocol="xhttp",network="as64500",country="ZZ"}'
         values: '0+100x120'
       - series: 'vpn_field_report_failures_total{environment="staging",node="vpn-sub",protocol="xhttp",failure_stage="tls_handshake",network="as64500"}'
         values: '0+50x120'
-      - series: 'vpn_field_report_failures_total{environment="staging",node="vpn-sub",protocol="xhttp",failure_stage="tcp_reset",network="as64500"}'
+      - series: 'vpn_field_report_failures_total{environment="staging",node="vpn-sub",protocol="xhttp",failure_stage="post_handshake_stall",network="as64500"}'
+        values: '0+20x120'
+      - series: 'vpn_field_report_stalls_total{environment="staging",node="vpn-sub",protocol="xhttp",stall_direction="download",stall_end_mode="silence",stall_bytes_bucket="16k_to_20k",network="as64500"}'
         values: '0+20x120'
       # One report each minute, except one large report that carries every attempt. In untrusted-origin
       # an enrolled node that is no configured subscription host sends the whole divergence.
@@ -454,26 +456,29 @@ tests:
           - exp_labels: {component: field-report, environment: staging, node: field-reports, protocol: xhttp, network: as64500, country: ZZ, severity: warning}
             exp_annotations:
               value: "xhttp in as64500 ZZ 70% failed"
-              stage_mix: "tls_handshake=3000 tcp_reset=1200 "
+              stage_mix: "tls_handshake=3000 post_handshake_stall=1200 "
+              stall_shape: "download/silence/16k_to_20k=1200 "
               rotation_hint: "Client reports show this network blocking the protocol while the sentinel sees it healthy. Consider a fresh endpoint for it in the next fleet-rotate plan."
               incident_family: field-report-network-block
               evidence_class: sentinel-client-divergence
               source_generation: ""
               summary: A protocol is blocked in one network while the sentinel sees it healthy.
               runbook: docs/how-to/monitoring-alerts.md#field-report-network-block
-              action: "Read stage_mix and rotation_hint, then run fleet-rotate in PLAN mode with --block-hints. You decide on any rotation."
+              action: "Read stage_mix, stall_shape and rotation_hint, then run fleet-rotate in PLAN mode with --block-hints. You decide on any rotation."
   - interval: 1m
     input_series:
       - series: 'vpn_protocol_probe_success{environment="staging",node="vpn-path",protocol="xhttp",vantage="sentinel-a"}'
         values: '0x120'
       - series: 'vpn_protocol_probe_complete_until_seconds{environment="staging",node="protocol-liveness",protocol="xhttp"}'
         values: '0x120'
-      # 70 percent of 6000 attempts per hour fail: 50 per minute in TLS, 20 per minute by reset.
+      # 70 percent of 6000 attempts per hour fail: 50 per minute in TLS, 20 per minute by a silent download stall.
       - series: 'vpn_field_report_attempts_total{environment="staging",node="vpn-sub",protocol="xhttp",network="as64500",country="ZZ"}'
         values: '0+100x120'
       - series: 'vpn_field_report_failures_total{environment="staging",node="vpn-sub",protocol="xhttp",failure_stage="tls_handshake",network="as64500"}'
         values: '0+50x120'
-      - series: 'vpn_field_report_failures_total{environment="staging",node="vpn-sub",protocol="xhttp",failure_stage="tcp_reset",network="as64500"}'
+      - series: 'vpn_field_report_failures_total{environment="staging",node="vpn-sub",protocol="xhttp",failure_stage="post_handshake_stall",network="as64500"}'
+        values: '0+20x120'
+      - series: 'vpn_field_report_stalls_total{environment="staging",node="vpn-sub",protocol="xhttp",stall_direction="download",stall_end_mode="silence",stall_bytes_bucket="16k_to_20k",network="as64500"}'
         values: '0+20x120'
       # One report each minute, except one large report that carries every attempt. In untrusted-origin
       # an enrolled node that is no configured subscription host sends the whole divergence.
@@ -498,12 +503,14 @@ tests:
         values: '1x120'
       - series: 'vpn_protocol_probe_complete_until_seconds{environment="staging",node="protocol-liveness",protocol="xhttp"}'
         values: '180x120'
-      # 70 percent of 6000 attempts per hour fail: 50 per minute in TLS, 20 per minute by reset.
+      # 70 percent of 6000 attempts per hour fail: 50 per minute in TLS, 20 per minute by a silent download stall.
       - series: 'vpn_field_report_attempts_total{environment="staging",node="vpn-sub",protocol="xhttp",network="as64500",country="ZZ"}'
         values: '0+100x120'
       - series: 'vpn_field_report_failures_total{environment="staging",node="vpn-sub",protocol="xhttp",failure_stage="tls_handshake",network="as64500"}'
         values: '0+50x120'
-      - series: 'vpn_field_report_failures_total{environment="staging",node="vpn-sub",protocol="xhttp",failure_stage="tcp_reset",network="as64500"}'
+      - series: 'vpn_field_report_failures_total{environment="staging",node="vpn-sub",protocol="xhttp",failure_stage="post_handshake_stall",network="as64500"}'
+        values: '0+20x120'
+      - series: 'vpn_field_report_stalls_total{environment="staging",node="vpn-sub",protocol="xhttp",stall_direction="download",stall_end_mode="silence",stall_bytes_bucket="16k_to_20k",network="as64500"}'
         values: '0+20x120'
       # One report each minute, except one large report that carries every attempt. In untrusted-origin
       # an enrolled node that is no configured subscription host sends the whole divergence.
@@ -520,12 +527,14 @@ tests:
     input_series:
       - series: 'vpn_protocol_probe_success{environment="staging",node="vpn-path",protocol="xhttp",vantage="sentinel-a"}'
         values: '1x120'
-      # 70 percent of 6000 attempts per hour fail: 50 per minute in TLS, 20 per minute by reset.
+      # 70 percent of 6000 attempts per hour fail: 50 per minute in TLS, 20 per minute by a silent download stall.
       - series: 'vpn_field_report_attempts_total{environment="staging",node="vpn-sub",protocol="xhttp",network="as64500",country="ZZ"}'
         values: '0+100x120'
       - series: 'vpn_field_report_failures_total{environment="staging",node="vpn-sub",protocol="xhttp",failure_stage="tls_handshake",network="as64500"}'
         values: '0+50x120'
-      - series: 'vpn_field_report_failures_total{environment="staging",node="vpn-sub",protocol="xhttp",failure_stage="tcp_reset",network="as64500"}'
+      - series: 'vpn_field_report_failures_total{environment="staging",node="vpn-sub",protocol="xhttp",failure_stage="post_handshake_stall",network="as64500"}'
+        values: '0+20x120'
+      - series: 'vpn_field_report_stalls_total{environment="staging",node="vpn-sub",protocol="xhttp",stall_direction="download",stall_end_mode="silence",stall_bytes_bucket="16k_to_20k",network="as64500"}'
         values: '0+20x120'
       # One report each minute, except one large report that carries every attempt. In untrusted-origin
       # an enrolled node that is no configured subscription host sends the whole divergence.
@@ -566,12 +575,14 @@ tests:
         values: '1x120'
       - series: 'vpn_protocol_probe_complete_until_seconds{environment="staging",node="protocol-liveness",protocol="xhttp"}'
         values: '180+60x120'
-      # 70 percent of 6000 attempts per hour fail: 50 per minute in TLS, 20 per minute by reset.
+      # 70 percent of 6000 attempts per hour fail: 50 per minute in TLS, 20 per minute by a silent download stall.
       - series: 'vpn_field_report_attempts_total{environment="staging",node="vpn-sub",protocol="xhttp",network="as64500",country="ZZ"}'
         values: '0+100x120'
       - series: 'vpn_field_report_failures_total{environment="staging",node="vpn-sub",protocol="xhttp",failure_stage="tls_handshake",network="as64500"}'
         values: '0+50x120'
-      - series: 'vpn_field_report_failures_total{environment="staging",node="vpn-sub",protocol="xhttp",failure_stage="tcp_reset",network="as64500"}'
+      - series: 'vpn_field_report_failures_total{environment="staging",node="vpn-sub",protocol="xhttp",failure_stage="post_handshake_stall",network="as64500"}'
+        values: '0+20x120'
+      - series: 'vpn_field_report_stalls_total{environment="staging",node="vpn-sub",protocol="xhttp",stall_direction="download",stall_end_mode="silence",stall_bytes_bucket="16k_to_20k",network="as64500"}'
         values: '0+20x120'
       # One report each minute, except one large report that carries every attempt. In untrusted-origin
       # an enrolled node that is no configured subscription host sends the whole divergence.
@@ -593,12 +604,14 @@ tests:
         values: '1x120'
       - series: 'vpn_protocol_probe_complete_until_seconds{environment="staging",node="protocol-liveness",protocol="xhttp"}'
         values: '180+60x120'
-      # 70 percent of 6000 attempts per hour fail: 50 per minute in TLS, 20 per minute by reset.
+      # 70 percent of 6000 attempts per hour fail: 50 per minute in TLS, 20 per minute by a silent download stall.
       - series: 'vpn_field_report_attempts_total{environment="staging",node="vpn-p0",protocol="xhttp",network="as64500",country="ZZ"}'
         values: '0+100x120'
       - series: 'vpn_field_report_failures_total{environment="staging",node="vpn-p0",protocol="xhttp",failure_stage="tls_handshake",network="as64500"}'
         values: '0+50x120'
-      - series: 'vpn_field_report_failures_total{environment="staging",node="vpn-p0",protocol="xhttp",failure_stage="tcp_reset",network="as64500"}'
+      - series: 'vpn_field_report_failures_total{environment="staging",node="vpn-p0",protocol="xhttp",failure_stage="post_handshake_stall",network="as64500"}'
+        values: '0+20x120'
+      - series: 'vpn_field_report_stalls_total{environment="staging",node="vpn-p0",protocol="xhttp",stall_direction="download",stall_end_mode="silence",stall_bytes_bucket="16k_to_20k",network="as64500"}'
         values: '0+20x120'
       # One report each minute, except one large report that carries every attempt. In untrusted-origin
       # an enrolled node that is no configured subscription host sends the whole divergence.
@@ -620,12 +633,14 @@ tests:
         values: '1x120'
       - series: 'vpn_protocol_probe_complete_until_seconds{environment="staging",node="protocol-liveness",protocol="xhttp"}'
         values: '180+60x120'
-      # 70 percent of 6000 attempts per hour fail: 50 per minute in TLS, 20 per minute by reset.
+      # 70 percent of 6000 attempts per hour fail: 50 per minute in TLS, 20 per minute by a silent download stall.
       - series: 'vpn_field_report_attempts_total{environment="staging",node="vpn-sub",protocol="xhttp",network="other",country="ZZ"}'
         values: '0+100x120'
       - series: 'vpn_field_report_failures_total{environment="staging",node="vpn-sub",protocol="xhttp",failure_stage="tls_handshake",network="other"}'
         values: '0+50x120'
-      - series: 'vpn_field_report_failures_total{environment="staging",node="vpn-sub",protocol="xhttp",failure_stage="tcp_reset",network="other"}'
+      - series: 'vpn_field_report_failures_total{environment="staging",node="vpn-sub",protocol="xhttp",failure_stage="post_handshake_stall",network="other"}'
+        values: '0+20x120'
+      - series: 'vpn_field_report_stalls_total{environment="staging",node="vpn-sub",protocol="xhttp",stall_direction="download",stall_end_mode="silence",stall_bytes_bucket="16k_to_20k",network="other"}'
         values: '0+20x120'
       # One report each minute, except one large report that carries every attempt. In untrusted-origin
       # an enrolled node that is no configured subscription host sends the whole divergence.
@@ -650,12 +665,14 @@ tests:
         values: '1x120'
       - series: 'vpn_protocol_probe_complete_until_seconds{environment="staging",node="protocol-liveness",protocol="xhttp"}'
         values: '180+60x120'
-      # 70 percent of 6000 attempts per hour fail: 50 per minute in TLS, 20 per minute by reset.
+      # 70 percent of 6000 attempts per hour fail: 50 per minute in TLS, 20 per minute by a silent download stall.
       - series: 'vpn_field_report_attempts_total{environment="staging",node="vpn-sub",protocol="xhttp",network="unknown",country="ZZ"}'
         values: '0+100x120'
       - series: 'vpn_field_report_failures_total{environment="staging",node="vpn-sub",protocol="xhttp",failure_stage="tls_handshake",network="unknown"}'
         values: '0+50x120'
-      - series: 'vpn_field_report_failures_total{environment="staging",node="vpn-sub",protocol="xhttp",failure_stage="tcp_reset",network="unknown"}'
+      - series: 'vpn_field_report_failures_total{environment="staging",node="vpn-sub",protocol="xhttp",failure_stage="post_handshake_stall",network="unknown"}'
+        values: '0+20x120'
+      - series: 'vpn_field_report_stalls_total{environment="staging",node="vpn-sub",protocol="xhttp",stall_direction="download",stall_end_mode="silence",stall_bytes_bucket="16k_to_20k",network="unknown"}'
         values: '0+20x120'
       # One report each minute, except one large report that carries every attempt. In untrusted-origin
       # an enrolled node that is no configured subscription host sends the whole divergence.

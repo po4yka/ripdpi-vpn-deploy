@@ -64,6 +64,7 @@ UNKNOWN = "unknown"
 # sends one byte inside every per-read timeout would otherwise hold the process. nginx buffers the whole
 # body before it connects, so a real request finishes far inside it.
 REQUEST_DEADLINE_SECONDS = 5
+STALL_FIELDS = ("stall_direction", "stall_end_mode", "stall_bytes_bucket")
 
 
 def load_validator(validator_path: str, schema_path: str):
@@ -217,6 +218,7 @@ class Aggregate:
         self.bounds = ["+Inf" if bound == "+Inf" else f"{bound / 1000:g}" for bound in bounds]
         self.attempts: dict[tuple, int] = {}
         self.failures: dict[tuple, int] = {}
+        self.stalls: dict[tuple, int] = {}
         self.endpoint_attempts: dict[tuple, int] = {}
         self.endpoint_failures: dict[tuple, int] = {}
         self.network_reports: dict[tuple, int] = {}
@@ -260,6 +262,10 @@ class Aggregate:
             if bucket["outcome"] == "failure":
                 stage = bucket["failure_stage"]
                 self._bump(self.failures, (protocol, stage, network_label), (protocol, stage, OTHER), attempts)
+                if stage == "post_handshake_stall":
+                    # The stall shape fields are optional in the contract; an absent one counts as unknown.
+                    shape = tuple(bucket.get(field, UNKNOWN) for field in STALL_FIELDS)
+                    self._bump(self.stalls, (protocol, *shape, network_label), (protocol, *shape, OTHER), attempts)
                 self._bump(self.endpoint_failures, (protocol, server_ref), (protocol, OTHER), attempts)
             counts = self.latency.setdefault(protocol, [0] * len(self.bounds))
             for index, count in enumerate(bucket["latency_ms_histogram"]):
@@ -305,6 +311,10 @@ class Aggregate:
                [((("protocol", p), ("network", a), ("country", c)), v) for (p, a, c), v in sorted(self.attempts.items())])
         family("vpn_field_report_failures_total", "counter", "Failed client attempts by protocol, stage and network.",
                [((("protocol", p), ("failure_stage", s), ("network", a)), v) for (p, s, a), v in sorted(self.failures.items())])
+        family("vpn_field_report_stalls_total", "counter",
+               "Post-handshake stalls by protocol, stalled direction, end mode, bytes bucket and network.",
+               [((("protocol", p), *zip(STALL_FIELDS, shape), ("network", a)), v)
+                for (p, *shape, a), v in sorted(self.stalls.items())])
         family("vpn_field_report_endpoint_attempts_total", "counter", "Client attempts by protocol and endpoint.",
                [((("protocol", p), ("server_ref", r)), v) for (p, r), v in sorted(self.endpoint_attempts.items())])
         family("vpn_field_report_endpoint_failures_total", "counter", "Failed client attempts by protocol and endpoint.",
