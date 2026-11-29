@@ -430,7 +430,7 @@ def _require_egress_pairing(section, values):
         raise InspectionError("egress-pairing-invalid")
 
 
-def select_hosts(inventory_path, selected, *, primary_section="vpn", include_variables=False, selection_kind="name", include_cohorts=False):
+def select_hosts(inventory_path, selected, *, primary_section="vpn", include_variables=False, selection_kind="name", include_cohorts=False, read_key=True):
     if selection_kind not in ("name", "provider-env"):
         raise InspectionError("unsupported-selection-kind")
     if not selected or any(not isinstance(s, str) for s in selected) or len(selected) != len(set(selected)):
@@ -535,7 +535,9 @@ def select_hosts(inventory_path, selected, *, primary_section="vpn", include_var
             port = int(values["ansible_port"])
             if not re.fullmatch(r"[a-z_][a-z_0-9-]{0,31}", user) or not 1 <= port <= 65535:
                 raise InspectionError("invalid-connection")
-            key = _local_file(values["ansible_ssh_private_key_file"], private=True)
+            # read_key=False validates the inventory where the key is absent (the ops repository check).
+            key = (_local_file(values["ansible_ssh_private_key_file"], private=True) if read_key
+                   else values["ansible_ssh_private_key_file"])
         except (KeyError, ValueError):
             raise InspectionError("missing-or-invalid-connection") from None
         override = "inspection_transport_host" in values

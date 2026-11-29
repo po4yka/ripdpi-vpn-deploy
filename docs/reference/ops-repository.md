@@ -16,10 +16,13 @@ The ops repository is a private GitHub repository that holds the operator inputs
     .sops.yaml                   # recipient policy
     <scope>.secrets.sops.yaml    # deployment documents, encrypted
     inventories/<env>.ini        # canonical generated inventory
+    deploy/<alias>/ssh-contexts.json  # the node's 2-8 SSH contexts for dry-run and deploy
+    deploy/<alias>/extra-vars.yml     # optional non-secret extra variables of the node
     tfvars/<provider>/<env>.tfvars
     group_vars/                  # operator profile overrides
     ssh.conf
     known_hosts
+  sites/<bundle>/site/           # public site trees that extra variables name as sites/<bundle>
   plans/                         # operation plans as prose, never saved tfplans
   receipts/                      # grants, revocations and drills, redacted
 ```
@@ -43,6 +46,8 @@ The public checkout's ignored `.fleet.mk` contains one line, `include /absolute/
 
 `TFVARS_ROOT` must be absolute.
 
+The per-node deploy inputs are not Make variables. `scripts/ops_deploy_inputs.py --root <ops> --out <empty mode-0700 directory> <alias>` writes them as the mode-0600 files that `make dry-run` and `make deploy` read: `DEPLOY_SSH_CONTEXTS_FILE` (a mapping from the alias to its contexts) and, when the node has extra variables, `ANSIBLE_EXTRA_VARS_FILE` with each site value resolved to an absolute path. It prints only the written paths as JSON. Pass the extra-variables file only with `ANSIBLE_LIMIT=<alias>`.
+
 ## Validation
 
 Run `scripts/validate-ops-repo.py <ops checkout>` from this repository, and gitleaks, on every pull request and push of the ops repository. The validator refuses:
@@ -55,6 +60,7 @@ Run `scripts/validate-ops-repo.py <ops checkout>` from this repository, and gitl
 - a YAML or JSON file that has a top-level section of `secrets/schema.json` but no SOPS metadata;
 - a `*.sops.yaml` or `*.sops.json` document without age metadata, encrypted to a recipient that `config/.sops.yaml` does not list, or with any non-empty value that is not an `ENC[...]` string;
 - a `config/.sops.yaml` that is not a list of rules with age recipients (`key_groups` is not supported);
-- a `catalog.json` `credentials` entry without an `authority` value.
+- a `catalog.json` `credentials` entry without an `authority` value;
+- a `config/deploy/<alias>/` entry that a deploy would refuse: an alias that is not a `vpn` host of an inventory, a missing or malformed `ssh-contexts.json`, contexts whose local addresses and port do not equal the node's public address, management transport and SSH port (the extra variables' `ansible_host` and `ansible_port` override the inventory, as in a deploy), a symbolic link on the directory's path, extra variables that `scripts/validate-ansible-extra-vars.py` refuses, a site value that is not an existing `sites/<bundle>` directory with `site/index.html` and `site/404.html`, or any other file in the directory.
 
 Inside a Git checkout it scans the files Git would commit (tracked, and untracked but not ignored); elsewhere it scans every file. Findings name the path and rule and never print content.

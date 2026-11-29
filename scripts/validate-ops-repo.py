@@ -19,6 +19,7 @@ from pathlib import Path
 
 import yaml
 
+import ops_deploy_inputs
 from tofu_backend import s3_settings
 
 UPSTREAM = "https://github.com/po4yka/ripdpi-vpn-deploy"
@@ -113,7 +114,7 @@ def candidate_files(root: Path) -> list[Path]:
 
 def validate(root: Path) -> list[str]:
     recipients, findings = policy_recipients(root)
-    findings += check_pin(root) + check_catalog(root)
+    findings += check_pin(root) + check_catalog(root) + ops_deploy_inputs.validate(root)
     for path in candidate_files(root):
         relative = path.relative_to(root).as_posix()
         if path.is_symlink():

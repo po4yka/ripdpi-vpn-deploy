@@ -15,6 +15,7 @@ Public: `scripts/validate-ops-request.py`, `scripts/encrypt-client-artifact.sh`,
 - [ ] CIC-1795888009355403 Move per-node deploy extra variables, SSH contexts and site bundles into the ops repository with validation #feature !high @item:CIC-1795329226354380
 - [x] CIC-1795888121887784 Admit CI runners on node guest firewalls through the Tailnet range under the tag grant #feature !high @item:CIC-1795329226354380
 - [ ] CIC-1795885925209188 Supply the deploy inputs that CI host previews need (SSH key path, private extra variables, site bundles) and add the deploy-check dry-run preview #feature !high @item:CIC-1795329226354380
+- [ ] CIC-1795934665437514 Route CI SSH through the egress node: approve its public and Tailnet addresses as node SSH sources, ProxyJump from CI, and retire the Tailnet-range admission flag #feature !high @item:CIC-1795329226354380
 - [ ] CIC-1795329358597258 Add the merge execution workflow with read-only routing, protected request claims and interrupted-operation reconciliation, encrypted saved plans and receipts #feature !high @item:CIC-1795329226354380
 - [ ] CIC-1795329376420274 Add scheduled drift, verify and acceptance and the offline preparation and separately approved activation for rotate, issue and revoke #feature !high @item:CIC-1795329226354380
 - [ ] CIC-1795329399536234 Encrypt client configurations to the recipient age key and refuse plaintext artifacts, with tests #feature !high @item:CIC-1795329226354380
