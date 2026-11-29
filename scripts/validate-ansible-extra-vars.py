@@ -14,6 +14,7 @@ import yaml
 from transport_semantics import origin_valid
 from firewall_collector_ingress import validate as validate_collector_ingress
 from public_site_inputs import read_site
+from tailnet_management import Refusal as TailnetRefusal, validate_sources as validate_tailnet_sources
 
 ALLOWED_KEYS = {
     "ansible_host",
@@ -33,6 +34,7 @@ ALLOWED_KEYS = {
     "vpn_device_retained_publisher",
     "hysteria_acme_restore_root",
     "hysteria_acme_restore_snapshot_id",
+    "tailnet_management",
 }
 # Controller-side AWG inputs of the liveness-sentinel role; they arrive only as one complete, verified set.
 LIVENESS_SENTINEL_AWG_FILES = {
@@ -233,6 +235,16 @@ def validate(path: Path) -> None:
 
     if "network_exposure_gate" in document:
         validate_network_exposure(document["network_exposure_gate"])
+
+    if "tailnet_management" in document:
+        # The tracked list is empty; an operator deploy supplies the exact reviewed sources here.
+        value = document["tailnet_management"]
+        try:
+            if not isinstance(value, dict) or set(value) != {"approved_sources"}:
+                raise TailnetRefusal("tailnet-approved-sources-invalid")
+            validate_tailnet_sources(value["approved_sources"])
+        except TailnetRefusal:
+            raise ValueError("tailnet_management must hold only exact canonical Tailnet approved_sources") from None
 
 
 def main() -> int:
