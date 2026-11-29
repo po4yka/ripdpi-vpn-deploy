@@ -299,16 +299,16 @@ Follow [Device migration](device-migration.md) before retiring the source. Blue-
 
 A RIPDPI bundle names a node address only after a filtered-side vantage reached it. The gate runs in every RIPDPI bundle path: `make emit-bundle`, device issuance, device migration and subscription token delivery. The read-only drift check is exempt.
 
-1. From a device in the filtered network, run the RIPDPI diagnostics address check against the node listener. It completes a TCP connect and a TLS handshake and signs the result as one attestation in the [node address check contract](../../contract/node-address-check.schema.json).
+1. From a device in the filtered network, run the RIPDPI diagnostics address check against the node listener. It completes a TCP connect and a TLS handshake, then moves an exact body of at least 64 KiB in each direction on the same connection, and signs the result as one attestation in the [node address check contract](../../contract/node-address-check.schema.json). A completed handshake alone is not evidence: a post-handshake cut lets the handshake and the first TLS record (about 16 KiB) through and then drops the flow without a reset. Version 1 attestations, which carry no bulk result, are malformed under version 2 and refuse every admission; replace them with fresh version 2 checks.
 2. Copy the attestation JSON file into the private directory named by `ADDRESS_ATTESTATION_DIR`, for example under `secrets/local/`. List the public key of each trusted vantage device, one base64 key per line, in the file named by `ADDRESS_VANTAGE_KEYS`.
 3. Check the address before you emit or issue: `python3 scripts/address_admission.py <node-address>`.
 
-Only the newest attestation of each vantage key for each address counts. The gate admits the address when one trusted attestation for that exact address, not older than seven days, reports TCP pass and TLS pass, and no two vantage keys failed the /24 block of the node. Otherwise it refuses and no bundle contains the address:
+Only the newest attestation of each vantage key for each address counts. The gate admits the address when one trusted attestation for that exact address, not older than seven days, reports TCP pass, TLS pass and bulk pass, and no two vantage keys failed the /24 block of the node. Otherwise it refuses and no bundle contains the address:
 
 | Message | Cause | Action |
 |---|---|---|
 | `set ADDRESS_ATTESTATION_DIR and ADDRESS_VANTAGE_KEYS` | No vantage configuration | Configure both paths |
-| `no fresh filtered-side TCP and TLS result` | No attestation, a stale one, or one with only an ICMP result | Run the address check |
+| `no fresh filtered-side TCP, TLS and bulk result` | No attestation, a stale one, one with only an ICMP result, or one whose bulk stage did not run | Run the address check |
 | `one filtered-side vantage failed a node address` | One vantage key reported a TCP or TLS failure | Recheck from a second independent device, or recreate the node |
 | `two independent filtered-side vantages failed the /24 block of a node` | Two vantage keys failed addresses in the same /24 | Recreate the node with a new address |
 | `an attestation is malformed, unsigned, from the future or from an untrusted vantage` | Bad input in the evidence directory, including any file from a vantage key that was removed from the trust file | Remove or replace the file |

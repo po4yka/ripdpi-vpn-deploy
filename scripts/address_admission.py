@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Admit a node address into a client bundle only on fresh, signed filtered-side TCP and TLS evidence."""
+"""Admit a node address into a client bundle only on fresh, signed filtered-side TCP, TLS and bulk-transfer evidence."""
 from __future__ import annotations
 
 import argparse
@@ -19,7 +19,7 @@ MAX_FILE_BYTES = 16384
 
 NOT_CONFIGURED = 'address-admission: set ADDRESS_ATTESTATION_DIR and ADDRESS_VANTAGE_KEYS before bundle admission'
 INVALID = 'address-admission: an attestation is malformed, unsigned, from the future or from an untrusted vantage'
-NO_RESULT = ('address-admission: no fresh filtered-side TCP and TLS result for a node address; '
+NO_RESULT = ('address-admission: no fresh filtered-side TCP, TLS and bulk result for a node address; '
              'run the address check before bundle admission')
 ONE_FAILED = ('address-admission: one filtered-side vantage failed a node address; '
               'recheck from a second independent vantage or recreate the node')
@@ -41,10 +41,11 @@ def signed_bytes(record: dict) -> bytes:
 
 
 def outcome(probes: dict) -> str:
-    # ICMP never decides: only a completed TCP and TLS check passes, only a failed one fails.
-    if probes['tcp'] == 'pass' and probes['tls'] == 'pass':
+    # ICMP never decides. A completed handshake alone is no pass: a cut after the first TLS record keeps it working.
+    stages = (probes['tcp'], probes['tls'], probes['bulk'])
+    if stages == ('pass', 'pass', 'pass'):
         return 'pass'
-    if 'fail' in (probes['tcp'], probes['tls']):
+    if 'fail' in stages:
         return 'fail'
     return 'inconclusive'
 
@@ -76,7 +77,8 @@ def verify(record: object, keys: set[bytes], validator, now: dt.datetime) -> Evi
     try:
         address = ipaddress.ip_address(record['address'])
         checked = dt.datetime.strptime(record['checked_at'], '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=dt.timezone.utc)
-        if str(address) != record['address'] or (probes['tls'] != 'not_run' and probes['tcp'] != 'pass'):
+        if (str(address) != record['address'] or (probes['tls'] != 'not_run' and probes['tcp'] != 'pass')
+                or (probes['bulk'] != 'not_run' and probes['tls'] != 'pass')):
             raise ValueError('inconsistent attestation')
         if key not in keys:
             raise ValueError('untrusted vantage')
