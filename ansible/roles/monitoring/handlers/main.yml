@@ -9,6 +9,12 @@
     state: restarted
   when: monitoring_role_enabled | default(true) | bool and not ansible_check_mode
 
+- name: Restart stalled-connection exporter timer
+  ansible.builtin.systemd_service:
+    name: tcp-stall-exporter.timer
+    state: restarted
+  when: monitoring_role_enabled | default(true) | bool and not ansible_check_mode
+
 - name: Restart node_exporter
   ansible.builtin.systemd_service:
     name: prometheus-node-exporter

@@ -286,6 +286,27 @@ tests:
             exp_annotations: {incident_family: detector-health, evidence_class: evidence-stale, source_generation: "", summary: A security detector stopped updating its results., runbook: docs/how-to/monitoring-alerts.md#detector-health, action: "Find which detector metric failed, then read the journal of that unit on the node."}
   - interval: 1m
     input_series:
+      - series: 'vpn_tcp_stalled_connections{environment="staging",node="vpn-p0",protocol="p0",state="unacked"}'
+        values: '0x2 2x20'
+      - series: 'vpn_tcp_stalled_connections{environment="staging",node="vpn-p0",protocol="p1",state="unread"}'
+        values: '0x2 1x20'
+      - series: 'vpn_tcp_stalled_connections{environment="staging",node="vpn-p1",protocol="p0",state="unacked"}'
+        values: '0x20'
+      - series: 'vpn_tcp_stall_collection_success{environment="staging",node="vpn-p0"}'
+        values: '1x20'
+      - series: 'vpn_tcp_stall_collection_success{environment="staging",node="vpn-p1"}'
+        values: '1x20'
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: ObservabilityStalledEstablishedConnections
+        exp_alerts: []
+      - eval_time: 12m
+        alertname: ObservabilityStalledEstablishedConnections
+        exp_alerts:
+          - exp_labels: {component: detector, environment: staging, node: vpn-p0, severity: warning}
+            exp_annotations: {incident_family: tcp-stall, evidence_class: established-connections-stalled, source_generation: "", summary: Established connections on a public listener hold data and make no progress., runbook: docs/how-to/monitoring-alerts.md#tcp-stall, action: "Read vpn_tcp_stalled_connections by protocol and state on the node. A count above zero for minutes means a post-handshake stall on that listener."}
+  - interval: 1m
+    input_series:
       - series: 'vpn_honeypot_input_errors_total{environment="staging",node="vpn-p1"}'
         values: '0 1 1 1 1 1 1 1 1'
       - series: 'vpn_honeypot_collection_success{environment="staging",node="vpn-p1"}'

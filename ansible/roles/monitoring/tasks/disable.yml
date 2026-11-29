@@ -29,14 +29,20 @@
     tasks_from: retire
   vars:
     runtime_retire_units: >-
-      {{ ['xray-stats-exporter.timer', 'xray-stats-exporter.service'] +
+      {{ ['xray-stats-exporter.timer', 'xray-stats-exporter.service', 'tcp-stall-exporter.timer', 'tcp-stall-exporter.service'] +
          (['prometheus-node-exporter.service'] if _monitoring_runtime_owner.stat.exists else []) }}
     runtime_retire_file_owners: >-
       {{ {monitoring.node_exporter_textfile_dir ~ '/vpn_xray.prom':
+          monitoring.node_exporter_user | default('prometheus'),
+          monitoring.node_exporter_textfile_dir ~ '/vpn_tcp_stall.prom':
           monitoring.node_exporter_user | default('prometheus')} }}
     runtime_retire_paths:
       - /etc/systemd/system/xray-stats-exporter.timer
       - /etc/systemd/system/xray-stats-exporter.service
       - /var/lib/ripdpi-vpn-deploy/monitoring-owned
       - /usr/local/sbin/xray-stats-exporter
+      - /etc/systemd/system/tcp-stall-exporter.timer
+      - /etc/systemd/system/tcp-stall-exporter.service
+      - /usr/local/sbin/tcp-stall-exporter
+      - '{{ monitoring.node_exporter_textfile_dir }}/vpn_tcp_stall.prom'
       - '{{ monitoring.node_exporter_textfile_dir }}/vpn_xray.prom'
