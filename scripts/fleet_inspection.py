@@ -417,8 +417,11 @@ def _local_file(path, private=False):
 
 
 def _require_egress_pairing(section, values):
-    """The egress section and the egress-proxy provider belong together, in production only."""
-    if section != "egress":
+    """The egress section and the egress-proxy provider belong together, in production only.
+
+    The payload origin is a dedicated production host of the Hetzner root; Hetzner stays a VPN provider elsewhere.
+    """
+    if section not in ("egress", "payload-origin"):
         if values.get("provider") == "egress-proxy":
             raise InspectionError("egress-provider-section-mismatch")
         return
@@ -426,8 +429,9 @@ def _require_egress_pairing(section, values):
         build = json.loads(values.get("vpn_build_environment", ""))
     except ValueError:
         build = None
-    if values.get("provider") != "egress-proxy" or values.get("env") != "prod" or build != "prod":
-        raise InspectionError("egress-pairing-invalid")
+    provider = "egress-proxy" if section == "egress" else "hetzner"
+    if values.get("provider") != provider or values.get("env") != "prod" or build != "prod":
+        raise InspectionError(f"{section}-pairing-invalid")
 
 
 def select_hosts(inventory_path, selected, *, primary_section="vpn", include_variables=False, selection_kind="name", include_cohorts=False, read_key=True):
@@ -440,7 +444,7 @@ def select_hosts(inventory_path, selected, *, primary_section="vpn", include_var
         if (len(parts) != (2 if selection_kind == "provider-env" else 1)
                 or any(not SAFE_NAME.fullmatch(part) or part == "all" for part in parts)):
             raise InspectionError("explicit-host-subset-required")
-    sections = ("vpn", "vpn-observability-control", "observability-kuma", "egress")
+    sections = ("vpn", "vpn-observability-control", "observability-kuma", "egress", "payload-origin")
     if primary_section not in sections:
         raise InspectionError("unsupported-inventory-section")
     try:
@@ -481,7 +485,7 @@ def select_hosts(inventory_path, selected, *, primary_section="vpn", include_var
             target = hosts.setdefault(words[0], {})
             target["__sections"] = {section}
             assignments = words[1:]
-        elif section == "observability:children" and len(words) == 1 and words[0] in sections and words[0] != "egress":
+        elif section == "observability:children" and len(words) == 1 and words[0] in sections and words[0] not in ("egress", "payload-origin"):
             continue
         elif section.startswith("vpn-") and len(words) == 1 and SAFE_NAME.fullmatch(words[0]):
             cohorts.setdefault(words[0], set()).add(section[4:])

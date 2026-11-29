@@ -53,6 +53,7 @@ Complete one task against real infrastructure. Every guide names its preconditio
 | [Run operations from the ops repository](how-to/ops-workflows.md) | Write and validate the request files that run operations from the private ops repository | TACTICAL |
 | [Manage Porkbun DNS records](how-to/dns.md) | Change and adopt the DNS records of the managed Porkbun domains through the pinned OpenTofu root | TACTICAL |
 | [Converge the egress proxy node](how-to/egress-proxy.md) | Run the egress-proxy playbook on the Tailnet-only CONNECT proxy node | TACTICAL |
+| [Run the payload probe origin](how-to/payload-origin.md) | Provision, converge and accept the dedicated HTTPS origin that serves `/__throttle_probe` for liveness probes | TACTICAL |
 | [Topology-aware multi-protocol probe matrix](how-to/probe-matrix.md) | Topology-aware authenticated probe matrix with paired single-IP and split-hop targets | RESEARCH |
 | [Real-VPS AWG/NAT evidence sentinel](how-to/real-vps-awg-nat.md) | Standalone three-host AmneziaWG/NAT evidence lane provisioned after decrypting SOPS | — |
 | [Deploy-side regression baseline](how-to/regression-baseline.md) | Four-layer block-checker verdict harness for before-and-after deployment measurement | — |

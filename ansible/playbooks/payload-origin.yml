@@ -1,0 +1,181 @@
+---
+# Converge one exact payload origin: nginx with a public certificate in front of the
+# loopback canary scripts/serve-payload-probe.py, for protocol-liveness probe_url, the
+# watchdog bulk canary and make probe-payload-throttle. No VPN role runs here, so every
+# vpn.enable_* toggle is false except tailnet management, which the Tailnet role and the
+# strict firewall's tailscaled allowance both key on.
+#
+# Public inbound is exactly TCP 443 and TCP 80 (ACME HTTP-01 and the HTTPS redirect) from
+# the fixed listener contract below; the Terraform environment's public_listeners must
+# carry the same two entries. SSH and management stay on the Tailnet.
+#
+# Inputs: inventory group `payload-origin` (one host, --limit equal to it), allowed_ssh_cidrs,
+# tailnet_management.approved_sources, vpn_host_address, payload_origin_server_name and the
+# optional payload_origin_acme_email. The node must already be enrolled (bootstrap-tailnet)
+# with exactly tag:payload-origin. Runbook: docs/how-to/payload-origin.md.
+- name: Converge one exact payload origin node
+  hosts: payload-origin
+  serial: 1
+  any_errors_fatal: true
+  become: true
+  gather_facts: true
+
+  vars:
+    vpn:
+      enable_xray_reality: false
+      enable_reality_self_steal: false
+      enable_nginx_xhttp: false
+      enable_naive: false
+      enable_hysteria: false
+      enable_amneziawg: false
+      enable_geodata: false
+      enable_monitoring: false
+      enable_watchdog: false
+      enable_backup: false
+      enable_subscription_host: false
+      enable_tailnet_management: true
+      enable_policy_ratelimit: false
+      enable_cdn_front: false
+      enable_honeypot: false
+      enable_warp_outbound: false
+      enable_dns_morph_bridge: false
+      enable_hysteria_realm: false
+      enable_split_hop_egress: false
+      enable_split_hop_ingress: false
+      enable_probe_matrix_target: false
+      enable_snell: false
+      enable_cascade_ingress: false
+      enable_cascade_egress: false
+    security_controls:
+      ssh_strict: true
+      ssh_allow_tcp_forwarding: false
+      ssh_prune_moduli: true
+      ssh_required_rsa_size: 0
+      ssh_max_sessions: 2
+      ssh_max_startups: "10:30:20"
+      unattended_upgrades: true
+      fail2ban: false
+    package_updates:
+      enabled: true
+      security_only: true
+      automatic_reboot: false
+      mail: root
+      mail_only_on_error: true
+      remove_unused_dependencies: true
+      install_apticron: false
+    vpn_subscription_only: false
+    firewall_egress_policy: strict
+    public_listener_contract:
+      - {name: payload-origin-https, protocol: tcp, port: 443, port_range: null, family: null}
+      - {name: payload-origin-http, protocol: tcp, port: 80, port_range: null, family: null}
+    network_exposure_gate:
+      mode: disabled
+
+  pre_tasks:
+    - name: Validate payload origin scope before host mutation
+      ansible.builtin.assert:
+        that:
+          - ansible_play_hosts_all | length == 1
+          - allowed_ssh_cidrs is sequence
+          - allowed_ssh_cidrs is not string
+          - allowed_ssh_cidrs | length > 0
+          - allowed_ssh_cidrs | length <= 16
+          - payload_origin_server_name | default('') | length > 0
+        fail_msg: Exactly one payload origin node, SSH sources and payload_origin_server_name are required.
+        quiet: true
+      tags: [always]
+
+    - name: Read effective SSH policy before host mutation
+      ansible.builtin.command:
+        cmd: sshd -T
+      register: payload_origin_sshd
+      changed_when: false
+      check_mode: false
+      tags: [always]
+
+    - name: Select effective SSH listener before host mutation
+      ansible.builtin.set_fact:
+        payload_origin_ssh_ports: >-
+          {{
+            payload_origin_sshd.stdout_lines
+            | select('match', '^port [0-9]+$')
+            | map('regex_replace', '^port ', '')
+            | map('int')
+            | list
+          }}
+      tags: [always]
+
+    - name: Require effective SSH listener ownership before host mutation
+      ansible.builtin.assert:
+        that:
+          - payload_origin_ssh_ports | length == 1
+          - payload_origin_ssh_ports[0] | int == ansible_port | int
+        fail_msg: Effective SSH listener differs from the exact inventory binding.
+        quiet: true
+      tags: [always]
+
+    - name: Inspect existing VPN transport state
+      ansible.builtin.stat:
+        path: "{{ item }}"
+        follow: false
+      loop:
+        - /etc/systemd/system/xray.service
+        - /etc/systemd/system/hysteria-server.service
+        - /etc/systemd/system/awg-quick@.service
+        - /etc/nginx/sites-enabled/vpn-xhttp.conf
+      register: payload_origin_existing_components
+      tags: [always]
+
+    - name: Refuse a host with VPN transport state
+      ansible.builtin.assert:
+        that:
+          - >-
+            payload_origin_existing_components.results
+            | selectattr('stat.exists', 'defined')
+            | selectattr('stat.exists')
+            | list
+            | length == 0
+        fail_msg: The payload origin must be a dedicated host without VPN transports.
+        quiet: true
+      tags: [always]
+
+    # The tag is fixed at enrollment and the roles take no tag input, so verify it before any role runs.
+    - name: Read the node Tailnet identity
+      ansible.builtin.command:
+        argv: [tailscale, status, --json, --self=true, --peers=false]
+      register: payload_origin_tailscale_status
+      changed_when: false
+      check_mode: false
+      no_log: true
+      tags: [always]
+
+    - name: Read the node Tailnet tags
+      ansible.builtin.set_fact:
+        payload_origin_tailnet_tags: "{{ (payload_origin_tailscale_status.stdout | from_json).Self.Tags | default([]) }}"
+      no_log: true
+      tags: [always]
+
+    - name: Fail closed without exactly the payload origin tag
+      ansible.builtin.assert:
+        that:
+          - payload_origin_tailnet_tags == ['tag:payload-origin']
+        fail_msg: The node must carry exactly the tag tag:payload-origin.
+        quiet: true
+      tags: [always]
+
+  tasks:
+    - name: Apply hardened host baseline
+      ansible.builtin.include_role:
+        name: baseline
+
+    - name: Apply the guest firewall with public TCP 80 and 443 only
+      ansible.builtin.include_role:
+        name: firewall
+
+    - name: Verify existing Tailnet management access
+      ansible.builtin.include_role:
+        name: tailnet-management
+
+    - name: Configure the payload origin
+      ansible.builtin.include_role:
+        name: payload_origin

@@ -1,0 +1,3 @@
+schema: ripdpi-deploy-change
+created: 2026-11-29
+goal: ANS-1795975692822275 Serve the payload probe from a dedicated operator origin

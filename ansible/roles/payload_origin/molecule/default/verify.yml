@@ -1,0 +1,126 @@
+---
+- name: Verify payload origin role
+  hosts: all
+  become: true
+  tasks:
+    - name: Exercise the HTTPS origin with raw requests
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import hashlib, http.client, json, ssl
+            # Independent copy of the canonical content: SHA256 of the prefix and a big-endian counter.
+            def canonical(n):
+                out = b"".join(hashlib.sha256(b"vpn-deploy-payload-v1:" + i.to_bytes(8, "big")).digest()
+                               for i in range((n + 31) // 32))
+                return out[:n]
+            ctx = ssl.create_default_context(cafile="/etc/ssl/payload-origin/fullchain.pem")
+            def request(method, path, body=None, headers=None, port=443):
+                if port == 443:
+                    conn = http.client.HTTPSConnection("origin.example.test", 443, context=ctx, timeout=20)
+                else:
+                    conn = http.client.HTTPConnection("origin.example.test", port, timeout=20)
+                if body is None and "Content-Length" in (headers or {}):
+                    # Declared length only: nginx must refuse on the header, before any body arrives.
+                    conn.putrequest(method, path)
+                    for key, value in headers.items():
+                        conn.putheader(key, value)
+                    conn.endheaders()
+                else:
+                    conn.request(method, path, body=body, headers=headers or {})
+                r = conn.getresponse()
+                data = r.read()
+                conn.close()
+                return {"status": r.status, "length": len(data), "exact": None,
+                        "encoding": r.getheader("Content-Encoding"), "cache": r.getheader("Cache-Control"),
+                        "declared": r.getheader("Content-Length"), "location": r.getheader("Location"),
+                        "body": data}
+            def summary(result, n=None):
+                body = result.pop("body")
+                if n is not None:
+                    result["exact"] = body == canonical(n)
+                return result
+            print(json.dumps({
+                "post": summary(request("POST", "/__throttle_probe?bytes=131072", canonical(131072),
+                                        {"Content-Type": "application/octet-stream"}), 131072),
+                "get_gzip": summary(request("GET", "/__throttle_probe?bytes=65536", None,
+                                            {"Accept-Encoding": "gzip"}), 65536),
+                "head": summary(request("HEAD", "/__throttle_probe?bytes=4096")),
+                "wrong_body": summary(request("POST", "/__throttle_probe?bytes=4096", b"x" * 4096)),
+                "too_large": summary(request("POST", "/__throttle_probe?bytes=1048576", None,
+                                             {"Content-Length": "2097152"})),
+                "put": summary(request("PUT", "/__throttle_probe?bytes=16", canonical(16))),
+                "root": summary(request("GET", "/")),
+                "sub_path": summary(request("GET", "/__throttle_probe/x?bytes=16")),
+                "plain_http": summary(request("GET", "/__throttle_probe?bytes=16", port=80)),
+            }))
+      register: payload_origin_requests
+      changed_when: false
+
+    - name: Require the probe contract and the 404 surface
+      vars:
+        r: "{{ payload_origin_requests.stdout | from_json }}"
+      ansible.builtin.assert:
+        that:
+          - r.post.status == 200 and r.post.exact and r.post.length == 131072
+          - r.get_gzip.status == 200 and r.get_gzip.exact and r.get_gzip.encoding is none
+          - r.get_gzip.cache == 'no-store'
+          - r.head.status == 200 and r.head.declared == '4096' and r.head.length == 0
+          - r.wrong_body.status == 400
+          - r.too_large.status == 413
+          - r.put.status == 403
+          - r.root.status == 404
+          - r.sub_path.status == 404
+          - r.plain_http.status == 301
+          - r.plain_http.location == 'https://origin.example.test/__throttle_probe?bytes=16'
+        quiet: true
+
+    # Live probes negotiate h2 through ALPN; http.client above speaks HTTP/1.1 only.
+    - name: Post the canonical body over HTTP/2 with curl
+      ansible.builtin.shell:
+        cmd: >-
+          set -o pipefail &&
+          python3 -c 'import sys,hashlib;p=b"vpn-deploy-payload-v1:";
+          sys.stdout.buffer.write(b"".join(hashlib.sha256(p+i.to_bytes(8,"big")).digest() for i in range(4096)))'
+          > /tmp/payload-origin-body &&
+          curl --disable --http2 -sS --cacert /etc/ssl/payload-origin/fullchain.pem
+          --data-binary @/tmp/payload-origin-body -H 'Content-Type: application/octet-stream'
+          -o /tmp/payload-origin-echo -w '%{http_version} %{http_code} %{size_download} %{size_upload}'
+          'https://origin.example.test/__throttle_probe?bytes=131072' &&
+          cmp -s /tmp/payload-origin-body /tmp/payload-origin-echo && echo ' same'
+        executable: /bin/bash
+      register: payload_origin_h2
+      changed_when: false
+
+    - name: Require the HTTP/2 round trip
+      ansible.builtin.assert:
+        that: payload_origin_h2.stdout == '2 200 131072 131072 same'
+        quiet: true
+
+    - name: Read the canary listeners
+      ansible.builtin.command:
+        argv: [ss, -H, -lnt, sport, "=", ":8080"]
+      register: payload_origin_canary_listeners
+      changed_when: false
+
+    - name: Require a loopback-only canary
+      ansible.builtin.assert:
+        that:
+          - payload_origin_canary_listeners.stdout_lines | length == 1
+          - "'127.0.0.1:8080' in payload_origin_canary_listeners.stdout"
+        quiet: true
+
+    - name: Read the canary service identity
+      ansible.builtin.command:
+        argv: [systemctl, show, payload-probe, --property=DynamicUser, --property=CapabilityBoundingSet, --property=ActiveState]
+      register: payload_origin_unit
+      changed_when: false
+
+    - name: Require an unprivileged running canary
+      ansible.builtin.assert:
+        that:
+          - "'DynamicUser=yes' in payload_origin_unit.stdout_lines"
+          - "'CapabilityBoundingSet=' in payload_origin_unit.stdout_lines"
+          - "'ActiveState=active' in payload_origin_unit.stdout_lines"
+        quiet: true

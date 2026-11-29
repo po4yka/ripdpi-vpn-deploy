@@ -146,6 +146,21 @@ def test_egress_node_is_admitted_as_production_with_its_router_provider(controll
     assert selected.config["observer_firewall"] is None
 
 
+def test_payload_origin_is_admitted_as_production_on_hetzner(controller, inputs, monkeypatch):
+    inputs[1].write_text(inputs[1].read_text().replace("[vpn]", "[payload-origin]").replace("provider=upcloud", "provider=hetzner"))
+    selected = load(controller, inputs, monkeypatch, inventory_section="payload-origin", provider="hetzner")
+    assert selected.host["name"] == "node-one"
+    assert len(selected.fences) == 4  # no cleanup fence in production
+
+
+@pytest.mark.parametrize(("provider", "changes"), [("upcloud", {}), ("egress-proxy", {}),
+                                                   ("hetzner", {"environment": "payload"})])
+def test_payload_origin_refuses_other_providers_and_environments(controller, inputs, monkeypatch, provider, changes):
+    inputs[1].write_text(inputs[1].read_text().replace("[vpn]", "[payload-origin]").replace("provider=upcloud", f"provider={provider}"))
+    with refused_as(controller, "target-invalid"):
+        load(controller, inputs, monkeypatch, inventory_section="payload-origin", provider=provider, **changes)
+
+
 @pytest.mark.parametrize("provider", ["upcloud", "vultr", "scaleway", "hetzner"])
 def test_egress_refuses_vpn_providers(controller, inputs, monkeypatch, provider):
     _egress_inventory(inputs[1], provider)

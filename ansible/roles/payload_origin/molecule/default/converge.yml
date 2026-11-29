@@ -1,0 +1,11 @@
+---
+- name: Converge payload origin role
+  hosts: all
+  become: true
+  roles:
+    - role: payload_origin
+      vars:
+        payload_origin_server_name: origin.example.test
+        payload_origin_acme: false
+        payload_origin_certificate: /etc/ssl/payload-origin/fullchain.pem
+        payload_origin_certificate_key: /etc/ssl/payload-origin/privkey.pem

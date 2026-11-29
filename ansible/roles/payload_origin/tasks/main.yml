@@ -1,0 +1,202 @@
+---
+- name: Admit origin inputs before any host change
+  ansible.builtin.assert:
+    that:
+      - payload_origin_server_name is match(_payload_origin_host_re)
+      - payload_origin_acme_email == '' or payload_origin_acme_email is match('^[^@\s]+@[^@\s]+\Z')
+      - payload_origin_probe_port | int >= 1024
+      - payload_origin_probe_port | int <= 65535
+      - payload_origin_rate is match('^[1-9][0-9]{0,3}r/s\Z')
+      - payload_origin_burst | int >= 1
+    fail_msg: >-
+      payload_origin_server_name must be a lowercase DNS name (not an IP address), the probe port
+      unprivileged, the rate an nginx r/s value, and the optional ACME email one address.
+    quiet: true
+  vars:
+    _payload_origin_host_re: '^(?=.*[a-z])[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+\Z'
+
+- name: Install pinned nginx and certbot
+  ansible.builtin.apt:
+    name:
+      - "nginx={{ payload_origin_nginx_version }}"
+      - "nginx-common={{ payload_origin_nginx_version }}"
+      - "certbot={{ payload_origin_certbot_version }}"
+      - "python3-certbot={{ payload_origin_certbot_version }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+    allow_downgrade: false
+  register: _payload_origin_install
+
+# A first dry run only plans the install, so the package directories and units do not exist yet.
+- name: Note whether this run only plans a first install
+  ansible.builtin.set_fact:
+    _payload_origin_planned_only: "{{ ansible_check_mode and _payload_origin_install is changed }}"
+
+- name: Create the canary, ACME and renewal hook directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - /usr/local/lib/payload-origin
+    - /var/www/payload-origin-acme
+    - /etc/letsencrypt/renewal-hooks/deploy
+
+- name: Install the canary and its content module from the reviewed checkout
+  ansible.builtin.copy:
+    src: "{{ role_path }}/../../../scripts/{{ item }}"
+    dest: "/usr/local/lib/payload-origin/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - serve-payload-probe.py
+    - payload_probe_content.py
+  notify: Restart payload probe
+  when: not _payload_origin_planned_only
+
+- name: Install the canary unit
+  ansible.builtin.template:
+    src: payload-probe.service.j2
+    dest: /etc/systemd/system/payload-probe.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart payload probe
+
+- name: Enable and start the canary
+  ansible.builtin.systemd_service:
+    name: payload-probe
+    enabled: true
+    state: started
+    daemon_reload: true
+  when: not ansible_check_mode
+
+- name: Remove the packaged default site
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Reload nginx
+
+- name: Install the certificate renewal reload hook
+  ansible.builtin.copy:
+    dest: /etc/letsencrypt/renewal-hooks/deploy/payload-origin-reload-nginx
+    content: |
+      #!/bin/sh
+      exec systemctl reload nginx
+    owner: root
+    group: root
+    mode: "0755"
+  when: not _payload_origin_planned_only
+
+- name: Read the certificate state
+  ansible.builtin.stat:
+    path: "{{ payload_origin_certificate }}"
+  register: _payload_origin_cert_before
+
+# Without a certificate only the port-80 site exists, so nginx can start and serve the challenge.
+- name: Publish the origin site
+  ansible.builtin.template:
+    src: payload-origin.conf.j2
+    dest: /etc/nginx/sites-available/payload-origin.conf
+    owner: root
+    group: root
+    mode: "0644"
+  vars:
+    payload_origin_tls_ready: "{{ _payload_origin_cert_before.stat.exists }}"
+  notify: Reload nginx
+  when: not _payload_origin_planned_only
+
+- name: Enable the origin site
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/payload-origin.conf
+    dest: /etc/nginx/sites-enabled/payload-origin.conf
+    state: link
+  notify: Reload nginx
+  when: not _payload_origin_planned_only
+
+- name: Validate the nginx configuration
+  ansible.builtin.command:
+    argv: [nginx, -t, -q]
+  changed_when: false
+  when: not _payload_origin_planned_only
+
+- name: Enable and start nginx
+  ansible.builtin.systemd_service:
+    name: nginx
+    enabled: true
+    state: started
+  when: not ansible_check_mode
+
+- name: Apply site changes before the ACME challenge
+  ansible.builtin.meta: flush_handlers
+
+- name: Obtain the certificate over HTTP-01
+  ansible.builtin.command:
+    argv: >-
+      {{ ['certbot', 'certonly', '--webroot', '--webroot-path', '/var/www/payload-origin-acme',
+          '--non-interactive', '--agree-tos', '--keep-until-expiring', '--cert-name', payload_origin_server_name,
+          '-d', payload_origin_server_name]
+         + (['--email', payload_origin_acme_email] if payload_origin_acme_email | length > 0
+            else ['--register-unsafely-without-email']) }}
+    creates: "{{ payload_origin_certificate }}"
+  when:
+    - payload_origin_acme | bool
+    - not ansible_check_mode
+
+- name: Read the certificate state after issuance
+  ansible.builtin.stat:
+    path: "{{ payload_origin_certificate }}"
+  register: _payload_origin_cert
+
+- name: Require a certificate before publishing HTTPS
+  ansible.builtin.assert:
+    that: _payload_origin_cert.stat.exists
+    fail_msg: No certificate at payload_origin_certificate; check DNS and TCP 80 reachability.
+    quiet: true
+  when: not ansible_check_mode
+
+- name: Publish the HTTPS origin site and keep the last good one on a failed test
+  when: not _payload_origin_planned_only
+  block:
+    - name: Publish the HTTPS origin site
+      ansible.builtin.template:
+        src: payload-origin.conf.j2
+        dest: /etc/nginx/sites-available/payload-origin.conf
+        owner: root
+        group: root
+        mode: "0644"
+        backup: true
+      vars:
+        payload_origin_tls_ready: "{{ _payload_origin_cert.stat.exists }}"
+      register: _payload_origin_site
+      notify: Reload nginx
+
+    - name: Validate the HTTPS site before reload
+      ansible.builtin.command:
+        argv: [nginx, -t, -q]
+      changed_when: false
+
+    - name: Drop the backup of an accepted site
+      ansible.builtin.file:
+        path: "{{ _payload_origin_site.backup_file }}"
+        state: absent
+      when: _payload_origin_site.backup_file is defined
+  rescue:
+    # A later reload, restart or certbot renewal hook must not load a site that failed nginx -t.
+    - name: Restore the last good site
+      ansible.builtin.copy:
+        src: "{{ _payload_origin_site.backup_file }}"
+        dest: /etc/nginx/sites-available/payload-origin.conf
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0644"
+      when: _payload_origin_site.backup_file is defined
+
+    - name: Stop after the refused site
+      ansible.builtin.fail:
+        msg: The rendered payload origin site failed nginx -t; the last good site is restored.

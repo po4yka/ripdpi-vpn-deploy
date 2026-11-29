@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  role_name: payload_origin
+  author: po4yka
+  description: Dedicated HTTPS origin for the canonical payload probe
+  license: MIT
+  min_ansible_version: "2.19"
+  platforms:
+    - name: Debian
+      versions: [all]
+dependencies: []

@@ -1,0 +1,19 @@
+# Managed by Ansible (payload_origin). Only /__throttle_probe reaches the loopback canary.
+limit_req_zone $binary_remote_addr zone=payload_probe:1m rate=10r/s;
+limit_req_status 429;
+
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name ;
+    server_tokens off;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/payload-origin-acme;
+        default_type text/plain;
+    }
+
+    location / {
+        return 301 https://$request_uri;
+    }
+}

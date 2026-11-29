@@ -62,7 +62,7 @@ def test_explicit_inventory_section_is_required(controller, monkeypatch, section
                                      'SSH_RECOVERY_INVENTORY_SECTION': section})
 
 
-@pytest.mark.parametrize('section', ['vpn', 'observability-kuma', 'egress'])
+@pytest.mark.parametrize('section', ['vpn', 'observability-kuma', 'egress', 'payload-origin'])
 def test_source_section_selects_exact_host_without_persistent_membership(controller, tmp_path, section):
     key = tmp_path / 'identity'
     key.write_text('fixture identity\n')
@@ -70,7 +70,8 @@ def test_source_section_selects_exact_host_without_persistent_membership(control
     pins = tmp_path / 'known_hosts'
     pins.write_text('fixture host pin\n')
     inventory = tmp_path / 'inventory.ini'
-    extra = ' provider=egress-proxy env=prod vpn_build_environment=\'"prod"\'' if section == 'egress' else ''
+    provider = {'egress': 'egress-proxy', 'payload-origin': 'hetzner'}.get(section)
+    extra = f' provider={provider} env=prod vpn_build_environment=\'"prod"\'' if provider else ''
     inventory.write_text(f'[{section}]\nobserver-one ansible_host=192.0.2.10 ansible_user=deploy '
                          f'ansible_port=22 ansible_ssh_private_key_file={key}{extra}\n')
     configuration = {'SSH_RECOVERY_TARGET': 'observer-one', 'SSH_RECOVERY_WINDOW': '1',
@@ -93,6 +94,10 @@ def test_source_section_selects_exact_host_without_persistent_membership(control
     ('egress', 'provider=egress-proxy env=prod vpn_build_environment=\'"staging"\'', 'egress-pairing-invalid'),
     ('vpn', 'provider=egress-proxy env=prod', 'egress-provider-section-mismatch'),
     ('observability-kuma', 'provider=egress-proxy env=prod', 'egress-provider-section-mismatch'),
+    ('payload-origin', 'provider=upcloud env=prod vpn_build_environment=\'"prod"\'', 'payload-origin-pairing-invalid'),
+    ('payload-origin', 'provider=egress-proxy env=prod vpn_build_environment=\'"prod"\'', 'payload-origin-pairing-invalid'),
+    ('payload-origin', 'provider=hetzner env=ci-staging-x vpn_build_environment=\'"prod"\'', 'payload-origin-pairing-invalid'),
+    ('payload-origin', 'provider=hetzner env=prod vpn_build_environment=\'"staging"\'', 'payload-origin-pairing-invalid'),
 ])
 def test_egress_provider_and_section_must_pair_in_production(controller, tmp_path, section, variables, category):
     key = tmp_path / 'identity'

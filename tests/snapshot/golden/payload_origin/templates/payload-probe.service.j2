@@ -1,0 +1,46 @@
+[Unit]
+Description=Canonical payload probe behind the local nginx origin
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=true
+# -s -E keep user site and environment paths out; the script directory supplies payload_probe_content.
+ExecStart=/usr/bin/python3 -s -E /usr/local/lib/payload-origin/serve-payload-probe.py --host 127.0.0.1 --port 8080
+Restart=on-failure
+RestartSec=2
+# Loopback only: nginx is the one client, and the canary opens no outbound connection.
+IPAddressAllow=localhost
+IPAddressDeny=any
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+MemoryMax=128M
+TasksMax=32
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+PrivateUsers=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictNamespaces=true
+LockPersonality=true
+MemoryDenyWriteExecute=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+RemoveIPC=true
+UMask=0077
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+
+[Install]
+WantedBy=multi-user.target

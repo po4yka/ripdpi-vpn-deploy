@@ -25,7 +25,7 @@ import tofu_state
 ROOT = Path(__file__).resolve().parents[1]
 _VPN_PROVIDERS = frozenset({"upcloud", "vultr", "scaleway"})
 SECTION_PROVIDERS = {"vpn": _VPN_PROVIDERS, "observability-kuma": _VPN_PROVIDERS,
-                     "egress": frozenset({"egress-proxy"})}
+                     "egress": frozenset({"egress-proxy"}), "payload-origin": frozenset({"hetzner"})}
 CONFIG_FIELDS = {
     "schema_version", "environment", "build_environment", "provider", "inventory_alias",
     "inventory_path", "inventory_section",
@@ -191,8 +191,8 @@ def load_inputs(environment, directory):
                 or config["provider"] not in SECTION_PROVIDERS[config["inventory_section"]]
                 or not isinstance(config["environment"], str)
                 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,63}", config["environment"])
-                # The egress node is production only; it has no disposable cleanup authority.
-                or (config["inventory_section"] == "egress" and config["environment"] != "prod")):
+                # The egress node and payload origin are production only; they have no disposable cleanup authority.
+                or (config["inventory_section"] in {"egress", "payload-origin"} and config["environment"] != "prod")):
             raise BootstrapError("target-invalid")
         build_environment = config["build_environment"]
         if (not isinstance(build_environment, str) or not 1 <= len(build_environment) <= 128
