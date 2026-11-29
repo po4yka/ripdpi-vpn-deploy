@@ -823,7 +823,7 @@ export INSPECT_HOSTS INSPECT_INVENTORY INSPECT_KNOWN_HOSTS
         rollback-xray rollback-config rotate-credentials rotate-credentials-check check-prereqs \
         destroy backup-state restore-state burn-check diff-secrets emit-singbox emit-incy emit-incy-config emit-xray emit-awg emit-bundle install-hooks \
         molecule-test smoke-test validate-target monitor-reality-target renew-self-steal-cert probe-sni-survival scan-targets blue-green \
-        spot-check-secrets bootstrap-secrets probe-asn probe-matrix-control probe-matrix-cell probe-matrix-tools emit-probe-matrix-profile emit-qr check-certs \
+        spot-check-secrets bootstrap-secrets probe-asn hoster-placement-check transport-activation-check probe-matrix-control probe-matrix-cell probe-matrix-tools emit-probe-matrix-profile emit-qr check-certs \
         audit-permissions asn-drift check-ip-reputation issue-bootstrap naive-issue naive-revoke naive-readout \
         test-tls-policing probe-payload-throttle fleet-status drift-since-tag fleet-rotate \
         snell-refinement \
@@ -879,6 +879,8 @@ help:
 	@echo "  renew-self-steal-cert      Reissue the P0 self-steal pair into a new SOPS document when due"
 	@echo "  probe-sni-survival         EXIT_IP=… bare/www SNI survival probe (run from a filtered vantage)"
 	@echo "  probe-asn HOST=…           Team Cymru ASN lookup"
+	@echo "  hoster-placement-check     TCP entry on a hoster family without UDP (HOSTS, COHORTS; no state)"
+	@echo "  transport-activation-check Missing fallback activation preconditions (HOSTS, COHORTS; CONFIG_ONLY=1)"
 	@echo "  install-hooks              Install pre-commit hooks"
 	@echo "  task-tools                 Install pinned mdtask and OpenSpec tools"
 	@echo "  task-check                 Validate task, mdtask, OpenSpec, board, and history contracts"
@@ -1892,6 +1894,15 @@ spot-check-secrets:
 probe-asn:
 	@test -n "$${HOST:-}" || { echo "usage: make probe-asn HOST=mirror.example.com"; exit 1; }
 	./scripts/probe-asn.sh "$${HOST}"
+
+# Credential-free: HOSTS and COHORTS reach the checks through the environment, never the shell command line.
+hoster-placement-check transport-activation-check: export HOSTS := $(value HOSTS)
+hoster-placement-check transport-activation-check: export COHORTS := $(value COHORTS)
+hoster-placement-check:
+	python3 scripts/check-hoster-placement.py
+
+transport-activation-check:
+	python3 scripts/check-transport-activation.py $(if $(CONFIG_ONLY),--config-only)
 
 # Direct control probe invoked once per matrix tick.
 probe-matrix-control:
