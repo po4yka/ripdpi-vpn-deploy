@@ -79,7 +79,7 @@ Zone choice is primarily a routing-quality decision, with a secondary attributio
 |---|---|---|---|
 | Mobile-CGNAT cohort | a low-latency zone | a repeatedly probed zone | Prefer the route with lower measured interference, then retain a dissimilar warm spare |
 | Residential fixed-IP cohort | a low-jitter zone | a repeatedly probed zone | Validate the assigned prefix and measured XHTTP/Hysteria performance before adoption |
-| TLS-policing cohort (~12 connections) | any zone + `xray_flow_mode: mux` | a single untested zone | Mitigation is the cohort-level mux flag (see `docs/how-to/multi-cohort.md`), not a location label |
+| TLS-policing cohort (~12 connections) | any zone + `xray_flow_mode: mux` | a single untested zone | Mux is not recommended as a mitigation (2026-11): it concentrates bytes on one long connection; see `docs/how-to/multi-cohort.md`. A location label is not a mitigation either |
 | Development cohort | a low-latency zone | n/a | Development is not the same threat surface as production cohorts |
 | Mixed-cohort fleet | two independently measured zones | one zone | Keep a warm spare on a route with different measured behaviour |
 

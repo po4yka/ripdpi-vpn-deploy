@@ -10,9 +10,13 @@ A typical mix:
 
 | Cohort | Port | Flow mode | Why |
 |---|---|---|---|
-| `tls-cap-mux` | 443 | `mux` | The access network caps concurrent TLS sessions (~12); mux keeps one session |
+| `tls-cap-mux` | 443 | `mux` | Not recommended as a mitigation (2026-11): the access network caps concurrent TLS sessions (~12), but mux concentrates all bytes on one long TCP connection, the shape a per-connection byte cut hits first |
 | `alt-port-vision` | 8444 | `vision` | TCP/443 is policed on this path; the same flow on another port is not |
 | `unpoliced-vision` | 9443 | `vision` | Default behaviour, no policing observed |
+
+Mux and long-lived connections (2026-11): public measurements on one filtered mobile segment showed a flow going silent (no RST or FIN) after the client received about one TLS record (~16 KiB) from a hoster address, while many short connections passed. If the cut is a per-connection byte or packet counter, `mux` is the worst shape, so do not use `tls-cap-mux` as a mitigation for that cohort class until a per-connection test shows otherwise. Bytes per connection and connection lifetime are properties to measure for every cohort before it is recommended: record the largest transfer and the longest idle-free duration a single TCP connection survives on the cohort's path.
+
+`flow_mode: mux` is a native Xray client shape only. `scripts/client_payload.py` refuses it for sing-box and RIPDPI payloads with `P0 REALITY Mux.Cool requires an Xray client; sing-mux is incompatible`; use `make emit-xray` for a mux client.
 
 A single REALITY identity is what DPI active probing measures. Adding more cohort ports does not multiply your fingerprint surface — every inbound mimics the same donor site.
 
