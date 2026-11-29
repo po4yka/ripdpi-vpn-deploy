@@ -75,6 +75,14 @@ For multi-host bundles, pass `HOSTS=provider:env,...` and optionally `COHORTS=na
 
 If you use `subscription-host`, each device's payload should include the cohort's port. The bootstrap helper `scripts/issue-bootstrap.sh` calls `emit-singbox.sh` underneath, so bootstrap payloads inherit the same cohort-specific REALITY outbounds.
 
+## Fleet placement across hoster families
+
+Rule (2026-11): every cohort keeps at least one TCP-capable entry (P0 or P1) on a hoster family different from the hoster family of its UDP entry (P2 Hysteria2 or AmneziaWG). Recreating a node inside one provider keeps it in the same AS, so a provider-wide cut takes out every entry on that family at once; a different family is the only placement that survives it. "Different" means a different provider and a different AS, not another zone or a recreated IP.
+
+Why: the 2026-11 report of a post-handshake cut on one filtered mobile segment named several hoster families at once, and the UDP entry sat on a family in that set. See [the placement decision](../decisions/0007-hoster-diverse-fallback-placement.md).
+
+Check status (blocker): this repository has no credential-free structure that maps a cohort to its hosts, their providers and their protocols. `HOSTS`/`COHORTS` pair a provider with a cohort only when `scripts/render-inventory.sh` runs against Terraform state, and `tests/fixtures/fleet-plan-sample.yaml` lists providers without protocols. A validator would read live inventory, so it is not added. The operator checks the rule by hand against the rendered inventory before a deploy.
+
 ## Not multi-cohort (intentionally)
 
 * **Multiple XHTTP localhost inbounds.** The XHTTP localhost inbound is behind nginx, which has a single public port. Keeping XHTTP as a single inbound is the right scope — splitting it gains nothing.
