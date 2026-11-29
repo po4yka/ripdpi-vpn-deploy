@@ -416,6 +416,7 @@ class FakeRunner:
         self.drift = drift
         self.preference_mismatch = preference_mismatch
         self.advertised_routes = advertised_routes
+        self.tags: list[str] | None = None
         self.tailscale_firewall = tailscale_firewall
         self.stopped = stopped
         self.volatile_routes = volatile_routes
@@ -449,7 +450,10 @@ class FakeRunner:
                 if self.running
                 else "Stopped" if self.stopped else "NeedsLogin"
             )
-            stdout = json.dumps({"BackendState": backend, "Self": {"ID": self.node_id, "HostName": self.hostname}})
+            own = {"ID": self.node_id, "HostName": self.hostname}
+            if self.tags is not None:
+                own["Tags"] = self.tags
+            stdout = json.dumps({"BackendState": backend, "Self": own})
         elif command == ["get", "--json", "all"]:
             preferences = {
                 "accept-dns": False,
@@ -1766,6 +1770,75 @@ def test_existing_advertised_routes_require_exact_cli_empty_string(
     assert not any(call[1:2] in (["login"], ["logout"]) for call in runner.calls)
     assert not (tmp_path / "transaction.json").exists()
     assert not list(tmp_path.glob("vpn-tailnet-auth-*"))
+
+
+RELAY_ROUTES = ["192.0.2.10/32", "203.0.113.20/32"]
+
+
+@pytest.mark.parametrize(("expected", "advertised", "tags", "outcome"), [
+    (RELAY_ROUTES, "192.0.2.10/32,203.0.113.20/32", ["tag:egress"], "configured"),
+    (RELAY_ROUTES, "203.0.113.20/32,192.0.2.10/32", ["tag:egress"], "configured"),
+    (RELAY_ROUTES, "192.0.2.10/32", ["tag:egress"], "tailnet-preferences-mismatch"),
+    (RELAY_ROUTES, "192.0.2.10/32,203.0.113.20/32,198.51.100.1/32", ["tag:egress"], "tailnet-preferences-mismatch"),
+    (RELAY_ROUTES, "192.0.2.10/32,192.0.2.10/32,203.0.113.20/32", ["tag:egress"], "tailnet-preferences-mismatch"),
+    (RELAY_ROUTES, "", ["tag:egress"], "tailnet-preferences-mismatch"),
+    (RELAY_ROUTES, [], ["tag:egress"], "tailnet-preferences-mismatch"),
+    (RELAY_ROUTES, "192.0.2.10/32,203.0.113.20/32", None, "tailnet-advertised-routes-untagged"),
+    (RELAY_ROUTES, "192.0.2.10/32,203.0.113.20/32", ["tag:vpn"], "tailnet-advertised-routes-untagged"),
+    (RELAY_ROUTES, "192.0.2.10/32,203.0.113.20/32", ["tag:egress", "tag:vpn"], "tailnet-advertised-routes-untagged"),
+    *[(routes, "", ["tag:egress"], "tailnet-advertised-routes-invalid") for routes in (
+        [], "192.0.2.10/32", ["192.0.2.10/32"] * 2, ["192.0.2.0/24"], ["192.0.2.10"], ["10.0.0.5/32"],
+        ["100.64.0.7/32"], ["127.0.0.1/32"], ["192.000.2.10/32"], ["fd7a:115c:a1e0::1/128"], [True],
+        [f"198.51.100.{i}/32" for i in range(17)])],
+])
+def test_egress_check_admits_only_the_exact_tagged_relay_routes(tmp_path, expected, advertised, tags, outcome) -> None:
+    controller = _load_controller()
+    (tmp_path / "resolv.conf").write_text("nameserver 192.0.2.53\n")
+    runner = FakeRunner(tmp_path)
+    paths = _seed_confirmed(controller, tmp_path, runner)
+    runner.advertised_routes = advertised
+    runner.tags = tags
+    runner.calls.clear()
+    target = {**_target(), "advertised_routes": expected}
+
+    if outcome == "configured":
+        assert controller.check(paths=paths, target=target, runner=runner)["status"] == "configured"
+    else:
+        with pytest.raises(controller.Refusal, match=outcome):
+            controller.check(paths=paths, target=target, runner=runner)
+    assert not any(call[1:2] in (["login"], ["logout"], ["set"]) for call in runner.calls)
+
+
+def test_route_deny_list_equals_the_recipient_policy() -> None:
+    from transport_destination_policy import IPV4_DENY
+
+    assert [str(network) for network in _load_controller().ROUTE_DENY_V4] == list(IPV4_DENY)
+
+
+@pytest.mark.parametrize(("groups", "routes", "sent"), [
+    (["egress"], RELAY_ROUTES, RELAY_ROUTES), (["vpn"], RELAY_ROUTES, None), (["egress"], [], None)])
+def test_ordinary_check_sends_routes_only_for_the_egress_group(tmp_path, groups, routes, sent) -> None:
+    task = next(t for t in yaml.safe_load((ROLE / "tasks/main.yml").read_text())
+                if t["name"] == "Verify existing ordinary OpenSSH Tailnet access")
+    inventory = tmp_path / "hosts.yml"
+    inventory.write_text(yaml.safe_dump({"all": {"children": {
+        group: {"hosts": {"node": {"ansible_connection": "local"}}} for group in groups}}}))
+    playbook = tmp_path / "stdin.yml"
+    playbook.write_text(yaml.safe_dump([{
+        "hosts": "node", "gather_facts": False, "become": False,
+        "vars": {"ansible_python_interpreter": sys.executable, "vpn_host_address": "192.0.2.5", "ansible_port": 22,
+                 "tailnet_management": {"approved_sources": ["100.64.0.3"]},
+                 "tailnet_management_advertised_routes": routes},
+        "tasks": [{"ansible.builtin.copy": {"content": task["ansible.builtin.command"]["stdin"],
+                                            "dest": str(tmp_path / "stdin.json"), "mode": "0600"}}],
+    }]))
+    result = subprocess.run(["ansible-playbook", "-i", str(inventory), str(playbook)], capture_output=True,
+                            text=True, timeout=60, check=False,
+                            env={**os.environ, "ANSIBLE_CONFIG": str(ROOT / "ansible/ansible.cfg")})
+    assert result.returncode == 0, result.stdout + result.stderr
+    document = json.loads((tmp_path / "stdin.json").read_text())
+    assert document.get("advertised_routes") == sent
+    assert set(document) - {"advertised_routes"} == {"inventory_alias", "public_address", "ssh_port", "approved_sources"}
 
 
 @pytest.mark.parametrize("advertised_routes", ["", [], None, "10.0.0.0/8", "fd00::/64"])

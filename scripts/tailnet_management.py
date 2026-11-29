@@ -22,6 +22,10 @@ from typing import Callable, NamedTuple
 COMMAND_TIMEOUT_SECONDS = 30
 TAILNET_V4 = ipaddress.ip_network("100.64.0.0/10")
 TAILNET_V6 = ipaddress.ip_network("fd7a:115c:a1e0::/48")
+# Equal to IPV4_DENY in transport_destination_policy.py, which is not installed on nodes (unit-tested).
+ROUTE_DENY_V4 = tuple(ipaddress.IPv4Network(value) for value in (
+    "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16",
+    "172.16.0.0/12", "192.168.0.0/16", "198.18.0.0/15", "224.0.0.0/4", "240.0.0.0/4"))
 EXPECTED_PREFS = {
     "accept-dns": False,
     "accept-routes": False,
@@ -678,11 +682,29 @@ def _preferences(paths: CommandPaths, runner: Runner) -> dict:
     return value
 
 
-def _require_expected_preferences(preferences: dict) -> None:
+def _require_expected_preferences(preferences: dict, routes: tuple[str, ...] = ()) -> None:
+    advertised = preferences.get("advertise-routes")
     if any(
-        preferences.get(key) != expected for key, expected in EXPECTED_PREFS.items()
-    ):
+        preferences.get(key) != expected
+        for key, expected in EXPECTED_PREFS.items() if key != "advertise-routes"
+    ) or not isinstance(advertised, str) or sorted(advertised.split(",")) != sorted(routes or ("",)):
         raise Refusal("tailnet-preferences-mismatch")
+
+
+def _advertised_routes(value: object) -> tuple[str, ...]:
+    """Admit the egress node's SSH relay routes: 1-16 unique canonical public IPv4 /32s."""
+    try:
+        if not isinstance(value, list) or not 1 <= len(value) <= 16 or len(set(value)) != len(value):
+            raise ValueError
+        for route in value:
+            if not isinstance(route, str) or not route.endswith("/32"):
+                raise ValueError
+            network = ipaddress.IPv4Network(route)
+            if str(network) != route or any(network.subnet_of(denied) for denied in ROUTE_DENY_V4):
+                raise ValueError
+    except (TypeError, ValueError):
+        raise Refusal("tailnet-advertised-routes-invalid") from None
+    return tuple(value)
 
 
 def _canonical_default_routes(paths: CommandPaths, runner: Runner) -> bytes:
@@ -910,11 +932,11 @@ def _remove_recovery_auth_file(paths: CommandPaths, transaction: dict) -> None:
 
 
 def _postconditions(
-    *, paths: CommandPaths, runner: Runner, before: SystemSnapshot
+    *, paths: CommandPaths, runner: Runner, before: SystemSnapshot, routes: tuple[str, ...] = ()
 ) -> None:
     if _status(paths, runner) != "Running":
         raise Refusal("tailnet-enrollment-incomplete")
-    _require_expected_preferences(_preferences(paths, runner))
+    _require_expected_preferences(_preferences(paths, runner), routes)
     _require_tailnet_addresses(paths, runner)
     _require_no_tailscale_firewall(paths, runner)
     after = _snapshot(paths, runner)
@@ -1296,12 +1318,16 @@ def check(*, paths: CommandPaths, target: dict, runner: Runner = _run) -> dict[s
     """Inspect the exact managed state without enrollment or another mutation.
 
     An optional ``transport_address`` is the address Ansible is connected to;
-    it must be one of the confirmed node's Tailnet addresses.
+    it must be one of the confirmed node's Tailnet addresses. An optional
+    ``advertised_routes`` is the egress node's SSH relay /32 list: then the node
+    must carry exactly ``tag:egress`` and advertise exactly those routes.
     """
     binding_fields = {"inventory_alias", "public_address", "ssh_port", "approved_sources"}
-    if not isinstance(target, dict) or set(target) - {"transport_address"} != binding_fields:
+    if (not isinstance(target, dict)
+            or set(target) - {"transport_address", "advertised_routes"} != binding_fields):
         raise Refusal("tailnet-binding-invalid")
     transport = target.get("transport_address")
+    routes = _advertised_routes(target["advertised_routes"]) if "advertised_routes" in target else ()
     target = {name: target[name] for name in binding_fields}
     validate_sources(target["approved_sources"])
     with _transaction_lock(paths, blocking=False):
@@ -1319,7 +1345,12 @@ def check(*, paths: CommandPaths, target: dict, runner: Runner = _run) -> dict[s
             raise Refusal("tailnet-confirmed-identity-missing")
         if state != "Running":
             raise Refusal("tailnet-existing-state-unsupported")
-        _require_expected_preferences(_preferences(paths, runner))
+        _require_expected_preferences(_preferences(paths, runner), routes)
+        if routes:
+            status = _status_document(paths, runner)
+            own = status.get("Self") if isinstance(status, dict) else None
+            if not isinstance(own, dict) or own.get("Tags") != ["tag:egress"]:
+                raise Refusal("tailnet-advertised-routes-untagged")
         node = _confirmed_identity(paths, runner, confirmed)
         if transport is not None:
             try:
@@ -1330,7 +1361,7 @@ def check(*, paths: CommandPaths, target: dict, runner: Runner = _run) -> dict[s
                 raise Refusal("tailnet-transport-mismatch") from None
             if address not in {node["ipv4"], node["ipv6"]}:
                 raise Refusal("tailnet-transport-mismatch")
-        _postconditions(paths=paths, runner=runner, before=before)
+        _postconditions(paths=paths, runner=runner, before=before, routes=routes)
         return {"status": "configured", "changed": False}
 
 
