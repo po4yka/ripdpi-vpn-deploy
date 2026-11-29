@@ -130,6 +130,21 @@
         executable: /bin/bash
       changed_when: false
 
+    - name: Tailnet SSH relay forwards and masquerades only the listed SSH destinations
+      ansible.builtin.shell:
+        cmd: |
+          set -o pipefail
+          match='iifname "tailscale0" oifname "eth0" ip saddr 100.64.0.0/10 ip daddr { 192.0.2.10, 203.0.113.20 } tcp dport 22'
+          forward="$(nft list chain inet filter forward | grep -F 'tailnet-ssh-relay')"
+          nat="$(nft list chain inet nat postrouting | grep -F 'tailnet-ssh-relay-nat')"
+          [ "$(wc -l <<< "$forward")" -eq 1 ] && [ "$(wc -l <<< "$nat")" -eq 1 ]
+          grep -Fq "$match ct state new counter" <<< "$forward"
+          grep -Eq ' accept comment "tailnet-ssh-relay"$' <<< "$forward"
+          grep -Fq "$match counter" <<< "$nat"
+          grep -Eq ' masquerade comment "tailnet-ssh-relay-nat"$' <<< "$nat"
+        executable: /bin/bash
+      changed_when: false
+
     - name: Timed IPv4 and IPv6 bans survive actual atomic ruleset replacement
       ansible.builtin.command:
         argv: [python3, '-']

@@ -207,3 +207,14 @@ def test_active_split_hop_requests_forwarding_when_site_toggle_is_false(tmp_path
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert override.exists() is bool(awg)
+    # The egress node's Tailnet SSH relay is a routing workload: IPv4 only.
+    relay = {"baseline_forwarding_tailnet_ssh_relay_active": True}
+    result = execute(
+        tmp_path,
+        [{"ansible.builtin.include_role": {"name": "baseline", "tasks_from": "forwarding"}}],
+        {**variables, **relay},
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert override.read_text() == (
+        "net.ipv4.ip_forward = 1\n" f"net.ipv6.conf.all.forwarding = {int(bool(awg))}\n"
+    )

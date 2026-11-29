@@ -10,7 +10,10 @@
 # reserved for enabled proxy transports and stays off here.
 #
 # Inputs: inventory group `egress` (one host, --limit equal to it), allowed_ssh_cidrs,
-# tailnet_management.approved_sources, vpn_host_address, and egress_proxy_state_host.
+# tailnet_management.approved_sources, vpn_host_address, egress_proxy_state_host, and
+# the CI SSH relay: egress_ssh_relay_destinations (the managed nodes' public IPv4 /32s)
+# and egress_ssh_relay_port (their SSH port). The firewall forwards and masquerades
+# only that TCP from tailscale0; Tailscale advertises exactly those routes.
 # The node must already be enrolled (bootstrap-tailnet) with tag:egress.
 - name: Converge one exact egress proxy node
   hosts: egress
@@ -65,6 +68,11 @@
     vpn_subscription_only: false
     firewall_egress_policy: strict
     firewall_tailnet_extra_tcp_ports: [3128]
+    firewall_tailnet_ssh_relay:
+      destinations: "{{ egress_ssh_relay_destinations }}"
+      port: "{{ egress_ssh_relay_port }}"
+    # Baseline enables IPv4 forwarding for the relay; the pre_tasks admit its contract first.
+    baseline_forwarding_tailnet_ssh_relay_active: true
     network_exposure_gate:
       mode: disabled
 
@@ -78,8 +86,23 @@
           - allowed_ssh_cidrs | length > 0
           - allowed_ssh_cidrs | length <= 16
           - egress_proxy_state_host | default('') | length > 0
-        fail_msg: Exactly one egress node, SSH sources and egress_proxy_state_host are required.
+          - egress_ssh_relay_destinations is defined
+          - egress_ssh_relay_destinations is sequence
+          - egress_ssh_relay_destinations is not string
+          - egress_ssh_relay_destinations | length > 0
+          - egress_ssh_relay_port is defined
+          - egress_ssh_relay_port is integer
+        fail_msg: >-
+          Exactly one egress node, SSH sources, egress_proxy_state_host and the SSH relay
+          inputs (egress_ssh_relay_destinations, integer egress_ssh_relay_port) are required.
         quiet: true
+      tags: [always]
+
+    # Baseline turns on forwarding before the firewall role runs, so admit the relay here.
+    - name: Admit the Tailnet SSH relay contract before host mutation
+      ansible.builtin.include_role:
+        name: firewall
+        tasks_from: ssh-relay-admission
       tags: [always]
 
     - name: Read effective SSH policy before host mutation

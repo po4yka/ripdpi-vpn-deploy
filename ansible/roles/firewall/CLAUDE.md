@@ -130,6 +130,8 @@ runners whose addresses no reviewed set can hold; the Tailnet policy grant is
 then the only source control. `security-verify.yml` passes `--tailnet-ssh-range`
 so the verifier requires exactly those two rules; without the flag it refuses them.
 
+**The egress node relays CI public SSH** — `firewall_tailnet_ssh_relay` (`{destinations, port}`, default `{}`) is set only by `playbooks/egress-proxy.yml`. `scripts/firewall_tailnet_ssh_relay.py` admits it before mutation: 1-16 unique canonical IPv4 `/32`s outside `IPV4_DENY` of `scripts/transport_destination_policy.py`, one integer port, Tailnet management on and a real IPv4 uplink. The playbook runs that admission in pre_tasks, because baseline enables forwarding (`baseline_forwarding_tailnet_ssh_relay_active`) before this role runs. It renders one forward accept (`tailscale0` from 100.64.0.0/10 to the uplink, those addresses and port, `ct state new`) after the established accept, and one masquerade with the same match in `inet nat` postrouting; empty renders nothing, so other nodes keep identical bytes. No IPv6 rule: baseline enables only IPv4 forwarding for it. Forwarded packets skip the output chain, so strict egress is unchanged, and the live listener verifier reads only the input chain.
+
 **Empty Tailnet sets omit `elements`** — nftables rejects `elements = { }`.
 The disabled checked-in fragment stays empty. An enabled first convergence and
 check mode both consume the validator's canonical approved-source fragment;

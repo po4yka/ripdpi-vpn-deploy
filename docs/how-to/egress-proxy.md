@@ -11,6 +11,7 @@ The egress node is one non-VPN host that runs a CONNECT-only squid proxy for pro
 - A rendered inventory with one host in the group `egress`, already enrolled in the Tailnet with `tag:egress` through the bootstrap-tailnet command. The playbook verifies the tag and fails closed without it.
 - `egress_proxy_state_host`, the S3 host of the OpenTofu state backend (path-style), for example `s3.fr-par.scw.cloud`. The role refuses an empty value or an IP address.
 - The usual `allowed_ssh_cidrs`, `vpn_host_address` and `tailnet_management.approved_sources` inventory values.
+- `egress_ssh_relay_destinations` (the managed nodes' public IPv4 addresses as `/32`s, 1 to 16) and `egress_ssh_relay_port` (their SSH port, an integer). CI runners reach node public SSH through this node: the firewall forwards only new TCP from `tailscale0` to those addresses and that port, and masquerades it to the egress public address. The playbook refuses, before any change, the ranges that the AWG recipient boundary denies (private, Tailnet, loopback, link-local, benchmark, multicast and reserved). Each node must list the egress public address in `allowed_ssh_cidrs`.
 
 The Tailnet grants already exist: `tag:ci-tofu` reaches `tag:egress` on 3128 and `tag:ci-deploy` reaches it on 22. The playbook reads the listen address from the node (`tailscale status --json`), so no address input is needed.
 
@@ -48,7 +49,7 @@ Open item (W7): CI runners that reach `tag:egress` on port 22 need Tailnet sourc
 ## Run
 
 ```bash
-ansible-playbook ansible/playbooks/egress-proxy.yml -i inventory/<env>.yml --limit <egress-host> -e egress_proxy_state_host=<state S3 host>
+ansible-playbook ansible/playbooks/egress-proxy.yml -i inventory/<env>.yml --limit <egress-host> -e egress_proxy_state_host=<state S3 host> -e '{"egress_ssh_relay_destinations": ["<node IPv4>/32"], "egress_ssh_relay_port": 22}'
 ```
 
 There is no Make target. The firewall policy is `strict`: DNS, NTP and TCP 80/443 are the only host-originated traffic, which is all squid needs.

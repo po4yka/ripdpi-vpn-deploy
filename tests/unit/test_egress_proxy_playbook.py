@@ -26,6 +26,17 @@ def test_egress_playbook_opens_only_the_proxy_port_and_no_vpn_toggle() -> None:
     assert vpn["enable_tailnet_management"] is True
 
 
+def test_egress_ssh_relay_is_admitted_before_baseline_enables_forwarding() -> None:
+    gate = next(t for t in PLAY["pre_tasks"] if t["name"] == "Validate egress scope before host mutation")
+    admission = [t.get("ansible.builtin.include_role") for t in PLAY["pre_tasks"]]
+
+    # Pre_tasks finish before the baseline role, the first host mutation, starts.
+    assert {"name": "firewall", "tasks_from": "ssh-relay-admission"} in admission
+    assert PLAY["vars"]["baseline_forwarding_tailnet_ssh_relay_active"] is True
+    for condition in ("egress_ssh_relay_destinations | length > 0", "egress_ssh_relay_port is integer"):
+        assert condition in gate["ansible.builtin.assert"]["that"]
+
+
 def test_egress_tag_is_read_and_required_exactly_before_any_role() -> None:
     names = [t["name"] for t in PLAY["pre_tasks"]]
     read = next(t for t in PLAY["pre_tasks"] if "argv" in t.get("ansible.builtin.command", {}) and "tailscale" in t["ansible.builtin.command"]["argv"])

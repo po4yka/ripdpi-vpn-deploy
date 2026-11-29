@@ -21,6 +21,9 @@
 - name: Admit private collector scope before firewall mutation
   ansible.builtin.import_tasks: collector-admission.yml
 
+- name: Admit Tailnet SSH relay scope before firewall mutation
+  ansible.builtin.import_tasks: ssh-relay-admission.yml
+
 # site.yml imports split-hop-ingress publicly; rotate-credentials does not, so load its interface defaults here.
 - name: Load split-hop ingress defaults when the play did not import that role
   ansible.builtin.include_vars:
