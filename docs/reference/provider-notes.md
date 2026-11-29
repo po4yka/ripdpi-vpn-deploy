@@ -6,15 +6,16 @@ The sanitized mapping and last observed convergence state of the accepted four-h
 
 ## ASN / hoster risk tiers (filtered-network threat model, 2026-05)
 
-Source: repository-local deployment measurements and operator validation.
+Source: repository-local deployment measurements and operator validation. The machine-readable source of truth is `contract/hoster-asn-tiers.json`; `scripts/asn-drift.sh` and `scripts/scan-reality-targets.sh` read the Avoid tier from it, and `tests/unit/test_scan_reality_targets.py` checks that this table matches it.
 
 | Tier | Provider / ASN | Notes |
 |---|---|---|
 | Avoid | Cloudflare AS13335 | DPI peering at several exchange points; 8–16 KB cut; see `../decisions/0001-cdn-not-filtered-path-baseline.md` |
 | Avoid | OVH AS16276, Hetzner AS24940, DigitalOcean AS14061 | Large-datacenter ASN bucket triggers TCP freeze (~14–25 KB on filtered mobile paths) |
+| Avoid | Vultr AS20473, Contabo AS51167 | 2026-11: TCP+TLS handshake completes, then the flow goes silent after about one TLS record (~16 KiB) on one filtered mobile segment; other segments unaffected. The same cut was observed for OVH, Hetzner and DigitalOcean |
 | Avoid | JustHost AS26383, VDSina AS216071 | Frequently flagged as VPN-tenant ranges; high churn |
-| Acceptable | UpCloud (current primary) | Not on the public public DPI watch lists as of 2026-05; verify ASN before rollout |
-| Unmeasured | Scaleway | Independent provider root is implemented, but no repository-local filtered-path baseline exists yet; verify the assigned IP and ASN before rollout |
+| Unmeasured | UpCloud AS202053 (current primary) | Unmeasured under the post-handshake cut (2026-11); usable but not claimed safe. Not on the public DPI watch lists as of 2026-05; verify ASN before rollout |
+| Unmeasured | Scaleway AS12876 | Unmeasured under the post-handshake cut (2026-11). Independent provider root is implemented, but no repository-local filtered-path baseline exists yet; verify the assigned IP and ASN before rollout |
 | Preferred | Hostkey, nuxt.cloud (DE/NL), hostvds.com (FI) | Smaller, less-flagged ranges per community testing |
 | Jurisdiction-Exception (opt-in only, never Preferred/Acceptable) | *(no provider/ASN preselected — see note)* | cascade entry node hosted under a separate hosting jurisdiction, for temporary whitelist-riding only. No brand/ASN is listed here on purpose: eligibility is a per-ASN empirical, expiring, fail-closed attestation, never a brand assumption (Yandex.Cloud LLC vs YANDEX LLC are distinct ASNs). First hosting-jurisdiction exception in this repo; accepts bounded legal, data-retention and seizure exposure for a temporary node. See `../decisions/0004-geoip-split-cascade.md` + `../decisions/0005-per-asn-allowlist-attestation.md` + the EXCEPTION tier in `../decisions/0002-role-and-doc-tiering.md` |
 
@@ -123,7 +124,7 @@ Keep provider credentials in an ignored, local environment file or the operator'
 Uses:
 
 - `hcloud_server`, `hcloud_ssh_key`, `hcloud_firewall`, `hcloud_firewall_attachment`, and optional `hcloud_floating_ip` for the honeypot secondary IPv4.
-- ASN AS24940 — flagged in the TCP-freeze rule on mobile access networks (see the "Avoid" tier above). Hetzner remains useful for cohorts outside the flagged-ASN pattern and for development; rotate IPs more aggressively than UpCloud.
+- ASN AS24940 — flagged in the TCP-freeze rule on mobile access networks (see the "Avoid" tier above). Hetzner remains useful for development and for cohorts on segments where the cut was not observed; rotate IPs more aggressively than UpCloud.
 - Cheaper than UpCloud per spec; smaller geographic surface (EU-heavy + US East/West, no APAC).
 - IPv6 is enabled by default via `enable_ipv6 = true`; set it false in `tfvars` only for regions or plans where you explicitly do not want it.
 - Credentials come from `HCLOUD_TOKEN`.
