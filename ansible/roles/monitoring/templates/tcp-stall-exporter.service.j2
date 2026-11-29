@@ -1,0 +1,26 @@
+[Unit]
+Description=Export aggregate stalled established TCP connection counts
+
+[Service]
+Type=oneshot
+User={{ monitoring.node_exporter_user | default('prometheus') }}
+Group={{ monitoring.node_exporter_group | default('prometheus') }}
+SupplementaryGroups={{ monitoring.node_exporter_textfile_group | default('node_exporter_textfile') }}
+ExecStart=/usr/local/sbin/tcp-stall-exporter --stall-seconds {{ monitoring.tcp_stall_seconds | default(60) }}{% if vpn.enable_xray_reality | default(true) | bool %} --listener p0={{ xray_port | int }}{% endif %}{% if vpn.enable_nginx_xhttp | default(true) | bool %} --listener p1={{ nginx_xhttp_public_port | int }}{% endif %} --output {{ monitoring.node_exporter_textfile_dir | default('/var/lib/node_exporter/textfile') }}/vpn_tcp_stall.prom
+
+NoNewPrivileges=true
+PrivateDevices=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths={{ monitoring.node_exporter_textfile_dir | default('/var/lib/node_exporter/textfile') }}

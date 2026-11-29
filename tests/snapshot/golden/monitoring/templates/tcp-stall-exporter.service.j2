@@ -1,0 +1,26 @@
+[Unit]
+Description=Export aggregate stalled established TCP connection counts
+
+[Service]
+Type=oneshot
+User=prometheus
+Group=prometheus
+SupplementaryGroups=node_exporter_textfile
+ExecStart=/usr/local/sbin/tcp-stall-exporter --stall-seconds 60 --listener p0=443 --listener p1=8443 --output /var/lib/node_exporter/textfile/vpn_tcp_stall.prom
+
+NoNewPrivileges=true
+PrivateDevices=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictNamespaces=yes
+LockPersonality=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+SystemCallArchitectures=native
+CapabilityBoundingSet=
+ReadWritePaths=/var/lib/node_exporter/textfile

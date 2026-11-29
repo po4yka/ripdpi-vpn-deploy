@@ -7,6 +7,8 @@ monitoring:
   node_exporter_textfile_dir: /var/lib/node_exporter/textfile
   node_exporter_textfile_group: node_exporter_textfile
   xray_stats_interval: 60s
+  tcp_stall_interval: 60s
+  tcp_stall_seconds: 60
   # Finite journal bounds; docs/reference/observability-operations.md#retention lists them.
   journald_system_max_use: 1G
   journald_max_retention: 14day
