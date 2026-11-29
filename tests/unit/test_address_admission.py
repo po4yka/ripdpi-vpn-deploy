@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import datetime as dt
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -153,3 +154,46 @@ def test_cli_reports_the_operator_message(tmp_path, monkeypatch):
     result = subprocess.run([sys.executable, str(ROOT / 'scripts/address_admission.py'), '192.0.2.10'],
                             capture_output=True, text=True, timeout=30)
     assert result.returncode == 1 and 'recreate the node with a new address' in result.stderr
+
+
+def test_cli_prints_the_tier_warning_of_an_admitted_address(tmp_path, monkeypatch):
+    for key, value in write_vantage(tmp_path, [attestation('192.0.2.10')], asn=202053).items():
+        monkeypatch.setenv(key, value)
+    result = subprocess.run([sys.executable, str(ROOT / 'scripts/address_admission.py'), '192.0.2.10'],
+                            capture_output=True, text=True, timeout=30)
+    assert result.returncode == 0 and result.stdout == 'address-admission: admitted\n'
+    assert 'AS202053 (upcloud) is not measured' in result.stderr
+
+
+@pytest.mark.parametrize(('asn', 'ack', 'refused', 'warning'), (
+    pytest.param(24940, '', 'AS24940 (hetzner) is in the Avoid tier', None, id='avoid-refused'),
+    pytest.param(20473, '13335, 20473', None, 'AS20473 (vultr) is in the Avoid tier and is admitted only because',
+                 id='avoid-acknowledged'),
+    pytest.param(202053, '', None, 'AS202053 (upcloud) is not measured', id='unmeasured-warns'),
+    pytest.param(64496, '', None, 'AS64496 (unlisted) is not measured', id='unlisted-warns'),
+))
+def test_hoster_tier_decides_after_the_vantage_evidence(tmp_path, asn, ack, refused, warning):
+    env = write_vantage(tmp_path, [attestation('192.0.2.10', checked_at=FRESH)], asn=asn)
+    env['ADDRESS_AVOID_ASN_ACK'] = ack
+    if refused:
+        with pytest.raises(gate.AdmissionRefused, match=re.escape(refused)):
+            gate.require('192.0.2.10', env=env, now=NOW)
+    else:
+        assert warning in gate.require('192.0.2.10', env=env, now=NOW)
+
+
+def test_missing_or_unknown_asn_record_refuses(tmp_path):
+    env = write_vantage(tmp_path, [attestation('192.0.2.10', checked_at=FRESH)])
+    records = Path(env['ADDRESS_ASN_FILE'])
+    for content, message in ((None, gate.ASN_NOT_CONFIGURED),
+                             ('192.0.2.11\t64496\t\t\t\n', gate.ASN_UNKNOWN),
+                             # The newest record wins: a failed lookup after a good one leaves the ASN unknown.
+                             ('192.0.2.10\t64496\t\t\t\n192.0.2.10\t\t\t\t\n', gate.ASN_UNKNOWN)):
+        records.unlink(missing_ok=True)
+        if content is not None:
+            records.write_text(content)
+        with pytest.raises(gate.AdmissionRefused) as error:
+            gate.require('192.0.2.10', env=env, now=NOW)
+        assert str(error.value) == message
+    with pytest.raises(gate.AdmissionRefused, match='set ADDRESS_ASN_FILE'):
+        gate.require('192.0.2.10', env={k: v for k, v in env.items() if k != 'ADDRESS_ASN_FILE'}, now=NOW)

@@ -36,12 +36,20 @@ def attestation(address: str, *, tcp='pass', tls='pass', bulk=None, icmp='not_ru
     return record
 
 
-def write_vantage(directory: Path, records: list[dict], seeds=TEST_SEEDS) -> dict[str, str]:
-    """Write records and a trust file; return the gate environment."""
+# RFC 5398 documentation ASN: listed in no hoster tier, so admission warns and admits.
+TEST_ASN = 64496
+
+
+def write_vantage(directory: Path, records: list[dict], seeds=TEST_SEEDS, asn: int = TEST_ASN) -> dict[str, str]:
+    """Write records, a trust file and probe-asn records of every address; return the gate environment."""
     evidence = directory / 'attestations'
     evidence.mkdir(parents=True)
     for index, record in enumerate(records):
         (evidence / f'{index}.json').write_text(json.dumps(record))
     keys = directory / 'vantage-keys.txt'
     keys.write_text('# test-only vantage keys\n' + ''.join(public_key(seed) + '\n' for seed in seeds))
-    return {'ADDRESS_ATTESTATION_DIR': str(evidence), 'ADDRESS_VANTAGE_KEYS': str(keys)}
+    asns = directory / 'asns.tsv'
+    asns.write_text(''.join(f"{address}\t{asn}\t192.0.2.0/24\tZZ\tTEST-ORG\n"
+                            for address in sorted({record['address'] for record in records
+                                                    if isinstance(record, dict) and isinstance(record.get('address'), str)})))
+    return {'ADDRESS_ATTESTATION_DIR': str(evidence), 'ADDRESS_VANTAGE_KEYS': str(keys), 'ADDRESS_ASN_FILE': str(asns)}

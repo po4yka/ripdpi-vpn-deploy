@@ -301,7 +301,8 @@ A RIPDPI bundle names a node address only after a filtered-side vantage reached 
 
 1. From a device in the filtered network, run the RIPDPI diagnostics address check against the node listener. It completes a TCP connect and a TLS handshake, then moves an exact body of at least 64 KiB in each direction on the same connection, and signs the result as one attestation in the [node address check contract](../../contract/node-address-check.schema.json). A completed handshake alone is not evidence: a post-handshake cut lets the handshake and the first TLS record (about 16 KiB) through and then drops the flow without a reset. Version 1 attestations, which carry no bulk result, are malformed under version 2 and refuse every admission; replace them with fresh version 2 checks.
 2. Copy the attestation JSON file into the private directory named by `ADDRESS_ATTESTATION_DIR`, for example under `secrets/local/`. List the public key of each trusted vantage device, one base64 key per line, in the file named by `ADDRESS_VANTAGE_KEYS`.
-3. Check the address before you emit or issue: `python3 scripts/address_admission.py <node-address>`.
+3. Record the ASN of the address: `make probe-asn HOST=<node-address> >> "$ADDRESS_ASN_FILE"`. The lookup runs once on the operator machine; the gate reads only this private file, so admission itself makes no network lookup. The newest line for an address counts.
+4. Check the address before you emit or issue: `python3 scripts/address_admission.py <node-address>`. It prints the hoster-tier warning of an admitted address on stderr. Bundle paths do not print it, because delivery treats stderr output as a failure.
 
 Only the newest attestation of each vantage key for each address counts. The gate admits the address when one trusted attestation for that exact address, not older than seven days, reports TCP pass, TLS pass and bulk pass, and no two vantage keys failed the /24 block of the node. Otherwise it refuses and no bundle contains the address:
 
@@ -312,6 +313,11 @@ Only the newest attestation of each vantage key for each address counts. The gat
 | `one filtered-side vantage failed a node address` | One vantage key reported a TCP or TLS failure | Recheck from a second independent device, or recreate the node |
 | `two independent filtered-side vantages failed the /24 block of a node` | Two vantage keys failed addresses in the same /24 | Recreate the node with a new address |
 | `an attestation is malformed, unsigned, from the future or from an untrusted vantage` | Bad input in the evidence directory, including any file from a vantage key that was removed from the trust file | Remove or replace the file |
+| `set ADDRESS_ASN_FILE` | No readable ASN record file | Create the file with step 3 |
+| `no ASN record for a node address` | The file has no line for the address, or its newest line has no ASN | Run step 3 again |
+| `AS<n> (<family>) is in the Avoid tier` | The ASN is in the Avoid tier of [the hoster ASN tiers](../../contract/hoster-asn-tiers.json) | Recreate the node on another hoster family. To keep it, list the ASN in `ADDRESS_AVOID_ASN_ACK` (space- or comma-separated); the CLI then prints a warning for it |
+
+The hoster tier is checked after the vantage evidence. An ASN in the unmeasured tier, or one that the tier file does not list, is admitted with a warning: it is usable, not claimed safe.
 
 ICMP is never evidence. An attestation records the ICMP echo result as a hint only: no reply with a TLS pass admits, and a reply with a TLS failure refuses. A reissued bundle is a new admission, so an existing node also needs an attestation not older than seven days.
 
