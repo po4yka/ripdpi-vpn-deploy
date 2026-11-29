@@ -2,7 +2,7 @@
 
 > **Status:** Current · **Type:** how-to · **Tier:** — · **Reviewed:** 2026-11-05
 
-This opt-in role adds a second path to the existing OpenSSH listener. It does not enable Tailscale SSH, replace host keys, change the SSH port, take over DNS or routes, advertise routes or an exit node, or manage the Tailnet ACL policy. Public emergency SSH remains a separate required path.
+This opt-in role adds a second path to the existing OpenSSH listener. It does not enable Tailscale SSH, replace host keys, change the SSH port, take over DNS or routes, advertise routes or an exit node, or manage the Tailnet ACL policy. The one exception is the egress node (group `egress`, `tag:egress`): it advertises exactly its CI SSH relay `/32` routes, and the Tailnet check requires that exact set (see [the egress proxy guide](egress-proxy.md)). Public emergency SSH remains a separate required path.
 
 ## Configure source policy
 

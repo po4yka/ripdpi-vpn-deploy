@@ -13,7 +13,9 @@
 # tailnet_management.approved_sources, vpn_host_address, egress_proxy_state_host, and
 # the CI SSH relay: egress_ssh_relay_destinations (the managed nodes' public IPv4 /32s)
 # and egress_ssh_relay_port (their SSH port). The firewall forwards and masquerades
-# only that TCP from tailscale0; Tailscale advertises exactly those routes.
+# only that TCP from tailscale0; Tailscale advertises exactly those routes, and the
+# Tailnet check requires that set. Whenever the route set changes (first run, a node
+# added or removed), a --check run fails that check, because check mode skips the set.
 # The node must already be enrolled (bootstrap-tailnet) with tag:egress.
 - name: Converge one exact egress proxy node
   hosts: egress
@@ -73,6 +75,7 @@
       port: "{{ egress_ssh_relay_port }}"
     # Baseline enables IPv4 forwarding for the relay; the pre_tasks admit its contract first.
     baseline_forwarding_tailnet_ssh_relay_active: true
+    tailnet_management_advertised_routes: "{{ egress_ssh_relay_destinations }}"
     network_exposure_gate:
       mode: disabled
 
@@ -170,6 +173,24 @@
     - name: Apply Tailnet-only guest firewall
       ansible.builtin.include_role:
         name: firewall
+
+    # The firewall relay is in place, so advertise exactly its destinations; the
+    # Tailnet check below then requires that exact route set and tag:egress.
+    - name: Read the advertised Tailnet routes
+      ansible.builtin.command:
+        argv: [tailscale, get, advertise-routes]
+      register: egress_advertised_routes
+      changed_when: false
+      check_mode: false
+
+    - name: Advertise exactly the SSH relay destinations as Tailnet routes
+      ansible.builtin.command:
+        argv:
+          - tailscale
+          - set
+          - "--advertise-routes={{ egress_ssh_relay_destinations | sort | join(',') }}"
+      when: (egress_advertised_routes.stdout | trim).split(',') | sort != egress_ssh_relay_destinations | sort
+      changed_when: true
 
     - name: Verify existing Tailnet management access
       ansible.builtin.include_role:
