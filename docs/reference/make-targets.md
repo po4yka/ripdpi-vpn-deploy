@@ -150,7 +150,7 @@ Variables (override on command line):
   xray-diagnostics           Fresh redacted Xray counters via local StatsService
   tspu-canary                Daily DPI rule-drift probes (in-cohort box)
   test-tls-policing HOST=…   Probe the ~12-concurrent-TLS policing rule
-  probe-payload-throttle HOST=… Probe per-ASN ~16 KiB payload throttling
+  probe-payload-throttle HOST=… Probe per-ASN ~16 KiB payload throttling (CONNECTION=1: per-connection cuts)
   snell-refinement BUNDLE=… CONFIG=… VANTAGE=…  Run staged Snell refinement matrix
   fleet-status [HOSTS=…]     Strict inventory observations; client health remains separate
   install-operator-crons     Wire all of the above into crontab as a managed block

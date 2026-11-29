@@ -10,7 +10,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 
-@pytest.mark.parametrize("name", ["HOST", "PORT", "SIZES", "ASN", "SOCKS_PORT", "UPLOAD", "CA_FILE", "SCHEME", "ECHO_PATH", "TIMEOUT", "NO_STATE"])
+@pytest.mark.parametrize("name", ["HOST", "PORT", "SIZES", "ASN", "SOCKS_PORT", "UPLOAD", "CA_FILE", "SCHEME", "ECHO_PATH", "TIMEOUT", "NO_STATE", "CONNECTION", "STREAM_TOTAL", "STREAM_CHUNK", "UPLOAD_SIZES", "IDLE"])
 @pytest.mark.parametrize("value", ["$(shell touch injected)", "$(touch injected)", "1; touch injected", "1`touch injected`"])
 def test_probe_make_preserves_literal_inputs(tmp_path, name, value):
     shutil.copy2(ROOT / "Makefile", tmp_path / "Makefile")
@@ -23,7 +23,7 @@ def test_probe_make_preserves_literal_inputs(tmp_path, name, value):
                    if not key.startswith("MAKE") and key not in {"MFLAGS", "GNUMAKEFLAGS"}}
     result = subprocess.run(["make", "probe-payload-throttle", *(f"{key}={item}" for key, item in arguments.items())],
                             cwd=tmp_path, env=environment, capture_output=True, text=True, timeout=10)
-    if name in {"UPLOAD", "NO_STATE"}:
+    if name in {"UPLOAD", "NO_STATE", "CONNECTION"}:
         assert result.returncode != 0
     else:
         assert result.returncode == 0
