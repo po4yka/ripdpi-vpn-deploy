@@ -241,7 +241,8 @@ groups:
         annotations: {incident_family: detector-error, evidence_class: bounded-producer-error, source_generation: "{{ observability_control_plane.alerting.source_generation }}", summary: A security detector reports input errors., runbook: docs/how-to/monitoring-alerts.md#detector-error, action: "Find which detector metric reports errors, then read the journal of that unit on the node."}
       - alert: ObservabilityStalledEstablishedConnections
         expr: sum by (environment, node) (vpn_tcp_stalled_connections) > 0
-        for: {{ policy.critical_hold }}
+        # Longer than the default kernel retransmit window (about 15 minutes): one vanished client clears before it.
+        for: 20m
         keep_firing_for: {{ observability_control_plane.alerting.recovery_stability }}
         labels: {severity: "{{ policy.warning_severity }}", component: detector}
         annotations: {incident_family: tcp-stall, evidence_class: established-connections-stalled, source_generation: "{{ observability_control_plane.alerting.source_generation }}", summary: Established connections on a public listener hold data and make no progress., runbook: docs/how-to/monitoring-alerts.md#tcp-stall, action: "Read vpn_tcp_stalled_connections by protocol and state on the node. A count above zero for minutes means a post-handshake stall on that listener."}
