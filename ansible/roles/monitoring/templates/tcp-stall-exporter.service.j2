@@ -6,7 +6,7 @@ Type=oneshot
 User={{ monitoring.node_exporter_user | default('prometheus') }}
 Group={{ monitoring.node_exporter_group | default('prometheus') }}
 SupplementaryGroups={{ monitoring.node_exporter_textfile_group | default('node_exporter_textfile') }}
-ExecStart=/usr/local/sbin/tcp-stall-exporter --stall-seconds {{ monitoring.tcp_stall_seconds | default(60) }}{% if vpn.enable_xray_reality | default(true) | bool %} --listener p0={{ xray_port | int }}{% if xray_fallback_port | default(0) | int and xray_fallback_port | int != xray_port | int %} --listener p0={{ xray_fallback_port | int }}{% endif %}{% endif %}{% if vpn.enable_nginx_xhttp | default(true) | bool %} --listener p1={{ nginx_xhttp_public_port | int }}{% endif %} --output {{ monitoring.node_exporter_textfile_dir | default('/var/lib/node_exporter/textfile') }}/vpn_tcp_stall.prom
+ExecStart=/usr/local/sbin/tcp-stall-exporter --stall-seconds {{ monitoring.tcp_stall_seconds | default(60) }}{% if vpn.enable_xray_reality | default(true) | bool %} --listener p0={{ xray_port | default(443) | int }}{% if xray_fallback_port | default(0) | int and xray_fallback_port | int != xray_port | default(443) | int %} --listener p0={{ xray_fallback_port | int }}{% endif %}{% endif %}{% if vpn.enable_nginx_xhttp | default(true) | bool %} --listener p1={{ nginx_xhttp_public_port | default(8443) | int }}{% endif %} --output {{ monitoring.node_exporter_textfile_dir | default('/var/lib/node_exporter/textfile') }}/vpn_tcp_stall.prom
 
 NoNewPrivileges=true
 PrivateDevices=true
