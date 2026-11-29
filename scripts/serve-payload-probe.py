@@ -40,9 +40,15 @@ class Server(ThreadingMixIn, HTTPServer):
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
+    max_requests = 256
+
     def setup(self):
         super().setup()
         self.connection.settimeout(10)
+        self.served = 0
+        self.arm()
+
+    def arm(self):
         self.deadline = threading.Timer(10, self.expire)
         self.deadline.daemon = True
         self.deadline.start()
@@ -59,7 +65,13 @@ class Handler(BaseHTTPRequestHandler):
         super().finish()
 
     def respond(self, upload=False, head=False):
-        self.close_connection = True
+        # Keep-alive lets a client reuse one connection; every request gets its own deadline.
+        if self.served:
+            self.deadline.cancel()
+            self.arm()
+        self.served += 1
+        if self.served >= self.max_requests:
+            self.close_connection = True
         try:
             url = urlsplit(self.path)
             query = parse_qs(url.query, strict_parsing=True)
@@ -81,11 +93,13 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "application/octet-stream")
             self.send_header("Content-Length", str(size))
             self.send_header("Cache-Control", "no-store")
-            self.send_header("Connection", "close")
+            if self.close_connection:
+                self.send_header("Connection", "close")
             self.end_headers()
             if not head:
                 self.wfile.write(payload(size))
         except (ValueError, OSError, socket.timeout):
+            self.close_connection = True
             try:
                 self.send_error(400)
             except OSError:

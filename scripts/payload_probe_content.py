@@ -10,6 +10,8 @@ from pathlib import Path
 import re
 import selectors
 import shutil
+import socket
+import ssl
 import statistics
 import subprocess
 import sys
@@ -55,8 +57,19 @@ def arguments(argv):
     parser.add_argument("--socks-port", type=int)
     parser.add_argument("--upload", action="store_true")
     parser.add_argument("--ca-file", type=Path)
+    parser.add_argument("--connection-checks", action="store_true")
+    # Default total crosses 16384 on one connection while each chunk stays below it.
+    parser.add_argument("--stream-total", type=int, default=98304)
+    parser.add_argument("--stream-chunk", type=int, default=8192)
+    parser.add_argument("--upload-sizes", default="20480,65536")
+    parser.add_argument("--idle", type=int, default=3)
     args = parser.parse_args(argv)
     args.sizes = sizes_value(args.sizes)
+    args.upload_sizes = sizes_value(args.upload_sizes)
+    if not 1 <= args.stream_chunk <= args.stream_total <= MAX_BYTES or args.stream_total > 256 * args.stream_chunk:
+        raise ValueError("invalid-stream")
+    if not 1 <= args.idle <= 60:
+        raise ValueError("invalid-idle")
     if not 1 <= args.port <= 65535 or not 1 <= args.timeout <= 30:
         raise ValueError("invalid-bounds")
     if args.socks_port is not None and not 1 <= args.socks_port <= 65535:
@@ -184,6 +197,206 @@ def classify(rows: list[dict]) -> dict:
     return result
 
 
+class Cut(Exception):
+    """The peer stopped answering: silence (timeout), rst or fin."""
+
+    def __init__(self, end):
+        super().__init__(end)
+        self.end, self.sent, self.received = end, 0, 0
+
+
+class Mismatch(Exception):
+    def __init__(self, kind):
+        super().__init__(kind)
+        self.kind = kind
+
+
+def guarded(call, *arguments):
+    try:
+        return call(*arguments)
+    except ssl.SSLCertVerificationError:
+        raise ValueError("tls-verification") from None
+    except TimeoutError:
+        raise Cut("silence") from None
+    except ssl.SSLEOFError:
+        raise Cut("fin") from None
+    except OSError:
+        raise Cut("rst") from None
+
+
+def socks_connect(args):
+    sock = socket.create_connection(("127.0.0.1", args.socks_port), args.timeout)
+    try:
+        sock.settimeout(args.timeout)
+
+        def read(count):
+            data = b""
+            while len(data) < count:
+                piece = sock.recv(count - len(data))
+                if not piece:
+                    raise ConnectionResetError
+                data += piece
+            return data
+        sock.sendall(b"\x05\x01\x00")
+        if read(2) != b"\x05\x00":
+            raise ConnectionResetError
+        name = args.host.encode()
+        sock.sendall(b"\x05\x01\x00\x03" + bytes([len(name)]) + name + args.port.to_bytes(2, "big"))
+        version, status, _, kind = read(4)
+        if version != 5 or status != 0 or kind not in (1, 3, 4):
+            raise ConnectionResetError
+        read({1: 4, 4: 16}.get(kind) or read(1)[0])
+        read(2)
+    except BaseException:
+        sock.close()
+        raise
+    return sock
+
+
+class Connection:
+    """One HTTP/1.1 connection that counts every application byte in each direction."""
+
+    def __init__(self, args):
+        self.args, self.sent, self.received, self.buffer, self.closing = args, 0, 0, b"", False
+        self.sock = guarded(self.open)
+
+    def open(self):
+        sock = socks_connect(self.args) if self.args.socks_port else socket.create_connection(
+            (self.args.host, self.args.port), self.args.timeout)
+        sock.settimeout(self.args.timeout)
+        if self.args.scheme == "https":
+            try:
+                context = ssl.create_default_context(cafile=None if self.args.ca_file is None else str(self.args.ca_file))
+                sock = context.wrap_socket(sock, server_hostname=self.args.host)
+            except BaseException:
+                sock.close()
+                raise
+        return sock
+
+    def close(self):
+        self.sock.close()
+
+    def send(self, data):
+        view = memoryview(data)
+        while view:
+            count = guarded(self.sock.send, view[:65536])
+            self.sent += count
+            view = view[count:]
+
+    def receive(self, count):
+        data = guarded(self.sock.recv, count)
+        if not data:
+            raise Cut("fin")
+        self.received += len(data)
+        return data
+
+    def exchange(self, method, size, close=False):
+        try:
+            return self.request(method, size, close)
+        except Cut as cut:
+            cut.sent, cut.received = self.sent, self.received
+            raise
+
+    def request(self, method, size, close):
+        args = self.args
+        host = f"[{args.host}]" if ":" in args.host else args.host
+        lines = [f"{method} {args.echo_path}?bytes={size} HTTP/1.1", f"Host: {host}:{args.port}", "Accept-Encoding: identity"]
+        if method == "POST":
+            lines += ["Content-Type: application/octet-stream", f"Content-Length: {size}"]
+        if close:
+            lines.append("Connection: close")
+        self.send("\r\n".join(lines).encode() + b"\r\n\r\n" + (payload(size) if method == "POST" else b""))
+        while b"\r\n\r\n" not in self.buffer:
+            if len(self.buffer) > 8192:
+                raise Mismatch("unexpected-response")
+            self.buffer += self.receive(4096)
+        head, _, body = self.buffer.partition(b"\r\n\r\n")
+        self.buffer = b""
+        status, *fields = head.decode("latin-1").split("\r\n")
+        headers = {name.strip().lower(): value.strip() for name, _, value in (field.partition(":") for field in fields)}
+        if status.split(" ")[1:2] != ["200"] or headers.get("content-length") != str(size):
+            raise Mismatch("unexpected-response")
+        self.closing = headers.get("connection", "").lower() == "close"
+        while len(body) < size:
+            body += self.receive(min(65536, size - len(body)))
+        if body != payload(size):
+            raise Mismatch("payload-mismatch")
+
+
+def observe(mode, direction, work, **fields):
+    """Run one connection step; report where and how it ended, never an exception."""
+    record = {"mode": mode, "direction": direction, **fields, "completed": False, "end": None, "stall_bytes": None}
+    try:
+        work(record)
+        record["completed"] = True
+    except Cut as cut:
+        # Download position is bytes received; the client cannot see how much an upload delivered.
+        record.update(end=cut.end, stall_bytes=cut.received if direction == "download" else cut.sent)
+    except Mismatch as bad:
+        record["error_kind"] = bad.kind
+    return record
+
+
+def chunk_sizes(total, chunk):
+    return [chunk] * (total // chunk) + ([total % chunk] if total % chunk else [])
+
+
+def connection_checks(args) -> dict:
+    sizes = chunk_sizes(args.stream_total, args.stream_chunk)
+
+    def reuse(record):
+        connection = Connection(args)
+        try:
+            for index, size in enumerate(sizes):
+                connection.exchange("GET", size)
+                if connection.closing and index < len(sizes) - 1:
+                    raise Mismatch("no-keepalive")
+                record["requests"] += 1
+        finally:
+            connection.close()
+
+    def fresh(record):
+        for size in sizes:
+            connection = Connection(args)
+            try:
+                connection.exchange("GET", size, close=True)
+            finally:
+                connection.close()
+            record["requests"] += 1
+
+    def upload(size):
+        def work(record):
+            connection = Connection(args)
+            try:
+                connection.exchange("POST", size, close=True)
+            finally:
+                connection.close()
+        return work
+
+    def resume(record):
+        connection = Connection(args)
+        try:
+            connection.exchange("GET", args.stream_chunk)
+            record["phase"] = "idle"
+            time.sleep(args.idle)
+            record["phase"] = "resume"
+            connection.exchange("GET", args.stream_chunk)
+        finally:
+            connection.close()
+
+    common = {"chunk": args.stream_chunk, "total": args.stream_total, "requests": 0}
+    steps = [observe("reuse", "download", reuse, **common), observe("fresh", "download", fresh, **common)]
+    steps += [observe("upload", "upload", upload(size), bytes=size) for size in args.upload_sizes]
+    steps.append(observe("idle-resume", "download", resume, chunk=args.stream_chunk, idle_seconds=args.idle, phase="before-idle"))
+    if all(step["completed"] for step in steps):
+        verdict = "ok"
+    elif not steps[0]["completed"] and steps[1]["completed"]:
+        verdict = "per-connection-cut"
+    else:
+        verdict = "failed"
+    return {"verdict": verdict, "steps": steps}
+
+
 def probe(argv) -> dict:
     args = arguments(argv)
     if shutil.which("curl") is None:
@@ -207,6 +420,8 @@ def probe(argv) -> dict:
             if args.upload:
                 rows.append(transfer(args, size, Path(directory), upload=True))
         result = classify(rows)
+    if args.connection_checks:
+        result["connection"] = connection_checks(args)
     result["asn"] = args.asn
     if prefix is not None:
         result["prefix"] = prefix
