@@ -101,6 +101,9 @@ case "$target" in
   emit-singbox) printf '%s\n' '{"outbounds":[]}' ;;
 esac
 if [ "${ECHO_SECRET_PATH:-0}" = 1 ]; then printf 'reading %s\n' "$secret"; fi
+if [ -n "${SPLIT_SECRET:-}" ]; then
+  printf 'client %s' "${SPLIT_SECRET%-*}"; sleep 0.1; printf '%s%s\n' - "${SPLIT_SECRET##*-}"
+fi
 if [ "$target" = "${FAIL_TARGET:-none}" ]; then exit 31; fi
 if [ "$target" = "${SLOW_TARGET:-none}" ]; then : > "$FIXTURE_ROOT/started"; sleep 2; fi
 if [ -n "${HUP_RECORD:-}" ]; then
@@ -257,6 +260,14 @@ exit "${PLAYBOOK_EXIT:-0}"
 
 def successful(output):
     assert output.returncode == 0, output.stderr
+
+
+def token_file(directory):
+    """`share` reads its token before it decrypts, so callers need a valid one."""
+    token = directory / "token"
+    token.write_text("synthetic_token\n")
+    token.chmod(0o600)
+    return token
 
 
 # Rust test: vpnd/src/commands/mod.rs::cleanup_runs_after_failure_and_original_error_wins
@@ -431,19 +442,26 @@ def test_doctor_redacts_both_ai_and_every_bundle_entry(tmp_path):
     for name in ("uname", "tofu", "ansible"):
         f.executable(
             name,
-            "#!/bin/sh\nprintf 'diagnostic %s/runtime/vpn-test.secrets.yaml\\n' \"$FIXTURE_ROOT\"\n",
+            "#!/bin/sh\nprintf 'diagnostic %s//runtime/vpn-test.secrets.yaml\\n' \"$FIXTURE_ROOT\"\n",
         )
     bundle = tmp_path / "report.tar.gz"
-    output = f.command(["doctor", "--ai", "--bundle", str(bundle)], {"ECHO_SECRET_PATH": "1"})
+    # The value reaches vpnd in two pipe reads; redaction sees the whole capture.
+    client_id = "123e4567-e89b-42d3-a456-426614174000"
+    output = f.command(
+        ["doctor", "--ai", "--bundle", str(bundle)],
+        {"ECHO_SECRET_PATH": "1", "SPLIT_SECRET": client_id},
+    )
     successful(output)
-    assert str(f.secrets()) not in output.stdout and str(f.secrets()) not in output.stderr
+    for leak in ("vpn-test.secrets.yaml", client_id):
+        assert leak not in output.stdout and leak not in output.stderr
     assert "<redacted: secrets file path>" in output.stdout
+    assert "client <redacted: secret value>" in output.stdout
     with tarfile.open(bundle) as archive:
         entries = archive.getmembers()
         assert len(entries) == 6
-        assert all(
-            str(f.secrets()) not in archive.extractfile(entry).read().decode() for entry in entries
-        )
+        for entry in entries:
+            text = archive.extractfile(entry).read().decode()
+            assert "vpn-test.secrets.yaml" not in text and client_id not in text
 
 
 # Rust test: vpnd/tests/deploy_lifecycle.rs::share_without_xdg_decrypts_once_through_the_canonical_script
@@ -454,12 +472,12 @@ def test_share_without_xdg_decrypts_once_through_the_canonical_script(tmp_path):
     source.write_text(
         "xray:\n  clients:\n    - name: phone\nsubscription:\n  server_name: sub.example.com\n"
     )
-    token = tmp_path / "token"
-    token.write_text("synthetic_token\n")
-    token.chmod(0o600)
+    token = token_file(tmp_path)
     runtime = tmp_path / "runtime-tmp"
     runtime.mkdir()
-    for _ in range(2):
+    plaintext = runtime / f"vpn-provision-{os.getuid()}/vpn-test.secrets.yaml"
+
+    def share():
         successful(
             f.command(
                 ["share", "phone", "--token-file", str(token)],
@@ -471,15 +489,46 @@ def test_share_without_xdg_decrypts_once_through_the_canonical_script(tmp_path):
                 ("XDG_RUNTIME_DIR", "VPN_RUNTIME_DIR"),
             )
         )
+
+    share()
+    # The plaintext that share decrypted is removed with it.
+    assert f.calls() == "make decrypt\nmake emit-singbox\nmake clean\n"
+    assert not plaintext.exists()
+    # Plaintext that the operator decrypted earlier is used and left as it was.
+    plaintext.write_text(source.read_text())
+    plaintext.chmod(0o600)
+    share()
     assert f.calls().count("make decrypt\n") == 1 and f.calls().count("make emit-singbox\n") == 2
-    assert (runtime / f"vpn-provision-{os.getuid()}/vpn-test.secrets.yaml").is_file()
+    assert f.calls().count("make clean\n") == 1
+    assert plaintext.read_text() == source.read_text()
     assert (tmp_path / "share/phone/index.html").is_file()
+
+
+# The decrypted plaintext is removed after an error and after a signal too.
+@pytest.mark.parametrize("stop", ["error", "signal"])
+def test_share_removes_the_plaintext_it_decrypted_when_it_stops(tmp_path, stop):
+    f = Fixture(tmp_path)
+    f.executable("sops", '#!/bin/sh\ncat "$SOPS_FIXTURE"\n')
+    source = tmp_path / "source.yaml"
+    source.write_text(
+        "xray:\n  clients:\n    - name: phone\nsubscription:\n  server_name: sub.example.com\n"
+    )
+    args = ["share", "phone", "--token-file", str(token_file(tmp_path))]
+    extra = {"SOPS_FIXTURE": source, "SCRIPT_DECRYPT": ROOT / "scripts/decrypt-secrets.sh"}
+    if stop == "error":
+        output = f.command(args, {**extra, "FAIL_TARGET": "emit-singbox"})
+        assert output.returncode != 0
+    else:
+        returncode, _ = f.signalled(args, "emit-singbox", signal.SIGTERM, False, extra)
+        assert returncode == 128 + signal.SIGTERM
+    assert f.calls() == "make decrypt\nmake emit-singbox\nmake clean\n"
+    assert not f.secrets().exists()
 
 
 # Rust test: vpnd/tests/deploy_lifecycle.rs::every_decrypting_caller_stops_at_an_unsafe_or_missing_plaintext_file
 def test_every_decrypting_caller_stops_at_an_unsafe_or_missing_plaintext_file(tmp_path):
     for i, args in enumerate(
-        (["share", "phone", "--token-file", "unused"], ["preflight"], ["reconverge"])
+        (["share", "phone", "--token-file", str(token_file(tmp_path))], ["preflight"], ["reconverge"])
     ):
         for mode in ("missing", "directory", "symlink"):
             f = Fixture(tmp_path / f"{i}-{mode}")
@@ -498,7 +547,7 @@ def test_every_decrypting_caller_stops_at_an_unsafe_or_missing_plaintext_file(tm
 # Rust test: vpnd/tests/deploy_lifecycle.rs::every_decrypting_caller_propagates_a_real_fd_chmod_failure
 def test_every_decrypting_caller_propagates_a_real_fd_chmod_failure(tmp_path):
     for i, args in enumerate(
-        (["share", "phone", "--token-file", "unused"], ["preflight"], ["reconverge"])
+        (["share", "phone", "--token-file", str(token_file(tmp_path))], ["preflight"], ["reconverge"])
     ):
         f = Fixture(tmp_path / str(i))
         if sys.platform == "darwin":

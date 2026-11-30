@@ -11,6 +11,7 @@ from vpnd.protected_file import open_private, write_private
 from vpnd.runner import make
 from vpnd.runner import Cmd, terraform
 from vpnd.secrets import Secrets
+from . import StopSignals
 
 
 @dataclass
@@ -115,8 +116,26 @@ async def run(ctx, args):
     out = Path(args.out) if args.out else ctx.root / "share" / args.client
     if not args.out and out.resolve() != ctx.root.resolve() / "share" / args.client:
         raise ValueError("the default share output must stay inside its own directory")
-    if not ctx.secrets_file.is_file():
-        await make.target(ctx, "decrypt").run(ctx.explain)
+    # Token input keeps default signals, so read it before any plaintext exists.
+    token = None if ctx.explain else read_token(args)
+    if ctx.secrets_file.is_file():
+        # Existing plaintext belongs to the operator: use it and leave it.
+        return await publish(ctx, args, out, token)
+    error = None
+    with StopSignals() as stop:
+        try:
+            await make.target(ctx, "decrypt").run(ctx.explain)
+            stop.check()
+            await publish(ctx, args, out, token)
+            stop.check()
+        except (Exception, asyncio.CancelledError) as outcome:
+            error = stop.outcome(outcome)
+        # This command decrypted the plaintext, so it removes it on every exit.
+        await stop.cleanup(ctx, error)
+    return 0
+
+
+async def publish(ctx, args, out, token):
     ctx.secure_secrets_file()
     if ctx.explain:
         print("→ would emit: sing-box bundle, recipient page, QR (if --qr)", file=sys.stderr)
@@ -131,7 +150,6 @@ async def run(ctx, args):
     if not sub_host or not trim_whitespace(sub_host):
         raise ValueError("missing subscription.server_name or nginx_xhttp.server_name in secrets")
     host = fallback if fallback and trim_whitespace(fallback) else sub_host
-    token = read_token(args)
     port = await subscription_port(ctx, secrets)
     base = f"https://{sub_host}" + (f":{port}" if port != 443 else "")
     urls = build_sub_urls(base, token)
@@ -152,8 +170,15 @@ async def run(ctx, args):
     )
 
     def emit():
-        out.mkdir(parents=True, exist_ok=True, mode=0o700)
-        out.chmod(0o700)
+        # Only a directory that this command creates is made private: an
+        # existing --out (a checkout, a home directory) keeps its mode. The
+        # bundle files are 0600 in either case.
+        try:
+            out.mkdir(parents=True, mode=0o700)
+            out.chmod(0o700)
+        except FileExistsError:
+            if not out.is_dir():
+                raise
         if not args.qr:
             for name in ("qr.svg", "qr-ripdpi.svg"):
                 path = out / name
