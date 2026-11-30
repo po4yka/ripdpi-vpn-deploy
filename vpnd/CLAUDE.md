@@ -169,11 +169,16 @@ a complete prior verified environment, without migrating operator state.
   actual command parsing retains the operator's environment defaults.
 - **Retain output escaping and redaction.** Keep Jinja autoescape enabled and
   sensitive paths registered before rendering invocations. Bearer URLs stay in
-  protected recipient artifacts; diagnostics never export secret-file locations.
+  protected recipient artifacts; diagnostics never export secret-file locations
+  (as given, resolved, with doubled separators, or the runtime directory) or
+  schema-shaped values. Value patterns stay anchored: commit hashes, digests,
+  timestamps and IPv4 addresses are the evidence the report exists to show.
 - **Plaintext stays volatile.** `XDG_RUNTIME_DIR` wins; fallback storage is a
   user-specific temporary directory. Pass that exact path to every Make call.
   `make decrypt` overwrites it; share/preflight check for existing plaintext
-  first. Missing, empty or unsafe input must fail before dependent work.
+  first and leave it. Share reads its token before it decrypts, then removes
+  plaintext it decrypted through `StopSignals.cleanup` on every exit.
+  Missing, empty or unsafe input must fail before dependent work.
 - **Limits are inventory keys.** Match the `vpn` group, env/provider and
   `vpn_host_address` (the host's primary IPv4, never a rotated client address);
   reject absent, ambiguous or pattern-shaped matches.
