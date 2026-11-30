@@ -49,7 +49,11 @@ output or inventory transport selection, inspect both ends of this chain:
 **Deploy identity follows deployable content** — `deploy-source-identity.sh`
 hashes committed Git blob IDs and paths under `ansible/`, `scripts/`, and
 `requirements.yml`. Do not hash `git archive` bytes: commit timestamps would
-turn documentation-only commits into false live drift.
+turn documentation-only commits into false live drift. The identity names HEAD,
+but Ansible reads the working tree lazily: a dry-run on a dirty tree exports
+`DEPLOY_SOURCE_DIRTY=1` and refuses the CI Tailnet handoff, and a deploy
+recomputes the identity after each host's site run and fails before the SSH
+promotion, source-drift and audit steps if the tree or HEAD changed.
 
 **Readiness and convergence share one inventory snapshot** — `deploy-controller.py`
 resolves empty/exact/cohort/comma selections and calls `select_hosts` once.
