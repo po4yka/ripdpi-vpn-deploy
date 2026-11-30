@@ -419,6 +419,9 @@ jobs:
       - name: validate-bundle (ripdpi contract vs client)
         if: ${{ !cancelled() }}
         run: python3 scripts/validate-bundle.py
+      - name: python-lint (Python outside vpnd)
+        if: ${{ !cancelled() }}
+        run: make python-lint
 
   unit-tests:
     name: pytest group ${{ matrix.group }}/4
