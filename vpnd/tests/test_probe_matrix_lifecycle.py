@@ -508,7 +508,13 @@ def test_share_stdin_and_reconverge_prompt_preserve_signal_termination(tmp_path)
     executable(
         tmp_path, "ansible-inventory", "#!/bin/sh\nprintf '%s\\n' '" + json.dumps(data) + "'\n"
     )
-    env = environment(tmp_path)
+    # reconverge reaches its prompt only when the controller inputs name existing files.
+    env = environment(
+        tmp_path,
+        DEPLOY_SSH_CONTEXTS_FILE=str(tmp_path / "Makefile"),
+        DEPLOY_PROMOTION_CONFIG_FILE=str(tmp_path / "Makefile"),
+        DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE=str(tmp_path / "Makefile"),
+    )
     for signum in [signal.SIGINT, signal.SIGTERM]:
         read_fd, write_fd = os.pipe()
         os.write(write_fd, b"synthetic-token")

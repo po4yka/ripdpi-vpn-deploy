@@ -1,6 +1,7 @@
 """Shared command safety contracts."""
 
 import asyncio
+import os
 import signal
 import sys
 from ..runner.make import target
@@ -11,9 +12,42 @@ __all__ = [
     "finish_with_cleanup",
     "ensure_host_in_registry",
     "render_summary",
+    "require_deploy_inputs",
     "require_review",
     "StopSignals",
 ]
+
+# Private mappings that scripts/deploy-controller.py reads: the first for
+# `make dry-run`, all three for `make deploy` (docs/how-to/deploy.md).
+DRY_RUN_INPUTS = ("DEPLOY_SSH_CONTEXTS_FILE",)
+DEPLOY_INPUTS = DRY_RUN_INPUTS + (
+    "DEPLOY_PROMOTION_CONFIG_FILE",
+    "DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE",
+)
+
+
+def require_deploy_inputs(ctx, names=DEPLOY_INPUTS):
+    """Refuse before the first step a run that the deploy controller would refuse later.
+
+    Only presence is checked: the controller stays the authority on owner,
+    mode and content. Make resolves a relative path from the checkout root.
+    """
+    if ctx.explain:
+        return
+    # os.path reports an unreadable or malformed path as absent; pathlib would
+    # raise an error whose text carries the private path.
+    missing = [
+        name
+        for name in names
+        if not os.environ.get(name)
+        or not os.path.isfile(os.path.join(ctx.root, os.path.expanduser(os.environ[name])))
+    ]
+    if missing:
+        raise RuntimeError(
+            f"refusing to start: export {', '.join(missing)} as the path of an existing "
+            "private file — the deploy controller needs it and would refuse after earlier "
+            "steps had run; see docs/how-to/deploy.md"
+        )
 
 
 async def finish_with_cleanup(ctx, outcome=None):
