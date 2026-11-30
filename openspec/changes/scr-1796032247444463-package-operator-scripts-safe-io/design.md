@@ -64,7 +64,13 @@ Two audit statements do not hold at this commit:
   (`tests/unit/test_authenticated_http.py` does `from authenticated_http import …`).
   The missing shared loader concerns only hyphenated files and files that a
   test needs as a fresh copy.
-- Three names, not one, exist in both spellings.
+- Three names, not one, exist in both spellings. Two pairs follow a
+  deliberate convention: the hyphenated file is the command-line wrapper and
+  the underscore file is its library (`device-lifecycle.py` imports
+  `device_lifecycle`, `device-migration.py` imports `device_migration`).
+  `operator-kit.py` and `operator_kit.py` are two different programs
+  (`operator_kit` is the library of `operator-maintenance.py`); the similar
+  names are confusing but not a defect.
 
 The `-Es` flags of the node consumers ignore `PYTHONPATH`, so a node program
 finds a helper only when the helper is in the program's own directory or is
@@ -104,12 +110,13 @@ A path in `scripts/` is an operator contract when any of these name it
 
 - Goal: one place for each safe primitive in operator code, with each
   deliberate difference as a parameter and each accidental difference removed.
-- Goal: an importable package for operator libraries, so that a library is
-  imported by name and not loaded by path.
+- Goal: an importable package for new operator library code and the shared
+  primitives, so that they are imported by name and not loaded by path.
 - Goal: one shared test helper for loading a hyphenated entry point.
 - Goal: no change to any entry-point path, Make target, option, output or exit
   code.
 - Non-goal: rename or move any entry point, including the 136 hyphenated ones.
+- Non-goal: move the 47 existing pure libraries (Q3).
 - Non-goal: merge the two staging cleanup state machines.
 - Non-goal: change node-deployed role files, or the 27 `scripts/` files that
   Ansible copies to a node, in this change.
@@ -125,7 +132,7 @@ Four layouts were compared. The effect columns use the measurements above.
 
 | | L0 flat module | L1 library package (recommended) | L2 `bin/` + `lib/` split | L3 installed package |
 |---|---|---|---|---|
-| Shape | add `scripts/safe_io.py`; nothing moves | add `scripts/opslib/` with `__init__.py`; libraries move into it in steps; entry points stay | entry points to `scripts/bin/`, libraries to `scripts/opslib/`, test harnesses to `scripts/harness/` | `pyproject.toml`, `python3 -m` or console-script entry points |
+| Shape | add `scripts/safe_io.py`; nothing moves | add `scripts/opslib/` with `__init__.py`; the shared primitives and new library code go into it; existing libraries and entry points stay | entry points to `scripts/bin/`, libraries to `scripts/opslib/`, test harnesses to `scripts/harness/` | `pyproject.toml`, `python3 -m` or console-script entry points |
 | Entry-point paths | unchanged | unchanged | all 244 entry paths change | all change; an install step is required |
 | Operator contract | none | none | Makefile (129), 17 workflows, crontabs already installed on operator machines, ops repository template, 76 documents, 48 notes, 86 Ansible files, 10 Terraform files, 6 schemas | as L2, and the "no build step" decision breaks |
 | Test loaders | unchanged | libraries import as `from opslib import x` through the existing `conftest.py` path; hyphenated entry points use the shared loader | every loader path changes | loaders become imports, after install |
@@ -134,15 +141,15 @@ Four layouts were compared. The effect columns use the measurements above.
 | Generated docs (`docs-reference.py`) | none | none: it reads Make help text and the `vpnd` parser, which name entry points only | Make help text changes, regenerate | regenerate |
 | `scripts/CLAUDE.md` (294/300) | none | one row in the subsystem table (295); the detail goes to `DESIGN-NOTES.md` | the whole note changes | the whole note changes |
 | Renovate, Dependabot | none | none | none | Dependabot `pip` at `/` starts to read `pyproject.toml` |
-| Node-copied files | none | stay at top level until the owner decides D5 | must move with Ansible `src` paths | must stay outside the package |
+| Node-copied files | none | stay at top level and do not import the package (D5) | must move with Ansible `src` paths | must stay outside the package |
 | Fixes finding 11 | no | yes, in steps | yes, in one large step | yes, with a new install contract |
 
-Decision: L1. It gives libraries an import name and leaves every operator
-contract as it is. L0 is the fallback if the owner wants the shared module
-without a package. L2 and L3 change several hundred files and installed
+Decision: L1. It gives the shared code an import name and leaves every
+operator contract as it is. L0 has the same path cost but gives new library
+code no place apart from the entry points. L2 and L3 change several hundred files and installed
 crontabs for no behaviour gain.
 
-Package name: `opslib` (a placeholder until the owner answers Q1). It must not
+Package name: `opslib` (Q1). It must not
 match a module in the standard library, in `requirements.txt` or in `vpnd`,
 and no test module may have the basename `opslib.py`. It is unused today.
 
@@ -214,10 +221,9 @@ exist to share a helper with them:
 
 Decision for this change: C. The 0640/0600 exporter modes and the model-news
 umask are deliberate per unit, so a shared node helper would need the same
-parameters, and no node copy has a known defect. Q4 asks the owner whether to
-plan B later. The 27 node-copied files in `scripts/` (`inventory.md`) follow
-the same rule: they do not import `opslib` until the owner decides, because
-Ansible copies them alone.
+parameters, and no node copy has a known defect. B is not planned (Q4). The
+27 node-copied files in `scripts/` (`inventory.md`) follow the same rule: they
+do not import `opslib`, because Ansible copies them alone.
 
 ### D6. Shared test loader
 
@@ -336,35 +342,44 @@ file of another open change waits for that change to merge.
 8. **No-redirect handlers.** Move `authenticated_http.py` into `opslib`
    with its 7 importers and its test; add the `error` parameter; move the
    8 other operator handlers to it.
-9. **Optional, after Q3: move pure libraries** into `opslib`, one subsystem per
-   step (for example `device_lifecycle*`, `device_migration*`, `operator_*`,
-   `recovery*`, `transport_*` that are not node-copied), each with its
-   importers, tests and cited note paths. This ends the two-spelling pairs:
-   the underscore half moves into the package.
-10. **Optional, after Q6: move test loaders** to `load_script` in batches of at
-   most 20 test files by area.
 
 Rollback: revert the step's pull request. No step changes a runtime contract,
 so no host or operator action is needed.
 
-Out of scope: entry-point renames or moves, shell scripts, the 27 node-copied
-`scripts/` files and all `ansible/roles/*/files/` programs (until Q4), merging
+Out of scope: entry-point renames or moves, moves of the 47 existing
+libraries (Q3), a bulk move of test loaders (Q6), shell scripts, the 27
+node-copied `scripts/` files and all `ansible/roles/*/files/` programs (Q4), merging
 the two cleanup state machines, `vpnd`, packaging metadata, `scripts/tasks/`,
 and changes to the selector's graph model beyond one test case.
 
-## Questions for the owner
+## Decisions on the open questions
 
-- Q1. Package name: `opslib`, or another name?
-- Q2. Layout: approve L1 (libraries into a package, entry points stay), or
-  prefer L0 (one flat shared module, no package)?
-- Q3. Scope: only the shared primitives (steps 1 to 8), or also move the 47
-  existing pure libraries (step 9)?
-- Q4. Node code: leave apart (C), or plan digest-checked copies (B) as a later
-  change?
-- Q5. Floor: accept file and directory fsync and `O_NOFOLLOW` as unconditional,
-  and never put a JSON key in a duplicate-key message?
-- Q6. Test loaders: move all 208 in batches (step 10), or only when a test file
-  is changed for another reason?
+The owner delegated the six questions (2026-11-30). The decisions follow the
+measurements above; each one keeps the change small and leaves every operator
+contract as it is.
+
+- Q1. Package name: `opslib`. No module, distribution or file of that name
+  exists in the repository, the standard library, `requirements.txt` or the
+  installed environment, and the name says what the package holds.
+- Q2. Layout: L1. It costs one `__init__.py` more than L0, keeps every entry
+  path, and gives new library code a place apart from the 244 entry points.
+- Q3. Scope: the shared primitives only (steps 1 to 8). New shared operator
+  library code goes into `opslib`; the 47 existing libraries stay. Moving them
+  changes 232 files (437 references, measured with the M6 file list), the
+  device pairs are a deliberate wrapper and library convention, and a move
+  changes no behaviour. The former step 9 is removed.
+- Q4. Node code: C, leave apart. B is not planned: node helpers differ in
+  deliberate per-unit modes, and no node copy has a known defect. A durability
+  gap found in a node helper is fixed in that role with its Molecule check.
+- Q5. Floor: accepted. Every `write_private` and `create_private` call
+  fsyncs the file and the directory, opens with `O_NOFOLLOW`, and removes its
+  temporary file on failure; no parameter turns this off. A duplicate-key
+  error never contains the key. Inode rewrite and symlink swap stay with their
+  callers.
+- Q6. Test loaders: step 2 moves three tests; any other test moves to
+  `load_script` only when it changes for another reason. A bulk move changes
+  208 files for no behaviour gain and collides with every open change that
+  edits a test. The former step 10 is removed.
 
 ## Appendix: measurement scripts
 
