@@ -48,7 +48,13 @@ its hosts never use the `.ci.test` domain.
   cannot silently let the sweep reach a live run.
 - Pagination uses `limit=100` and stops only on a short page, with a 50-page
   cap and a duplicate-UUID check. The provider documents no total field.
-- Manual dispatch defaults to `dry_run: true`; the schedule always applies.
+- Deletion is opt-in. A run passes `--apply` only when `vars.CI_ORPHAN_SWEEP_APPLY`
+  is exactly `true` and the run is not a dry-run dispatch; it reaches the
+  shell through step `env:`. Until the owner has reviewed one list-only run on
+  the real account, the first contact with the provider can never delete.
+  Rejected: a schedule that always applies, because the API shapes are checked
+  only against documentation. Manual dispatch defaults to `dry_run: true`, and
+  a list-only run with expired servers emits a warning annotation.
 
 ## Contracts and ownership
 
@@ -73,6 +79,7 @@ its hosts never use the `.ci.test` domain.
 
 ## Migration Plan
 
-Forward: merge, then approve one manual dispatch with `dry_run: true` and read
-its report. Rollback: disable or delete the workflow; nothing else depends on
-it. No state, secret or Terraform change.
+Forward: merge, approve one manual dispatch with `dry_run: true`, read its
+report, then set `CI_ORPHAN_SWEEP_APPLY=true`. Rollback: delete the variable
+to stop deletion, or disable the workflow; nothing else depends on it. No
+state, secret or Terraform change.

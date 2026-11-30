@@ -33,11 +33,16 @@ jobs:
         env:
           UPCLOUD_TOKEN: ${{ secrets.UPCLOUD_TOKEN }}
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+          # Owner switch, off until a list-only run on the real account was reviewed.
+          APPLY_SWITCH: ${{ vars.CI_ORPHAN_SWEEP_APPLY }}
         run: |
           set -euo pipefail
           test -n "$UPCLOUD_TOKEN" || { echo "::error::Missing protected environment secret UPCLOUD_TOKEN"; exit 1; }
-          if [ "$DRY_RUN" = true ]; then
-            python3 scripts/ci-orphan-sweep.py
-          else
+          if [ "$DRY_RUN" != true ] && [ "$APPLY_SWITCH" = true ]; then
             python3 scripts/ci-orphan-sweep.py --apply
+          else
+            if [ "$DRY_RUN" != true ]; then
+              echo "::notice::CI_ORPHAN_SWEEP_APPLY is not true; listing only"
+            fi
+            python3 scripts/ci-orphan-sweep.py
           fi

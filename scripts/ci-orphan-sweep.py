@@ -243,6 +243,8 @@ def main(argv: list[str] | None = None) -> int:
         print(f"::error::CI orphan sweep refused: {exc}", file=sys.stderr)
         return 1
     print(json.dumps(report, sort_keys=True))
+    if not args.apply and report["expired"]:
+        print(f"::warning::{len(report['expired'])} leftover CI server(s) would be removed", file=sys.stderr)
     if report["removed"]:
         print(f"::warning::Removed {len(report['removed'])} leftover CI server(s)", file=sys.stderr)
     if not ok:

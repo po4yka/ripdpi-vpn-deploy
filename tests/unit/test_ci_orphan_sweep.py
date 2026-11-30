@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import importlib.util
 import json
+import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -237,3 +238,41 @@ def test_server_that_cannot_be_removed_fails_loudly(monkeypatch, capsys):
 def test_request_outside_the_sweep_allowlist_is_refused_before_any_network_call(method, path):
     with pytest.raises(MODULE.GuardError, match="allowlist"):
         MODULE.upcloud_request("Bearer " + "t" * 32)(path, method=method)
+
+
+def test_list_mode_warns_when_something_would_be_removed(monkeypatch, capsys):
+    fake = FakeUpCloud([ci_server(1, "ci-staging-" + "a" * 16, OLD)])
+    monkeypatch.setenv("UPCLOUD_TOKEN", "t" * 32)
+    monkeypatch.setattr(MODULE, "upcloud_request", lambda authorization: fake.request)
+    assert MODULE.main([]) == 0
+    assert "::warning::1 leftover CI server(s) would be removed" in capsys.readouterr().err
+    assert fake.mutations() == []
+
+
+def _sweep_step():
+    workflow = yaml.safe_load((ROOT / ".github/workflows/ci-disposable-orphan-sweep.yml").read_text())
+    [step] = [s for s in workflow["jobs"]["sweep"]["steps"] if "ci-orphan-sweep.py" in s.get("run", "")]
+    return step
+
+
+# (DRY_RUN as the workflow expression renders it, CI_ORPHAN_SWEEP_APPLY, deletes)
+@pytest.mark.parametrize("dry_run,switch,deletes", [
+    ("false", "", False),      # schedule before the owner enabled deletion
+    ("false", "false", False),
+    ("false", "True", False),  # only the exact value enables deletion
+    ("true", "true", False),   # a dry-run dispatch never deletes
+    ("false", "true", True),   # schedule, or dispatch with dry_run false, after the owner enabled it
+])
+def test_only_the_owner_switch_lets_the_workflow_delete(tmp_path, dry_run, switch, deletes):
+    step = _sweep_step()
+    assert step["env"]["APPLY_SWITCH"] == "${{ vars.CI_ORPHAN_SWEEP_APPLY }}"
+    assert step["env"]["DRY_RUN"] == "${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}"
+    stub = tmp_path / "bin"
+    stub.mkdir()
+    (stub / "python3").write_text('#!/bin/sh\nprintf "%s\\n" "$*" > "$ARGS_FILE"\n')
+    (stub / "python3").chmod(0o755)
+    env = {"PATH": f"{stub}:/usr/bin:/bin", "ARGS_FILE": str(tmp_path / "args"),
+           "UPCLOUD_TOKEN": "t" * 32, "DRY_RUN": dry_run, "APPLY_SWITCH": switch}
+    result = subprocess.run(["bash", "-c", step["run"]], env=env, capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stderr
+    assert ("--apply" in (tmp_path / "args").read_text()) is deletes
