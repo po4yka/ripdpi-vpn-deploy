@@ -1,11 +1,13 @@
 """Source-building roles must consume the shared typed receipt contract."""
 
+import hashlib
 import json
 import os
 import shutil
 import subprocess
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -362,6 +364,60 @@ def test_ci_bootstrap_refuses_partial_or_malformed_xray_source_pins(
         assert result.returncode == 2
         assert result.stderr.startswith("ci-bootstrap-secrets: invalid XRAY_SOURCE_")
         assert not (tmp_path / "secrets.yaml").exists()
+
+
+@pytest.mark.parametrize("tampered", [None, "Xray-linux-arm64-v8a.zip", "hysteria-linux-amd64"])
+def test_ci_bootstrap_pins_release_assets_to_the_reviewed_digests(tmp_path: Path, tampered: str | None) -> None:
+    # Regression: the generator pinned whatever it downloaded and reused amd64 for arm64.
+    root = tmp_path / "root"
+    (root / "scripts").mkdir(parents=True)
+    shutil.copy2(ROOT / "scripts/ci-bootstrap-secrets.sh", root / "scripts")
+    (root / "scripts/transport_semantics.py").symlink_to(ROOT / "scripts/transport_semantics.py")
+    (root / "secrets").symlink_to(ROOT / "secrets")
+    digest = {name: hashlib.sha256(f"asset:{name}\n".encode()).hexdigest() for name in (
+        "Xray-linux-64.zip", "Xray-linux-arm64-v8a.zip", "hysteria-linux-amd64", "hysteria-linux-arm64")}
+    xray_pins = json.loads((ROOT / "ansible/roles/liveness-sentinel/files/runtime-pins.json").read_text())
+    for archive in xray_pins["engines"]["xray"]["archives"].values():
+        archive["sha256"] = digest[archive["name"]]
+    pins_path = root / "ansible/roles/liveness-sentinel/files/runtime-pins.json"
+    pins_path.parent.mkdir(parents=True)
+    pins_path.write_text(json.dumps(xray_pins))
+    runtime = json.loads((ROOT / "scripts/security-runtime-artifacts.json").read_text())
+    runtime["artifacts"].update({name: digest[name] for name in ("hysteria-linux-amd64", "hysteria-linux-arm64")})
+    (root / "scripts/security-runtime-artifacts.json").write_text(json.dumps(runtime))
+    stubs = tmp_path / "bin"
+    stubs.mkdir()
+    for name, body in {
+        "curl": 'out=""; url=""\nwhile [ $# -gt 0 ]; do case "$1" in -o) out="$2"; shift ;; https://*) url="$1" ;; esac; shift; done\n'
+                'name="${url##*/}"\nif [ "$name" = "${TAMPERED_ASSET:-}" ]; then printf \'replaced:%s\\n\' "$name" > "$out"\n'
+                'else printf \'asset:%s\\n\' "$name" > "$out"; fi\n',
+        "xray": f'case "$1" in version) echo "Xray {xray_pins["engines"]["xray"]["version"]} (stub)" ;;\n'
+                'x25519) printf "PrivateKey: stub-private\\nPublicKey: stub-public\\n" ;; esac\n',
+        "wg": 'case "$1" in pubkey) cat >/dev/null ;; esac\nopenssl rand -base64 32\n',
+    }.items():
+        (stubs / name).write_text("#!/bin/sh\n" + body)
+        (stubs / name).chmod(0o755)
+    output = tmp_path / "secrets.yaml"
+    environment = {"PATH": f"{stubs}:{os.environ['PATH']}", "OUT": str(output), "SERVER_NAME": "ci.example.test",
+                   "REALITY_TARGET": "origin.example.test:443", "REALITY_SERVER_NAME": "origin.example.test",
+                   "PROVIDER": "upcloud", "ENV": "ci-staging-generator", "COHORTS": "ci-p0p1p2",
+                   "TAMPERED_ASSET": tampered or ""}
+
+    result = subprocess.run(["bash", str(root / "scripts/ci-bootstrap-secrets.sh")], env=environment,
+                            capture_output=True, text=True, timeout=60)
+
+    if tampered:
+        label = {"Xray-linux-arm64-v8a.zip": "xray-linux-arm64", "hysteria-linux-amd64": "hysteria-linux-amd64"}[tampered]
+        assert result.returncode == 2
+        assert f"ci-bootstrap-secrets: {label} release asset does not match its reviewed sha256 pin" in result.stderr
+        assert not output.exists()
+        return
+    assert result.returncode == 0, result.stderr
+    value = yaml.safe_load(output.read_text())
+    assert value["xray"]["linux_amd64_sha256"] == digest["Xray-linux-64.zip"]
+    assert value["xray"]["linux_arm64_sha256"] == digest["Xray-linux-arm64-v8a.zip"]
+    assert value["hysteria"]["linux_amd64_sha256"] == digest["hysteria-linux-amd64"]
+    assert value["hysteria"]["linux_arm64_sha256"] == digest["hysteria-linux-arm64"]
 
 
 def test_source_build_role_uses_fixed_staging_and_fresh_check_prerequisites() -> None:
