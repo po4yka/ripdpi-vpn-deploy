@@ -229,7 +229,9 @@ if kill -0 "$owned_pid" 2>/dev/null; then exit 42; fi
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
             env={**os.environ, 'HYSTERIA_BIN': stack.hysteria, 'CLIENT_CONFIG': str(client),
                  'XRAY_REALITY_PROBE_TIMEOUT': '2', 'XRAY_REALITY_PROBE_EXPECTED_STATUS': '200',
-                 'XRAY_REALITY_PROBE_URL': 'https://192.0.2.81:9445/', 'CURL_CA_BUNDLE': str(cert)})
+                 'XRAY_REALITY_PROBE_URL': 'https://192.0.2.81:9445/', 'CURL_CA_BUNDLE': str(cert),
+                 # The slice omits the script's defaults; empty keeps the zero-body canary under set -u.
+                 'XRAY_REALITY_PROBE_BULK_URL': ''})
         stdout, stderr = process.communicate(timeout=20)
         assert process.returncode == 0, 'actual stopped-client request/cleanup boundary failed'
         assert time.monotonic() - started < 20
