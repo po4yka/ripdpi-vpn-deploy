@@ -2,7 +2,7 @@
 
 ## Objective
 
-Operator libraries in `scripts/` are imported by name from one package, and operator code has one shared implementation of private atomic writes, JSON duplicate-key refusal and redirect refusal. No entry-point path changes, and no node-copied file imports the package. No step starts before the owner answers the questions in `design.md`.
+Operator libraries in `scripts/` are imported by name from one package, and operator code has one shared implementation of private atomic writes, JSON duplicate-key refusal and redirect refusal. No entry-point path changes, and no node-copied file imports the package. `design.md` records the decisions on the open questions; the 47 existing libraries and the other test loaders stay where they are.
 
 ## Ownership
 
@@ -18,8 +18,6 @@ Each step owns only the files that `design.md` (Migration Plan) names for it: th
 - [ ] SCR-1796036106700332 Move staging cleanup guard, staging_lifecycle, prepare-observability-staging and retire-unbound-staging-client write primitives to opslib.safe_io #chore @item:SCR-1796032247444463
 - [ ] SCR-1796037645580328 Move operator JSON duplicate-key guards to opslib.safe_io in batches of at most six files #chore @item:SCR-1796032247444463
 - [ ] SCR-1796039607224063 Move authenticated_http.py into opslib with an error parameter and move the other operator redirect handlers to it #chore @item:SCR-1796032247444463
-- [ ] SCR-1796041263888679 After owner approval move pure operator libraries into opslib one subsystem per step #chore @item:SCR-1796032247444463
-- [ ] SCR-1796042441485757 After owner approval move test loaders to tests/script_loader.py in batches of at most 20 files #chore @item:SCR-1796032247444463
 
 ## Verification
 
