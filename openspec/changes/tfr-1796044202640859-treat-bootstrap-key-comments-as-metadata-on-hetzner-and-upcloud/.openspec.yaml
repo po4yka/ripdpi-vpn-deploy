@@ -1,0 +1,4 @@
+schema: ripdpi-deploy-change
+created: 2026-11-30
+goal: TFR-1796044202640859 Treat bootstrap key comments as metadata on Hetzner
+  and UpCloud

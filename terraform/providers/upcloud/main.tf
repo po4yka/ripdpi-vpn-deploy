@@ -1,4 +1,6 @@
 locals {
+  bootstrap_key = regex("^[^ ]+ [^ ]+", trimspace(var.admin_ssh_public_keys[0]))
+
   base_user_data = templatefile("${path.module}/../../shared/cloud-init.yaml.tftpl", {
     admin_user                  = var.admin_user
     admin_ssh_public_keys       = var.admin_ssh_public_keys
@@ -130,10 +132,21 @@ resource "upcloud_server" "vpn" {
     replace_triggered_by = [
       terraform_data.ssh_port,
     ]
+    # The provider replaces the server on any login change. Keep the stored
+    # block and refuse an identity change below; the key comment is metadata.
     ignore_changes = [
       user_data,
       template[0].title,
+      login,
     ]
+    postcondition {
+      condition = try(
+        self.login[0].user == var.admin_user
+        && regex("^[^ ]+ [^ ]+", trimspace(self.login[0].keys[0])) == local.bootstrap_key,
+        false,
+      )
+      error_message = "Bootstrap administrator identity differs from the requested username or first key; provision a replacement node instead of adopting divergent identity."
+    }
   }
 }
 
