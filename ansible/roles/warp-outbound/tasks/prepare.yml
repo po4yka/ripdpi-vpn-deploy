@@ -122,9 +122,12 @@
     dest: /usr/share/keyrings/cloudflare-warp-archive-keyring.asc
     mode: '0644'
     force: false
+    # The module keeps a key that matches the pin without a request, replaces one that differs, and
+    # refuses a download that differs before it reaches dest.
+    checksum: sha256:{{ warp_outbound.pubkey_sha256 }}
   register: _warp_gpg_download
   when: warp_outbound.install_warp_cli | default(true)
-# Check mode does not write the key, so read the same upstream bytes to keep the pin check.
+# Check mode sends only HEAD and skips the checksum test, so read the same upstream bytes to keep the pin check.
 - name: Read the upstream WARP GPG key that check mode would install
   ansible.builtin.uri:
     url: https://pkg.cloudflareclient.com/pubkey.gpg
