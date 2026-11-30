@@ -1,9 +1,56 @@
+import base64
 import os
+import re
+import string
 from hypothesis import example, given, settings, strategies as st
 import pytest
 from vpnd.commands.doctor import redact_secrets
 
 ascii_text = st.text(alphabet=st.characters(min_codepoint=32, max_codepoint=126), max_size=40)
+VALUE = "<redacted: secret value>"
+
+
+def plain(line):
+    """No secrets path and none of the secret-value shapes that doctor documents.
+
+    A broader description than the redactor's: any URL scheme, any /sub/
+    segment, an age identity prefix, or a 36-character run of the base64,
+    base64url and UUID alphabets (a UUID is 36 characters, the keys 43).
+    """
+    return not (
+        ("/tmp/vpn-" in line and ".secrets.yaml" in line)
+        or any(marker in line for marker in ("://", "/sub/", "AGE-SECRET-KEY-1"))
+        or re.search(r"[0-9A-Za-z+/_=-]{36}", line)
+    )
+
+
+def mixed_case(value):
+    return any(c.isupper() for c in value) and any(c.islower() for c in value)
+
+
+key_bytes = st.binary(min_size=32, max_size=32)
+secret_shapes = st.one_of(
+    st.uuids().map(str),
+    key_bytes.map(lambda raw: base64.b64encode(raw).decode()).filter(mixed_case),
+    key_bytes.map(lambda raw: base64.urlsafe_b64encode(raw).decode().rstrip("=")).filter(
+        mixed_case
+    ),
+    st.text(alphabet=string.ascii_uppercase + string.digits, min_size=58, max_size=58).map(
+        lambda tail: "AGE-SECRET-KEY-1" + tail
+    ),
+    st.builds(
+        "{}://{}".format,
+        st.sampled_from(["vless", "hysteria2", "naive+https", "amneziawg", "ripdpi", "sing-box"]),
+        st.text(
+            alphabet=st.characters(
+                min_codepoint=33, max_codepoint=126, blacklist_characters="\"'<>"
+            ),
+            min_size=1,
+            max_size=60,
+        ),
+    ),
+# A link payload must not also spell the secrets path that the tests pass.
+).filter(lambda value: "/tmp/vpn-" not in value and "/nonexistent" not in value)
 path = st.lists(
     st.sampled_from(["runtime", "space dir", "O'Brien", "данные", "line\nbreak", "tab\tpath"]),
     min_size=1,
@@ -78,7 +125,7 @@ def test_redact_masks_every_macos_runtime_spelling(linked_runtime, prefix, env, 
 @given(
     st.lists(
         st.text(alphabet=st.characters(min_codepoint=32, max_codepoint=126), max_size=80).filter(
-            lambda line: not ("/tmp/vpn-" in line and ".secrets.yaml" in line)
+            plain
         ),
         max_size=9,
     ),
@@ -88,6 +135,25 @@ def test_redact_masks_every_macos_runtime_spelling(linked_runtime, prefix, env, 
 def test_redact_preserves_non_secret_lines(lines, trailing_newline):
     value = "\n".join(lines) + ("\n" if trailing_newline else "")
     assert redact_secrets(value, "/nonexistent/resolved.secrets.yaml") == value
+
+
+plain_text = ascii_text.filter(plain)
+
+
+@settings(max_examples=256)
+@given(plain_text, secret_shapes, plain_text)
+def test_redact_masks_every_secret_value_shape(prefix, value, suffix):
+    line = f"{prefix} {value} {suffix}"
+    assert redact_secrets(line, "/nonexistent/vpn-test.secrets.yaml") == f"{prefix} {VALUE} {suffix}"
+
+
+@settings(max_examples=256)
+@given(plain_text, st.text(alphabet=string.ascii_letters + string.digits + "_-", min_size=1))
+def test_redact_masks_the_subscription_token_and_keeps_its_url(prefix, token):
+    line = f"{prefix} https://sub.example.com/sub/{token} 200"
+    assert redact_secrets(line, "/nonexistent/vpn-test.secrets.yaml") == (
+        f"{prefix} https://sub.example.com/sub/{VALUE} 200"
+    )
 
 
 def test_redaction_uses_lf_boundaries_and_preserves_historical_crlf():
