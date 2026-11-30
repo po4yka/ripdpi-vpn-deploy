@@ -195,6 +195,7 @@ Variables (override on command line):
   bats-test                  Run bats shell tests (tests/bats/)
   vpnd-test                  complete Python vpnd test suite
   vpnd-lint                  Python lint and type checks
+  python-lint                Lint Python outside vpnd for error classes (scripts, roles, tools)
   vpnd-dependency-check      audit hash-locked Python runtime dependencies
   vpnd-package-check         verify installed Python release artifacts
   tf-policy-verify           Run pinned Conftest policy tests without provider credentials

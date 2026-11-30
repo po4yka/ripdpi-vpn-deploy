@@ -151,6 +151,13 @@ repos:
         pass_filenames: false
         files: ^vpnd/
 
+      - id: python-lint
+        name: Python lint outside vpnd (make python-lint)
+        entry: make --no-print-directory python-lint
+        language: system
+        pass_filenames: false
+        files: ^(scripts|ansible/roles|terraform/shared|tools|pyinfra)/.*\.py$
+
       - id: no-co-authored-by
         name: no Co-Authored-By trailers (commit message)
         language: pygrep
