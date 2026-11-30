@@ -12,7 +12,10 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW_DIR = ROOT / ".github/workflows"
-WORKFLOWS = ("real-vps-deploy.yml", "transport-reachability-matrix.yml", "ci-disposable-deploy.yml")
+WORKFLOWS = ("real-vps-deploy.yml", "transport-reachability-matrix.yml", "ci-disposable-deploy.yml",
+             "ci-disposable-orphan-sweep.yml")
+# Workflows whose own jobs hold the credentials; the others only call ci-disposable-deploy.yml.
+DIRECT = {"ci-disposable-deploy.yml", "ci-disposable-orphan-sweep.yml"}
 GATE_ENVIRONMENT = "ci-real-deploy"
 
 
@@ -28,7 +31,7 @@ def test_credentialed_jobs_reference_the_protected_environment():
             job for job in jobs.values()
             if re.search(r"\$\{\{\s*secrets[.\[]", json.dumps(job))
         ]
-        if name != "ci-disposable-deploy.yml":
+        if name not in DIRECT:
             calls = [job for job in jobs.values() if "uses" in job]
             assert calls and all(job["uses"] == "./.github/workflows/ci-disposable-deploy.yml" for job in calls)
         else:
@@ -58,6 +61,9 @@ def test_fork_short_circuit_is_retained():
             guard = document["jobs"]["deploy"]["steps"][1]
             assert "github.event.pull_request.head.repo.full_name != github.repository" in guard["env"]["FORK"]
             assert 'test "$FORK" != true' in guard["run"]
+        elif name == "ci-disposable-orphan-sweep.yml":
+            # PyYAML reads the `on:` key as True. No pull request event can start the sweep.
+            assert set(document[True]) == {"schedule", "workflow_dispatch"}
         else:
             first = document["jobs"]["selection" if name.startswith("transport") else "deploy"]
             assert "github.event.pull_request.head.repo.full_name == github.repository" in first["if"]

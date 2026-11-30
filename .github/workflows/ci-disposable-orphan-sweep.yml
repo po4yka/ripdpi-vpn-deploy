@@ -1,0 +1,43 @@
+---
+name: ci-disposable-orphan-sweep
+# Removes disposable CI servers whose own run could not destroy them (lost
+# runner, stopped cleanup step). Selection is exact and fail-closed; see
+# scripts/ci-orphan-sweep.py and docs/how-to/ci-real-deploy.md.
+on:
+  schedule:
+    - cron: "40 4 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only list leftover CI servers; remove nothing
+        type: boolean
+        default: true
+permissions: {}
+jobs:
+  sweep:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    environment: ci-real-deploy
+    permissions:
+      contents: read
+    # Sweeps never overlap each other. A live disposable run cannot be selected:
+    # the sweep keeps every server younger than its run time limit.
+    concurrency:
+      group: ci-disposable-orphan-sweep
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Remove CI servers that outlived their run
+        env:
+          UPCLOUD_TOKEN: ${{ secrets.UPCLOUD_TOKEN }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          test -n "$UPCLOUD_TOKEN" || { echo "::error::Missing protected environment secret UPCLOUD_TOKEN"; exit 1; }
+          if [ "$DRY_RUN" = true ]; then
+            python3 scripts/ci-orphan-sweep.py
+          else
+            python3 scripts/ci-orphan-sweep.py --apply
+          fi

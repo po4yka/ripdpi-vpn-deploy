@@ -1,0 +1,3 @@
+schema: ripdpi-deploy-change
+created: 2026-11-30
+goal: CIC-1796032420749051 Remove disposable CI servers that outlived their run
