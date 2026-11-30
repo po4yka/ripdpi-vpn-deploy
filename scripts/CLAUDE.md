@@ -19,6 +19,7 @@ changing a listed subsystem, read its matching section:
 | Observability (`observability-operator.py`) | [Observability](DESIGN-NOTES.md#observability--observability-operatorpy) |
 | Cloud-init acceptance harnesses | [Cloud-init acceptance](DESIGN-NOTES.md#cloud-init-acceptance--schema-fallback-and-cloud-final-restart-harness) |
 | SSH recovery installation | [SSH recovery](DESIGN-NOTES.md#ssh-recovery--install-sshd-recoverypy-make-install-ssh-recovery) |
+| Shared library package and safe writes (`opslib/`) | [Operator library package](DESIGN-NOTES.md#operator-library-package--opslib) |
 | Any other script (operator boundaries, verbs, blue-green, recovery, delivery) | [Operator boundaries](DESIGN-NOTES.md#operator-boundaries--cross-cutting-decisions); search it for the script name instead of reading it whole |
 
 **Generated documentation mirrors its source** — `docs-reference.py` parses the
