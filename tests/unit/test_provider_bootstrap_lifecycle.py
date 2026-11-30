@@ -95,8 +95,7 @@ def test_unchanged_identity_has_no_resource_changes(configuration):
     result = execute(directory, "test", "-json", "-verbose", "-filter=tests/lifecycle.tftest.hcl")
     assert result.returncode == 0, result.stderr
     assert all(change["actions"] == ["no-op"] for change in plan_for(result, "unchanged_identity").values())
-    if configuration[0] != "hetzner":
-        assert all(change["actions"] == ["no-op"] for change in plan_for(result, "edited_comment_keeps_identity").values())
+    assert all(change["actions"] == ["no-op"] for change in plan_for(result, "edited_comment_keeps_identity").values())
 
 
 @pytest.mark.parametrize("run", ("single_key_list_keeps_node", "second_key_keeps_node"))
@@ -125,11 +124,19 @@ def test_identity_edits_are_blocked_by_exact_server_lifecycle(configuration):
         result = execute(directory, "test", "-json", "-filter=tests/negative.tftest.hcl")
         assert result.returncode != 0, input_name
         diagnostics = [event["diagnostic"] for event in events(result) if "diagnostic" in event]
-        assert any(
-            diagnostic["summary"] == "Resource instance cannot be destroyed"
-            and diagnostic["detail"].startswith(f"Resource instance {SERVERS[provider]} has prevent_destroy set,")
-            for diagnostic in diagnostics
-        ), f"{input_name} must fail at the protected server lifecycle"
+        if provider == "hetzner" and input_name == "admin_ssh_public_keys":
+            # The registered key text is kept, so its postcondition refuses the new body.
+            assert any(
+                diagnostic["summary"] == "Resource postcondition failed"
+                and diagnostic["detail"].startswith("The first administrator key differs from the registered bootstrap key")
+                for diagnostic in diagnostics
+            ), diagnostics
+        else:
+            assert any(
+                diagnostic["summary"] == "Resource instance cannot be destroyed"
+                and diagnostic["detail"].startswith(f"Resource instance {SERVERS[provider]} has prevent_destroy set,")
+                for diagnostic in diagnostics
+            ), f"{input_name} must fail at the protected server lifecycle"
         assert any(event.get("test_run", {}).get("status") == "pass" and event.get("@testrun") == "create_node"
                    for event in events(result)), "Initial positive mock apply must succeed"
 
@@ -154,19 +161,11 @@ def test_public_key_newline_respects_provider_identity_contract(configuration):
 '''
     (directory / "tests" / "key-newline-transition.tftest.hcl").write_text(transition)
     result = execute(directory, "test", "-json", "-verbose", "-filter=tests/key-newline-transition.tftest.hcl")
-    if provider == "hetzner":
-        # Hetzner retains its existing exact provider-key contract.
-        assert result.returncode != 0
-        assert any(
-            event.get("diagnostic", {}).get("summary") == "Resource instance cannot be destroyed"
-            and event["diagnostic"]["detail"].startswith(f"Resource instance {SERVERS[provider]} has prevent_destroy set,")
-            for event in events(result)
-        )
-    else:
-        assert result.returncode == 0, "Public-key file whitespace must not replace the node"
-        changes = plan_for(result, "key_newline")
-        assert changes[SERVERS[provider]]["actions"] == ["no-op"]
-        assert changes["terraform_data.admin_ssh_public_key"]["actions"] == ["no-op"]
+    assert result.returncode == 0, "Public-key file whitespace must not replace the node"
+    changes = plan_for(result, "key_newline")
+    assert changes[SERVERS[provider]]["actions"] == ["no-op"]
+    key_resource = "hcloud_ssh_key.admin" if provider == "hetzner" else "terraform_data.admin_ssh_public_key"
+    assert changes[key_resource]["actions"] == ["no-op"]
 
 
 @pytest.mark.parametrize("state_config", sorted(ROOT.glob("terraform/**/state.tf")),

@@ -43,14 +43,12 @@ state must not invoke provider detach.
   including administrator or server-name edits, trigger protected replacement.
   The provider stores only a user-data hash, so retained key naming protects
   first adoption. Review private inputs before adopting the guards.
-- **The first key's text is exact identity** — the pinned provider marks
-  `hcloud_ssh_key.public_key` RequiresReplace and the server triggers on it,
-  so a comment or trailing-newline edit plans a refused replacement
-  (`test_public_key_newline_respects_provider_identity_contract`). Normalizing
-  the value would replace every node whose stored key has a comment. A no-op
-  migration to comment-insensitive identity needs `ignore_changes` on the key
-  plus a plan postcondition on its type and body, instead of a new trigger
-  resource, whose creation itself triggers the replacement.
+- **The registered key text is frozen; its type and body are identity** — the
+  pinned provider replaces `hcloud_ssh_key` on any `public_key` change, so the
+  root ignores later edits of that text and a postcondition refuses a different
+  type or body. A comment or trailing-newline edit is a no-op; the registered
+  key keeps its original comment. Do not normalize `public_key` or add a
+  trigger resource for it: either plans a refused replacement of existing nodes.
 - **Retired type inputs now fail** — update private inputs through the reviewed
   disposable-node workflow. A type change can perform a disruptive in-place
   resize; `prevent_destroy` does not protect an ordinary resize operation.
