@@ -22,9 +22,10 @@ edit.
 
 ### Requirement: REQ-SCRIPT-LIBRARY-PACKAGE — Operator libraries are imported by name
 
-Shared operator library code MUST live in one package directory under
-`scripts/` that has an `__init__.py`. An operator entry point MUST import a
-package module by its import name. A production script MUST NOT load a package
+The shared safe-I/O and HTTP primitives and new shared operator library code
+MUST live in one package directory under `scripts/` that has an
+`__init__.py`. An existing top-level library MAY stay where it is. An operator
+entry point MUST import a package module by its import name. A production script MUST NOT load a package
 module by file path. A file that Ansible copies to a node MUST NOT import the
 package.
 
