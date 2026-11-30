@@ -1,0 +1,4 @@
+schema: ripdpi-deploy-change
+created: 2026-11-30
+goal: SCR-1796032247444463 Package operator scripts and share safe file and HTTP
+  primitives
