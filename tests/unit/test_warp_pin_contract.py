@@ -9,8 +9,15 @@ from __future__ import annotations
 
 import copy
 import errno
+import functools
+import hashlib
+import http.server
 import importlib.util
 import json
+import os
+import subprocess
+import sys
+import threading
 from types import SimpleNamespace
 import re
 from pathlib import Path
@@ -65,6 +72,60 @@ def test_checksum_tasks_are_not_gated_on_the_pin_being_set() -> None:
     enforce = _task_by_name("Assert GPG key matches pinned sha256")
     assert enforce is not None
     assert enforce["when"] == "warp_outbound.install_warp_cli | default(true)"
+
+
+_KEY_URL = "https://pkg.cloudflareclient.com/pubkey.gpg"
+_KEYRING = "/usr/share/keyrings/cloudflare-warp-archive-keyring.asc"
+_OLD_KEY, _NEW_KEY = b"previous signing key\n", b"current signing key\n"
+
+
+@pytest.mark.parametrize("check_mode,installed,upstream,pin,succeeds,result", [
+    (False, _OLD_KEY, _NEW_KEY, _NEW_KEY, True, _NEW_KEY),
+    (False, None, _OLD_KEY, _NEW_KEY, False, None),
+    (False, _NEW_KEY, None, _NEW_KEY, True, _NEW_KEY),
+    (False, None, _NEW_KEY, None, False, None),
+    (True, _OLD_KEY, _NEW_KEY, _NEW_KEY, True, _OLD_KEY),
+    (True, _OLD_KEY, _OLD_KEY, _NEW_KEY, False, _OLD_KEY),
+    (True, _NEW_KEY, None, _NEW_KEY, True, _NEW_KEY),
+], ids=["rotated-pin-refreshes-installed-key", "unpinned-download-never-installed", "pinned-key-needs-no-download",
+        "missing-pin-refuses-before-download", "check-mode-accepts-pinned-upstream",
+        "check-mode-refuses-unpinned-upstream", "check-mode-pinned-key-needs-no-download"])
+def test_signing_key_install_is_bound_to_the_pin(tmp_path, check_mode, installed, upstream, pin, succeeds, result):
+    names = {"Assert the repository signing key pin is present", "Install Cloudflare WARP GPG key",
+             "Read the upstream WARP GPG key that check mode would install",
+             "Verify Cloudflare WARP GPG key checksum against the pin", "Assert GPG key matches pinned sha256"}
+    selected = [task for task in _tasks() if task.get("name") in names]
+    text = yaml.safe_dump(selected)
+    assert len(selected) == len(names) and text.count(_KEY_URL) == 2 and text.count(_KEYRING) == 2
+    served, keyring = tmp_path / "upstream", tmp_path / "keyring.asc"
+    served.mkdir()
+    if upstream is not None:
+        (served / "pubkey.gpg").write_bytes(upstream)
+        os.utime(served / "pubkey.gpg", (1_600_000_000, 1_600_000_000))
+    if installed is not None:
+        # Newer than the upstream Last-Modified: a conditional request alone gets 304 and never refreshes.
+        keyring.write_bytes(installed)
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(served))
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_address[1]}/pubkey.gpg"
+    play = tmp_path / "key.yml"
+    play.write_text(yaml.safe_dump([{
+        "hosts": "localhost", "connection": "local", "gather_facts": False, "become": False,
+        "vars": {"ansible_python_interpreter": sys.executable, "warp_outbound": {
+            "install_warp_cli": True, "pubkey_sha256": hashlib.sha256(pin).hexdigest() if pin else ""}},
+        "tasks": yaml.safe_load(text.replace(_KEY_URL, url).replace(_KEYRING, str(keyring))),
+    }]))
+    try:
+        run = subprocess.run(["ansible-playbook", "-i", "localhost,", str(play), *(["--check"] if check_mode else [])],
+                             capture_output=True, text=True, timeout=60,
+                             env={**os.environ, "ANSIBLE_CONFIG": str(REPO_ROOT / "ansible/ansible.cfg"),
+                                  "ANSIBLE_NOCOLOR": "1", "ANSIBLE_STDOUT_CALLBACK": "default"})
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert (run.returncode == 0) is succeeds, run.stdout + run.stderr
+    assert (keyring.read_bytes() if keyring.exists() else None) == result
 
 
 def test_health_gate_runs_before_xray_can_activate_warp_routes() -> None:
