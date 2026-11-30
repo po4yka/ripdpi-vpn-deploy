@@ -529,6 +529,32 @@ retains an explicit uncertain-publication result requiring reconciliation.
 Local commit/durability uncertainty remains a separate category; both outcomes
 keep private error details out of diagnostics, including during interruption.
 
+## Operator library package — `opslib/`
+
+`opslib/` holds the shared primitives and new shared operator library code.
+Entry points stay at the top of `scripts/` and import it by name
+(`from opslib import safe_io`): Python puts the script's directory first on
+`sys.path`, and `tests/conftest.py` does the same for tests. The existing
+top-level libraries stay where they are; a move would change many files for no
+behaviour gain.
+
+Files that Ansible copies to a node, and every program under
+`ansible/roles/*/files/`, must not import `opslib`: Ansible copies them alone,
+and node programs run with `python3 -Es`. They keep their own helpers.
+
+`safe_io` has a fixed floor that no parameter turns off: `O_NOFOLLOW` on the
+parent and every file, the mode set on the open descriptor, file fsync before
+publication, directory fsync after it, and no new file left after a failed
+call (a replace whose directory fsync fails keeps the new content). A process
+killed during a write can leave a `.safe-io-<hex>` file; nothing removes it.
+Only the deliberate differences between callers are parameters: the mode
+(no world bits), replace or no-replace publication, and a directory descriptor
+for callers that check their own directory chain. `create_private` reserves
+the name before it writes, for callers that bind the created inode. An
+inode rewrite and a symlink swap stay with their callers. A duplicate-key
+error raises the caller's error class and never contains the key, because keys
+can be device or target names.
+
 ## Operator boundaries — cross-cutting decisions
 
 **Operator maintenance is explicit and local by default.** `operator-maintenance.py`
