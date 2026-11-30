@@ -32,7 +32,7 @@ Accepted only before the command name:
 
 | Command | Purpose |
 |---|---|
-| `vpnd deploy` | Interactive deploy wizard. |
+| `vpnd deploy` | Interactive deploy wizard for an enrolled node. |
 | `vpnd reconverge` | Idempotent re-deploy against existing hosts. |
 | `vpnd share` | Bundled recipient handoff (URL, QR, sing-box and app cards). |
 | `vpnd doctor` | Diagnostic bundle. |
@@ -47,7 +47,7 @@ Accepted only before the command name:
 
 ### `vpnd deploy`
 
-Interactive deploy wizard.
+Interactive deploy wizard for an enrolled node.
 
 | Argument | Required | Purpose |
 |---|---|---|

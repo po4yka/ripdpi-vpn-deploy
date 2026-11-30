@@ -6,7 +6,7 @@ from pathlib import Path
 from . import version
 
 COMMANDS = {
-    "deploy": "Interactive deploy wizard.",
+    "deploy": "Interactive deploy wizard for an enrolled node.",
     "reconverge": "Idempotent re-deploy against existing hosts.",
     "share": "Bundled recipient handoff (URL, QR, sing-box and app cards).",
     "doctor": "Diagnostic bundle.",
