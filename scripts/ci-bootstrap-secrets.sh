@@ -22,12 +22,12 @@
 #   * watchdog_secrets.ntfy_topic + owned REALITY probe URL
 #
 # What this script does NOT generate:
-#   * Xray / Hysteria release-asset sha256s — those come from the
-#     SECRETS schema versions pinned in secrets/prod.secrets.example.
-#     The script reads xray.version + hysteria.version from the
-#     example schema and pins the same; release-asset sha256 is
-#     computed on the fly with curl + sha256sum (so we exercise the
-#     real download path rather than committing test sha256s).
+#   * Xray / Hysteria release-asset sha256s — the script reads
+#     xray.version + hysteria.version from the example schema and takes
+#     the reviewed amd64 and arm64 digests of those releases from
+#     ansible/roles/liveness-sentinel/files/runtime-pins.json (Xray) and
+#     scripts/security-runtime-artifacts.json (Hysteria). It downloads
+#     each asset and refuses when its sha256 differs from the pin.
 #
 # Required env:
 #   OUT          path to write the YAML (e.g. /tmp/vpn-ci.secrets.yaml)
@@ -133,17 +133,48 @@ print((d.get('hysteria') or {}).get('version') or 'v2.13.0')
 ")"
 
 # ---------------------------------------------------------------------------
-# Compute release-asset sha256 on the fly.
+# Verify each release asset against its reviewed sha256 pin.
 # ---------------------------------------------------------------------------
-xray_url="https://github.com/XTLS/Xray-core/releases/download/${xray_version}/Xray-linux-64.zip"
-hys_url="https://github.com/po4yka/ripdpi-vpn-deploy/releases/download/runtime-go1.27.3-20261102/hysteria-linux-amd64"
-echo "ci-bootstrap: fetching sha256 for ${xray_version} + ${hys_version}" >&2
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
-curl -fsSL --connect-timeout 10 --max-time 120 -o "$tmpdir/xray.zip" "$xray_url"
-curl -fsSL --connect-timeout 10 --max-time 120 -o "$tmpdir/hysteria"  "$hys_url"
-xray_sha="$(sha256sum "$tmpdir/xray.zip"  | awk '{print $1}')"
-hys_sha="$( sha256sum "$tmpdir/hysteria" | awk '{print $1}')"
+python3 - "$REPO_ROOT" "$xray_version" "$hys_version" > "$tmpdir/pins" <<'PY'
+import json
+import re
+import sys
+root, xray_version, hysteria_version = sys.argv[1:]
+with open(root + "/ansible/roles/liveness-sentinel/files/runtime-pins.json") as source:
+    xray = json.load(source)["engines"]["xray"]
+with open(root + "/scripts/security-runtime-artifacts.json") as source:
+    runtime = json.load(source)
+if "v" + xray["version"] != xray_version:
+    raise SystemExit("ci-bootstrap-secrets: reviewed Xray pins do not name xray.version")
+if not runtime["hysteria_release_identity"].startswith(hysteria_version + "-"):
+    raise SystemExit("ci-bootstrap-secrets: reviewed Hysteria pins do not name hysteria.version")
+if re.fullmatch(r"runtime-go[0-9]+\.[0-9]+\.[0-9]+-[0-9]{8}", runtime["release"]) is None:
+    raise SystemExit("ci-bootstrap-secrets: invalid reviewed Hysteria release")
+rows = [(f"xray-linux-{arch}",
+         xray["url"].format(version=xray["version"], archive=xray["archives"][arch]["name"]),
+         xray["archives"][arch]["sha256"]) for arch in ("amd64", "arm64")]
+rows += [(f"hysteria-linux-{arch}",
+          f"https://github.com/po4yka/ripdpi-vpn-deploy/releases/download/{runtime['release']}/hysteria-linux-{arch}",
+          runtime["artifacts"][f"hysteria-linux-{arch}"]) for arch in ("amd64", "arm64")]
+for label, url, digest in rows:
+    if re.fullmatch(r"[0-9a-f]{64}", digest) is None or re.fullmatch(r"https://github\.com/\S+", url) is None:
+        raise SystemExit(f"ci-bootstrap-secrets: invalid reviewed pin for {label}")
+    print(label, url, digest)
+PY
+echo "ci-bootstrap: verifying release assets of ${xray_version} + ${hys_version}" >&2
+while read -r label url pin; do
+  curl -fsSL --connect-timeout 10 --max-time 120 -o "$tmpdir/$label" "$url" </dev/null
+  [[ "$(sha256sum "$tmpdir/$label" | awk '{print $1}')" == "$pin" ]] || {
+    echo "ci-bootstrap-secrets: ${label} release asset does not match its reviewed sha256 pin" >&2; exit 2; }
+  case "$label" in
+    xray-linux-amd64) xray_amd64_sha="$pin" ;;
+    xray-linux-arm64) xray_arm64_sha="$pin" ;;
+    hysteria-linux-amd64) hys_amd64_sha="$pin" ;;
+    hysteria-linux-arm64) hys_arm64_sha="$pin" ;;
+  esac
+done < "$tmpdir/pins"
 
 # ---------------------------------------------------------------------------
 # REALITY keypair from the already checksum-verified pinned CI runtime.
@@ -219,8 +250,8 @@ transport_egress_secrets:
 
 xray:
   version: "${xray_version}"
-  linux_amd64_sha256: "${xray_sha}"
-  linux_arm64_sha256: "${xray_sha}"
+  linux_amd64_sha256: "${xray_amd64_sha}"
+  linux_arm64_sha256: "${xray_arm64_sha}"
 ${xray_source_fields}
   reality_private_key: "${reality_priv}"
   reality_public_key:  "${reality_pub}"
@@ -252,8 +283,8 @@ $(echo "$self_steal_key_pem")
 
 hysteria:
   version: "${hys_version}"
-  linux_amd64_sha256: "${hys_sha}"
-  linux_arm64_sha256: "${hys_sha}"
+  linux_amd64_sha256: "${hys_amd64_sha}"
+  linux_arm64_sha256: "${hys_arm64_sha}"
   cert_pem: |
 $(echo "$cert_pem")
   key_pem: |
