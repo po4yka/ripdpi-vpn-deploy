@@ -2,7 +2,9 @@
 
 import asyncio
 import io
+import os
 from pathlib import Path
+import re
 import shutil
 import sys
 import tarfile
@@ -20,14 +22,63 @@ STEPS = [
     "audit-permissions",
 ]
 MARKER = "<redacted: secrets file path>"
+VALUE_MARKER = "<redacted: secret value>"
+# Shapes of values that secrets/schema.json holds. Each is anchored so that
+# commit hashes, digests, timestamps and IPv4 addresses stay readable.
+SECRET_VALUES = re.compile(
+    "|".join(
+        [
+            # Share links carry a client UUID, REALITY public key and shortId,
+            # a password, or a URL-encoded subscription URL.
+            # amneziawg:// carries a whole client configuration.
+            r"\b(?:vless|hysteria2|naive\+https|amneziawg|ripdpi|sing-box)://[^\s\"'<>]+",
+            # The token of the bare /sub/<token> subscription endpoint.
+            r"(?<=/sub/)[A-Za-z0-9_-]+",
+            # xray.clients[].uuid
+            r"(?<![0-9A-Za-z-])[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}(?![0-9A-Za-z-])",
+            # 32 random bytes hold both cases; long identifiers rarely do. An
+            # SSH host key fingerprint (SHA256:<43>) is evidence and stays.
+            # AmneziaWG private and public keys: 32 bytes in padded base64.
+            r"(?<![A-Za-z0-9+/])(?<!SHA256:)(?=[A-Za-z0-9+/]*[A-Z])"
+            r"(?=[A-Za-z0-9+/]*[a-z])[A-Za-z0-9+/]{43}=(?![A-Za-z0-9+/=])",
+            # xray.reality_private_key and subscription tokens: 32 bytes in
+            # unpadded base64url (`xray x25519`, secrets.token_urlsafe(32)).
+            r"(?<![A-Za-z0-9_-])(?<!SHA256:)(?=[A-Za-z0-9_-]*[A-Z])"
+            r"(?=[A-Za-z0-9_-]*[a-z])[A-Za-z0-9_-]{43}(?![A-Za-z0-9_=-])",
+            # observability_kuma_secrets.backup.age_identity
+            r"AGE-SECRET-KEY-1[0-9A-Z]{58}",
+        ]
+    )
+)
+
+
+def path_pattern(secrets_path):
+    """Match the secrets file and its runtime directory, as given and resolved.
+
+    A shell that joins `$TMPDIR/` (macOS ends it with a slash) prints a doubled
+    separator, and a resolved macOS path starts with /private.
+    """
+    spellings = []
+    directory = os.path.dirname(secrets_path)
+    # A relative directory such as "run" would match ordinary words.
+    for path in (secrets_path, directory if os.path.isabs(directory) else ""):
+        # realpath("") is the working directory; "/" would match every path.
+        for spelling in (path, os.path.realpath(path)) if path.strip("/") else ():
+            if spelling.strip("/") and spelling not in spellings:
+                spellings.append(spelling)
+    # The end boundary keeps /run/user/1000 from matching /run/user/10001.
+    return re.compile(
+        "|".join("/+".join(map(re.escape, s.split("/"))) + r"(?![0-9A-Za-z_-])" for s in spellings)
+    )
 
 
 def redact_secrets(text, resolved_secrets_path):
-    if resolved_secrets_path:
-        # Equivalent mutants: find(path, None) scans from 0.
+    if resolved_secrets_path and resolved_secrets_path.strip("/"):
+        pattern = path_pattern(resolved_secrets_path)
+        # Equivalent mutants: search(text, None) is a TypeError, not a scan from 1.
         offset = 0  # pragma: no mutate
-        while (start := text.find(resolved_secrets_path, offset)) >= 0:
-            end = start + len(resolved_secrets_path)
+        while match := pattern.search(text, offset):
+            start, end = match.span()
             line_start = text[:start].rfind("\n") + 1
             line_end = text.find("\n", end)
             # Equivalent mutants: line_end >= end > 0, so < 0, <= 0 and < 1 agree.
@@ -44,7 +95,7 @@ def redact_secrets(text, resolved_secrets_path):
             result.append(MARKER + ending)
         else:
             result.append(line)
-    return "".join(result)
+    return SECRET_VALUES.sub(VALUE_MARKER, "".join(result))
 
 
 def render_step_section(explain, stdout, stderr, failed):
