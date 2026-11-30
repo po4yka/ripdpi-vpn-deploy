@@ -203,9 +203,11 @@ def test_stopped_exact_client_times_out_and_watchdog_cleanup_kills_its_owner():
         source = (ROOT / 'ansible/roles/watchdog/templates/vpn-watchdog.sh.j2').read_text()
         # Execute the unchanged production cleanup and request functions against
         # the exact live QUIC client, not a process pretending to be a client.
+        # The production defaults keep the slice valid under set -u; an empty bulk URL keeps the zero-body canary.
+        defaults = source[source.index('# Loaded by systemd EnvironmentFile='):source.index('mkdir -p')]
         cleanup = source[source.index('cleanup_reality_client()'):source.index('# A stable private directory')]
         round_trip = source[source.index('socks_listener_ready()'):source.index('probe_reality_listeners()')]
-        script = 'set -euo pipefail\n' + cleanup + round_trip + '''
+        script = 'set -euo pipefail\n' + defaults + cleanup + round_trip + '''
 "$HYSTERIA_BIN" client -c "$CLIENT_CONFIG" >/dev/null 2>&1 &
 xray_probe_pid=$!
 owned_pid=$xray_probe_pid
