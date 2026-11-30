@@ -37,21 +37,32 @@ command-line and an environment origin.
 
 #### Scenario: Hostile spelling in a declared path
 
-- **WHEN** a caller passes `CLIENT='$(shell touch MARKER)'` to a declared client-emission goal whose program is a recording stub
-- **THEN** `MARKER` does not exist and the stub records the exact value
+- **WHEN** a caller passes `CLIENT='$(shell touch MARKER)'` to a client-emission goal whose program is a recording stub
+- **THEN** `MARKER` does not exist, and either the stub records the exact value or Make refuses the value under REQ-MAKE-INPUT-CHARSET before it starts the stub
 
 #### Scenario: Original variable left in the recipe environment
 
 - **WHEN** a goal copies a caller variable to a literal variable
 - **THEN** the original variable is not exported to any recipe, so the export cannot expand it
 
+### Requirement: REQ-MAKE-INPUT-CHARSET — Uniform literal-character refusal
+
+Every declared goal MUST refuse a declared input value that contains `$`, `'`,
+`"` or a backtick, whatever its origin. The check MUST read the value without a
+Make expansion, MUST run before the recipe, and MUST NOT print the value.
+
+#### Scenario: Quote in a declared input
+
+- **WHEN** a caller runs `make recovery ACTION=status RECOVERY_MANIFEST="/private/a'; touch MARKER"`
+- **THEN** Make exits non-zero, `MARKER` does not exist, and the target program is not started
+
 ### Requirement: REQ-MAKE-INPUT-CREDENTIALS — Credentials come only from the environment
 
-The `Makefile` MUST keep one list of credential variable names. A declared
-credentialed goal MUST refuse every listed name whose origin is not
-`environment` or `undefined`, and MUST pass an environment-origin credential to
-its program without a Make expansion. Adding a credential name to the list MUST
-apply the rule to every credentialed goal without another edit.
+Each credentialed goal MUST declare its own set of credential variable names.
+The goal MUST refuse every name in its set whose origin is not `environment` or
+`undefined`, and MUST pass an environment-origin credential to its program
+without a Make expansion. A credential name MUST NOT also be a declared input
+of any goal.
 
 #### Scenario: Credential on the command line
 
@@ -80,8 +91,9 @@ recursion channel.
 A credential-free unit test MUST derive the goal-group inventory from the
 `Makefile` and MUST fail when a goal group copies, exports or checks caller
 input outside the shared implementation, when a declaration and its goal group
-disagree, or when a credential origin check names a variable that is not on the
-shared list. The test MUST run in the existing unit-test CI lane.
+disagree, when a credential origin check names a variable outside the goal's
+credential set, or when a credential name is also a declared input. The test
+MUST run in the existing unit-test CI lane.
 
 #### Scenario: Hand-written boundary added
 
@@ -100,6 +112,17 @@ invocation that the existing tests exercise, and `vpnd` MUST keep passing its
 
 - **WHEN** `tests/unit/test_recovery_make.py` runs against the migrated `recovery` goal
 - **THEN** the stub receives the same argv as before the migration and the test passes unchanged
+
+### Requirement: REQ-MAKE-INPUT-MAKE-VERSION — GNU Make 4.x floor
+
+`mise.toml` MUST pin a GNU Make 4.x release. The `Makefile` MUST refuse to run
+any goal under a GNU Make whose major version is below 4, before it reads any
+caller variable, and the refusal MUST name the pinned toolchain as the fix.
+
+#### Scenario: Operator machine default Make
+
+- **WHEN** an operator runs `/usr/bin/make help` with GNU Make 3.81
+- **THEN** Make exits non-zero and the message names `mise install` and the mise-provided `make`
 
 ### Requirement: REQ-MAKE-INPUT-STEPWISE — Reversible migration steps
 

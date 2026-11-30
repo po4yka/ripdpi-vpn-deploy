@@ -156,14 +156,16 @@ with stub scripts and no `.fleet.mk`:
 CI runs the `tests/unit` Make tests on Ubuntu runners with GNU Make 4.x. Only
 the `vpnd` package lane has macOS runners, so the Make tests run on 3.81 only on
 operator machines. Make 4.x adds `--eval` in `MAKEFLAGS` and `.SHELLFLAGS`, which
-3.81 does not have; any design must hold on both.
+3.81 does not have. The owner set GNU Make 4.x through `mise.toml` as the floor
+(Q6), so the design targets 4.x only and refuses older Make.
 
 ## Goals / Non-Goals
 
 - Goal: one declaration per goal group that states what the goal accepts, and
   one shared implementation that applies the boundary from it.
-- Goal: uniform rules: one credential list, one origin filter, one set of
-  unexported Make control variables, one arity rule.
+- Goal: uniform rules: one credential origin rule applied to each goal's
+  declared credential set, one origin filter, one literal-character refusal,
+  one set of unexported Make control variables, one arity rule.
 - Goal: a drift test that makes a hand-written boundary fail CI.
 - Goal: close the confirmed export defect in four goal families.
 - Non-goal: replace the `Makefile` as the operator surface, or route operators
@@ -184,14 +186,20 @@ operator machines. Make 4.x adds `--eval` in `MAKEFLAGS` and `.SHELLFLAGS`, whic
 **Design A — Make stays the only boundary; one declaration table and one
 macro.** The top of the `Makefile` gets a declaration per goal group, for
 example `_CALLER_INPUTS.recovery := ACTION RECOVERY_MANIFEST RECOVERY_APPROVAL`,
-plus `_CALLER_CREDENTIALS :=` (one list) and `_CALLER_CONTROL := MAKEFLAGS
-MFLAGS MAKEFILES GNUMAKEFLAGS`. One `define caller_input_boundary` macro,
+plus `_CALLER_CREDENTIALS.<group> :=` for each credentialed group (Q3) and
+`_CALLER_CONTROL := MAKEFLAGS MFLAGS MAKEFILES GNUMAKEFLAGS`. One
+`define caller_input_boundary` macro,
 expanded with `$(eval $(call caller_input_boundary,<group>,<refusal label>))`,
 does the checks and the handoff in a fixed order: arity; refusal of every
-command-line or override-origin variable not in the declaration; refusal of
-every non-environment credential origin; in-place literal copy of every
-declared input (`override V := $(value V)`), so that a later `$(V)` reference
-in Make is also safe; `unexport` of the control variables; `MAKEOVERRIDES :=`.
+command-line or override-origin variable not in the declaration (Q2); refusal
+of every name in the group's credential set whose origin is not `environment`
+or `undefined`, which also catches a credential that `.fleet.mk` sets (`file`
+origin); refusal of a declared input value that contains `$`, `'`, `"` or a
+backtick, tested on `$(value V)` without expansion (Q4); in-place literal copy
+of every declared input (`override V := $(value V)`), so that a later `$(V)`
+reference in Make is also safe; `unexport` of the control variables;
+`MAKEOVERRIDES :=`. A version guard at the top of the `Makefile` refuses GNU
+Make older than 4.x (Q6) before any caller variable is read.
 The `ifeq ... else ifneq` chain stays, because it is what keeps the early goals
 away from `.fleet.mk`; each branch shrinks to the `$(eval ...)` line and its
 recipes. Groups after the include use a second entry point that keeps the
@@ -213,13 +221,14 @@ default-or-literal copy for variables whose defaults come from `.fleet.mk`.
   only", "must be literal values"); the macro takes the refusal label as an
   argument so the text stays the same.
 - Cannot guarantee: a recipe that a future author writes with `$(V)` for a
-  declared `V` still hands the literal text to the shell, which can parse
-  quotes and `$(...)` there. The in-place copy stops Make expansion, not shell
-  parsing; the drift test must also refuse `$(V)` in recipes of declared goals.
-  `$(eval $(call ...))` needs `$$` escaping inside the macro, which is easy to
-  get wrong; a mistake there affects every group at once, so the macro needs
-  its own tests on both Make versions. Grammar checks (enums, digests, paths)
-  stay in recipe `case` statements or in the target programs.
+  declared `V` still hands the literal text to the shell. The Q4 refusal stops
+  quotes, `$` and backticks, but not `;`, `&`, `|` or spaces; the in-place copy
+  stops Make expansion, not shell parsing. The drift test must also refuse
+  `$(V)` in recipes of declared goals. `$(eval $(call ...))` needs `$$`
+  escaping inside the macro, which is easy to get wrong; a mistake there
+  affects every group at once, so the macro needs its own tests with hostile
+  values. Grammar checks (enums, digests, paths) stay in recipe `case`
+  statements or in the target programs.
 
 **Design B — one Python entry point that the `Makefile` forwards to.** A
 declared goal's branch keeps a short generic Make stanza: arity; capture of
@@ -280,34 +289,40 @@ grammars stay where they are today, in the target programs, which already parse
 their argv. Design B can follow later per goal, only where a central grammar
 adds value.
 
-### Decisions for the owner
+### Owner decisions (recorded 2026-11-30)
 
-- **Q1 — Design.** Design A (recommended) or Design B?
-- **Q2 — Breaking refusal.** May every declared goal refuse undeclared
-  command-line variables, including the 24 blocks that accept any extra
-  assignment today? Each goal's accepted list is then fixed in its declaration
-  and reviewed in the step that migrates it.
-- **Q3 — Credential list.** One shared list, the union of today's lists
-  (15 names: five UpCloud names, `HCLOUD_TOKEN`, four Scaleway names,
-  `VULTR_API_KEY`, `TF_VAR_vultr_api_key`, `SOPS_AGE_KEY_FILE`,
-  `SOPS_AGE_KEY_CMD`, `TAILSCALE_AUTH_KEY`), applied to every credentialed goal?
-  Or per-goal subsets? `HOME` keeps its separate rule for staging lifecycle
-  goals.
-- **Q4 — `$`/quote refusal.** Apply it to every declared goal, or remove it once
-  every declared value stays literal? It protects recipes that still put
-  `$(V)` into shell text.
-- **Q5 — Export defect.** Fix `emit-incy`, `emit-incy-config`, `emit-qr` and the
-  observability operator goals now as a separate bug (recommended: it does not
-  need Q1-Q4, and the `Makefile` is free once the sibling change to it merges),
-  or as step 2 of this change?
-- **Q6 — Make version floor.** Keep GNU Make 3.81 (macOS default) as the floor,
-  or require GNU Make 4.x through `mise.toml`? 3.81 limits the macro (no
-  `undefine`, no `$(file)`), and CI does not run the Make tests on 3.81.
+- **Q1 — Design.** The owner left the choice to the proposal author: Design A,
+  for the reasons in the recommendation above.
+- **Q2 — Breaking refusal.** Accepted. Every declared goal refuses undeclared
+  command-line and override-origin variables, including the 24 blocks that
+  accept any extra assignment today. Each goal's accepted list is fixed in its
+  declaration and reviewed in the step that migrates it.
+- **Q3 — Credential sets.** Per goal. Each credentialed group declares
+  `_CALLER_CREDENTIALS.<group>` with only the names its programs use, taken
+  from today's 15 names (five UpCloud names, `HCLOUD_TOKEN`, four Scaleway
+  names, `VULTR_API_KEY`, `TF_VAR_vultr_api_key`, `SOPS_AGE_KEY_FILE`,
+  `SOPS_AGE_KEY_CMD`, `TAILSCALE_AUTH_KEY`). The macro applies one origin rule
+  to the set. A credential name must not also be a declared input of any goal;
+  the drift test enforces this. `HOME` keeps its separate rule for staging
+  lifecycle goals.
+- **Q4 — `$`/quote refusal.** Uniform. The macro refuses `$`, `'`, `"` and a
+  backtick in every declared input value of every group. An input that must
+  carry one of these characters moves to the environment or to a file path.
+- **Q5 — Export defect.** Fixed in this change, as step 2, before the macro
+  exists.
+- **Q6 — Make version floor.** GNU Make 4.x, pinned in `mise.toml`. The
+  `Makefile` refuses an older Make (`MAKE_VERSION` with a `default` origin and
+  a major version below 4) before it reads any caller variable. Operators run
+  `make` from a mise-activated shell or through `mise exec -- make`; the
+  `vpnd` runner and the tests resolve `make` from `PATH`, so they need the
+  same. CI Ubuntu runners already have 4.x.
 
 ## Contracts and ownership
 
-- `Makefile`: the declaration table, the macro and each migrated branch. A
-  sibling change edits the `Makefile` now; no step starts before it merges.
+- `Makefile`: the version guard, the declaration table, the macro and each
+  migrated branch. A sibling change edits the `Makefile` now; no step starts
+  before it merges.
+- `mise.toml`: the GNU Make 4.x pin (step 3).
 - `tests/unit/test_make_input_boundary.py` (new): the drift test, built from the
   Appendix B script, plus the macro tests.
 - Existing boundary tests (`tests/unit/test_recovery_make.py`,
@@ -320,22 +335,31 @@ adds value.
 - `scripts/CLAUDE.md` and `scripts/DESIGN-NOTES.md`: one note on the
   declaration and the macro, replacing per-goal boundary prose where it exists.
 - No Terraform root, Ansible role, cloud-init template, secrets schema,
-  `vpnd` code or CI workflow changes. `docs/reference/make-targets.md` changes
+  `vpnd` code or CI workflow changes. Documentation that tells operators to
+  install tools (`mise install`) gains the Make pin in step 3. `docs/reference/make-targets.md` changes
   only if a help line changes.
 
 ## Risks / Trade-offs
 
 - A macro error affects every migrated group → migrate one group per commit,
   keep its existing test unchanged, and test the macro itself with hostile
-  values on both Make versions.
+  values.
 - Q2 refusals break an operator command that passes an undeclared variable →
   each step lists the accepted inputs of its group in the commit message and in
   `docs/reference/make-targets.md` where the help text names them.
 - The drift test reads Make text with regular expressions and can miss an
   unusual spelling → it also asserts the expected group count, so an
   unrecognized block changes the count and fails.
-- The 3.81/4.x difference → the macro tests run in the unit lane on Ubuntu, and
-  the verification record keeps one operator-local 3.81 run per step.
+- The 4.x floor refuses every goal for an operator, hook or `vpnd` call that
+  resolves `/usr/bin/make` (3.81 on macOS) → the refusal names the fix
+  (`mise install`, then a mise-activated shell); step 3 checks that the
+  pre-commit hooks and `vpnd` resolve the pinned Make, and confirms that the
+  mise backend for GNU Make installs on the macOS operator machine before the
+  guard lands. If no mise backend installs it, step 3 stops and the owner
+  decides again.
+- The Q4 refusal can reject a value that a goal accepts today → each migration
+  step searches the group's callers (runbooks, `vpnd`, controllers, cron
+  entries) for such values and lists them in the commit message.
 
 ## Migration Plan
 
@@ -345,15 +369,15 @@ can be reverted alone.
 1. Add the drift test with the current inventory as a reviewed fixture (it
    documents today's differences and fails on any new hand-written block).
 2. Close the export defect in `emit-incy`, `emit-incy-config`, `emit-qr` and the
-   observability operator goals, with marker regression tests (or drop this
-   step if Q5 moves it to a separate bug).
-3. Add the declaration table and the macro, and migrate `recovery` first: it is
-   in the early chain, has three inputs, one program and an existing test
+   observability operator goals, with marker regression tests (Q5).
+3. Pin GNU Make 4.x in `mise.toml` and add the version guard (Q6), then add the
+   declaration table and the macro, and migrate `recovery` first: it is in the
+   early chain, has three inputs, one program and an existing test
    (`tests/unit/test_recovery_make.py`), and today accepts undeclared
    command-line variables, so it also proves the Q2 refusal.
 4. Migrate the other early-chain groups, one per commit.
-5. Replace the three credential lists and the single-name checks with the
-   shared list (Q3).
+5. Replace the three credential lists and the single-name checks with a
+   per-goal credential set for each credentialed group (Q3).
 6. Migrate the groups after the `.fleet.mk` include with the default-or-literal
    entry point, one per commit, merging the split blocks of each goal.
 7. Shrink the drift fixture to the declaration only and update the notes.

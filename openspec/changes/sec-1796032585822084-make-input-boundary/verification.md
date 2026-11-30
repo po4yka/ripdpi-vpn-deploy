@@ -20,8 +20,8 @@ artifact_evidence: null
 
 # Verification
 
-Planning only. No execution step has started; every row below is pending
-until the owner answers the decisions in design.md and the mapped step runs.
+Planning only. The owner's decisions are recorded in design.md. No execution
+step has started; every row below is pending until the mapped step runs.
 
 ## Requirement evidence
 
@@ -29,6 +29,8 @@ until the owner answers the decisions in design.md and the mapped step runs.
 |---|---|---|---|
 | REQ-MAKE-INPUT-DECLARED | SEC-1796034664983261 | `tests/unit/test_make_input_boundary.py` refusal cases for undeclared variables and a second goal; `tests/unit/test_recovery_make.py` | pending |
 | REQ-MAKE-INPUT-LITERAL | SEC-1796034256423062 | Marker regression tests for `emit-incy`, `emit-incy-config`, `emit-qr` and an observability operator goal | pending |
+| REQ-MAKE-INPUT-CHARSET | SEC-1796034664983261 | Quote, `$` and backtick refusal cases for the migrated `recovery` goal in `tests/unit/test_make_input_boundary.py` | pending |
+| REQ-MAKE-INPUT-MAKE-VERSION | SEC-1796034664983261 | `mise.toml` pin; version guard refusal case in `tests/unit/test_make_input_boundary.py` | pending |
 | REQ-MAKE-INPUT-CREDENTIALS | SEC-1796035118568952 | Command-line and ambient credential cases for every credentialed goal in `tests/unit/test_make_input_boundary.py` | pending |
 | REQ-MAKE-INPUT-CONTROL | SEC-1796034664983261 | Recording stub environment check for a migrated goal | pending |
 | REQ-MAKE-INPUT-DRIFT | SEC-1796033889648385 | `tests/unit/test_make_input_boundary.py` fails on an added hand-written block | pending |
