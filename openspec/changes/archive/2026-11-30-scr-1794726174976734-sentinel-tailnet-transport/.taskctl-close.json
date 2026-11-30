@@ -1,0 +1,11 @@
+{
+  "change": "scr-1794726174976734-sentinel-tailnet-transport",
+  "evidence_summary": "Archive-ready verification passed for exact source da6fb86d0e85b9bd99bb7b8c6ab17ad4409cf3fe: local, remote_ci, dry_run, live and artifact passed, staging and client not applicable; main CI and the recorded node deploy passed at that source.",
+  "execution_sha256": "231f440e4aa8137684a77f76a8bc37dc1687efe60bc3acc52795393f657d782f",
+  "issue_sha256": "57e2b8dc3608c3b296adef05c8c7e2bd86661682b8485eb412ed920a4d790fa7",
+  "outcome": "done",
+  "prepared_at": "2026-11-30T10:15:29Z",
+  "reason": "All acceptance criteria and required evidence passed.",
+  "schema": 1,
+  "task_id": "SCR-1794726174976734"
+}
