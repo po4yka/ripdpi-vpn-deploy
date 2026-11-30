@@ -637,6 +637,26 @@ def test_dirty_source_cannot_be_hidden_by_ambient_git_routing(workspace):
     assert calls(workspace) == []
 
 
+@pytest.mark.parametrize("dirty", [False, True])
+def test_dry_run_marks_an_uncommitted_source_identity(workspace, dirty):
+    recorder = Path(workspace["env"]["PATH"].split(os.pathsep)[0]) / "ansible-playbook"
+    recorder.write_text(recorder.read_text().replace("sys.exit(0)", f"""
+with pathlib.Path({str(workspace['calls'])!r}).open('a') as stream:
+    stream.write(json.dumps({{'program': 'identity', 'dirty': os.environ.get('DEPLOY_SOURCE_DIRTY'),
+                            'revision': os.environ.get('DEPLOY_SOURCE_REVISION')}}) + '\\n')
+sys.exit(0)
+"""))
+    if dirty:
+        (workspace["root"] / "ansible/playbooks/uncommitted.yml").write_text("- hosts: vpn\n")
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=workspace["root"], env=workspace["env"],
+                          text=True, capture_output=True, check=True).stdout.strip()
+    result = invoke(workspace, limit="node-one")
+    assert result.returncode == 0, result.stderr
+    assert [entry for entry in calls(workspace) if entry["program"] == "identity"] == [
+        {"program": "identity", "dirty": "1" if dirty else None, "revision": head}]
+    assert ("dry-run uses uncommitted sources" in result.stderr) is dirty
+
+
 def test_unchanged_selector_is_called_once_for_the_resolved_union(workspace):
     binary = Path(workspace["env"]["PATH"].split(os.pathsep)[0])
     record = workspace["root"].parent / "selector.jsonl"
@@ -1298,16 +1318,17 @@ def commit_fixture(workspace):
         capture_output=True, check=True).stdout.strip()
 
 
-@pytest.mark.parametrize("dirty_source", [False, True])
-def test_deploy_freezes_inventory_and_rechecks_source_before_convergence(workspace, dirty_source):
+@pytest.mark.parametrize("source_change", [None, "before-site", "during-site"])
+def test_deploy_freezes_inventory_and_rechecks_source_around_convergence(workspace, source_change):
     binary = Path(workspace["env"]["PATH"].split(os.pathsep)[0])
     # Source and inventory mutation happens at the first actual SSH boundary,
     # after the controller must have finished all local validation.
     ssh = binary / "ssh"
     program = ssh.read_text()
     change = workspace["root"] / "changed.txt"
+    dirty = f"pathlib.Path({str(change)!r}).write_text('source became dirty')\n"
     injected = (f"pathlib.Path({str(workspace['inventory'])!r}).write_text('[vpn]\\ninjected\\n')\n"
-                + (f"pathlib.Path({str(change)!r}).write_text('source became dirty')\n" if dirty_source else ""))
+                + (dirty if source_change == "before-site" else ""))
     ssh.write_text(program.replace("sys.exit(0)", injected + "sys.exit(0)"))
     recorder = binary / "ansible-playbook"
     program = recorder.read_text()
@@ -1319,13 +1340,19 @@ document = json.loads(pathlib.Path(sys.argv[1]).read_text())
 with pathlib.Path({str(workspace['calls'])!r}).open('a') as stream:
     stream.write(json.dumps({{'program': 'snapshot', 'inventory': str(inventory),
                             'bytes': inventory.read_text(), 'play': document[-1]['import_playbook']}}) + '\\n')
-sys.exit(0)
+{dirty if source_change == "during-site" else ""}sys.exit(0)
 """))
     result = invoke(workspace, target="deploy", limit="node-one")
     observed = calls(workspace)
-    if dirty_source:
+    if source_change == "before-site":
         assert result.returncode != 0 and "clean source required" in result.stderr
         assert not any(entry["program"] in ("ansible-playbook", "audit-log.sh") for entry in observed)
+    elif source_change == "during-site":
+        assert result.returncode != 0
+        assert "node converged from sources that changed during the run" in result.stderr
+        snapshots = [entry for entry in observed if entry["program"] == "snapshot"]
+        assert [Path(entry["play"]).stem for entry in snapshots] == ["site"]
+        assert not any(entry["program"] == "audit-log.sh" for entry in observed)
     else:
         assert result.returncode == 0, result.stderr
         snapshots = [entry for entry in observed if entry["program"] == "snapshot"]
