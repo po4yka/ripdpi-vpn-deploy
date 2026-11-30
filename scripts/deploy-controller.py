@@ -517,10 +517,17 @@ def require_recovery_foundation(command, generation, environment):
 
 
 def source_identity(root, environment, *, require_clean):
-    if require_clean and checked(["git", "-C", str(root), "status", "--porcelain", "--untracked-files=normal"],
-                                 environment=environment, cwd=root, capture=True).strip():
+    """Return the committed source identity; a dirty tree refuses or carries a marker.
+
+    The revision and digest describe HEAD only. Ansible reads the working tree,
+    so a dirty tree adds DEPLOY_SOURCE_DIRTY and the identity no longer equals
+    any clean identity.
+    """
+    dirty = checked(["git", "-C", str(root), "status", "--porcelain", "--untracked-files=normal"],
+                    environment=environment, cwd=root, capture=True).strip()
+    if dirty and require_clean:
         raise DeployError("clean source required")
-    result = {}
+    result = {"DEPLOY_SOURCE_DIRTY": "1"} if dirty else {}
     for name, flag, size in (("DEPLOY_SOURCE_REVISION", "--revision", 40),
                              ("DEPLOYABLE_SOURCE_DIGEST", "--digest", 64)):
         value = checked([str(root / "scripts/deploy-source-identity.sh"), flag],
@@ -922,6 +929,9 @@ def controller(mode):
         directory, sockets = Path(temporary).resolve(), Path(control).resolve()
         environment = execution_environment(root, directory)
         identity = source_identity(root, environment, require_clean=mode == "deploy")
+        if "DEPLOY_SOURCE_DIRTY" in identity:
+            print("warning: dry-run uses uncommitted sources; the source identity names HEAD only",
+                  file=sys.stderr)
         environment.update(identity)
         validate_discovery_paths(root)
         hosts, memberships, metadata, _inventory, _rows, _global_lines = inventory_selection(
@@ -999,7 +1009,7 @@ def controller(mode):
             from ci_deployment import confirmed_sources
             from tailnet_management import Refusal
             try:
-                if len(hosts) != 1:
+                if len(hosts) != 1 or "DEPLOY_SOURCE_DIRTY" in identity:
                     raise ValueError
                 handoff_raw, handoff_fence = read_fenced_input(
                     os.environ["DEPLOY_CI_TAILNET_HANDOFF"], private=True, exact_mode=0o600, limit=65536)
@@ -1088,6 +1098,11 @@ def controller(mode):
                 with (deployment_silence.coverage_silence(metadata[host["name"]].get("observability_node_id"))
                       if mode == "deploy" else nullcontext()):
                     checked(site, environment=checked_environment, cwd=directory, timeout=7200, stream=True)
+                    # Ansible reads roles and templates lazily during the run. Recheck
+                    # before any promotion, drift proof or audit binds this identity;
+                    # the converged node is reported, not rolled back.
+                    if mode == "deploy" and source_identity(root, environment, require_clean=False) != identity:
+                        raise DeployError("node converged from sources that changed during the run")
                     if transaction["ssh_transaction_local_promotion"]:
                         finish_local_promotion(local_request, transaction, host["name"], arguments[1], known_hosts,
                                                environment, root)
