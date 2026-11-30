@@ -41,9 +41,15 @@ The same probe against `emit-xray`, which unexports the original, does not.
   program. One shared implementation applies the boundary from the declaration.
 - BREAKING (operator command line): a declared goal refuses every command-line
   variable that its declaration does not list. Today 24 blocks that copy
-  caller input accept any extra assignment. The owner decides the exact lists (design.md, Q2).
-- Credential variables come from one shared list. A credentialed goal refuses a
-  non-environment origin for every name on the list.
+  caller input accept any extra assignment. Each migration step fixes and
+  reviews the list of its group (design.md, Q2).
+- Each credentialed goal declares its own credential set. The shared
+  implementation refuses a non-environment origin for every name in the set
+  (Q3).
+- BREAKING (operator command line): every declared input refuses a value that
+  contains `$`, `'`, `"` or a backtick, in every group (Q4).
+- BREAKING (operator machine): the `Makefile` requires GNU Make 4.x, pinned in
+  `mise.toml`, and refuses the macOS default GNU Make 3.81 (Q6).
 - Every declared goal unexports the same Make control variables and clears
   `MAKEOVERRIDES`.
 - A credential-free unit test derives the goal-group inventory from the
@@ -55,8 +61,9 @@ The same probe against `emit-xray`, which unexports the original, does not.
   `docs/reference/make-targets.md`, `vpnd` Make argument words and CI callers
   stay as they are; valid invocations give the target scripts the same argv.
 
-This change is a proposal. Design.md compares two designs and lists the
-decisions that the owner must make before any step in tasks.md starts.
+Design.md compares two designs and records the owner's decisions: Design A
+(a Make macro and one declaration per goal group), and the export fix as
+step 2 of this change (Q5).
 
 ## Capabilities
 
@@ -81,9 +88,10 @@ decisions that the owner must make before any step in tasks.md starts.
   (`scripts/device_lifecycle_io.py`, `scripts/device_migration_io.py`,
   `scripts/recovery_runtime.py`, `scripts/fleet-maintenance.py`,
   `scripts/ci-real-deploy.py`), and CI jobs that run credential-free goals.
-- Make versions: the macOS operator machine runs GNU Make 3.81; CI runs the
-  `tests/unit` Make tests on Ubuntu only. The shared implementation must work on
-  both, and 3.81 coverage comes from operator-local runs.
+- Make versions: the macOS operator machine runs GNU Make 3.81 by default; CI
+  runs the `tests/unit` Make tests on Ubuntu with GNU Make 4.x. The change pins
+  GNU Make 4.x in `mise.toml`, and operators, hooks and `vpnd` must resolve
+  that Make from `PATH`.
 - Related work: `SCR-1792057680449496` (backlog) covers the exact-node verbs'
   remaining expanded variables; the declaration in this change is the place
   where that task's inputs would be listed.
