@@ -105,6 +105,8 @@ def test_signing_key_install_is_bound_to_the_pin(tmp_path, check_mode, installed
     if installed is not None:
         # Newer than the upstream Last-Modified: a conditional request alone gets 304 and never refreshes.
         keyring.write_bytes(installed)
+        # The task's mode; under another umask get_url reports an attribute change.
+        keyring.chmod(0o644)
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(served))
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
