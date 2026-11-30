@@ -148,7 +148,7 @@ def test_vpn_reads_resolve_to_all_yml_for_hosts_whose_profile_omits_the_key():
         for path in sorted((ROOT / "ansible/group_vars").glob("vpn-*.yml"))
     }
     assert profiles
-    environment = Environment(extensions=["jinja2.ext.do", "jinja2.ext.loopcontrols"])
+    environment = Environment(extensions=["jinja2.ext.do", "jinja2.ext.loopcontrols"], autoescape=True)
 
     failures = []
     reads = 0
