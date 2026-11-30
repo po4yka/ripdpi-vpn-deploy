@@ -46,7 +46,7 @@ async def run(ctx, args):
     # Before `make apply` can create a server that `make deploy` then refuses.
     require_deploy_inputs(ctx)
     print(
-        "Deploy wizard\nBundles: validate → decrypt → plan → apply → inventory → wait → preflight → site → verify.",
+        "Deploy wizard for an enrolled node\nBundles: validate → decrypt → plan → apply → inventory → wait → preflight → site → verify.",
         file=sys.stderr,
     )
     render_summary("Deploy plan", build_plan_summary(ctx, args))

@@ -46,7 +46,8 @@ def require_deploy_inputs(ctx, names=DEPLOY_INPUTS):
         raise RuntimeError(
             f"refusing to start: export {', '.join(missing)} as the path of an existing "
             "private file — the deploy controller needs it and would refuse after earlier "
-            "steps had run; see docs/how-to/deploy.md"
+            "steps had run; see docs/how-to/deploy.md. A fresh node needs provisioning "
+            "and enrollment first: docs/tutorials/quickstart.md"
         )
 
 

@@ -5,7 +5,7 @@ complete -c vpnd -n __fish_use_subcommand -l root -r -d 'Override repository roo
 complete -c vpnd -n __fish_use_subcommand -l env -s e -r -d 'Target environment (VPN_ENV; default: prod).'
 complete -c vpnd -n __fish_use_subcommand -l provider -s p -r -d 'Cloud provider Terraform root (VPN_PROVIDER; default: upcloud).'
 complete -c vpnd -n __fish_use_subcommand -l version -s V -d 'show program'"'"'s version number and exit'
-complete -c vpnd -n __fish_use_subcommand -a deploy -d 'Interactive deploy wizard.'
+complete -c vpnd -n __fish_use_subcommand -a deploy -d 'Interactive deploy wizard for an enrolled node.'
 complete -c vpnd -n __fish_use_subcommand -a reconverge -d 'Idempotent re-deploy against existing hosts.'
 complete -c vpnd -n __fish_use_subcommand -a share -d 'Bundled recipient handoff (URL, QR, sing-box and app cards).'
 complete -c vpnd -n __fish_use_subcommand -a doctor -d 'Diagnostic bundle.'
