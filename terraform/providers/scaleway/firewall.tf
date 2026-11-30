@@ -4,6 +4,9 @@ locals {
     v6 = "::/0"
   }
 
+  # The provider accepts only the canonical network form; canonical input is unchanged.
+  ssh_cidrs = toset([for cidr in var.allowed_ssh_cidrs : "${cidrhost(cidr, 0)}/${split("/", cidr)[1]}"])
+
   provider_public_listener_rules = {
     for item in setproduct(keys(local.public_networks), values(local.public_listener_rules)) :
     "${item[0]}-${item[1].protocol}-${coalesce(try(tostring(item[1].port), null), try(item[1].port_range, null))}" => {
@@ -26,7 +29,7 @@ resource "scaleway_instance_security_group" "vpn" {
   tags                    = local.base_tags
 
   dynamic "inbound_rule" {
-    for_each = toset(var.allowed_ssh_cidrs)
+    for_each = local.ssh_cidrs
     content {
       action   = "accept"
       protocol = "TCP"
