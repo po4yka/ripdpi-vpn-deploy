@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import fcntl
 import os
+import shutil
 import stat
 import subprocess
 import time
@@ -296,3 +297,82 @@ def test_promotion_rejects_changed_binding(
     assert result.returncode != 0
     assert "binding changed" in result.stderr
     assert not blue_green_log.exists()
+
+
+def _legacy_watcher(tmp_path: Path) -> tuple[Path, dict[str, str], Path]:
+    """Copy the watcher beside a fake state reader; a fake curl records each alert."""
+    scripts = tmp_path / "repo" / "scripts"
+    scripts.mkdir(parents=True)
+    for name in ("warm-spare-watcher.sh", "private-operator-lock.py", "ntfy-curl-config.sh"):
+        shutil.copy(REPO_ROOT / "scripts" / name, scripts / name)
+    _exe(
+        scripts / "terraform-env.sh",
+        "#!/usr/bin/env bash\n"
+        'if [[ -n "${FAKE_STATE_ERROR:-}" ]]; then echo "$FAKE_STATE_ERROR" >&2; exit 1; fi\n'
+        "printf '%s' \"$FAKE_SERVICE_IPV4\"\n",
+    )
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    alerts = tmp_path / "alerts.log"
+    _exe(
+        fake_bin / "curl",
+        "#!/usr/bin/env bash\ncat >/dev/null\nprintf '%s\\n' \"$*\" >> \"$ALERT_LOG\"\n"
+        'exit "${FAKE_CURL_STATUS:-0}"\n',
+    )
+    env = {key: value for key, value in os.environ.items() if key not in ("LIVENESS_CONFIG", "ENV")}
+    env.update(
+        {
+            "PATH": f"{fake_bin}{os.pathsep}{env['PATH']}",
+            "VPN_SPARE_STATE_DIR": str(tmp_path / "state"),
+            "PROVIDER": "upcloud",
+            "BLUE_ENV": "prod",
+            "NTFY_URL": "https://notify.invalid",
+            "NTFY_TOPIC": "synthetic-topic",
+            "ALERT_LOG": str(alerts),
+            "FAKE_SERVICE_IPV4": "127.0.0.1",
+        }
+    )
+    return scripts / "warm-spare-watcher.sh", env, alerts
+
+
+@pytest.mark.parametrize(
+    ("failure", "logged"),
+    [
+        ({"FAKE_STATE_ERROR": "synthetic backend refusal"}, "synthetic backend refusal"),
+        ({"FAKE_SERVICE_IPV4": ""}, "no IPv4 service address"),
+    ],
+    ids=["read-fails", "no-address"],
+)
+def test_failed_state_read_fails_the_run_and_alerts_once_per_episode(
+    tmp_path: Path, failure: dict[str, str], logged: str
+) -> None:
+    watcher, env, alerts = _legacy_watcher(tmp_path)
+    failing = {**env, **failure}
+
+    first = _run(watcher, failing)
+    second = _run(watcher, failing)
+
+    assert first.returncode != 0 and second.returncode != 0
+    assert logged in first.stderr
+    assert len(alerts.read_text().splitlines()) == 1
+    assert "Title: warm-spare: monitoring degraded upcloud:prod" in alerts.read_text()
+    # A failed read is no reachability verdict.
+    assert not (tmp_path / "state" / "blue-failed-streak").exists()
+
+    recovered = _run(watcher, env)
+    next_episode = _run(watcher, failing)
+
+    assert recovered.returncode == 0, recovered.stderr
+    assert next_episode.returncode != 0
+    assert len(alerts.read_text().splitlines()) == 2
+
+
+def test_undelivered_state_read_alert_is_sent_again(tmp_path: Path) -> None:
+    watcher, env, alerts = _legacy_watcher(tmp_path)
+    env["FAKE_STATE_ERROR"] = "synthetic backend refusal"
+
+    _run(watcher, {**env, "FAKE_CURL_STATUS": "22"})
+    _run(watcher, env)
+    _run(watcher, env)
+
+    assert len(alerts.read_text().splitlines()) == 2
