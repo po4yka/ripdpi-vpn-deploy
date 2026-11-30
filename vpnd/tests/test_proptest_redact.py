@@ -1,4 +1,6 @@
+import os
 from hypothesis import example, given, settings, strategies as st
+import pytest
 from vpnd.commands.doctor import redact_secrets
 
 ascii_text = st.text(alphabet=st.characters(min_codepoint=32, max_codepoint=126), max_size=40)
@@ -34,6 +36,38 @@ def test_redact_masks_any_historical_default_path(prefix, env, suffix):
 # Rust test: vpnd/tests/proptest_redact.rs::redact_masks_resolved_non_tmp_paths
 def test_redact_masks_resolved_non_tmp_paths(prefix, resolved, suffix):
     assert redact_secrets(prefix + resolved + suffix, resolved) == "<redacted: secrets file path>"
+
+
+@pytest.fixture(scope="module")
+def linked_runtime(tmp_path_factory):
+    """A runtime directory reached through a symlink, as macOS /var reaches /private/var."""
+    base = tmp_path_factory.mktemp("darwin")
+    (base / "private/var/folders/ab/T/vpn-provision-501").mkdir(parents=True)
+    (base / "var").symlink_to(base / "private/var")
+    return str(base / "var/folders/ab/T/vpn-provision-501")
+
+
+@settings(max_examples=128)
+@given(
+    ascii_text,
+    st.from_regex(r"[a-z][a-z0-9-]{0,15}", fullmatch=True),
+    st.sampled_from(["configured", "resolved", "doubled", "runtime"]),
+    ascii_text,
+)
+def test_redact_masks_every_macos_runtime_spelling(linked_runtime, prefix, env, spelling, suffix):
+    name = f"/vpn-{env}.secrets.yaml"
+    head, tail = os.path.split(linked_runtime)
+    printed = {
+        "configured": linked_runtime + name,
+        "resolved": os.path.realpath(linked_runtime) + name,
+        # A shell that joins "$TMPDIR/" (with its trailing slash) and the directory name.
+        "doubled": head + "//" + tail + name,
+        # A decrypt temporary file beside the plaintext.
+        "runtime": linked_runtime + f"/.vpn-{env}.secrets.tmp",
+    }[spelling]
+    assert redact_secrets(prefix + printed + suffix, linked_runtime + name) == (
+        "<redacted: secrets file path>"
+    )
 
 
 # Original proptest seeds aed5d54c835bc73723993ccb8c74718eab32fde0570748a14a1f3501922a97f3
