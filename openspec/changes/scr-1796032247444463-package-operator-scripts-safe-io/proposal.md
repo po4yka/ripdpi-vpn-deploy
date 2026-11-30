@@ -9,7 +9,8 @@ Task ID: `SCR-1796032247444463`
 136 Python files have hyphens in their names, so another module cannot import
 them by name. Three names exist in both spellings (`operator-kit.py` and
 `operator_kit.py`, `device-lifecycle.py` and `device_lifecycle.py`,
-`device-migration.py` and `device_migration.py`). There is no package marker
+`device-migration.py` and `device_migration.py`); two of the pairs are a
+deliberate wrapper and library convention. There is no package marker
 and no packaging.
 
 Code that is shared is copied instead of imported:
@@ -31,12 +32,14 @@ from an accident. `design.md` gives the measurement scripts and the verdict for
 each difference; `inventory.md` classifies every file in `scripts/`.
 
 This change is a plan. It moves, renames and edits no script, role file or
-test. The layout needs an owner decision first (see the questions in
-`design.md`), and seven other changes edit files under `scripts/` now.
+test. The owner delegated the open questions; `design.md` records the
+decisions. Other open changes edit files under `scripts/` now, so each step
+waits for the changes that share its files.
 
 ## What Changes
 
-- Add one Python package directory under `scripts/` for operator libraries.
+- Add one Python package directory, `scripts/opslib/`, for the shared
+  primitives and new operator library code.
   Every entry-point path stays the same: no Makefile recipe, workflow, cron
   line, document, skill, role or `vpnd` call changes its path.
 - Add one shared safe-I/O module in that package: a private atomic write with
@@ -46,9 +49,9 @@ test. The layout needs an owner decision first (see the questions in
 - Move the copies in operator scripts to the shared module, one small group per
   step, each with its own test.
 - Add one shared test helper that loads a hyphenated entry point by path, and
-  move test loaders to it in batches.
-- Optionally move the 47 existing pure libraries into the package, one subsystem
-  per step, after the owner approves it.
+  move three tests to it; other tests move when they change for another
+  reason.
+- The 47 existing pure libraries stay where they are.
 - Node-deployed role files keep their own helpers in this change.
 
 No step is BREAKING for an operator: entry-point paths, Make targets, command
