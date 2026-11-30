@@ -443,6 +443,8 @@ def test_listener_contract_pre_tasks_run_during_tagged_deploys() -> None:
         ("world-allowlist", "holds a /0 entry"),
         ("research", "RESEARCH-tier role(s)"),
         ("exception", "EXCEPTION-tier role(s)"),
+        ("string-research-toggle", "non-boolean vpn toggle(s) ['enable_split_hop_egress']"),
+        ("integer-toggle", "non-boolean vpn toggle(s) ['enable_snell']"),
         ("standard", None),
         ("approved-research", None),
     ],
@@ -458,6 +460,7 @@ def test_tagged_convergence_executes_source_preflight_guards(
         "Ensure VPN_SECRETS_FILE was provided",
         "Ensure the SSH management-path allowlist is populated",
         "Load role tier manifest",
+        "Guard — vpn.enable_* toggles are booleans",
         "Guard — block RESEARCH-tier roles in a family deploy",
         "Guard — block unapproved EXCEPTION-tier roles",
     }
@@ -479,6 +482,10 @@ def test_tagged_convergence_executes_source_preflight_guards(
         variables["allow_research_roles"] = ["split-hop-egress"]
     if case == "exception":
         variables["vpn"]["enable_cascade_ingress"] = True
+    if case == "string-research-toggle":
+        variables["vpn"]["enable_split_hop_egress"] = "true"
+    if case == "integer-toggle":
+        variables["vpn"]["enable_snell"] = 1
     play = {
         "name": "Exercise tagged source guards without deploying roles",
         "hosts": "localhost",

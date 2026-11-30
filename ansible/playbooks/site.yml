@@ -92,6 +92,25 @@
       ansible.builtin.include_vars:
         file: "{{ playbook_dir }}/../role-tiers.yml"
 
+    # The tier guards count only `true`, but role selectors read plain
+    # truthiness, so a quoted "true" (or even "false") would converge a gated
+    # role unseen. Refuse every non-boolean toggle before either reading.
+    - name: Guard — vpn.enable_* toggles are booleans
+      tags: [always]
+      vars:
+        _non_boolean_toggles: >-
+          {{ vpn | default({}) | dict2items
+             | selectattr('key', 'match', 'enable_')
+             | rejectattr('value', 'boolean')
+             | map(attribute='key') | sort }}
+      ansible.builtin.assert:
+        that:
+          - _non_boolean_toggles | length == 0
+        fail_msg: >-
+          Refusing to deploy: non-boolean vpn toggle(s) {{ _non_boolean_toggles }}.
+          Each vpn.enable_* value must be an unquoted YAML true or false, not a
+          string or a number.
+
     - name: Guard — block RESEARCH-tier roles in a family deploy
       tags: [always]
       vars:
