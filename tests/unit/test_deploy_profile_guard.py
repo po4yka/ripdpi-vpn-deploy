@@ -12,6 +12,7 @@ from pathlib import Path
 import re
 
 from jinja2 import Environment, StrictUndefined
+import pytest
 import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -392,6 +393,22 @@ def test_unknown_toggle_fails(tmp_path):
     })
     findings = guard.check(root)
     assert any("enable_quantum_tunnel" in f for f in findings)
+
+
+@pytest.mark.parametrize("rel, value, expected", [
+    ("group_vars/all.yml", "true",
+     "group_vars/all.yml: enable toggle 'enable_split_hop_egress' is 'true', not a YAML boolean (true/false)"),
+    ("group_vars/vpn-lab.yml", "false",
+     "group_vars/vpn-lab.yml: enable toggle 'enable_split_hop_egress' is 'false', not a YAML boolean (true/false)"),
+    ("host_vars/node-b.yml", 1,
+     "host_vars/node-b.yml: enable toggle 'enable_split_hop_egress' is 1, not a YAML boolean (true/false)"),
+])
+def test_non_boolean_toggle_fails(tmp_path, rel, value, expected):
+    # Role selectors read truthiness, so these shapes would converge the role.
+    root = _make_repo(tmp_path, extra={
+        rel: {"vpn": {**ALL_OFF, "enable_split_hop_egress": value}},
+    })
+    assert expected in guard.check(root)
 
 
 def test_invalid_tier_value_fails(tmp_path):

@@ -157,6 +157,9 @@ explicit node; it never activates a migration or imports baseline handlers.
 
 **Roles are feature-toggleable** — `group_vars/all.yml` carries `vpn.enable_*`
 booleans. Disabling a profile is a config change, not a code change.
+Role selectors read plain truthiness while the tier guards count only `true`, so
+`site.yml` pre_tasks and `scripts/check-deploy-profile.py` refuse a quoted or
+numeric toggle before either reads it.
 Observability uses `observability_contract.enabled_environments` for inventory
 and secret validation; only `staging` is currently allowed. This is separate
 from runtime role enablement and must not silently enable production.
