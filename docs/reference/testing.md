@@ -229,7 +229,7 @@ For a PR, use `gh pr view <number> --json headRefOid,headRefName` to identify it
 | scheduled daily 06:17 UTC or manual dispatch | **daily-security** scans dependencies and pinned images, retains attempt-bound SARIF and notifies the owner on changed findings or failure. A complete clean run closes the issue. |
 | scheduled Monday 08:00 UTC | **mutmut** (`.github/workflows/mutants.yml`) — full baseline and configured mutations; verified survivors create a tracking issue, technical failures fail the workflow |
 
-| scheduled Monday 12:00 UTC | **drift-since-tag --repo-only** (`.github/workflows/drift.yml`) — repository-level drift detection; opens/updates a rolling issue | | scheduled Monday 10:23 UTC | **AmneziaWG arm64 floor watch** (`.github/workflows/amneziawg-arm64-floor.yml`) — flags issue-state or release-note fix claims for physical revalidation; never relaxes guards | | weekly weekend | **Renovate** opens dependency-update PRs for supported managers, including grouped Terraform providers and Python tooling/runtime dependencies, GitHub Actions digest pins, and Hysteria Realm / Snell sing-box pins via regex managers. | | `make smoke-test` | end-to-end real-traffic dial through every enabled profile | | `make check-killswitch BUNDLE=…` | per-client validation of emitted sing-box bundle (5 rules: auto_route, strict_route, sniff, final ≠ direct, DNS detour ≠ direct, no IPv6-only outbound) |
+| scheduled Monday 12:00 UTC | **drift-since-tag --repo-only** (`.github/workflows/drift.yml`) — repository-level drift detection; opens/updates a rolling issue | | scheduled Monday 10:23 UTC | **AmneziaWG arm64 floor watch** (`.github/workflows/amneziawg-arm64-floor.yml`) — flags issue-state or release-note fix claims for physical revalidation; never relaxes guards | | scheduled Monday 09:00 UTC | **Dependabot** (`.github/dependabot.yml`) opens grouped dependency-update PRs for GitHub Actions SHA pins, OpenTofu providers, Python tooling and vpnd runtime, npm task tooling and Go helper modules. | | `make smoke-test` | end-to-end real-traffic dial through every enabled profile | | `make check-killswitch BUNDLE=…` | per-client validation of emitted sing-box bundle (5 rules: auto_route, strict_route, sniff, final ≠ direct, DNS detour ≠ direct, no IPv6-only outbound) |
 
 The repository-safe record of the last observed production deployment is [the deployment snapshot](deployment-status.md). It distinguishes provider-live Terraform refresh, configuration-to-state comparison, Ansible convergence, host verification and authenticated client-path evidence. The current snapshot records hosted Linux CI separately from local Mac tool and environment failures. A successful live deploy does not turn a failed local check into a pass.
 
@@ -259,32 +259,33 @@ The current native runtime suite completed all 138 tests in about 17 minutes. Se
 
 ## Dependency updates
 
-The [daily security workflow](../../.github/SECURITY.md#daily-dependency-and-image-checks) checks new advisories in unchanged inputs. It does not update dependencies, rebuild images or apply host changes. Renovate updates and operator deployment remain separate operations.
+The [daily security workflow](../../.github/SECURITY.md#daily-dependency-and-image-checks) checks new advisories in unchanged inputs. It does not update dependencies, rebuild images or apply host changes. Dependabot updates and operator deployment remain separate operations.
 
-Renovate opens weekly PRs for the ecosystems it supports, and each PR runs the common checks and affected consumer groups before a human merges. Shared tooling and workflow updates select full CI. Xray and AmneziaWG remain manual, policy-gated updates because their pins cannot be updated safely and completely by the current regex managers.
+Dependabot is the only dependency-update tool. It opens weekly PRs for the ecosystems it supports, and each PR runs the common checks and affected consumer groups before a human merges. Shared tooling and workflow updates select full CI. Dependabot has no custom version-pin managers, so the binary pins in Ansible role defaults and secrets are manual updates; the table below names each one.
 
-Renovate config lives at `renovate.json` at the repo root. Key behaviors:
+Dependabot config lives at `.github/dependabot.yml`. Key behaviors:
 
-- `helpers:pinGitHubActionDigests` preset — every Action stays SHA-pinned; Renovate auto-updates digests with the matching version comment preserved.
-- Terraform provider and Python dependency updates use their configured weekly groups.
+- Every entry runs weekly on Monday 09:00 UTC, waits 7 days after a release (`cooldown.default-days: 7`) and groups all updates of its directory into one PR.
+- The `github-actions` entry keeps every Action SHA-pinned and updates the version comment with the SHA.
+- Each OpenTofu root with its own `.terraform.lock.hcl` has its own `opentofu` entry. `tests/unit/test_dependabot_cooldown_contract.py` fails when a root has no entry.
 
-- Custom regex managers cover only the Hysteria Realm and Snell sing-box version pins. Xray follows `docs/reference/xray-release-line.md`; AmneziaWG follows the arm64 floor-watch workflow and both require manual updates.
-- `vulnerabilityAlerts.enabled: true`. Schedule: weekly on weekends.
-
-| Ecosystem | Renovate covers? | Where pinned | Refresh cadence |
+| Ecosystem | Dependabot covers? | Where pinned | Refresh cadence |
 |---|---|---|---|
-| GitHub Actions (digests) | yes | `.github/workflows/*.yml` | weekly, one PR per Action |
-| Terraform providers | yes | `terraform/providers/*/versions.tf` + `.terraform.lock.hcl` | weekly, grouped |
+| GitHub Actions (SHA pins) | yes | `.github/workflows/*.yml` | weekly, grouped |
+| OpenTofu providers | yes | `versions.tf` + `.terraform.lock.hcl` in `terraform/providers/*`, `terraform/ops/*` and `terraform/exception/cascade-ingress` | weekly, grouped per root |
 | Python vpnd runtime | yes | `vpnd/pyproject.toml`, `vpnd/requirements.in` + `vpnd/requirements.txt` | weekly; reviewed license/hash policy must remain aligned |
 | Python tooling | yes | `requirements.txt` | weekly, grouped |
-| Hysteria Realm / Snell sing-box binaries | yes (via regex managers) | role defaults | per upstream release; human review required |
-| Xray / AmneziaWG binaries | **no** | secrets/example pin and role defaults; Xray CI version/hash in `.github/actions/install-xray/action.yml` | manual, after release-policy and platform validation |
-| Ansible Galaxy collections | **no** (Renovate gap) | exact versions in `requirements.yml` | manual quarterly review (see below) |
+| Task tooling (npm) | yes | `tools/tasking/package.json` + `package-lock.json` | weekly, grouped |
+| Go helper modules | yes | `tools/probe-matrix-mtproto/go.mod` | weekly, grouped |
+| Hysteria Realm / Snell sing-box binaries | **no** | `hysteria_realm.version` and `snell.version` in role defaults | manual, after an upstream release; human review required |
+| naive Caddy / xcaddy build pins | **no** | `caddy_version` and `xcaddy_version` in `ansible/roles/naive/defaults/main.yml` | manual, after an upstream release; human review required |
+| Xray / AmneziaWG binaries | **no** | secrets/example pin and role defaults; Xray CI version/hash in `.github/actions/install-xray/action.yml` | manual, after release-policy and platform validation; Xray follows `docs/reference/xray-release-line.md`, AmneziaWG follows the `amneziawg-arm64-floor.yml` watch workflow |
+| Ansible Galaxy collections | **no** | exact versions in `requirements.yml` | `ansible-galaxy-drift.yml` reports drift monthly; manual quarterly review (see below) |
 | geodata (geosite/geoip) | n/a | concrete URLs + sha256 values in the deployed vars file | daily systemd timer on the VPS via `geodata` role |
 
 ### Manual quarterly Galaxy collection refresh
 
-Renovate does not yet support Ansible Galaxy. Once a quarter, run:
+Dependabot does not support Ansible Galaxy. Once a quarter, run:
 
 ```bash
 # Inspect current pins
@@ -305,7 +306,7 @@ make molecule-test ROLE=baseline
 # Commit with: chore(deps): refresh Ansible Galaxy collections
 ```
 
-Auto-merge is intentionally **not** enabled for any Renovate PR — every update goes through a human review. Operators who want auto-merge can configure it per-ecosystem in repo Settings.
+Auto-merge is intentionally **not** enabled for any Dependabot PR — every update goes through a human review. Operators who want auto-merge can configure it per-ecosystem in repo Settings.
 
 ## Build provenance
 

@@ -200,7 +200,7 @@ release-please reads them on every push to `main` to maintain
 | `docs:` | Documentation only | patch |
 | `test:` | Molecule scenarios, validators, smoke tests | patch |
 | `refactor:` / `perf:` | Restructure or performance change without behaviour change | patch |
-| `chore:` / `build:` / `ci:` | Tooling, dependencies (including Renovate PRs), workflows | none (hidden section) |
+| `chore:` / `build:` / `ci:` | Tooling, dependencies (including Dependabot PRs), workflows | none (hidden section) |
 | `revert:` | Reverts a prior commit | as reverted |
 
 `feat!:`, `fix!:` or a `BREAKING CHANGE:` trailer bumps the major version. Every
