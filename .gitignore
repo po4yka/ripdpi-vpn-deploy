@@ -9,6 +9,7 @@ override.tf
 override.tf.json
 *_override.tf
 *_override.tf.json
+terraform/providers/*/_destroy_override.lock
 terraform/providers/*/.terraform/
 terraform/providers/*/*.tfstate
 terraform/providers/*/*.tfstate.*

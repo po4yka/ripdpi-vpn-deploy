@@ -73,17 +73,30 @@ if [[ "$STAGING_GUARDED" == "true" && -z "${VPN_STAGING_LOCK_FD:-}" ]]; then
     --manifest "$STAGING_MANIFEST" -- "${ORIGINAL_ARGS[@]}"
 fi
 
+if [[ ! -d "$TF_DIR" ]]; then
+  echo "no terraform root: $TF_DIR" >&2
+  exit 1
+fi
+
+# The override covers every environment of this provider root, so only one
+# destroy may own it. Process exit releases the lock after the EXIT trap has
+# removed the override; bash runs a trapped signal only after its foreground
+# child exits, so no tofu child outlives a trapped exit.
+DESTROY_LOCK="${TF_DIR}/_destroy_override.lock"
+[[ ! -L "$DESTROY_LOCK" ]] || { echo "unsafe destroy lock: ${DESTROY_LOCK}" >&2; exit 1; }
+exec {DESTROY_LOCK_FD}<>"$DESTROY_LOCK"
+if ! python3 "${REPO_ROOT}/scripts/private-operator-lock.py" "$DESTROY_LOCK" "$DESTROY_LOCK_FD"; then
+  echo "error: another destroy of a ${PROVIDER} environment is in progress (${DESTROY_LOCK} is held)." >&2
+  echo "Wait for it to finish, then retry." >&2
+  exit 1
+fi
+
 if [[ -e "$OVERRIDE" ]]; then
   echo "error: ${OVERRIDE} already exists." >&2
   echo "A previous destroy crashed before its cleanup ran, so prevent_destroy" >&2
   echo "is currently disabled for this root. Inspect the file, confirm no" >&2
   echo "tofu run is in progress, and remove it manually before retrying:" >&2
   echo "  rm ${OVERRIDE}" >&2
-  exit 1
-fi
-
-if [[ ! -d "$TF_DIR" ]]; then
-  echo "no terraform root: $TF_DIR" >&2
   exit 1
 fi
 

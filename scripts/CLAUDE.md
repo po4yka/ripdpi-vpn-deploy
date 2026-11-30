@@ -47,7 +47,9 @@ none. Its EXIT trap removes the ordinary saved destroy plan on every exit.
 Its `_destroy_override.tf` (like the observability cleanup override) lifts `prevent_destroy` for every environment of the
 provider root, so `terraform-env.sh` refuses plan, apply and destroy from any
 other caller while the file exists, `policy-plan.sh` refuses too, and the plan
-policy refuses a server deletion. It removes the shared inventory only when no
+policy refuses a server deletion. One destroy per provider root holds
+`_destroy_override.lock` (through `private-operator-lock.py`) from before the
+stale-override check until exit; never delete that lock file. It removes the shared inventory only when no
 other node is listed in it.
 
 **Destructive scripts always audit** — they append to
