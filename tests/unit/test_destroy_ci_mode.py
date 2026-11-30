@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fcntl
 import json
 import hashlib
 import os
@@ -37,6 +38,7 @@ def _test_repo(tmp_path: Path) -> Path:
     for name in (
         "check-vultr-control-plane.py",
         "destroy.sh",
+        "private-operator-lock.py",
         "staging-cleanup-guard.py",
         "staging_lifecycle.py",
         "tofu_state.py",
@@ -70,7 +72,7 @@ def _terraform_stub(tmp_path: Path, *, fail_apply: bool = False) -> Path:
     python = tmp_path / "python3"
     python.write_text(
         "#!/usr/bin/env bash\n"
-        f'if [[ "${{1##*/}}" == staging_lifecycle.py || "${{1##*/}}" == tofu_backend.py || "${{1##*/}}" == tofu_tfvars.py ]]; then exec {shlex.quote(sys.executable)} "$@"; fi\n'
+        f'if [[ "${{1##*/}}" == staging_lifecycle.py || "${{1##*/}}" == tofu_backend.py || "${{1##*/}}" == tofu_tfvars.py || "${{1##*/}}" == private-operator-lock.py ]]; then exec {shlex.quote(sys.executable)} "$@"; fi\n'
         '[[ -n "${PYTHON_STUB_LOG:-}" ]] && printf \'%s\\n\' "$*" >> "$PYTHON_STUB_LOG"\n'
         'if [[ "${FAIL_CONTROL_PLANE:-false}" == true ]]; then\n'
         '  count=0; [[ ! -f "$CONTROL_PLANE_COUNT" ]] || read -r count < "$CONTROL_PLANE_COUNT"\n'
@@ -796,6 +798,43 @@ def test_destroy_refuses_to_run_over_a_stale_override(tmp_path: Path) -> None:
     assert "prevent_destroy" in result.stderr
     assert stale.exists()
     assert not (stub.parent / "terraform.log").exists()
+
+
+@pytest.mark.parametrize("live_override", [True, False], ids=["override-written", "before-override"])
+def test_destroy_refuses_while_another_destroy_holds_the_provider_root(
+    tmp_path: Path, live_override: bool
+) -> None:
+    root = _test_repo(tmp_path)
+    env_name = "ci-123-second"
+    (root / f"terraform/providers/upcloud/environments/{env_name}.tfvars").write_text(
+        'server_name = "vpn-ci.test"\n'
+    )
+    provider_root = root / "terraform/providers/upcloud"
+    override = provider_root / "_destroy_override.tf"
+    if live_override:
+        override.write_text("# owned by the running destroy\n")
+    stub = _terraform_stub(tmp_path)
+    descriptor = os.open(provider_root / "_destroy_override.lock", os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        refused = _run(root, stub.parent, env_name)
+    finally:
+        os.close(descriptor)
+
+    assert refused.returncode == 1
+    assert "another destroy of a upcloud environment is in progress" in refused.stderr
+    assert "rm " not in refused.stderr
+    assert override.exists() is live_override
+    if live_override:
+        assert override.read_text() == "# owned by the running destroy\n"
+    assert not (stub.parent / "terraform.log").exists()
+
+    override.unlink(missing_ok=True)
+    after = _run(root, stub.parent, env_name)
+
+    assert after.returncode == 0, after.stderr
+    assert "apply" in (stub.parent / "terraform.log").read_text()
+    assert not override.exists()
 
 
 @pytest.mark.parametrize("override", ["_destroy_override.tf", "_observability_cleanup_override.tf"])
