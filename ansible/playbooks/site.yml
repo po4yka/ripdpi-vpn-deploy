@@ -537,18 +537,28 @@
             follow: false
           register: _firewall_rescue_helper
           tags: [always]
-        - name: Read retained firewall consumer ownership before compensation
-          ansible.builtin.command:
-            argv:
-              - python3
-              - -Es
-              - /usr/local/libexec/ripdpi-consumer/firewall_consumer.py
-              - status
-          changed_when: false
-          check_mode: false
-          register: _firewall_rescue_owner
+        # A refused or unparseable ownership answer must not end this rescue before the egress rollback.
+        - name: Resolve retained firewall ownership without ending the recovery
           when: _firewall_rescue_helper.stat.exists
           tags: [always]
+          block:
+            - name: Read retained firewall consumer ownership before compensation
+              ansible.builtin.command:
+                argv:
+                  - python3
+                  - -Es
+                  - /usr/local/libexec/ripdpi-consumer/firewall_consumer.py
+                  - status
+              changed_when: false
+              check_mode: false
+              register: _firewall_rescue_owner
+            - name: Record whether the site owns the retained firewall
+              ansible.builtin.set_fact:
+                _firewall_rescue_site_owned: "{{ (_firewall_rescue_owner.stdout | from_json).owner == 'site' }}"
+          rescue:
+            - name: Record unreadable firewall ownership
+              ansible.builtin.set_fact:
+                _firewall_rescue_owner_unreadable: true
         - name: Restore initial firewall after protected convergence refusal
           ansible.builtin.command:
             argv:
@@ -560,9 +570,7 @@
           changed_when: true
           check_mode: false
           no_log: true
-          when:
-            - _firewall_rescue_helper.stat.exists
-            - (_firewall_rescue_owner.stdout | from_json).owner == 'site'
+          when: _firewall_rescue_site_owned | default(false) | bool
           tags: [always]
         - name: Restore accepted protected generation after site staging failure
           ansible.builtin.include_role:
@@ -577,7 +585,9 @@
             msg: >-
               Protected transport staging failed; {{ 'accepted-generation recovery was attempted when available.'
               if (transport_site_transaction_active | default(false) | bool)
-              else 'no accepted-generation recovery was attempted.' }}
+              else 'no accepted-generation recovery was attempted.' }}{{
+              ' Firewall ownership was unreadable; the firewall was not restored.'
+              if (_firewall_rescue_owner_unreadable | default(false) | bool) else '' }}
           tags: [always]
     - name: Reconcile cdn-front runtime
       ansible.builtin.import_role:
