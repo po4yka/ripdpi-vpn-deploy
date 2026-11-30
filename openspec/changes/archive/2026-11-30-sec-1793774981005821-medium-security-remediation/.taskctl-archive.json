@@ -1,0 +1,8 @@
+{
+  "archived_at": "2026-11-30T10:19:32Z",
+  "change": "sec-1793774981005821-medium-security-remediation",
+  "commit_sha": "46bceb948c024118b0ebcf5156a09eca5326a3ba",
+  "outcome": "review",
+  "schema": 1,
+  "task_id": "SEC-1793774981005821"
+}
