@@ -2,7 +2,7 @@
 id: SEC-1793774981005821
 title: Remediate medium security audit findings
 kind: bug
-status: review
+status: done
 area: security
 priority: high
 risk: high
@@ -12,9 +12,12 @@ blocked_by: []
 spec_mode: required
 openspec_change: sec-1793774981005821-medium-security-remediation
 created: 2026-11-04
-updated: 2026-11-05
+updated: 2026-11-30
 related_tasks: []
 status_detail: Fixes merged and deployed; live, client and CI evidence recorded
+closed_at: "2026-11-30T10:22:06Z"
+closed_reason: All acceptance criteria and required evidence passed.
+evidence_summary: "Archive-ready verification passed for exact source 46bceb948c024118b0ebcf5156a09eca5326a3ba: local, remote_ci, dry_run, live and client passed, staging and artifact not applicable; CI and the recorded three-node deploy passed at that source."
 ---
 
 ## Goal
