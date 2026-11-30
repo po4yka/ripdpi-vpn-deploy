@@ -133,8 +133,7 @@ def test_site_closes_complete_protected_block_before_unrelated_roles():
     restore = next(value for value in block['rescue'] if value['name'] == 'Restore initial firewall after protected convergence refusal')
     assert 2 < block['rescue'].index(restore) < block['rescue'].index(rollback)
     assert restore['ansible.builtin.command']['argv'][-1] == 'restore'
-    assert restore['when'] == ['_firewall_rescue_helper.stat.exists',
-                              "(_firewall_rescue_owner.stdout | from_json).owner == 'site'"]
+    assert restore['when'] == '_firewall_rescue_site_owned | default(false) | bool'
     assert block['rescue'][-1]['ansible.builtin.fail']['msg'].startswith('Protected transport staging failed;')
     assert all(value['ansible.builtin.import_role']['public'] for value in block['block'] if 'ansible.builtin.import_role' in value)
 
@@ -330,7 +329,12 @@ print('{"open": %s}' % ('true' if (root / 'outer-open').exists() else 'false'))
 from pathlib import Path
 root=Path(sys.argv[1]); action=sys.argv[2]; marker=root/'firewall-owner'
 owner=marker.read_text() if marker.exists() else None
-if action=='status': print(json.dumps({'owner':owner}))
+fault=root/'firewall-status-fault'
+if action=='status' and fault.exists():
+ if fault.read_text()=='refused':
+  print('firewall-consumer-refused',file=sys.stderr); raise SystemExit(1)
+ print(fault.read_text())
+elif action=='status': print(json.dumps({'owner':owner}))
 elif action=='restore' and owner=='site':
  (root/'firewall-policy').write_bytes(b'accepted firewall')
  with (root/'events').open('a') as stream: stream.write('firewall-restore\\n')
@@ -339,7 +343,8 @@ elif action=='finish': marker.unlink(missing_ok=True)
 ''')
     firewall_helper = root / 'firewall-helper.py'
     firewall_helper.write_text('synthetic helper authority\n')
-    for task in [*block['block'], *block['rescue']]:
+    # The ownership read is nested one block below the rescue.
+    for task in [*block['block'], *[inner for task in block['rescue'] for inner in [task, *task.get('block', [])]]]:
         name = task['name']
         if name == 'Admit retained consumer helpers before recovery':
             task['ansible.builtin.command']['argv'] = [sys.executable, '-c', 'pass']
@@ -499,6 +504,28 @@ def test_protected_failure_restores_ingress_before_frontend_resume(tmp_path, fai
     assert events.index('quiesce') < events.index('ingress-restore') < events.index('resume')
     assert events.index('ingress-restore') < events.index('firewall-restore') < events.index('resume')
     assert not (root / 'nginx-state/nginx.service/site.json').exists()
+    assert 'Firewall ownership was unreadable' not in result.stdout
+
+
+@pytest.mark.parametrize('answer', ['refused', 'not json', '[]'])
+def test_unreadable_firewall_ownership_keeps_the_firewall_and_still_resumes_accepted_egress(tmp_path, answer):
+    root, context = _fixture(tmp_path, 'activation')
+    (root / 'firewall-status-fault').write_text(answer)
+    # The fixture rollback requires the restored firewall first; that order cannot hold without a readable owner.
+    rollback = root / 'roles/transport-egress/tasks/rollback.yml'
+    _write(rollback, yaml.safe_load(rollback.read_text())[1:])
+    result = _run(root)
+    assert result.returncode != 0 and 'Protected transport staging failed' in result.stdout
+    assert 'Firewall ownership was unreadable; the firewall was not restored.' in result.stdout
+    assert (root / 'frontend.conf').read_bytes() == b'accepted frontend'
+    assert (root / 'state').read_text() == 'accepted-running'
+    assert (root / 'firewall-policy').read_bytes() == b'candidate firewall'
+    assert (root / 'firewall-owner').read_text() == 'site'
+    for owner in context['owners']:
+        assert Path(owner['paths'][0]).read_bytes() == b'accepted ingress'
+    events = (root / 'events').read_text().splitlines()
+    assert 'firewall-restore' not in events
+    assert events.index('quiesce') < events.index('ingress-restore') < events.index('resume')
 
 
 def test_later_unrelated_failure_keeps_once_activated_committed_generation(tmp_path):
