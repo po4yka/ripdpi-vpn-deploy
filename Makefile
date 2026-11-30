@@ -850,7 +850,7 @@ export INSPECT_HOSTS INSPECT_INVENTORY INSPECT_KNOWN_HOSTS
         awg-evidence-provision \
         native-naive-build test-native-runtime test-probe-matrix-mtproto test-unit test-unit-profile test-unit-shard snapshot-check snapshot-update public-site-new public-site-build public-site-check public-site-status validate-secrets \
         actionlint-check zizmor-check zizmor-test cloud-init-schema tf-test yamllint-check shellcheck \
-        ci-fast bats-test vpnd-test vpnd-lint vpnd-dependency-check vpnd-package-check vpnd-parity-check vpnd-mutants tf-policy-verify \
+        ci-fast bats-test vpnd-test vpnd-lint python-lint vpnd-dependency-check vpnd-package-check vpnd-parity-check vpnd-mutants tf-policy-verify \
         task-tools task-check task-list task-ready task-graph task-federation \
         docs-reference docs-check check
 
@@ -1040,6 +1040,7 @@ help:
 	@echo "  bats-test                  Run bats shell tests (tests/bats/)"
 	@echo "  vpnd-test                  complete Python vpnd test suite"
 	@echo "  vpnd-lint                  Python lint and type checks"
+	@echo "  python-lint                Lint Python outside vpnd for error classes (scripts, roles, tools)"
 	@echo "  vpnd-dependency-check      audit hash-locked Python runtime dependencies"
 	@echo "  vpnd-package-check         verify installed Python release artifacts"
 	@echo "  tf-policy-verify           Run pinned Conftest policy tests without provider credentials"
@@ -1774,6 +1775,14 @@ vpnd-lint:
 	python3 -m ruff check vpnd/src/vpnd vpnd/tests scripts/vpnd-cli.py scripts/build-vpnd-package.py scripts/check-vpnd-package.py scripts/check-vpnd-test-transfer.py scripts/install-vpnd.py scripts/vpnd-sbom.py scripts/check-vpnd-dependencies.py scripts/check-vpnd-mutation-results.py scripts/prepare-vpnd-mutation-tree.py
 	python3 -m mypy --config-file vpnd/pyproject.toml vpnd/src/vpnd
 
+# Python outside vpnd: operator scripts, role files deployed to nodes and Molecule helpers.
+# Only error classes: pyflakes (F), syntax (E9) and Pylint errors (PLE). F541 (an
+# f-string without placeholders) is style. --isolated keeps every config file out,
+# so these flags are the whole rule set.
+python-lint:
+	python3 -m ruff check --isolated --target-version py312 --select F,E9,PLE --ignore F541 \
+	  scripts ansible/roles terraform/shared tools pyinfra
+
 
 task-tools:
 	npm ci --prefix tools/tasking --ignore-scripts
@@ -1807,7 +1816,7 @@ liveness-profile-check:
 ci-fast: test-probe-matrix-mtproto actionlint-check zizmor-check zizmor-test cloud-init-schema \
   tf-test tf-policy-verify yamllint-check shellcheck vpnd-dependency-check vpnd-package-check \
   ci-fast-scripts ansible-syntax-check liveness-profile-check promtool-check test-unit bats-test \
-  vpnd-lint vpnd-test vpnd-parity-check
+  vpnd-lint python-lint vpnd-test vpnd-parity-check
 	@echo "ci-fast: OK"
 
 .PHONY: ci-fast-scripts promtool-check

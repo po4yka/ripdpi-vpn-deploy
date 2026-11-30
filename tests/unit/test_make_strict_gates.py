@@ -309,6 +309,7 @@ def test_validate_checks_every_provider_and_ci_fast_has_no_tool_skips():
         "shellcheck",
         "vpnd-dependency-check",
         "vpnd-lint",
+        "python-lint",
         "vpnd-package-check",
         "vpnd-parity-check",
     ):
@@ -320,6 +321,26 @@ def test_validate_checks_every_provider_and_ci_fast_has_no_tool_skips():
     assert "validate: terraform-init ansible-syntax-check" in makefile
     assert "tf-test: terraform-init" in makefile
     assert "python3 scripts/render-cloud-init-ci.py" in ci
+    # python-validators is an always-selected check, so every changed path runs the lint.
+    validators = ci.split("\n  python-validators:\n", 1)[1].split("\n\n", 1)[0]
+    assert "run: make python-lint" in validators
+
+
+@pytest.mark.parametrize(("source", "fails"), [("print(undefined_name)\n", True), ("print('ok')\n", False)])
+def test_python_lint_fails_on_an_undefined_name_in_node_code(tmp_path, source, fails):
+    root = Path(__file__).resolve().parents[2]
+    for directory in ("scripts", "ansible/roles/example/files", "terraform/shared", "tools", "pyinfra"):
+        (tmp_path / directory).mkdir(parents=True)
+    (tmp_path / "ansible/roles/example/files/check.py").write_text(source)
+    env = {k: v for k, v in os.environ.items() if k not in ("MAKEFILES", "MAKEFLAGS", "GNUMAKEFLAGS", "MFLAGS")}
+
+    result = subprocess.run(
+        ["make", "--no-print-directory", "-f", str(root / "Makefile"), "python-lint"],
+        cwd=tmp_path, env=env, capture_output=True, text=True, check=False, timeout=120,
+    )
+
+    assert (result.returncode != 0) is fails, result.stdout + result.stderr
+    assert ("F821" in result.stdout) is fails
 
 
 def test_cloud_init_schema_has_a_pinned_container_fallback():
