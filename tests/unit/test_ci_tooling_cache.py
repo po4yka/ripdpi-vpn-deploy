@@ -1,8 +1,11 @@
 """CI caches preserve pinned installs and consolidated validator coverage."""
 
+import os
 from pathlib import Path
 import re
+import subprocess
 
+import pytest
 import yaml
 
 
@@ -27,18 +30,43 @@ OLD_CONTEXTS = {
 }
 
 
-def test_native_package_pins_use_the_immutable_ubuntu_snapshot_with_exact_version_fallback():
+def run_native_package_install(tmp_path, failed_calls):
+    """Run the job's container install script with stub apt-get failing its first calls."""
     job = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]["transport-runtime-acceptance"]
-    script = next(step["run"] for step in job["steps"] if "apt-get" in step.get("run", ""))
-    assert script.count("--snapshot 20261101T120000Z") == 2
-    assert "APT::Update::Error-Mode=any" in script
-    assert "Acquire::Retries=5" in script
-    # A snapshot download failure after a good snapshot update retries install from the live archive.
-    assert re.search(r"if ! install_packages; then\n(.*\n)*?\s*apt_options=\(-o Acquire::Retries=5\)\n"
-                     r"\s*apt-get \"\$\{apt_options\[@\]\}\" update\n\s*install_packages\n", script)
+    step = next(step["run"] for step in job["steps"] if "apt-get" in step.get("run", ""))
+    body = re.search(r"/bin/bash -eu -c '(.*?)'\n", step, re.DOTALL).group(1)
+    calls, stubs = tmp_path / "apt-get.calls", tmp_path / "bin"
+    stubs.mkdir()
+    for name, script in {
+        "apt-get": f'echo "$*" >> "{calls}"\n[ "$(wc -l < "{calls}")" -gt {failed_calls} ]\n',
+        "sleep": "exit 0\n", "chmod": "exit 0\n",
+    }.items():
+        (stubs / name).write_text("#!/bin/sh\n" + script)
+        (stubs / name).chmod(0o755)
+    result = subprocess.run(["bash", "-eu", "-c", body], capture_output=True, text=True, timeout=30,
+                            env={**os.environ, "PATH": f"{stubs}:{os.environ['PATH']}"})
+    return result, calls.read_text().splitlines()
+
+
+@pytest.mark.parametrize("failed_calls", [0, 1, 3])
+def test_native_package_pins_retry_the_snapshot_until_it_serves_them(tmp_path, failed_calls):
+    result, calls = run_native_package_install(tmp_path, failed_calls)
+    assert result.returncode == 0, result.stderr
+    # The live archive keeps only the newest build, so every call, retries included, stays on the snapshot.
+    assert calls and all("--snapshot 20261101T120000Z" in call for call in calls)
+    assert all("APT::Update::Error-Mode=any" in call for call in calls if call.endswith(" update"))
+    install = calls[-1].split()
+    assert "install" in install
     for pin in ("nftables=1.0.9-1ubuntu0.1", "libnftables1=1.0.9-1ubuntu0.1",
                 "nginx=1.24.0-2ubuntu7.19", "nginx-common=1.24.0-2ubuntu7.19"):
-        assert pin in script
+        assert pin in install
+
+
+def test_native_package_install_fails_after_bounded_snapshot_outage(tmp_path):
+    result, calls = run_native_package_install(tmp_path, failed_calls=1000)
+    assert result.returncode == 1
+    assert "::error::" in result.stdout + result.stderr
+    assert len(calls) == 5 and all("--snapshot 20261101T120000Z" in call for call in calls)
 
 
 def test_runner_apt_installs_refresh_lists_through_the_shared_action():
