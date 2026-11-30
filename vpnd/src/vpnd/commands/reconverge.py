@@ -4,10 +4,19 @@ from ..runner import ansible
 from ..runner.make import target
 from ..state import Registry
 from ..state.version import warn_on_skew
-from . import StopSignals, confirm_async, render_summary, require_review
+from . import (
+    DEPLOY_INPUTS,
+    DRY_RUN_INPUTS,
+    StopSignals,
+    confirm_async,
+    render_summary,
+    require_deploy_inputs,
+    require_review,
+)
 
 
 async def run(ctx, args):
+    require_deploy_inputs(ctx, DRY_RUN_INPUTS if args.dry_run else DEPLOY_INPUTS)
     print(
         "Reconverge\nIdempotent re-deploy against an existing host. Bundles decrypt → plan → dry-run → apply if drifted.",
         file=sys.stderr,

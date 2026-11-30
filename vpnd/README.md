@@ -90,6 +90,18 @@ The twelve top-level commands preserve the existing operator interface:
 for a terminal review. `--yes` skips only the settings confirmation, not these
 reviews; use the Make targets for scripted runs.
 
+Both commands refuse before their first step unless the private mappings that
+the deploy controller reads are exported as paths of existing files:
+`DEPLOY_SSH_CONTEXTS_FILE` always, and also `DEPLOY_PROMOTION_CONFIG_FILE` and
+`DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE` unless you run `reconverge --dry-run`.
+[The deploy guide](../docs/how-to/deploy.md#re-deploy-after-a-config-or-secrets-edit)
+describes each mapping. `vpnd` reads them from the environment only, so it
+refuses a value that is set only in `.fleet.mk`. It checks presence; the
+controller still validates owner, mode and content. The mappings come from an
+enrolled node, so `deploy` cannot take a fresh node from provisioning to a
+deployed state: provision and enroll that node with the Make targets in
+[the quickstart](../docs/tutorials/quickstart.md) first.
+
 ```bash
 vpnd deploy --explain
 vpnd reconverge --env prod --dry-run

@@ -24,6 +24,12 @@ from vpnd.state import Registry, Host
 
 ROOT = Path(__file__).resolve().parents[2]
 LAUNCHER = ROOT / "scripts/vpnd-cli.py"
+# Private mappings the deploy controller reads; `make dry-run` reads only the first.
+DEPLOY_INPUTS = (
+    "DEPLOY_SSH_CONTEXTS_FILE",
+    "DEPLOY_PROMOTION_CONFIG_FILE",
+    "DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE",
+)
 
 
 def fake_ctx(root, explain=False):
@@ -54,7 +60,8 @@ class Fixture:
         ):
             (root / path).mkdir(parents=True)
         (root / "Makefile").write_text("# external commands are explicit doubles\n")
-        registry = "[hosts.alias]\nenv = 'test'\nprovider = 'upcloud'\nipv4 = '203.0.113.5'\n[hosts.wrong]\nenv = 'staging'\nprovider = 'upcloud'\nipv4 = '203.0.113.5'\n"
+        (root / "deploy-input.json").write_text("{}\n")
+        registry ="[hosts.alias]\nenv = 'test'\nprovider = 'upcloud'\nipv4 = '203.0.113.5'\n[hosts.wrong]\nenv = 'staging'\nprovider = 'upcloud'\nipv4 = '203.0.113.5'\n"
         for path in (
             "home/.config/vpn-provision",
             "home/Library/Application Support/vpn-provision",
@@ -233,6 +240,7 @@ exit "${PLAYBOOK_EXIT:-0}"
             XDG_RUNTIME_DIR=str(self.root / "runtime"),
             FIXTURE_ROOT=str(self.root),
             PATH=f"{self.root / 'bin'}:{env['PATH']}",
+            **dict.fromkeys(DEPLOY_INPUTS, str(self.root / "deploy-input.json")),
         )
         env.update({key: str(value) for key, value in (extra or {}).items()})
         for key in remove:
@@ -369,7 +377,11 @@ def test_reconverge_dry_run_cleans_plaintext_and_uses_scoped_inventory_name(tmp_
         (["reconverge", "--dry-run"], ["reconverge", "--dry-run", "--host", "alias"])
     ):
         f = Fixture(tmp_path / str(i))
-        successful(f.command(args))
+        # `make dry-run` reads no deploy-only mapping, so vpnd must not ask for one.
+        # Make resolves a relative path from the checkout root, not from vpnd's directory.
+        successful(
+            f.command(args, {DEPLOY_INPUTS[0]: "deploy-input.json"}, remove=DEPLOY_INPUTS[1:])
+        )
         assert not f.secrets().exists()
         calls = f.calls()
         assert (
@@ -516,13 +528,49 @@ def test_piped_default_confirmation_cannot_start_deployment(tmp_path):
         assert output.returncode != 0 and "not a terminal" in output.stderr
         assert "make " not in fixture.calls()
         assert not fixture.secrets().exists()
-        explained = fixture.command(["--explain", name], yes=False, input="\n")
+        # An explained run executes nothing, so it needs no controller input.
+        explained = fixture.command(
+            ["--explain", name], yes=False, input="\n", remove=DEPLOY_INPUTS
+        )
         successful(explained)
         assert "make " not in fixture.calls()
 
 
+@pytest.mark.parametrize(
+    ("args", "variable"),
+    [(["deploy"], name) for name in DEPLOY_INPUTS]
+    + [(["reconverge"], name) for name in DEPLOY_INPUTS]
+    + [(["reconverge", "--dry-run"], DEPLOY_INPUTS[0])],
+)
+@pytest.mark.parametrize("state", ("unset", "empty", "absent-file", "overlong-name"))
+def test_missing_controller_input_refuses_before_the_first_step(tmp_path, args, variable, state):
+    fixture = Fixture(tmp_path)
+    values = {
+        "empty": "",
+        "absent-file": fixture.root / "absent.json",
+        # stat fails with an error other than "not found"; its text would carry the path.
+        "overlong-name": fixture.root / ("n" * 300),
+    }
+    if state == "unset":
+        output = fixture.command(args, remove=(variable,))
+    else:
+        output = fixture.command(args, {variable: values[state]})
+    assert output.returncode != 0
+    assert [name for name in DEPLOY_INPUTS if name in output.stderr] == [variable]
+    assert str(fixture.root) not in output.stderr
+    # No Make step and no inventory lookup ran: no server exists, no plaintext was written.
+    assert not fixture.calls() and not fixture.secrets().exists()
+
+
 # Each command, the last target before its review, and the mutation it gates.
 REVIEW_GATES = (("deploy", "plan", "apply"), ("reconverge", "dry-run", "deploy"))
+# The executed order of a reviewed run with every controller input present.
+REVIEWED_RUNS = {
+    "deploy": "make check-prereqs\nmake validate\nmake decrypt\nmake init\nmake plan\nmake apply\n"
+    "make inventory\nmake wait\nmake deploy\nmake verify\nmake smoke-test\nmake clean\n",
+    "reconverge": "inventory\nmake decrypt\nmake init\nmake plan\nmake dry-run\nmake deploy\n"
+    "make verify\nmake clean\n",
+}
 
 
 @pytest.mark.parametrize(("name", "reviewed", "gated"), REVIEW_GATES)
@@ -544,6 +592,8 @@ def test_terminal_review_gates_the_mutation(tmp_path, name, reviewed, gated, ans
     assert (returncode == 0) is accepted, transcript
     assert f"make {reviewed}\n" in calls and (f"make {gated}\n" in calls) is accepted
     assert calls.endswith("make clean\n") and not fixture.secrets().exists()
+    if accepted:
+        assert calls == REVIEWED_RUNS[name]
 
 
 @pytest.mark.parametrize(("name", "reviewed", "gated"), REVIEW_GATES)
@@ -723,6 +773,9 @@ def test_pipeline_retains_cleanup_through_repeated_cancellation(tmp_path, monkey
     original = RuntimeError("primary step error")
     ctx = fake_ctx(tmp_path)
     calls = []
+    (tmp_path / "deploy-input.json").write_text("{}\n")
+    for name in DEPLOY_INPUTS:
+        monkeypatch.setenv(name, str(tmp_path / "deploy-input.json"))
 
     async def exercise():
         loop = asyncio.get_running_loop()

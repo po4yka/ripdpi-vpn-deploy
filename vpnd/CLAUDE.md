@@ -24,6 +24,14 @@ Each child Make invocation removes inherited recursion, flags and injected
 Makefile controls. Structured output stays free of directory banners, and the
 parent process environment remains unchanged.
 
+**Controller inputs gate the first step.** `require_deploy_inputs` makes
+`deploy` and `reconverge` refuse before any Make call unless the controller's
+private mappings are environment paths of existing files (contexts for a
+dry-run, all three for a deploy). Otherwise `make deploy` refuses only after
+`make apply` created a server. It checks presence only and never prints a path;
+the controller keeps owner, mode and content authority. `--explain` skips it.
+The mappings come from an enrolled node, so `deploy` cannot finish a fresh node.
+
 **Reviews gate mutation.** `deploy` asks for terminal confirmation after
 `make plan` and before `make apply`; `reconverge` asks after `make dry-run` and
 before `make deploy`. `require_review` defaults to no, ignores `--yes` and runs

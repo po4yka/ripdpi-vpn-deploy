@@ -3,7 +3,7 @@
 import asyncio
 import sys
 from ..runner.make import goal, target, target_with
-from . import StopSignals, confirm_async, render_summary, require_review
+from . import StopSignals, confirm_async, render_summary, require_deploy_inputs, require_review
 
 # The operator reviews the saved plan between these two groups.
 PLAN_TARGETS = ("check-prereqs", "validate", "decrypt", "init", "plan")
@@ -43,6 +43,8 @@ def build_plan_summary(ctx, args):
 
 
 async def run(ctx, args):
+    # Before `make apply` can create a server that `make deploy` then refuses.
+    require_deploy_inputs(ctx)
     print(
         "Deploy wizard\nBundles: validate → decrypt → plan → apply → inventory → wait → preflight → site → verify.",
         file=sys.stderr,
