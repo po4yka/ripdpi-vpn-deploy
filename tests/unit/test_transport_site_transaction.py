@@ -130,10 +130,11 @@ def test_site_closes_complete_protected_block_before_unrelated_roles():
     assert block['rescue'][2]['ansible.builtin.include_tasks'] == 'tasks/transport-ingress-restore.yml'
     rollback = next(value for value in block['rescue']
                     if value.get('ansible.builtin.include_role', {}).get('tasks_from') == 'rollback')
-    restore = next(value for value in block['rescue'] if value['name'] == 'Restore initial firewall after protected convergence refusal')
-    assert 2 < block['rescue'].index(restore) < block['rescue'].index(rollback)
+    firewall = next(value for value in block['rescue'] if value['name'] == 'Compensate the retained firewall without ending the recovery')
+    assert 2 < block['rescue'].index(firewall) < block['rescue'].index(rollback)
+    restore = firewall['block'][-1]
     assert restore['ansible.builtin.command']['argv'][-1] == 'restore'
-    assert restore['when'] == '_firewall_rescue_site_owned | default(false) | bool'
+    assert restore['when'] == '_firewall_rescue_site_owned | bool'
     assert block['rescue'][-1]['ansible.builtin.fail']['msg'].startswith('Protected transport staging failed;')
     assert all(value['ansible.builtin.import_role']['public'] for value in block['block'] if 'ansible.builtin.import_role' in value)
 
@@ -329,8 +330,8 @@ print('{"open": %s}' % ('true' if (root / 'outer-open').exists() else 'false'))
 from pathlib import Path
 root=Path(sys.argv[1]); action=sys.argv[2]; marker=root/'firewall-owner'
 owner=marker.read_text() if marker.exists() else None
-fault=root/'firewall-status-fault'
-if action=='status' and fault.exists():
+fault=root/('firewall-'+action+'-fault')
+if fault.exists():
  if fault.read_text()=='refused':
   print('firewall-consumer-refused',file=sys.stderr); raise SystemExit(1)
  print(fault.read_text())
@@ -504,19 +505,21 @@ def test_protected_failure_restores_ingress_before_frontend_resume(tmp_path, fai
     assert events.index('quiesce') < events.index('ingress-restore') < events.index('resume')
     assert events.index('ingress-restore') < events.index('firewall-restore') < events.index('resume')
     assert not (root / 'nginx-state/nginx.service/site.json').exists()
-    assert 'Firewall ownership was unreadable' not in result.stdout
+    assert 'the firewall was not restored' not in result.stdout
 
 
-@pytest.mark.parametrize('answer', ['refused', 'not json', '[]'])
-def test_unreadable_firewall_ownership_keeps_the_firewall_and_still_resumes_accepted_egress(tmp_path, answer):
+@pytest.mark.parametrize('action,answer,gap', [
+    ('status', 'refused', 'Firewall ownership was unreadable'), ('status', 'not json', 'Firewall ownership was unreadable'),
+    ('status', '[]', 'Firewall ownership was unreadable'), ('restore', 'refused', 'The firewall restore failed')])
+def test_unresolved_firewall_compensation_keeps_the_firewall_and_still_resumes_accepted_egress(tmp_path, action, answer, gap):
     root, context = _fixture(tmp_path, 'activation')
-    (root / 'firewall-status-fault').write_text(answer)
-    # The fixture rollback requires the restored firewall first; that order cannot hold without a readable owner.
+    (root / f'firewall-{action}-fault').write_text(answer)
+    # The fixture rollback requires the restored firewall first; that order cannot hold when the firewall stays unrestored.
     rollback = root / 'roles/transport-egress/tasks/rollback.yml'
     _write(rollback, yaml.safe_load(rollback.read_text())[1:])
     result = _run(root)
     assert result.returncode != 0 and 'Protected transport staging failed' in result.stdout
-    assert 'Firewall ownership was unreadable; the firewall was not restored.' in result.stdout
+    assert gap + '; the firewall was not restored.' in result.stdout
     assert (root / 'frontend.conf').read_bytes() == b'accepted frontend'
     assert (root / 'state').read_text() == 'accepted-running'
     assert (root / 'firewall-policy').read_bytes() == b'candidate firewall'
