@@ -40,11 +40,11 @@ SECRET_VALUES = re.compile(
             # SSH host key fingerprint (SHA256:<43>) is evidence and stays.
             # AmneziaWG private and public keys: 32 bytes in padded base64.
             r"(?<![A-Za-z0-9+/])(?<!SHA256:)(?=[A-Za-z0-9+/]*[A-Z])"
-            r"(?=[A-Za-z0-9+/]*[a-z])[A-Za-z0-9+/]{43}=(?![A-Za-z0-9+/=])",
+            + r"(?=[A-Za-z0-9+/]*[a-z])[A-Za-z0-9+/]{43}=(?![A-Za-z0-9+/=])",
             # xray.reality_private_key and subscription tokens: 32 bytes in
             # unpadded base64url (`xray x25519`, secrets.token_urlsafe(32)).
             r"(?<![A-Za-z0-9_-])(?<!SHA256:)(?=[A-Za-z0-9_-]*[A-Z])"
-            r"(?=[A-Za-z0-9_-]*[a-z])[A-Za-z0-9_-]{43}(?![A-Za-z0-9_=-])",
+            + r"(?=[A-Za-z0-9_-]*[a-z])[A-Za-z0-9_-]{43}(?![A-Za-z0-9_=-])",
             # observability_kuma_secrets.backup.age_identity
             r"AGE-SECRET-KEY-1[0-9A-Z]{58}",
         ]
