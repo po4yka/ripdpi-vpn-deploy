@@ -73,8 +73,33 @@ selected server could not be removed. Without apply mode it MUST only list.
 #### Scenario: Manual dry run
 
 - **WHEN** an operator dispatches the workflow with `dry_run` left at `true`
-- **THEN** the sweep lists the expired CI environments and sends no stop or
-  delete request
+- **THEN** the sweep lists the expired CI environments, shows a warning with
+  their count, and sends no stop or delete request
+
+### Requirement: REQ-ORPHAN-SWEEP-OPT-IN — Deletion is opt-in until verified
+
+The sweep workflow MUST run in apply mode only when the variable
+`CI_ORPHAN_SWEEP_APPLY` is exactly `true` and the run is not a dry-run
+dispatch. Without that value, scheduled and dispatched runs MUST only list.
+The owner sets the variable after reviewing one list-only run on the real
+account.
+
+#### Scenario: Scheduled run before the owner switch
+
+- **WHEN** the schedule starts the sweep and `CI_ORPHAN_SWEEP_APPLY` is unset
+  or not exactly `true`
+- **THEN** the sweep runs without `--apply` and sends no stop or delete
+  request
+
+#### Scenario: Scheduled run after the owner switch
+
+- **WHEN** the schedule starts the sweep and `CI_ORPHAN_SWEEP_APPLY` is `true`
+- **THEN** the sweep runs with `--apply`
+
+#### Scenario: Dry-run dispatch with the switch on
+
+- **WHEN** an operator dispatches with `dry_run` `true` and the switch is on
+- **THEN** the sweep only lists
 
 ### Requirement: REQ-ORPHAN-SWEEP-GATE — Same gate and credential scope as the disposable deploy
 

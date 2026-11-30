@@ -16,7 +16,8 @@ until a person sees it in the provider console.
 - New scheduled workflow `ci-disposable-orphan-sweep.yml` (daily, plus manual
   dispatch whose `dry_run` input defaults to list-only). It runs in the
   protected `ci-real-deploy` environment with only `UPCLOUD_TOKEN` and
-  `contents: read`.
+  `contents: read`. It deletes only after the owner sets
+  `CI_ORPHAN_SWEEP_APPLY=true`; until then every run only lists.
 - New script `scripts/ci-orphan-sweep.py` reads the provider API directly,
   selects only servers that carry the exact identity `scripts/ci-real-deploy.py`
   gives them and that are older than four hours, then stops and deletes each
