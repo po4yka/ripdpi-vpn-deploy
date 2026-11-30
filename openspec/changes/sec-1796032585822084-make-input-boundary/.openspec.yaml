@@ -1,0 +1,3 @@
+schema: ripdpi-deploy-change
+created: 2026-11-30
+goal: SEC-1796032585822084 Declare Makefile caller-input rules once per goal group
