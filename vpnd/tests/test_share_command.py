@@ -47,6 +47,7 @@ def test_share_generates_a_bundle_for_a_canonical_xray_client(tmp_path, monkeypa
     )
     out = tmp_path / "bundle"
     out.mkdir()
+    out.chmod(0o755)
     stale = ["config.singbox.tmp", "index.tmp", "qr.tmp", "qr-ripdpi.tmp"]
     for name in stale:
         (out / name).write_text("interrupted old write")
@@ -61,7 +62,8 @@ def test_share_generates_a_bundle_for_a_canonical_xray_client(tmp_path, monkeypa
     target = parse_qs(urlsplit(unescape(link.group(1))).query)["url"][0]
     assert target == "https://sub.example.com:8444/sub/test-token_123"
     assert qr_targets["qr.svg"] == (target if qr_type == "uri" else unescape(link.group(1)))
-    assert out.stat().st_mode & 0o777 == 0o700
+    # An --out directory that share did not create keeps its mode.
+    assert out.stat().st_mode & 0o777 == 0o755
     for name in ["config.singbox.json", "index.html", "qr.svg", "qr-ripdpi.svg"]:
         assert (out / name).stat().st_mode & 0o777 == 0o600
     for name in stale:
@@ -114,6 +116,7 @@ def test_cli_bundle_artifacts_are_private_even_with_permissive_umask(tmp_path):
     finally:
         os.umask(old)
     assert output.returncode == 0, output.stderr
+    assert out.stat().st_mode & 0o777 == 0o700
     for name in ["config.singbox.json", "index.html", "qr.svg", "qr-ripdpi.svg"]:
         assert (out / name).stat().st_mode & 0o777 == 0o600
     assert len(list(out.iterdir())) == 4
