@@ -26,6 +26,7 @@ RUN cp -a node_modules/@louislam/sqlite3/lib/binding /tmp/sqlite3-binding \
        libssl3=3.0.22-1~deb12u2 \
        libzstd1=1.5.4+dfsg2-5+deb12u1 \
        openssl=3.0.22-1~deb12u2 \
+       zlib1g=1:1.2.13.dfsg-1+deb12u1 \
     && apt-get purge -y apprise python3 python3.11 libpython3-stdlib libpython3.11-stdlib python3-jwt sqlite3 libsqlite3-0 \
     && rm -rf /var/lib/apt/lists/* /root/.npm \
        /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx \
