@@ -122,6 +122,66 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+  - package-ecosystem: opentofu
+    directory: /terraform/ops/egress-proxy
+    schedule:
+      interval: weekly
+      day: monday
+      time: 09:00
+      timezone: Etc/UTC
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 2
+    labels:
+      - dependencies
+      - terraform
+    groups:
+      routine:
+        patterns:
+          - '*'
+    commit-message:
+      prefix: chore
+      include: scope
+  - package-ecosystem: opentofu
+    directory: /terraform/ops/porkbun
+    schedule:
+      interval: weekly
+      day: monday
+      time: 09:00
+      timezone: Etc/UTC
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 2
+    labels:
+      - dependencies
+      - terraform
+    groups:
+      routine:
+        patterns:
+          - '*'
+    commit-message:
+      prefix: chore
+      include: scope
+  - package-ecosystem: opentofu
+    directory: /terraform/exception/cascade-ingress
+    schedule:
+      interval: weekly
+      day: monday
+      time: 09:00
+      timezone: Etc/UTC
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 2
+    labels:
+      - dependencies
+      - terraform
+    groups:
+      routine:
+        patterns:
+          - '*'
+    commit-message:
+      prefix: chore
+      include: scope
   - package-ecosystem: pip
     directory: /vpnd
     schedule:
