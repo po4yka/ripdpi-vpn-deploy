@@ -81,3 +81,27 @@ run "second_key_keeps_node" {
     error_message = "Adding a second key must retain the node."
   }
 }
+
+# The comment and the trailing newline are metadata: the registered key keeps its text.
+run "edited_comment_keeps_identity" {
+  command = plan
+
+  variables {
+    admin_ssh_public_keys = ["ssh-ed25519 AAAATESTKEY renamed label\n"]
+  }
+
+  assert {
+    condition     = hcloud_ssh_key.admin.public_key == "ssh-ed25519 AAAATESTKEY test@harness"
+    error_message = "Editing a key comment must retain the registered key and the node."
+  }
+}
+
+run "changed_key_body_is_refused" {
+  command = plan
+
+  variables {
+    admin_ssh_public_keys = ["ssh-ed25519 AAAACHANGEDKEY test@harness"]
+  }
+
+  expect_failures = [hcloud_ssh_key.admin]
+}
