@@ -86,12 +86,23 @@ Small Starter plans use their exact bundled Standard disk size (10, 20 or 30 GB)
   and cloud-init `users` both create `admin_user`. The login block delivers
   SSH access even when cloud-init fails; cloud-init owns sshd hardening.
   Do not drop either path without replacing its guarantee.
+- **The login block is exact bootstrap identity** — the pinned provider marks
+  `login` RequiresReplace, so a change of `admin_user` or of the first key's
+  text, comment and trailing newline included, plans a server replacement that
+  `prevent_destroy` refuses. This is why the root needs no `terraform_data`
+  identity triggers. Comment-insensitive identity, as on Vultr and Scaleway, is
+  deferred: normalizing `login.keys` would replace every node whose stored key
+  has a comment. A no-op migration needs `ignore_changes = [login]` plus a plan
+  postcondition on the user and the key type and body, which moves the refusal
+  from `prevent_destroy` to the postcondition; a new trigger resource is not
+  one, because its creation itself triggers the replacement.
 - **Storage size is in GiB** — if you pass `50` thinking GB, you get the
   smaller billing tier silently.
 - **Region affects filtered-path latency more than provider** — Helsinki / Frankfurt /
   Amsterdam are baseline; LON / NYC add jitter the cohort tuning won't fix.
-- **UDP/443 edge rule ≠ UDP delivery** — `firewall.tf` opens UDP/443 under
-  `enable_hysteria` (v4+v6), but a present rule does not guarantee the provider
+- **UDP/443 edge rule ≠ UDP delivery** — `firewall.tf` opens UDP/443 through
+  the `hysteria` entry in `public_listeners` (v4+v6; `enable_hysteria` only
+  feeds the legacy fallback), but a present rule does not guarantee the provider
   network delivers inbound UDP. After deploy, verify externally with
   `make burn-check` (QUIC probe); on-host `nft`/`ss` ACCEPT is not evidence.
   See `docs/reference/provider-notes.md` → "UDP/443 edge reachability".

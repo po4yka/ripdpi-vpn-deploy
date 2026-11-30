@@ -60,7 +60,9 @@ identity during first adoption. Vultr and Scaleway compare the type and key body
 comments are metadata. [Upgrade a legacy digest](../docs/how-to/incident.md#upgrade-an-existing-bootstrap-key-digest) before the first full plan. Hetzner's provider hashes user-data in state,
 so the existing key-name attribute guards first adoption; its combined name
 makes server-name changes creation-time edits too. Unchanged nodes migrate
-without replacement, while `prevent_destroy` blocks identity edits.
+without replacement, while `prevent_destroy` blocks identity edits. UpCloud's
+provider replaces the server on any `login` change, so the username and the
+exact first-key text are identity there; Hetzner keys are exact text as well.
 
 **`admin_ssh_public_keys` is a list; only the first entry is node identity** — cloud-init writes the whole list, but each root registers only the first key with the provider and hashes only the first key into its replacement guard, so adding or revoking a later key (the CI key) never replaces a node. The `single_key_list_keeps_node` and `second_key_keeps_node` lifecycle runs (and the UpCloud `admin-keys` test) prove it. Existing nodes keep their retained user_data (`ignore_changes`); `baseline` converges the live `authorized_keys` from the same list.
 
