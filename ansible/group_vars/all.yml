@@ -7,6 +7,9 @@ probe_matrix_runtime_users:
   mtg_uid: 972
 
 vpn:
+  # A profile file (group_vars/vpn-*.yml) that sets `vpn` replaces this whole
+  # map; keys are not merged. This map applies only to hosts without a profile.
+  # A key that a profile omits takes the consumer's `| default(...)` value.
   # Toggle transport and service surfaces. Keep host-hardening posture in
   # `security_controls` below so deploy profiles can change security policy
   # without overloading the VPN transport namespace.
