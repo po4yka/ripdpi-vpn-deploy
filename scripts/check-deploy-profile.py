@@ -7,6 +7,7 @@ Checks performed:
   1. Manifest integrity — every role under ansible/roles/ has a tier; every tier is one of {core,tactical,research,exception}; every toggle in toggle_role_map resolves to a known role; no manifest role is unknown.
   2. Family profiles — for each file in `family_profiles`, the EFFECTIVE vpn.enable_* values (all.yml merged with the profile, profile wins) must not enable any research or exception role, and the file must not carry an allowlist override for either tier.
   3. Other files — RESEARCH requires a matching same-file allowlist, while EXCEPTION additionally requires the enable and allowlist to live in host_vars. Unknown enable_* toggles fail closed.
+  4. Toggle types — every vpn.enable_* value in a scanned file must be a YAML boolean.
 
 Exit 0 clean, 1 on findings, 2 on usage/IO error.
 
@@ -97,6 +98,12 @@ def check(root: Path) -> list[str]:
     def unknown_toggles(enables: dict) -> list[str]:
         return sorted(t for t in enables if t not in known_toggles)
 
+    # Role selectors read truthiness, so "true", "false" or 1 would converge a
+    # role that the `is True` checks above never count.
+    def non_boolean_findings(rel: str, enables: dict) -> list[str]:
+        return [f"{rel}: enable toggle '{t}' is {v!r}, not a YAML boolean (true/false)"
+                for t, v in sorted(enables.items()) if not isinstance(v, bool)]
+
     family_set = set(family_profiles)
 
     # --- 2. Family profiles (effective = all.yml merged with profile) -----
@@ -122,6 +129,7 @@ def check(root: Path) -> list[str]:
             findings.append(f"{rel}: family profile must not set allow_exception_roles — the override is per-host only")
         for t in unknown_toggles(_vpn_enables(data)):
             findings.append(f"{rel}: unknown enable toggle '{t}' not in toggle_role_map")
+        findings += non_boolean_findings(rel, _vpn_enables(data))
 
     # --- 3. Every other group_vars/ and host_vars/ file -------------------
     scan_files: list[Path] = []
@@ -154,6 +162,7 @@ def check(root: Path) -> list[str]:
                 findings.append(f"{rel}: EXCEPTION role '{role}' is enabled but not listed in allow_exception_roles")
         for t in unknown_toggles(enables):
             findings.append(f"{rel}: unknown enable toggle '{t}' not in toggle_role_map")
+        findings += non_boolean_findings(rel, enables)
 
     return findings
 
