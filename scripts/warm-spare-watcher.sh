@@ -10,6 +10,8 @@
 # State directory: ~/.cache/vpn-deploy/spare-state/
 #   blue-failed-streak       integer
 #   blue-last-seen-unixtime  integer
+#   blue-state-read-failed   marker: the alert for the current failed state
+#                            read was delivered; removed by the next good read
 #   pending-otp              the active OTP, deleted after use or after
 #                            $OTP_TTL_SECONDS expiry
 #
@@ -50,7 +52,7 @@ python3 "$REPO_ROOT/scripts/private-operator-lock.py" "${STATE_DIR}/promotion.lo
 notify_operator() {
   local title="$1" priority="$2" tags="$3" body="$4"
   if [[ -n "${NTFY_TOPIC:-}" ]]; then
-    "${REPO_ROOT}/scripts/ntfy-curl-config.sh" | curl -fsS --connect-timeout 5 --max-time 15 -X POST --config - -H "Title: ${title}" -H "Priority: ${priority}" -H "Tags: ${tags}" --data-raw "$body" >/dev/null || echo "warm-spare: ntfy push failed (will retry next run)" >&2
+    "${REPO_ROOT}/scripts/ntfy-curl-config.sh" | curl -fsS --connect-timeout 5 --max-time 15 -X POST --config - -H "Title: ${title}" -H "Priority: ${priority}" -H "Tags: ${tags}" --data-raw "$body" >/dev/null || { echo "warm-spare: ntfy push failed (will retry next run)" >&2; return 1; }
   else
     echo "$body"
   fi
@@ -70,11 +72,11 @@ if [[ -n "${LIVENESS_CONFIG:-}" ]]; then
     case "$decision" in
       healthy) echo "warm-spare: protocol liveness healthy" ;;
       degraded)
-        notify_operator "warm-spare: protocol degraded ${PROVIDER}:${BLUE_ENV}" high "warning,vpn,protocol-degraded" "Protocol liveness is degraded but rotation quorum is not met. Evidence: ${evidence}"
+        notify_operator "warm-spare: protocol degraded ${PROVIDER}:${BLUE_ENV}" high "warning,vpn,protocol-degraded" "Protocol liveness is degraded but rotation quorum is not met. Evidence: ${evidence}" || true
         ;;
       unknown)
         errors="$(DECISION_JSON="$decision_json" python3 -c 'import json,os; print("; ".join(json.loads(os.environ["DECISION_JSON"]).get("monitoring_errors",[])) or "unspecified")')"
-        notify_operator "warm-spare: liveness monitoring degraded ${PROVIDER}:${BLUE_ENV}" high "warning,vpn,monitoring-degraded" "Protocol liveness monitoring degraded; rotation is inhibited. Errors: ${errors}. Evidence: ${evidence}"
+        notify_operator "warm-spare: liveness monitoring degraded ${PROVIDER}:${BLUE_ENV}" high "warning,vpn,monitoring-degraded" "Protocol liveness monitoring degraded; rotation is inhibited. Errors: ${errors}. Evidence: ${evidence}" || true
         ;;
     esac
     exit 0
@@ -145,7 +147,7 @@ To promote the warm-spare, run from the operator workstation:
 
 The OTP is bound to this environment, policy, and liveness configuration and expires in $((otp_ttl / 60)) min."
   msg+=$'\n'"Evidence: ${evidence}"
-  notify_operator "warm-spare: protocol rotation required ${PROVIDER}:${BLUE_ENV}" urgent "rotating_light,vpn,warm-spare" "$msg"
+  notify_operator "warm-spare: protocol rotation required ${PROVIDER}:${BLUE_ENV}" urgent "rotating_light,vpn,warm-spare" "$msg" || true
   exit 0
 fi
 
@@ -156,16 +158,24 @@ echo "warm-spare: WARNING using legacy TCP-only reachability; set LIVENESS_CONFI
 : "${OTP_TTL_SECONDS:=3600}"     # OTP valid for one hour
 : "${PROBE_TIMEOUT:=5}"
 
-TF_DIR="${REPO_ROOT}/terraform/providers/${PROVIDER}"
-
-blue_ip=""
-if [[ -d "$TF_DIR" ]]; then
-  blue_ip="$(PROVIDER="$PROVIDER" ENV="$BLUE_ENV" "${REPO_ROOT}/scripts/terraform-env.sh" output -raw service_ipv4 2>/dev/null || true)"
+# A failed state read is not a reachability verdict: the streak stays as it is,
+# the run fails, and the operator is told once per episode that blue is not
+# watched. terraform-env.sh also refuses a missing provider root.
+state_read_failed_file="${STATE_DIR}/blue-state-read-failed"
+state_error=""
+if ! blue_ip="$(PROVIDER="$PROVIDER" ENV="$BLUE_ENV" "${REPO_ROOT}/scripts/terraform-env.sh" output -raw service_ipv4)"; then
+  state_error="the state read failed"
+elif ! [[ "$blue_ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  state_error="the state holds no IPv4 service address"
 fi
-if ! [[ "$blue_ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "warm-spare: blue IP not available (provider=$PROVIDER env=$BLUE_ENV)" >&2
-  exit 0
+if [[ -n "$state_error" ]]; then
+  echo "warm-spare: blue IP not available (provider=$PROVIDER env=$BLUE_ENV): $state_error" >&2
+  if [[ ! -e "$state_read_failed_file" ]] && notify_operator "warm-spare: monitoring degraded ${PROVIDER}:${BLUE_ENV}" high "warning,vpn,monitoring-degraded" "Warm-spare watcher cannot read the blue service address: ${state_error}. Blue reachability is not monitored and no promotion alert is sent until the read works again. The cron log holds the error."; then
+    : > "$state_read_failed_file"
+  fi
+  exit 1
 fi
+rm -f "$state_read_failed_file"
 
 streak_file="${STATE_DIR}/blue-failed-streak"
 last_seen_file="${STATE_DIR}/blue-last-seen-unixtime"
