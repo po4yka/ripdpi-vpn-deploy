@@ -112,6 +112,34 @@ run "firewall_ssh_count_matches_allowed_cidrs" {
     ]) == length(var.allowed_ssh_cidrs)
     error_message = "SSH rule count must equal allowed_ssh_cidrs length"
   }
+
+  # Existing environments passed the provider's canonical-network check, so
+  # their rules must keep the exact stored ip_range values.
+  assert {
+    condition = toset([
+      for rule in scaleway_instance_security_group.vpn.inbound_rule : rule.ip_range
+      if rule.protocol == "TCP" && rule.port == 22
+    ]) == toset(["198.51.100.42/32", "198.51.100.50/32", "2001:db8::42/128"])
+    error_message = "Canonical SSH CIDRs must reach the security group unchanged"
+  }
+}
+
+# The root admits host bits and any IPv6 spelling, as the other roots do, but
+# the provider rejects an ip_range that is not its canonical network form.
+run "firewall_ssh_cidrs_are_canonical_networks" {
+  command = plan
+
+  variables {
+    allowed_ssh_cidrs = ["203.0.113.42/24", "2001:DB8:0::1/64", "203.0.113.7/24"]
+  }
+
+  assert {
+    condition = [
+      for rule in scaleway_instance_security_group.vpn.inbound_rule : rule.ip_range
+      if rule.protocol == "TCP" && rule.port == 22
+    ] == ["2001:db8::/64", "203.0.113.0/24"]
+    error_message = "SSH CIDRs must reach the security group as distinct canonical networks"
+  }
 }
 
 run "firewall_ssh_uses_configured_port" {
