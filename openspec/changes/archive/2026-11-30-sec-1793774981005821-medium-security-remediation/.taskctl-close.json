@@ -1,0 +1,11 @@
+{
+  "change": "sec-1793774981005821-medium-security-remediation",
+  "evidence_summary": "Archive-ready verification passed for exact source 46bceb948c024118b0ebcf5156a09eca5326a3ba: local, remote_ci, dry_run, live and client passed, staging and artifact not applicable; CI and the recorded three-node deploy passed at that source.",
+  "execution_sha256": "d1ec802438b5505fb93d30764c8c1d8a341cf292e3cbdf4c1f35b7b45b84fb3d",
+  "issue_sha256": "218155dd30058741cc374c6a52df473b718bf683eb95247155f6ecc99ab9aba2",
+  "outcome": "done",
+  "prepared_at": "2026-11-30T10:22:06Z",
+  "reason": "All acceptance criteria and required evidence passed.",
+  "schema": 1,
+  "task_id": "SEC-1793774981005821"
+}
