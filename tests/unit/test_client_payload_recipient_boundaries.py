@@ -3,6 +3,7 @@ from copy import deepcopy
 
 import client_payload
 import pytest
+import yaml
 
 
 @pytest.fixture
@@ -110,6 +111,122 @@ def test_multihost_hysteria_extras_retain_each_tag_and_distinct_source_metadata(
             "salamander_upstream_tag": document["hysteria"]["version"],
         }
         assert outbound["obfs"]["password"] == document["hysteria"]["salamander_password"]
+
+
+def test_placeholder_hysteria_version_is_not_an_upstream_tag(materialization):
+    _, document, render = materialization
+    document["hysteria"]["version"] = "REPLACE_WITH_HYSTERIA_VERSION"
+    assert render("ripdpi")["ripdpi"]["hysteria_extras"] == {"p2-hysteria2-upcloud-fixture": {
+        "insecure": False, "obfs": {"type": "salamander", "password": "synthetic-obfs-first"},
+    }}
+
+
+@pytest.fixture
+def fullstack(monkeypatch):
+    """The sample authority and the fullstack profile with AWG off, through the real materializer."""
+    document = yaml.safe_load((client_payload.ROOT / "tests/fixtures/secrets-sample.yml").read_text())
+    profile = client_payload.context("fullstack")
+    profile["vpn"]["enable_amneziawg"] = False
+    profiles = {"fullstack": profile}
+    monkeypatch.setattr(client_payload, "context", lambda cohort: deepcopy(profiles[cohort]))
+    monkeypatch.setattr(client_payload, "command", lambda *_, **__: b"203.0.113.10")
+
+    def render(format_name, *, client="phone", hosts=("upcloud:fixture",), cohorts=None, documents=None,
+               awg_host="", **kwargs):
+        sources = ["/synthetic-fullstack-" + str(index) for index in range(len(hosts))]
+        options = client_payload.options(format_name, hosts=list(hosts), cohorts=cohorts or ["fullstack"] * len(hosts),
+                                         awg_host=awg_host, utls="")
+        return client_payload.materialize(
+            client, options, documents=dict(zip(sources, documents or [document] * len(hosts))),
+            source_paths=kwargs.pop("source_paths", sources), **kwargs)[0]
+
+    return document, profiles, render
+
+
+TWO_HOSTS = ("upcloud:fixture", "hetzner:fixture")
+PROXY_TRANSPORTS_OFF = dict.fromkeys(("enable_xray_reality", "enable_nginx_xhttp", "enable_hysteria", "enable_snell"), False)
+
+
+def _field_report(per_day):
+    return {"enabled": True, "endpoint": "https://reports.example.test/v1", "cohort_token": "A" * 22,
+            "max_reports_per_day": per_day}
+
+
+def _native_without_device_transport(document, profiles, render):
+    profiles["fullstack"]["vpn"].update(PROXY_TRANSPORTS_OFF)
+    render("native", private_only=True)
+
+
+def _device_outside_every_cohort(document, profiles, render):
+    document["xray"]["cohorts"] = [{"name": "c1", "port": 8443, "clients": ["laptop"], "flow_mode": "vision"}]
+    render("singbox")
+
+
+def _unpinned_native_xray(document, profiles, render):
+    document["xray"]["version"] = "v26.9.1"
+    render("xray")
+
+
+def _device_without_hysteria_identity(document, profiles, render):
+    profiles["fullstack"]["vpn"].update(PROXY_TRANSPORTS_OFF, enable_hysteria=True)
+    render("singbox", client="laptop")
+
+
+def _hosts_with_different_realms(document, profiles, render):
+    profiles["other"] = deepcopy(profiles["fullstack"])
+    profiles["fullstack"]["vpn"]["hysteria_realm"] = "realm-a"
+    profiles["other"]["vpn"]["hysteria_realm"] = "realm-b"
+    render("ripdpi", hosts=TWO_HOSTS, cohorts=["fullstack", "other"], extended=True)
+
+
+def _hosts_with_different_field_reports(document, profiles, render):
+    first, second = deepcopy(document), deepcopy(document)
+    first["field_report"], second["field_report"] = _field_report(4), _field_report(5)
+    render("ripdpi", hosts=TWO_HOSTS, documents=[first, second], extended=True)
+
+
+REFUSALS = {
+    "invalid-private-input-selection": lambda document, profiles, render: render("ripdpi", source_paths=[]),
+    "bundle requires RIPDPI format": lambda document, profiles, render: render("singbox", extended=True),
+    "--xhttp-only requires --profile-format ripdpi": lambda document, profiles, render: render("singbox", xhttp_only=True),
+    "invalid-client": lambda document, profiles, render: render("ripdpi", client="bad client"),
+    "native-delivery-requires-only-official-client-transports":
+        lambda document, profiles, render: render("native", private_only=True),
+    "no-native-device-delivery": _native_without_device_transport,
+    "missing-selected-xray-client": lambda document, profiles, render: render("singbox", client="unenrolled"),
+    "missing-client-cohort": _device_outside_every_cohort,
+    "unsupported-native-xhttp-version": _unpinned_native_xray,
+    "missing-selected-hysteria-client": _device_without_hysteria_identity,
+    "invalid-native-xhttp-endpoint-set": lambda document, profiles, render: render("xray", hosts=("upcloud:fixture",) * 2),
+    "missing-device-binding": lambda document, profiles, render: render("ripdpi", extended=True, awg_host="upcloud:fixture"),
+    "conflicting vpn.hysteria_realm values across HOSTS": _hosts_with_different_realms,
+    "conflicting-field-report-config": _hosts_with_different_field_reports,
+}
+
+
+@pytest.mark.parametrize("message", sorted(REFUSALS))
+def test_materializer_refusal_messages(fullstack, message):
+    with pytest.raises(ValueError) as refusal:
+        REFUSALS[message](*fullstack)
+    assert str(refusal.value) == message
+
+
+def test_reality_without_cohorts_adds_the_fallback_port_with_the_profile_flow(fullstack):
+    _, profiles, render = fullstack
+    profiles["fullstack"]["vpn"].update(PROXY_TRANSPORTS_OFF, enable_xray_reality=True)
+    profiles["fullstack"]["xray_fallback_port"] = 2053
+    reality = [(outbound["tag"], outbound["server_port"], outbound["flow"])
+               for outbound in render("singbox")["outbounds"] if outbound["type"] == "vless"]
+    assert reality == [("p0-reality-upcloud-fixture", 443, "xtls-rprx-vision"),
+                       ("p0-reality-upcloud-fixture-fallback", 2053, "xtls-rprx-vision")]
+
+
+def test_enabled_field_report_is_attached_to_the_bundle(fullstack):
+    document, _, render = fullstack
+    document["field_report"] = _field_report(4)
+    assert render("ripdpi", extended=True)["ripdpi"]["field_report"] == {
+        "endpoint": "https://reports.example.test/v1", "cohort_token": "A" * 22, "max_reports_per_day": 4,
+    }
 
 
 @pytest.fixture
