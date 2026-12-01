@@ -136,6 +136,7 @@ printf '204'""",
     scripts.mkdir(parents=True)
     for name in ("monitor-reality-target.sh", "reality-target-monitor-probe.sh", "reality_target_monitor.py", "bootstrap_readiness.py", "ntfy-curl-config.sh"):
         shutil.copy2(REPO_ROOT / "scripts" / name, scripts / name)
+    shutil.copytree(REPO_ROOT / "scripts" / "opslib", scripts / "opslib")
     (scripts / "reality_target_validation.py").write_text("""
 import argparse, os, sys, subprocess
 if sys.argv[1] in ("bounded", "deadline"):

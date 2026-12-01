@@ -547,7 +547,9 @@ behaviour gain.
 
 Files that Ansible copies to a node, and every program under
 `ansible/roles/*/files/`, must not import `opslib`: Ansible copies them alone,
-and node programs run with `python3 -Es`. They keep their own helpers.
+and node programs run with `python3 -Es`. They keep their own helpers. A test
+that copies scripts into a temporary repository must copy `opslib/` with an
+importer, or the copied entry point fails with `ModuleNotFoundError`.
 
 `safe_io` has a fixed floor that no parameter turns off: `O_NOFOLLOW` on the
 parent and every file, the mode set on the open descriptor, file fsync before

@@ -15,18 +15,13 @@ import re
 import signal
 from typing import Any
 
+from opslib import safe_io
+
 
 def atomic_json(path: pathlib.Path, payload: dict[str, Any]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp_name = tempfile.mkstemp(prefix=".reality-target-monitor-", dir=path.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(payload, handle, separators=(",", ":"), sort_keys=True)
-            handle.write("\n")
-        os.chmod(tmp_name, 0o600)
-        os.replace(tmp_name, path)
-    finally:
-        pathlib.Path(tmp_name).unlink(missing_ok=True)
+    data = json.dumps(payload, separators=(",", ":"), sort_keys=True) + "\n"
+    safe_io.write_private(path, data.encode())
 
 
 def read_json(path: pathlib.Path) -> dict[str, Any]:

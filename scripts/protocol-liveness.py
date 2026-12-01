@@ -18,7 +18,6 @@ import re
 import shlex
 import signal
 import sys
-import tempfile
 import time
 from collections import Counter
 from pathlib import Path
@@ -30,6 +29,7 @@ from fleet_inspection import InspectionError
 from bootstrap_readiness import ReadinessError, cancellation, check_cancelled, run_command
 from liveness_generation import probe_deadline
 from disposable_liveness_executor import ExecutorError, executor_command, load_bound_executor, verify_report_binding
+from opslib import safe_io
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -444,16 +444,7 @@ def aggregate(config: dict, reports: dict[str, dict], errors: list[str]) -> dict
 
 def atomic_json(path: Path, value: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(value, handle, sort_keys=True)
-            handle.write("\n")
-        os.chmod(temporary, 0o600)
-        os.replace(temporary, path)
-    finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
+    safe_io.write_private(path, (json.dumps(value, sort_keys=True) + "\n").encode())
 
 
 def record_state(payload: dict, config: dict, config_path: Path, state_dir: Path) -> None:
