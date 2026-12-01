@@ -22,6 +22,7 @@ from pathlib import Path
 import yaml
 from authenticated_http import https_origin, open_no_redirect
 from liveness_generation import JOB_TIMEOUT_SECONDS
+from opslib import safe_io
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -39,16 +40,7 @@ class MonitorError(RuntimeError):
 def atomic_json(path: Path, value: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     path.parent.chmod(0o700)
-    fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(value, handle, sort_keys=True)
-            handle.write("\n")
-        os.chmod(temporary, 0o600)
-        os.replace(temporary, path)
-    finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
+    safe_io.write_private(path, (json.dumps(value, sort_keys=True) + "\n").encode())
 
 
 def read_json(path: Path) -> dict:

@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from opslib import safe_io
+from script_loader import load_script
 
 
 def _mode(path: Path) -> int:
@@ -209,6 +210,36 @@ def test_directory_descriptor_anchors_the_write(tmp_path: Path) -> None:
         os.close(parent)
     assert (tmp_path / "state.json").read_bytes() == b"a"
     assert (tmp_path / "claim").read_bytes() == b"b"
+
+
+@pytest.mark.parametrize(
+    "script",
+    [
+        "scripts/monitor-protocol-liveness.py",
+        "scripts/protocol-liveness.py",
+        "scripts/reality_target_monitor.py",
+        "scripts/snell-refinement.py",
+    ],
+)
+def test_migrated_state_writers_publish_private_json_and_refuse_symlinks(
+    tmp_path: Path, script: str
+) -> None:
+    writer = load_script(script).atomic_json
+    target = tmp_path / "state" / "state.json"
+    writer(target, {"b": 1, "a": [2]})
+
+    assert json.loads(target.read_text()) == {"a": [2], "b": 1}
+    assert _mode(target) == 0o600
+    assert sorted(p.name for p in target.parent.iterdir()) == ["state.json"]
+
+    victim = tmp_path / "victim"
+    victim.write_text("victim")
+    link = target.parent / "link.json"
+    link.symlink_to(victim)
+    with pytest.raises(OSError):
+        writer(link, {"a": 1})
+    assert victim.read_text() == "victim"
+    assert link.is_symlink()
 
 
 class Refusal(Exception):

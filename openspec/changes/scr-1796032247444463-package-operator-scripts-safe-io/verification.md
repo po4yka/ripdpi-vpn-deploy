@@ -22,7 +22,10 @@ artifact_evidence: No release artifact is produced.
 
 Evidence is recorded per step when it lands. Step 1 (`SCR-1796034447782518`) adds
 `scripts/opslib/` and its tests; no caller changes. Step 2 (`SCR-1796034908729619`)
-adds `tests/script_loader.py` and moves three tests to it.
+adds `tests/script_loader.py` and moves three tests to it. Step 3 (`SCR-1796035056688569`)
+moves the `atomic_json` writers of the four liveness and REALITY monitors to
+`safe_io.write_private`; `tests/unit/test_safe_io.py` checks each migrated
+writer for mode, content, no leftover file and symlink refusal.
 
 ## Requirement evidence
 

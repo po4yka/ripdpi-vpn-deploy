@@ -19,6 +19,7 @@ from pathlib import Path
 
 import jsonschema
 import yaml
+from opslib import safe_io
 
 DEFAULT_SIZES = [1024, 4096, 8192, 12288, 14336, 16384, 18432, 20480, 24576, 32768]
 TECHNICAL_ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
@@ -119,16 +120,7 @@ def build_config(bundle: dict, path: Path) -> dict[str, int]:
 
 def atomic_json(path: Path, payload: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    descriptor, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
-    try:
-        with os.fdopen(descriptor, "w") as handle:
-            json.dump(payload, handle, sort_keys=True)
-            handle.write("\n")
-        os.chmod(temporary, 0o600)
-        os.replace(temporary, path)
-    finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
+    safe_io.write_private(path, (json.dumps(payload, sort_keys=True) + "\n").encode())
 
 
 def report_payload(vantage: str, config_bytes: bytes, verdict: str, profiles: list[dict]) -> dict:
