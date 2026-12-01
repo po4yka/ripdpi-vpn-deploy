@@ -1761,7 +1761,7 @@ def test_every_declared_restore_acts_or_refuses(monkeypatch, acceptance):
         ("3", [
             "remote control-plane generation",
             "operator rollback control-plane confirm=True secrets=control_plane_secrets"
-            " variables=control_plane_vars",
+            + " variables=control_plane_vars",
         ]),
         ("f", ["remote control-plane generation"]),
     ],
