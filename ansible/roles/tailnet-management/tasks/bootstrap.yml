@@ -307,40 +307,8 @@
     allow_downgrade: false
   when: tailnet_management_install_package | bool
 
-- name: Ensure the Tailnet controller directory
-  ansible.builtin.file:
-    path: /usr/local/lib/vpn-tailnet
-    state: directory
-    owner: root
-    group: root
-    mode: "0755"
-
-- name: Install the shared Tailnet management domain module
-  ansible.builtin.copy:
-    src: "{{ role_path }}/../../../scripts/{{ item }}"
-    dest: "/usr/local/lib/vpn-tailnet/{{ item }}"
-    owner: root
-    group: root
-    mode: "0644"
-  loop:
-    - tailnet_management.py
-    - tailnet_firewall.py
-    - tailnet_bootstrap_probe.py
-    - tailnet-network-guest.py
-    - sshd_contexts.py
-
-- name: Install single-job Tailnet management commands
-  ansible.builtin.copy:
-    src: "{{ role_path }}/../../../scripts/{{ item }}"
-    dest: "/usr/local/lib/vpn-tailnet/{{ item }}"
-    owner: root
-    group: root
-    mode: "0755"
-  loop:
-    - tailnet-configure.py
-    - tailnet-check.py
-    - tailnet-recover.py
-    - tailnet-firewall-recover.py
+- name: Install the Tailnet guest scripts
+  ansible.builtin.import_tasks: guest-scripts.yml
 
 - name: Ensure private volatile Tailnet capability directory
   ansible.builtin.file:

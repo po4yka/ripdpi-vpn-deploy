@@ -218,7 +218,7 @@ def test_staging_profile_preserves_transports_and_limits_rehearsal_services(
 
 def test_tailnet_operator_scripts_have_one_job_and_install_durable_recovery() -> None:
     scripts = ROOT / "scripts"
-    tasks = (ROLE / "tasks/bootstrap.yml").read_text()
+    tasks = (ROLE / "tasks/bootstrap.yml").read_text() + (ROLE / "tasks/guest-scripts.yml").read_text()
     service = (ROLE / "templates/vpn-tailnet-recover.service.j2").read_text()
     timer = (ROLE / "templates/vpn-tailnet-recover.timer.j2").read_text()
 
@@ -255,6 +255,19 @@ def test_tailnet_operator_scripts_have_one_job_and_install_durable_recovery() ->
     )
     assert 'auth_directory=Path("/run/vpn-tailnet-management")' in SCRIPT.read_text()
     assert "enabled: true" in tasks and "vpn-tailnet-recover.timer" in tasks
+
+
+def test_ordinary_convergence_refreshes_guest_scripts_before_the_check() -> None:
+    # A bootstrap-only install left enrolled nodes checking with a stale library.
+    names = [task["name"] for task in yaml.safe_load((ROLE / "tasks/main.yml").read_text())]
+    refresh = names.index("Refresh the Tailnet guest scripts")
+    assert refresh < names.index("Verify existing ordinary OpenSSH Tailnet access")
+    ordinary = yaml.safe_load((ROLE / "tasks/main.yml").read_text())[refresh]
+    bootstrap = next(
+        task for task in yaml.safe_load((ROLE / "tasks/bootstrap.yml").read_text())
+        if task["name"] == "Install the Tailnet guest scripts"
+    )
+    assert ordinary["ansible.builtin.import_tasks"] == bootstrap["ansible.builtin.import_tasks"] == "guest-scripts.yml"
 
 
 def test_tailnet_molecule_uses_the_published_image_architecture() -> None:
