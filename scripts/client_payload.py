@@ -170,6 +170,81 @@ def native_delivery(document, resolved, client, host, endpoint):
 
 def _materialize(client, o, *, documents=None, source_paths=None, private_only=False, per_app_bypass='',
                  per_app_via_tun='', extended=False, xhttp_only=False, endpoints=None, include_health=True, admission=True):
+    _check_request(client, o, per_app_bypass, per_app_via_tun, extended=extended, xhttp_only=xhttp_only)
+    health_file = os.environ.get('BUNDLE_HEALTH_FILE') if extended and include_health else None
+    health = bundle_health.load_config(health_file) if health_file else None
+    sources = source_paths if source_paths is not None else paths(o['hosts'])
+    if not isinstance(sources, list) or len(sources) != len(o['hosts']) or any(not isinstance(p, str) or not p for p in sources):
+        raise ValueError('invalid-private-input-selection')
+    # Native Xray and --xhttp-only output carry the XHTTP transport alone.
+    xhttp_transport_only = xhttp_only or o['format'] == 'xray'
+    loaded = {} if documents is None else dict(documents)
+    outbounds, snell_tags, awg, extras = [], [], [], {}
+    native = {'amneziawg_configs': {}, 'naive_uris': {}}
+    topology = {'split_hop_egress': False, 'hysteria_realm': None}
+    awg_enabled = False
+    bindings = []
+    failover_policies = []
+    field_reports = []
+    owners = []
+    for index, host in enumerate(o['hosts']):
+        owners.append((len(outbounds), len(awg), host))
+        document, ip, cohort, profile = _host_inputs(
+            host, sources[index], loaded, o['cohorts'][index] if o['cohorts'] else None,
+            private_only=private_only, endpoints=endpoints, admit=extended and admission)
+        if extended:
+            failover_policies.append(validate_policy(profile.get('client_payload_failover')))
+            field_reports.append(bundle_health.field_report_block(document))
+        if transport_errors(document, profile):
+            raise ValueError('invalid-transport-input')
+        vpn = profile.get('vpn', {})
+        if o['format'] == 'native':
+            if (not private_only or o['expires'] or per_app_bypass or per_app_via_tun
+                    or any(vpn.get(key, key == 'enable_xray_reality') for key in
+                           ('enable_xray_reality', 'enable_nginx_xhttp', 'enable_hysteria', 'enable_snell'))):
+                raise ValueError('native-delivery-requires-only-official-client-transports')
+            resolved = dict(profile)
+            resolved.update({key: value for key, value in host_context(cohort).items() if key in ('amneziawg', 'amneziawg_cohort')})
+            private_payload, private_bindings = native_delivery(document, resolved, client, host, ip)
+            for key in native:
+                native[key].update(private_payload[key])
+            bindings.extend(private_bindings)
+            continue
+        awg_enabled |= _enabled(vpn, xhttp_transport_only, 'enable_amneziawg')
+        host_outbounds, host_snell_tags, host_extras = _proxy_outbounds(
+            client, o, document, profile, vpn, ip, host.replace(':', '-'), extended=extended, xhttp_transport_only=xhttp_transport_only)
+        outbounds += host_outbounds
+        snell_tags += host_snell_tags
+        extras.update(host_extras)
+        if extended:
+            realm = vpn.get('hysteria_realm')
+            if realm and topology['hysteria_realm'] and realm != topology['hysteria_realm']:
+                raise ValueError('conflicting vpn.hysteria_realm values across HOSTS')
+            topology['hysteria_realm'] = topology['hysteria_realm'] or realm
+            if _enabled(vpn, xhttp_transport_only, 'enable_amneziawg') and (not o['awg_host'] or o['awg_host'] == host):
+                awg_context = host_context(cohort)
+                awg.append(awg_export(document, awg_context, client, host, None, ip))
+                binding = resolve_binding(document, awg_context, client, host)
+                # A placeholder export still consumes the enrolled peer identity.
+                bindings.append({**binding.identity, 'peer_public_key': binding.peer['public_key']})
+    owners.append((len(outbounds), len(awg), None))  # end of the per-host endpoints; selectors follow
+    if o['format'] == 'native':
+        if not any(native.values()):
+            raise ValueError('no-native-device-delivery')
+        return {'native': native}, bindings
+    if not outbounds and not (o['format'] == 'ripdpi' and awg_enabled):
+        raise ValueError('no enabled outbounds resolved from Ansible profile toggles')
+    if o['format'] == 'xray':
+        return _native_xray_config(outbounds), []
+    payload, automatic = _singbox_payload(outbounds, snell_tags, per_app_bypass, per_app_via_tun)
+    if extended:
+        payload['ripdpi'] = _ripdpi_section(o, automatic, awg, extras, topology, failover_policies, field_reports,
+                                            health, owners, outbounds)
+    return payload, bindings
+
+
+def _check_request(client, o, per_app_bypass, per_app_via_tun, *, extended, xhttp_only):
+    """Refuse invalid options, an unsupported option combination or an invalid client name before any private input is read."""
     validate_options(o)
     if o['format'] == 'xray' and (per_app_bypass or per_app_via_tun or o['expires']):
         raise ValueError('unsupported-native-xhttp-options')
@@ -179,243 +254,255 @@ def _materialize(client, o, *, documents=None, source_paths=None, private_only=F
         raise ValueError('--xhttp-only requires --profile-format ripdpi')
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', client):
         raise ValueError('invalid-client')
-    health_file = os.environ.get('BUNDLE_HEALTH_FILE') if extended and include_health else None
-    health = bundle_health.load_config(health_file) if health_file else None
-    sources = source_paths if source_paths is not None else paths(o['hosts'])
-    if not isinstance(sources, list) or len(sources) != len(o['hosts']) or any(not isinstance(p, str) or not p for p in sources):
-        raise ValueError('invalid-private-input-selection')
-    loaded = {} if documents is None else dict(documents)
-    out, snell, awg, extras = [], [], [], {}
-    native = {'amneziawg_configs': {}, 'naive_uris': {}}
-    topology = {'split_hop_egress': False, 'hysteria_realm': None}
-    awg_enabled = False
-    bindings = []
-    failover_policies = []
-    field_reports = []
-    owners = []
-    for i, host in enumerate(o['hosts']):
-        owners.append((len(out), len(awg), host))
-        source = str(Path(sources[i]).absolute())
-        if source not in loaded:
-            loaded[source] = read_document(source, plaintext=not private_only and 'VPN_SECRETS_FILE' in os.environ)
-        d = loaded[source]
-        provider, environment = host.split(':')
-        env = dict(os.environ, PROVIDER=provider, ENV=environment)
-        ip = (endpoints[host] if endpoints is not None else command([str(ROOT / 'scripts/terraform-env.sh'), 'output', '-raw', 'service_ipv4'], env=env).decode().strip())
-        if extended and admission:
-            address_admission.require(ip)
-        cohort = o['cohorts'][i] if o['cohorts'] else inventory_cohort(command(
+
+
+def _host_inputs(host, source, loaded, cohort, *, private_only, endpoints, admit):
+    """Return the private document, service address, cohort and merged profile of one host.
+
+    `loaded` caches documents by absolute path. A `None` cohort comes from the
+    inventory group of the host's Terraform server hostname."""
+    source = str(Path(source).absolute())
+    if source not in loaded:
+        loaded[source] = read_document(source, plaintext=not private_only and 'VPN_SECRETS_FILE' in os.environ)
+    provider, environment = host.split(':')
+    env = dict(os.environ, PROVIDER=provider, ENV=environment)
+    ip = (endpoints[host] if endpoints is not None else command([str(ROOT / 'scripts/terraform-env.sh'), 'output', '-raw', 'service_ipv4'], env=env).decode().strip())
+    if admit:
+        address_admission.require(ip)
+    if cohort is None:
+        cohort = inventory_cohort(command(
             [str(ROOT / 'scripts/terraform-env.sh'), 'output', '-raw', 'server_hostname'], env=env).decode().strip())
-        c = context(cohort)
-        if extended:
-            failover_policies.append(validate_policy(c.get('client_payload_failover')))
-            field_reports.append(bundle_health.field_report_block(d))
-        errors = transport_errors(d, c)
-        if errors:
-            raise ValueError('invalid-transport-input')
-        vpn = c.get('vpn', {})
-        if o['format'] == 'native':
-            if (not private_only or o['expires'] or per_app_bypass or per_app_via_tun
-                    or any(vpn.get(key, key == 'enable_xray_reality') for key in
-                           ('enable_xray_reality', 'enable_nginx_xhttp', 'enable_hysteria', 'enable_snell'))):
-                raise ValueError('native-delivery-requires-only-official-client-transports')
-            resolved = dict(c)
-            resolved.update({key: value for key, value in host_context(cohort).items() if key in ('amneziawg', 'amneziawg_cohort')})
-            private_payload, private_bindings = native_delivery(d, resolved, client, host, ip)
-            for key in native:
-                native[key].update(private_payload[key])
-            bindings.extend(private_bindings)
-            continue
-        enabled = lambda key, default=False: vpn.get(key, default) and (not (xhttp_only or o['format'] == 'xray') or key == 'enable_nginx_xhttp')
-        awg_enabled |= enabled('enable_amneziawg')
-        tag = provider + '-' + environment
-        fp = o['utls'] or c.get('xray_utls_fingerprint', 'chrome')
-        x = d.get('xray', {})
-        selected = [v for v in x.get('clients', []) if v.get('name') == client]
-        if enabled('enable_xray_reality', True) or (o['format'] in ('ripdpi', 'xray') and enabled('enable_nginx_xhttp', True)):
-            if len(selected) != 1:
-                raise ValueError('missing-selected-xray-client')
-        credential = selected[0] if selected else {}
-        if enabled('enable_xray_reality', True):
-            server_names = x.get('server_names')
-            reality_key = x.get('reality_public_key')
-            if (not isinstance(server_names, list) or not server_names
-                    or not isinstance(server_names[0], str) or not server_names[0]
-                    or not isinstance(reality_key, str) or not reality_key):
-                raise ValueError('missing-selected-reality-authority')
-            flow = vpn.get('xray_flow_mode') or c.get('p0_reality_flow_mode', 'vision')
-            shapes = c.get('p0_reality_shapes', {})
-            finalmask = vpn.get('xray_finalmask', shapes[flow]['finalmask'])
-            cohorts = x.get('cohorts', [])
-            members = [v for v in cohorts if client in v['clients']]
-            if cohorts and not members:
-                raise ValueError('missing-client-cohort')
-            if not cohorts:
-                members = [dict(name='', port=c.get('xray_port', 443), flow_mode=flow, finalmask=finalmask)]
-                fallback = c.get('xray_fallback_port', 0)
-                if fallback and fallback != c.get('xray_port', 443):
-                    members.append(dict(name='fallback', port=fallback, flow_mode=flow, finalmask=finalmask))
-            for member in members:
-                shape = shapes[member.get('flow_mode', flow)]
-                if member.get('finalmask', finalmask):
-                    raise ValueError('P0 REALITY finalmask requires an Xray client')
-                if shape['client_mux']:
-                    raise ValueError('P0 REALITY Mux.Cool requires an Xray client; sing-mux is incompatible')
-                reality = dict(type='vless', tag='p0-reality-' + tag + ('-' + member['name'] if member['name'] else ''), server=ip,
-                               server_port=member['port'], uuid=credential['uuid'],
-                               tls=dict(enabled=True, server_name=server_names[0], utls=dict(enabled=True, fingerprint=fp),
-                                        reality=dict(enabled=True, public_key=reality_key, short_id=credential['short_id'])))
-                if shape['client_flow']:
-                    reality['flow'] = shape['client_flow']
-                out.append(reality)
-        if o['format'] in ('ripdpi', 'xray') and enabled('enable_nginx_xhttp', True):
-            mode = x.get('xhttp_mode', 'auto')
-            tuning = xhttp_tuning(x)
-            native = o['format'] == 'xray' or xhttp_only
-            if native and x.get('version') != 'v26.10.31':
-                raise ValueError('unsupported-native-xhttp-version')
-            # No unsupported field may silently disappear in a recipient importer.
-            if not native and mode not in ('auto', 'stream-up'):
-                raise ValueError('unsupported-recipient-xhttp-mode')
-            for endpoint in xhttp_endpoints(d, c):
-                server_name = endpoint['host']
-                suffix = ':alternate' if endpoint['name'] == 'alternate' else ''
-                endpoint_tag = 'p1-xhttp-' + tag + suffix
-                out.append(dict(type='vless', tag=xhttp_bundle_tag(endpoint_tag) if extended else endpoint_tag, server=ip,
-                                server_port=endpoint['port'], uuid=credential['uuid'],
-                                tls=dict(enabled=True, server_name=server_name, utls=dict(enabled=True, fingerprint=fp)),
-                                transport=dict(type='xhttp', host=server_name, path=x['xhttp_path'], mode=mode,
-                                               **({'xmux': tuning} if tuning else {}))))
-        if enabled('enable_hysteria'):
-            hy = d['hysteria']
-            ech = hy.get('ech')
-            resource = hy.get('resource_profile', 'bandwidth-capped')
-            if ech and o['format'] != 'singbox':
-                raise ValueError('ECH requires the verified official sing-box engine; RIPDPI export is unsupported')
-            if resource != 'bandwidth-capped' and o['format'] != 'singbox':
-                raise ValueError('BBR resource profiles require the verified official sing-box engine; RIPDPI export is unsupported')
-            matches = [v for v in hy.get('clients', []) if v['name'] == client]
-            if len(matches) != 1:
-                raise ValueError('missing-selected-hysteria-client')
-            hyout = dict(type='hysteria2', tag='p2-hysteria2-' + tag, server=ip, server_port=c.get('hysteria_port', 443),
-                         password=client + ':' + required_text(matches[0].get('password')), tls=dict(enabled=True, server_name=required_text(hy.get('server_name') or (ech or {}).get('inner_name') or (d.get('nginx_xhttp') or {}).get('server_name'))))
-            hyout.update(hysteria_client_bandwidth(hy))
-            if ech:
-                hyout['tls']['ech'] = dict(enabled=True, config=[
-                    '-----BEGIN ECH CONFIGS-----', ech['config_list'], '-----END ECH CONFIGS-----'])
-            if resource != 'bandwidth-capped':
-                hyout['bbr_profile'] = resource.removeprefix('bbr-')
-            extra = dict(insecure=False)
-            if hy.get('salamander_enabled'):
-                hyout['obfs'] = dict(type='salamander', password=required_text(hy.get('salamander_password')))
-                extra['obfs'] = hyout['obfs']
-                if hy.get('version') and not hy['version'].startswith('REPLACE_WITH_'):
-                    extra['salamander_upstream_tag'] = hy['version']
-            if c.get('hysteria_port_range'):
-                ports = c['hysteria_port_range']
-                interval = c.get('hysteria_hop_interval', '30s')
-                hopping = (hysteria_port_hopping(ports, interval) if o['format'] == 'ripdpi'
-                           else dict(ports=ports.replace('-', ':'), interval=interval))
-                hyout.update(server_ports=[hopping['ports']], hop_interval=hopping['interval'])
-                extra['port_hopping'] = hopping
-            out.append(hyout)
-            extras[hyout['tag']] = extra
-        if enabled('enable_snell'):
-            for variant in c['snell']['variants']:
-                secret = next((v for v in d['snell_secrets']['variants'] if v['id'] == variant['id']), None)
-                if secret is None:
-                    raise ValueError('missing-snell-variant')
-                user = next(v for v in secret['users'] if v['name'] == client)
-                for reuse in (False, True):
-                    snell_tag = 'p3-snell-' + variant['id'] + ('-reuse-' if reuse else '-fresh-') + tag
-                    entry = dict(type='snell', tag=snell_tag, server=ip, server_port=variant['listen_port'], version=variant['client_version'],
-                                 psk=required_text(secret.get('psk')), userkey=required_text(user.get('userkey')), reuse=reuse, network='tcp')
-                    entry.update(dict(obfs_mode='none') if variant['client_version'] == 4 else dict(mode=variant.get('mode', 'default')))
-                    out.append(entry)
-                    snell.append(snell_tag)
-        if extended:
-            realm = vpn.get('hysteria_realm')
-            if realm and topology['hysteria_realm'] and realm != topology['hysteria_realm']:
-                raise ValueError('conflicting vpn.hysteria_realm values across HOSTS')
-            topology['hysteria_realm'] = topology['hysteria_realm'] or realm
-            if enabled('enable_amneziawg') and (not o['awg_host'] or o['awg_host'] == host):
-                awg_context = host_context(cohort)
-                awg.append(awg_export(d, awg_context, client, host, None, ip))
-                binding = resolve_binding(d, awg_context, client, host)
-                # A placeholder export still consumes the enrolled peer identity.
-                bindings.append({**binding.identity, 'peer_public_key': binding.peer['public_key']})
-    owners.append((len(out), len(awg), None))  # end of the per-host endpoints; selectors follow
-    if o['format'] == 'native':
-        if not any(native.values()):
-            raise ValueError('no-native-device-delivery')
-        return {'native': native}, bindings
-    if not out and not (o['format'] == 'ripdpi' and awg_enabled):
-        raise ValueError('no enabled outbounds resolved from Ansible profile toggles')
-    if o['format'] == 'xray':
-        # Each endpoint has its own local SOCKS listener. Native Xray has no
-        # recipient UI selector; routing pins each listener to exactly one path.
-        if len(out) > 16 or len({v['tag'] for v in out}) != len(out):
-            raise ValueError('invalid-native-xhttp-endpoint-set')
-        native_out, inbounds, rules = [], [], []
-        for index, outbound in enumerate(out):
-            transport, tls = outbound['transport'], outbound['tls']
-            tag = outbound['tag']
-            native_out.append(dict(protocol='vless', tag=tag, settings=dict(vnext=[dict(
-                address=outbound['server'], port=outbound['server_port'],
-                users=[dict(id=outbound['uuid'], encryption='none')])]), streamSettings=dict(
-                    network='xhttp', security='tls', tlsSettings=dict(serverName=tls['server_name'],
-                    allowInsecure=False, fingerprint=tls['utls']['fingerprint']),
-                    xhttpSettings={key: value for key, value in transport.items() if key != 'type'})))
-            inbounds.append(dict(tag=tag, listen='127.0.0.1', port=1080 + index,
-                                 protocol='socks', settings=dict(udp=False)))
-            rules.append(dict(type='field', inboundTag=[tag], outboundTag=tag))
-        return dict(log=dict(loglevel='warning'), inbounds=inbounds,
-                    outbounds=[dict(protocol='blackhole', tag='block'), *native_out],
-                    routing=dict(rules=rules)), []
-    automatic = [v['tag'] for v in out if v['tag'] not in snell]
-    if snell:
-        out.append(dict(type='selector', tag='snell-evaluation', outbounds=snell, default=snell[0], interrupt_exist_connections=False))
-    out.append(dict(type='selector', tag='select', outbounds=automatic + (['auto'] if automatic else ['direct']) + (['snell-evaluation'] if snell else []), default='auto' if automatic else 'direct', interrupt_exist_connections=False))
+    return loaded[source], ip, cohort, context(cohort)
+
+
+def _enabled(vpn, xhttp_transport_only, key, default=False):
+    """Return the profile toggle `key`; with `xhttp_transport_only`, every transport other than XHTTP is off."""
+    return vpn.get(key, default) and (not xhttp_transport_only or key == 'enable_nginx_xhttp')
+
+
+def _proxy_outbounds(client, o, document, profile, vpn, ip, host_tag, *, extended, xhttp_transport_only):
+    """Return one host's proxy outbounds (REALITY, XHTTP, Hysteria2, Snell order), its Snell tags and Hysteria2 extras."""
+    fingerprint = o['utls'] or profile.get('xray_utls_fingerprint', 'chrome')
+    xray = document.get('xray', {})
+    reality = _enabled(vpn, xhttp_transport_only, 'enable_xray_reality', True)
+    xhttp = o['format'] in ('ripdpi', 'xray') and _enabled(vpn, xhttp_transport_only, 'enable_nginx_xhttp', True)
+    credential = _xray_credential(xray, client, required=reality or xhttp)
+    outbounds, snell_tags, extras = [], [], {}
+    if reality:
+        outbounds += _reality_outbounds(client, xray, profile, vpn, credential, ip, host_tag, fingerprint)
+    if xhttp:
+        outbounds += _xhttp_outbounds(document, profile, xray, credential, ip, host_tag, fingerprint,
+                                      native=xhttp_transport_only, extended=extended)
+    if _enabled(vpn, xhttp_transport_only, 'enable_hysteria'):
+        hysteria, extra = _hysteria_outbound(client, document, profile, ip, host_tag, o['format'])
+        outbounds.append(hysteria)
+        extras[hysteria['tag']] = extra
+    if _enabled(vpn, xhttp_transport_only, 'enable_snell'):
+        snell = _snell_outbounds(client, document, profile, ip, host_tag)
+        outbounds += snell
+        snell_tags += [entry['tag'] for entry in snell]
+    return outbounds, snell_tags, extras
+
+
+def _xray_credential(xray, client, *, required):
+    """Return the device's Xray credential; refuse unless exactly one exists when a transport requires it."""
+    selected = [row for row in xray.get('clients', []) if row.get('name') == client]
+    if required and len(selected) != 1:
+        raise ValueError('missing-selected-xray-client')
+    return selected[0] if selected else {}
+
+
+def _reality_outbounds(client, xray, profile, vpn, credential, ip, host_tag, fingerprint):
+    """Return the P0 VLESS + REALITY outbounds: one per client cohort, else the main and fallback ports."""
+    server_names = xray.get('server_names')
+    reality_key = xray.get('reality_public_key')
+    if (not isinstance(server_names, list) or not server_names
+            or not isinstance(server_names[0], str) or not server_names[0]
+            or not isinstance(reality_key, str) or not reality_key):
+        raise ValueError('missing-selected-reality-authority')
+    flow = vpn.get('xray_flow_mode') or profile.get('p0_reality_flow_mode', 'vision')
+    shapes = profile.get('p0_reality_shapes', {})
+    finalmask = vpn.get('xray_finalmask', shapes[flow]['finalmask'])
+    cohorts = xray.get('cohorts', [])
+    members = [row for row in cohorts if client in row['clients']]
+    if cohorts and not members:
+        raise ValueError('missing-client-cohort')
+    if not cohorts:
+        members = [dict(name='', port=profile.get('xray_port', 443), flow_mode=flow, finalmask=finalmask)]
+        fallback = profile.get('xray_fallback_port', 0)
+        if fallback and fallback != profile.get('xray_port', 443):
+            members.append(dict(name='fallback', port=fallback, flow_mode=flow, finalmask=finalmask))
+    outbounds = []
+    for member in members:
+        shape = shapes[member.get('flow_mode', flow)]
+        if member.get('finalmask', finalmask):
+            raise ValueError('P0 REALITY finalmask requires an Xray client')
+        if shape['client_mux']:
+            raise ValueError('P0 REALITY Mux.Cool requires an Xray client; sing-mux is incompatible')
+        reality = dict(type='vless', tag='p0-reality-' + host_tag + ('-' + member['name'] if member['name'] else ''), server=ip,
+                       server_port=member['port'], uuid=credential['uuid'],
+                       tls=dict(enabled=True, server_name=server_names[0], utls=dict(enabled=True, fingerprint=fingerprint),
+                                reality=dict(enabled=True, public_key=reality_key, short_id=credential['short_id'])))
+        if shape['client_flow']:
+            reality['flow'] = shape['client_flow']
+        outbounds.append(reality)
+    return outbounds
+
+
+def _xhttp_outbounds(document, profile, xray, credential, ip, host_tag, fingerprint, *, native, extended):
+    """Return the P1 VLESS + XHTTP outbounds, one per nginx endpoint.
+
+    `native` (native Xray or --xhttp-only output) pins the Xray version and admits every XHTTP mode."""
+    mode = xray.get('xhttp_mode', 'auto')
+    tuning = xhttp_tuning(xray)
+    if native and xray.get('version') != 'v26.10.31':
+        raise ValueError('unsupported-native-xhttp-version')
+    # No unsupported field may silently disappear in a recipient importer.
+    if not native and mode not in ('auto', 'stream-up'):
+        raise ValueError('unsupported-recipient-xhttp-mode')
+    outbounds = []
+    for endpoint in xhttp_endpoints(document, profile):
+        server_name = endpoint['host']
+        suffix = ':alternate' if endpoint['name'] == 'alternate' else ''
+        endpoint_tag = 'p1-xhttp-' + host_tag + suffix
+        outbounds.append(dict(type='vless', tag=xhttp_bundle_tag(endpoint_tag) if extended else endpoint_tag, server=ip,
+                              server_port=endpoint['port'], uuid=credential['uuid'],
+                              tls=dict(enabled=True, server_name=server_name, utls=dict(enabled=True, fingerprint=fingerprint)),
+                              transport=dict(type='xhttp', host=server_name, path=xray['xhttp_path'], mode=mode,
+                                             **({'xmux': tuning} if tuning else {}))))
+    return outbounds
+
+
+def _hysteria_outbound(client, document, profile, ip, host_tag, output_format):
+    """Return the P2 Hysteria2 outbound and its RIPDPI extras (obfs, upstream tag, port hopping)."""
+    hysteria = document['hysteria']
+    ech = hysteria.get('ech')
+    resource = hysteria.get('resource_profile', 'bandwidth-capped')
+    if ech and output_format != 'singbox':
+        raise ValueError('ECH requires the verified official sing-box engine; RIPDPI export is unsupported')
+    if resource != 'bandwidth-capped' and output_format != 'singbox':
+        raise ValueError('BBR resource profiles require the verified official sing-box engine; RIPDPI export is unsupported')
+    matches = [row for row in hysteria.get('clients', []) if row['name'] == client]
+    if len(matches) != 1:
+        raise ValueError('missing-selected-hysteria-client')
+    outbound = dict(type='hysteria2', tag='p2-hysteria2-' + host_tag, server=ip, server_port=profile.get('hysteria_port', 443),
+                    password=client + ':' + required_text(matches[0].get('password')), tls=dict(enabled=True, server_name=required_text(hysteria.get('server_name') or (ech or {}).get('inner_name') or (document.get('nginx_xhttp') or {}).get('server_name'))))
+    outbound.update(hysteria_client_bandwidth(hysteria))
+    if ech:
+        outbound['tls']['ech'] = dict(enabled=True, config=[
+            '-----BEGIN ECH CONFIGS-----', ech['config_list'], '-----END ECH CONFIGS-----'])
+    if resource != 'bandwidth-capped':
+        outbound['bbr_profile'] = resource.removeprefix('bbr-')
+    extra = dict(insecure=False)
+    if hysteria.get('salamander_enabled'):
+        outbound['obfs'] = dict(type='salamander', password=required_text(hysteria.get('salamander_password')))
+        extra['obfs'] = outbound['obfs']
+        if hysteria.get('version') and not hysteria['version'].startswith('REPLACE_WITH_'):
+            extra['salamander_upstream_tag'] = hysteria['version']
+    if profile.get('hysteria_port_range'):
+        ports = profile['hysteria_port_range']
+        interval = profile.get('hysteria_hop_interval', '30s')
+        hopping = (hysteria_port_hopping(ports, interval) if output_format == 'ripdpi'
+                   else dict(ports=ports.replace('-', ':'), interval=interval))
+        outbound.update(server_ports=[hopping['ports']], hop_interval=hopping['interval'])
+        extra['port_hopping'] = hopping
+    return outbound, extra
+
+
+def _snell_outbounds(client, document, profile, ip, host_tag):
+    """Return the P3 Snell outbounds: a fresh and a reuse entry for each profile variant."""
+    outbounds = []
+    for variant in profile['snell']['variants']:
+        secret = next((row for row in document['snell_secrets']['variants'] if row['id'] == variant['id']), None)
+        if secret is None:
+            raise ValueError('missing-snell-variant')
+        user = next(row for row in secret['users'] if row['name'] == client)
+        for reuse in (False, True):
+            entry = dict(type='snell', tag='p3-snell-' + variant['id'] + ('-reuse-' if reuse else '-fresh-') + host_tag,
+                         server=ip, server_port=variant['listen_port'], version=variant['client_version'],
+                         psk=required_text(secret.get('psk')), userkey=required_text(user.get('userkey')), reuse=reuse, network='tcp')
+            entry.update(dict(obfs_mode='none') if variant['client_version'] == 4 else dict(mode=variant.get('mode', 'default')))
+            outbounds.append(entry)
+    return outbounds
+
+
+def _native_xray_config(outbounds):
+    """Return the native Xray configuration for XHTTP-only outbounds."""
+    # Each endpoint has its own local SOCKS listener. Native Xray has no
+    # recipient UI selector; routing pins each listener to exactly one path.
+    if len(outbounds) > 16 or len({outbound['tag'] for outbound in outbounds}) != len(outbounds):
+        raise ValueError('invalid-native-xhttp-endpoint-set')
+    native_out, inbounds, rules = [], [], []
+    for index, outbound in enumerate(outbounds):
+        transport, tls = outbound['transport'], outbound['tls']
+        tag = outbound['tag']
+        native_out.append(dict(protocol='vless', tag=tag, settings=dict(vnext=[dict(
+            address=outbound['server'], port=outbound['server_port'],
+            users=[dict(id=outbound['uuid'], encryption='none')])]), streamSettings=dict(
+                network='xhttp', security='tls', tlsSettings=dict(serverName=tls['server_name'],
+                allowInsecure=False, fingerprint=tls['utls']['fingerprint']),
+                xhttpSettings={key: value for key, value in transport.items() if key != 'type'})))
+        inbounds.append(dict(tag=tag, listen='127.0.0.1', port=1080 + index,
+                             protocol='socks', settings=dict(udp=False)))
+        rules.append(dict(type='field', inboundTag=[tag], outboundTag=tag))
+    return dict(log=dict(loglevel='warning'), inbounds=inbounds,
+                outbounds=[dict(protocol='blackhole', tag='block'), *native_out],
+                routing=dict(rules=rules))
+
+
+def _singbox_payload(outbounds, snell_tags, per_app_bypass, per_app_via_tun):
+    """Return the sing-box payload around the proxy outbounds and the url-test candidate tags."""
+    automatic = [outbound['tag'] for outbound in outbounds if outbound['tag'] not in snell_tags]
+    selectors = []
+    if snell_tags:
+        selectors.append(dict(type='selector', tag='snell-evaluation', outbounds=snell_tags, default=snell_tags[0], interrupt_exist_connections=False))
+    selectors.append(dict(type='selector', tag='select', outbounds=automatic + (['auto'] if automatic else ['direct']) + (['snell-evaluation'] if snell_tags else []), default='auto' if automatic else 'direct', interrupt_exist_connections=False))
     if automatic:
         # The RIPDPI bundle keeps the vendored contract cadence until the paired
         # client fixtures change; the standard artifact probes every half hour so
         # sing-box never opens one session per transport in a synchronous burst.
-        out.append(dict(type='urltest', tag='auto', outbounds=automatic, url='https://www.gstatic.com/generate_204',
-                        interval='30m', tolerance=50))
-    out += [dict(type='direct', tag='direct'), dict(type='block', tag='block')]
+        selectors.append(dict(type='urltest', tag='auto', outbounds=automatic, url='https://www.gstatic.com/generate_204',
+                              interval='30m', tolerance=50))
+    selectors += [dict(type='direct', tag='direct'), dict(type='block', tag='block')]
     rules = [dict(package_name=list(filter(None, value.split(','))), action='route', outbound=target)
              for value, target in ((per_app_bypass, 'direct'), (per_app_via_tun, 'select')) if value]
     payload = dict(log=dict(level='warn', timestamp=True), dns=dict(servers=[dict(type='https', tag='remote', server='1.1.1.1', detour='select')]),
                    inbounds=[dict(type='tun', tag='tun-in', interface_name='tun0', address=['172.19.0.1/30', 'fdfe:dcba:9876::1/126'], auto_route=True, strict_route=True, stack='system')],
-                   outbounds=out, route=dict(rules=rules + [dict(action='sniff'), dict(protocol='dns', action='hijack-dns')], final='select', auto_detect_interface=True))
-    if extended:
-        policy = failover_policies[0]
-        if any(value != policy for value in failover_policies):
-            raise ValueError('conflicting-payload-failover-policy')
-        if policy is not None and not automatic:
-            raise ValueError('payload-failover-requires-proxy-candidates')
-        if len(awg) > 1:
-            raise ValueError('ambiguous-device-binding')
-        if o['awg_host'] and not awg:
-            raise ValueError('missing-device-binding')
-        payload['ripdpi'] = dict(schema_version=3, amneziawg=awg, hysteria_extras=extras, topology=topology)
-        if any(value != field_reports[0] for value in field_reports):
-            raise ValueError('conflicting-field-report-config')
-        if field_reports[0] is not None:
-            payload['ripdpi']['field_report'] = field_reports[0]
-        if health is not None:
-            # Every publication path can attach the operator's current health snapshot.
-            served = {}
-            for (out_start, awg_start, host), (out_end, awg_end, _) in zip(owners, owners[1:]):
-                served.update({v['tag']: (host, bundle_health.profile_for(v['tag'], False)) for v in out[out_start:out_end]})
-                served.update({v['tag']: (host, bundle_health.profile_for(v['tag'], True)) for v in awg[awg_start:awg_end]})
-            payload['ripdpi']['endpoints'] = bundle_health.endpoint_health(
-                served, health, dt.datetime.now(dt.timezone.utc))
-        if policy is not None:
-            payload['ripdpi']['payload_failover'] = policy
-        if o['expires']:
-            payload['ripdpi']['expires'] = o['expires']
-    return payload, bindings
+                   outbounds=outbounds + selectors, route=dict(rules=rules + [dict(action='sniff'), dict(protocol='dns', action='hijack-dns')], final='select', auto_detect_interface=True))
+    return payload, automatic
+
+
+def _ripdpi_section(o, automatic, awg, extras, topology, failover_policies, field_reports, health, owners, outbounds):
+    """Return the RIPDPI bundle extension; refuse disagreeing hosts and an ambiguous or missing AWG binding.
+
+    `owners` holds each host's start offsets into `outbounds` and `awg`, then a final end marker."""
+    policy = failover_policies[0]
+    if any(value != policy for value in failover_policies):
+        raise ValueError('conflicting-payload-failover-policy')
+    if policy is not None and not automatic:
+        raise ValueError('payload-failover-requires-proxy-candidates')
+    if len(awg) > 1:
+        raise ValueError('ambiguous-device-binding')
+    if o['awg_host'] and not awg:
+        raise ValueError('missing-device-binding')
+    section = dict(schema_version=3, amneziawg=awg, hysteria_extras=extras, topology=topology)
+    if any(value != field_reports[0] for value in field_reports):
+        raise ValueError('conflicting-field-report-config')
+    if field_reports[0] is not None:
+        section['field_report'] = field_reports[0]
+    if health is not None:
+        # Every publication path can attach the operator's current health snapshot.
+        served = {}
+        for (out_start, awg_start, host), (out_end, awg_end, _) in zip(owners, owners[1:]):
+            served.update({v['tag']: (host, bundle_health.profile_for(v['tag'], False)) for v in outbounds[out_start:out_end]})
+            served.update({v['tag']: (host, bundle_health.profile_for(v['tag'], True)) for v in awg[awg_start:awg_end]})
+        section['endpoints'] = bundle_health.endpoint_health(
+            served, health, dt.datetime.now(dt.timezone.utc))
+    if policy is not None:
+        section['payload_failover'] = policy
+    if o['expires']:
+        section['expires'] = o['expires']
+    return section
 
 
 def _link(scheme, user, v, query):

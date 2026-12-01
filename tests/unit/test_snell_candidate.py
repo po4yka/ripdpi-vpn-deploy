@@ -113,9 +113,16 @@ def test_backup_restore_drill_requires_valid_snell_config() -> None:
 
 
 def test_client_emitter_keeps_snell_out_of_automatic_selection() -> None:
-    source = (ROOT / "scripts/client_payload.py").read_text()
-    assert "tag='snell-evaluation'" in source
-    assert "if v['tag'] not in snell" in source
+    import client_payload
+
+    payload, automatic = client_payload._singbox_payload(
+        [{"tag": "p0-reality-a"}, {"tag": "p3-snell-v4-fresh-a"}], ["p3-snell-v4-fresh-a"], "", "")
+    selectors = {outbound["tag"]: outbound for outbound in payload["outbounds"] if "outbounds" in outbound}
+    assert automatic == ["p0-reality-a"]
+    assert selectors["auto"]["outbounds"] == ["p0-reality-a"]
+    assert selectors["snell-evaluation"]["outbounds"] == ["p3-snell-v4-fresh-a"]
+    assert selectors["select"]["outbounds"] == ["p0-reality-a", "auto", "snell-evaluation"]
+    assert selectors["select"]["default"] == "auto"
     liveness = json.loads((ROOT / "contract/protocol-liveness.schema.json").read_text())
     assert not any(
         profile.startswith("p3-snell")
