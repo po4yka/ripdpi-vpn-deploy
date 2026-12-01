@@ -156,7 +156,7 @@ repos:
         entry: make --no-print-directory python-lint
         language: system
         pass_filenames: false
-        files: ^(scripts|ansible/roles|terraform/shared|tools|pyinfra)/.*\.py$
+        files: ^(scripts|ansible/roles|terraform/shared|tools)/.*\.py$
 
       - id: no-co-authored-by
         name: no Co-Authored-By trailers (commit message)

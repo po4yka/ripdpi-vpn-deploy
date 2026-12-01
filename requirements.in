@@ -28,8 +28,6 @@ pytest-xdist==3.8.0
 # hash-pinned requirements.txt lock.
 pre-commit==4.7.0
 
-# Optional experimental pyinfra read-only host audit pilot is intentionally not part of the default hash-pinned toolchain while pyinfra depends on vulnerable Paramiko releases. Install pyinfra separately only when running `make pyinfra-audit`.
-
 # vpnd Python CLI and its verification/build tools.
 -r vpnd/requirements.in
 build==1.6.1

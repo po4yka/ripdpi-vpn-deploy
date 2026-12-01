@@ -840,7 +840,7 @@ export INSPECT_HOSTS INSPECT_INVENTORY INSPECT_KNOWN_HOSTS
         protocol-liveness monitor-protocol-liveness install-liveness-sentinel \
         prepare-disposable-liveness provision-disposable-liveness-runtime install-disposable-liveness-sentinel protocol-liveness-disposable deonboard-disposable-liveness retire-expired-disposable-liveness \
         watch-spare promote-spare probing-summary xray-diagnostics tspu-canary \
-        emit-sbom molecule-full-stack audit-log audit-log-append pyinfra-audit \
+        emit-sbom molecule-full-stack audit-log audit-log-append \
         setup-yubikey check-killswitch install-operator-crons \
         remove-operator-crons issue-sub-token sub-reads \
         observability-render observability-check observability-validate observability-status observability-host-bootstrap observability-pki-prepare \
@@ -1005,7 +1005,6 @@ help:
 	@echo "  audit-log-append ACTION=…  Append a record (operator-driven hook)"
 	@echo "  emit-sbom                  CycloneDX SBOM of pinned binaries → sbom/<label>.json"
 	@echo "  security-audit             Non-blocking host audit report (Lynis/listeners/systemd/nft/sshd/sysctl)"
-	@echo "  pyinfra-audit              Experimental read-only host audit (requires PYINFRA_HOSTS=host[,host])"
 	@echo ""
 	@echo "── TEST / CI ──────────────────────────────────────────────────────────"
 	@echo "  test-unit                  Run portable pytest tests; selected skips fail"
@@ -1321,11 +1320,6 @@ awg-evidence-provision: pre-deploy-check
 	  -i "$(ANSIBLE_DIR)/inventory/generated.ini" \
 	  -i "$(AWG_EVIDENCE_INVENTORY)" \
 	  --extra-vars "@$(AWG_EVIDENCE_VARS)"
-
-pyinfra-audit:
-	@test -n "$(PYINFRA_HOSTS)" || { echo "PYINFRA_HOSTS=host[,host...] required"; exit 1; }
-	@command -v pyinfra >/dev/null 2>&1 || { echo "missing: pyinfra (optional; see requirements.in and pyinfra/README.md)"; exit 1; }
-	pyinfra pyinfra/inventory.py pyinfra/deploys/read_only_audit.py
 
 clean: export CLEAN_SECRETS_FILE = $(SECRETS_FILE)
 clean:
@@ -1781,7 +1775,7 @@ vpnd-lint:
 # so these flags are the whole rule set.
 python-lint:
 	python3 -m ruff check --isolated --target-version py312 --select F,E9,PLE --ignore F541 \
-	  scripts ansible/roles terraform/shared tools pyinfra
+	  scripts ansible/roles terraform/shared tools
 
 
 task-tools:
