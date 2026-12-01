@@ -1358,3 +1358,290 @@ def test_interrupted_queue_row_restores_only_owned_ingress(monkeypatch, acceptan
     assert calls[0][0] == "control-plane"
     assert "observability-ingress.service" in calls[0][1]
     assert "nginx.service" not in calls[0][1]
+
+
+_EXECUTE_PROGRAMS = (
+    "_alert_evidence_program",
+    "_control_plane_generation_program",
+    "_critical_lifecycle_program",
+    "_deadman_evidence_program",
+    "_finite_silence_program",
+    "_grouping_inhibition_program",
+    "_ingestion_negative_program",
+    "_metrics_program",
+    "_old_sender_rejection_program",
+    "_primary_alert_evidence_program",
+    "_primary_canary_program",
+    "_queue_backlog_program",
+    "_queue_metrics_program",
+    "_stale_producer_program",
+    "_unit_action_program",
+)
+_GENERATIONS = {
+    "invalid-candidate-refusal": (("f", "0"), ("f", "0")),
+    "valid-candidate-activation": (("f", "0"), ("3", "f")),
+    "control-plane-rollback": (("3", "f"), ("f", "3")),
+}
+
+
+def _trace_execute(monkeypatch, module, manifest, step, interrupt_at=None):
+    """Run one forward step with every external boundary recorded in order."""
+    trace: list[str] = []
+    names = {value: name for name, value in manifest["inputs"].items()}
+    samples = iter(
+        json.dumps(_queue_fixture(module, observed_at=stamp, pending=pending, sent=sent)).encode()
+        for stamp, pending, sent in ((100, 0, 1), (101, 0, 1), (170, 4096, 1), (180, 0, 2))
+    )
+    generations = iter(
+        json.dumps({
+            "schema_version": 1, "state": "verified", "current": current * 64,
+            "previous": previous * 64, "tsdb_device": 1, "tsdb_inode": 2, "schedule_count": 3,
+        }).encode()
+        for current, previous in _GENERATIONS.get(step, ())
+    )
+
+    def record(entry: str) -> None:
+        trace.append(entry)
+        if entry == interrupt_at:
+            raise KeyboardInterrupt
+
+    def builder(name):
+        def build(*args, **kwargs):
+            shown = [repr(value) for value in args]
+            shown += [f"{key}={value!r}" for key, value in kwargs.items()]
+            return json.dumps([name, f"{name}({', '.join(shown)})", list(args)]).encode()
+        return build
+
+    def remote(_manifest, role, program, timeout):
+        name, shown, args = json.loads(program)
+        record(f"remote {role} {shown} {timeout}")
+        if name == "_queue_metrics_program":
+            return next(samples)
+        if name == "_control_plane_generation_program":
+            return next(generations)
+        value = {
+            "_metrics_program": {"state": "advancing"},
+            "_critical_lifecycle_program": {
+                "schema_version": 1, "receiver": "telegram-primary", "state": "resolved",
+            },
+            "_old_sender_rejection_program": {"schema_version": 1, "state": "rejected"},
+            "_unit_action_program": {},
+            "_stale_producer_program": {
+                "schema_version": 1, "state": "held" if args == ["inject"] else "restored",
+            },
+            "_primary_canary_program": {
+                "schema_version": 1, "state": "succeeded" if args == [True] else "failed",
+            },
+        }.get(name, {"schema_version": 1, "state": "verified"})
+        return json.dumps(value).encode()
+
+    def operator(_manifest, command, component, **kwargs):
+        shown = [f"{key}={names.get(value, value)}" for key, value in kwargs.items()]
+        record(" ".join(["operator", command, component, *shown]))
+        if command == "status":
+            return {"state": "healthy"}
+        if command == "render":
+            return {"state": "rendered-check"}
+        if kwargs.get("expect_role_guard_refusal"):
+            return {"state": "role-guard-refused"}
+        return {}
+
+    def token_rejected(path: Path) -> bool:
+        record(f"token-rejected {names[str(path)]}")
+        return True
+
+    for name in _EXECUTE_PROGRAMS:
+        monkeypatch.setattr(module, name, builder(name))
+    monkeypatch.setattr(module, "_remote", remote)
+    monkeypatch.setattr(module, "_operator", operator)
+    monkeypatch.setattr(module, "_token_rejected", token_rejected)
+    monkeypatch.setattr(module, "_hetzner_action", lambda _manifest, action: record(f"hetzner {action}"))
+    monkeypatch.setattr(module.time, "sleep", lambda seconds: record(f"sleep {seconds}"))
+    # Echo the argument so that swapping manifest and approval changes the trace.
+    monkeypatch.setattr(module, "_silence_owner", lambda manifest: manifest["hosts"]["deadman"])
+    monkeypatch.setattr(module, "_silence_binding", lambda approval: approval["deadline_seconds"])
+    monkeypatch.setattr(module, "_old_sender_generation", lambda _manifest: "e" * 4)
+    monkeypatch.setattr(module, "_rollback_generation", lambda _manifest: "f" * 64)
+    monkeypatch.setattr(
+        module, "_invalid_candidate_vars",
+        lambda manifest: manifest["inputs"]["invalid_control_plane_vars"],
+    )
+    approval = {"deadline_seconds": 77}
+    try:
+        result = module._default_execute(step, manifest, approval)
+    except KeyboardInterrupt:
+        result = "interrupted"
+    return result, trace
+
+
+# Recorded from the single-function executor before it was split by step;
+# each entry was checked against that source. Deadline 77 marks `deadline_seconds`.
+_EXECUTE_TRACES = {
+    'fresh-metrics': (
+        'remote control-plane _metrics_program() 77',
+    ),
+    'ingestion-negative': (
+        'remote canary _ingestion_negative_program() 77',
+        'remote control-plane _metrics_program() 130',
+    ),
+    'agent-wal': (
+        'operator status agent',
+        'operator status control-plane',
+        'remote canary _queue_metrics_program() 30',
+        "remote control-plane _unit_action_program('stop', ('observability-ingress.service',)) 60",
+        'remote canary _queue_metrics_program() 30',
+        'sleep 65',
+        'remote canary _queue_metrics_program() 30',
+        "remote control-plane _unit_action_program('start', ('observability-ingress.service',)) 60",
+        'remote canary _queue_metrics_program() 30',
+        "remote control-plane _queue_backlog_program('canary-a', 101.0, 170.0) 45",
+        'remote control-plane _metrics_program() 130',
+    ),
+    'staleness': (
+        'operator status agent',
+        'operator status control-plane',
+        "remote canary _stale_producer_program('inject') 60",
+        "remote control-plane _alert_evidence_program(exact=('ObservabilityWatchdogEvidenceStale',), wait_seconds=300) 330",
+        "remote canary _stale_producer_program('restore') 60",
+        "remote canary _unit_action_program('stop', ('observability-agent.service',)) 60",
+        "remote control-plane _alert_evidence_program(exact=('ObservabilityExpectedTargetMissing',), prefixes=('ObservabilityRequiredFamilyMissing_',), wait_seconds=600) 630",
+        "remote canary _unit_action_program('start', ('observability-agent.service',)) 60",
+        'remote control-plane _metrics_program() 130',
+    ),
+    'grouping-inhibition': (
+        "remote control-plane _grouping_inhibition_program('canary-a') 77",
+    ),
+    'finite-silence': (
+        "remote control-plane _finite_silence_program('deadman-a', 'canary-a', 77) 77",
+    ),
+    'primary-lifecycle': (
+        'remote control-plane _critical_lifecycle_program() 77',
+    ),
+    'deadman-lifecycle': (
+        'operator status control-plane',
+        'operator status deadman',
+        "remote control-plane _unit_action_program('stop', ('observability-deadman-pulse.timer',)) 77",
+        'sleep 3700',
+        "remote deadman _deadman_evidence_program(incident=True, delivery='firing', wait_seconds=60, require_advancing=False) 90",
+        "remote control-plane _unit_action_program('start', ('observability-deadman-pulse.timer',)) 77",
+        "remote deadman _deadman_evidence_program(incident=False, delivery='recovery', wait_seconds=300, require_advancing=True) 390",
+    ),
+    'control-service-loss': (
+        'operator status control-plane',
+        'operator status deadman',
+        "remote control-plane _unit_action_program('stop', ('observability-prometheus.service', 'observability-alertmanager.service', 'observability-deadman-pulse.timer')) 77",
+        "remote deadman _deadman_evidence_program(incident=True, delivery='firing', wait_seconds=600, require_advancing=False) 630",
+        "remote control-plane _unit_action_program('start', ('observability-prometheus.service', 'observability-alertmanager.service', 'observability-deadman-pulse.timer')) 77",
+        "remote deadman _deadman_evidence_program(incident=False, delivery='recovery', wait_seconds=300, require_advancing=True) 390",
+        'operator status control-plane',
+    ),
+    'control-host-loss': (
+        'operator status control-plane',
+        'operator status deadman',
+        'hetzner poweroff',
+        "remote deadman _deadman_evidence_program(incident=True, delivery='firing', wait_seconds=600, require_advancing=False) 630",
+        'hetzner poweron',
+        "remote deadman _deadman_evidence_program(incident=False, delivery='recovery', wait_seconds=600, require_advancing=True) 690",
+        'operator status control-plane',
+    ),
+    'deadman-service-loss': (
+        'operator status control-plane',
+        'operator status deadman',
+        "remote deadman _unit_action_program('stop', ('observability-deadman.service',)) 77",
+        "remote control-plane _primary_alert_evidence_program('ObservabilityDeadmanReverseMissing', active=True, wait_seconds=600) 630",
+        "remote deadman _unit_action_program('start', ('observability-deadman.service',)) 77",
+        "remote control-plane _primary_alert_evidence_program('ObservabilityDeadmanReverseMissing', active=False, wait_seconds=300) 330",
+        'operator status deadman',
+    ),
+    'primary-authority-loss': (
+        'remote control-plane _primary_canary_program(False) 77',
+        "remote deadman _deadman_evidence_program(incident=True, delivery='firing', wait_seconds=600, require_advancing=False) 630",
+        'operator rotate control-plane confirm=True',
+        'remote control-plane _primary_canary_program(True) 77',
+        "remote deadman _deadman_evidence_program(incident=False, delivery='recovery', wait_seconds=300, require_advancing=True) 390",
+        'operator status control-plane',
+    ),
+    'canary-sender-rotation': (
+        'operator rotate agent confirm=True',
+        'operator status agent',
+    ),
+    'primary-bot-rotation': (
+        'operator rotate control-plane confirm=True',
+        'operator status control-plane',
+        'remote control-plane _metrics_program() 130',
+    ),
+    'secondary-bot-rotation': (
+        'operator rotate deadman confirm=True',
+        'operator status deadman',
+    ),
+    'old-material-rejection': (
+        "remote canary _old_sender_rejection_program('eeee') 77",
+        'token-rejected primary_old_token',
+        'token-rejected secondary_old_token',
+        'remote control-plane _metrics_program() 130',
+    ),
+    'invalid-candidate-refusal': (
+        'remote control-plane _control_plane_generation_program() 30',
+        'operator render control-plane variables=candidate_control_plane_vars secrets=candidate_control_plane_secrets',
+        'operator rotate control-plane confirm=True variables=invalid_control_plane_vars secrets=candidate_control_plane_secrets expect_role_guard_refusal=True',
+        'remote control-plane _control_plane_generation_program() 30',
+        'operator status control-plane',
+    ),
+    'valid-candidate-activation': (
+        'remote control-plane _control_plane_generation_program() 30',
+        'operator rotate control-plane confirm=True variables=candidate_control_plane_vars secrets=candidate_control_plane_secrets',
+        'remote control-plane _control_plane_generation_program() 30',
+        'operator status control-plane',
+        'remote control-plane _metrics_program() 130',
+    ),
+    'control-plane-rollback': (
+        'remote control-plane _control_plane_generation_program() 30',
+        'operator rollback control-plane confirm=True variables=control_plane_vars secrets=control_plane_secrets',
+        'remote control-plane _control_plane_generation_program() 30',
+        'operator status control-plane',
+        'remote control-plane _metrics_program() 130',
+    ),
+    'component-removal': (
+        'operator remove agent confirm=True',
+        'operator remove control-plane confirm=True',
+        'operator remove deadman confirm=True',
+    ),
+}
+
+
+def test_every_step_keeps_its_external_call_order_and_timeouts(monkeypatch, acceptance):
+    module = _load()
+    assert tuple(_EXECUTE_TRACES) == module.STEPS
+    for step, expected in _EXECUTE_TRACES.items():
+        with monkeypatch.context() as patch:
+            result, trace = _trace_execute(patch, module, acceptance["manifest"], step)
+        assert (step, result, trace) == (step, "observed", list(expected))
+
+
+@pytest.mark.parametrize(
+    ("step", "interrupt_at", "cleanup"),
+    [
+        ("agent-wal", "sleep 65",
+         "remote control-plane _unit_action_program('start', ('observability-ingress.service',)) 60"),
+        ("staleness",
+         "remote control-plane _alert_evidence_program(exact=('ObservabilityWatchdogEvidenceStale',),"
+         " wait_seconds=300) 330",
+         "remote canary _stale_producer_program('restore') 60"),
+        ("staleness",
+         "remote control-plane _alert_evidence_program(exact=('ObservabilityExpectedTargetMissing',),"
+         " prefixes=('ObservabilityRequiredFamilyMissing_',), wait_seconds=600) 630",
+         "remote canary _unit_action_program('start', ('observability-agent.service',)) 60"),
+        ("control-host-loss",
+         "remote deadman _deadman_evidence_program(incident=True, delivery='firing',"
+         " wait_seconds=600, require_advancing=False) 630",
+         "hetzner poweron"),
+        # No in-step cleanup: the interrupted-step restorer starts the timer.
+        ("deadman-lifecycle", "sleep 3700", None),
+    ],
+)
+def test_interrupted_step_runs_only_its_owned_cleanup(monkeypatch, acceptance, step, interrupt_at, cleanup):
+    module = _load()
+    result, trace = _trace_execute(monkeypatch, module, acceptance["manifest"], step, interrupt_at)
+    expected = list(_EXECUTE_TRACES[step])
+    expected = expected[: expected.index(interrupt_at) + 1] + ([cleanup] if cleanup else [])
+    assert (result, trace) == ("interrupted", expected)
