@@ -129,7 +129,14 @@ refusal. Pending providers are never destroyed after approval expiry.
 identity, private inputs and separate per-row approvals in a canonical
 manifest. The private journal records the current row before mutation; a later
 invocation restores an interrupted row or reconciles its already-published
-receipt, then stops. Live rows use only embedded actions: fresh central metric
+receipt, then stops. A failed restore keeps the row current, so the next
+invocation restores it again before any later row, so every restore must be
+safe to repeat: the candidate rows roll back only when the last-known-good
+generation is not current. A row without a restorer
+branch never returns as restored: the three rotation rows have no automatic
+restore (agent and dead-man have no operator rollback, and a control-plane
+rollback re-applies the current inputs), so they stop with a categorical
+manual-restore error and that journal cannot advance. Live rows use only embedded actions: fresh central metric
 queries, the real one-hour critical lifecycle, fixed service/provider loss and
 restore, forced primary canary, component rotation, categorical old-token
 rejection, exact rollback and TSDB-preserving component removal. Terminal state
