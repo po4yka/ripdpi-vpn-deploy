@@ -169,6 +169,13 @@ class AcceptanceError(Exception):
     """A bounded, non-sensitive operator failure."""
 
 
+class ManualRestoreRequired(AcceptanceError):
+    """The controller has no automatic restore for a declared restore action."""
+
+    def __init__(self, step: str) -> None:
+        super().__init__(f"{step}: no automatic restore; node needs manual restore")
+
+
 def _canonical(value: object) -> bytes:
     return (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode()
 
@@ -2268,7 +2275,14 @@ def _default_restore(
     elif step == "primary-authority-loss":
         _operator(manifest, "rotate", "control-plane", confirm=True)
         _remote(manifest, "control-plane", _primary_canary_program(True), timeout)
-    elif step == "invalid-candidate-refusal":
+    elif step in (
+        "invalid-candidate-refusal",
+        "valid-candidate-activation",
+        "control-plane-rollback",
+    ):
+        # Return to the last-known-good generation only when it is not current:
+        # the operator refuses a rollback unless `previous` is that generation,
+        # so an unconditional rollback could never succeed on a retry.
         expected = _rollback_generation(manifest)
         state = _generation_state(
             _remote(manifest, "control-plane", _control_plane_generation_program(), 30)
@@ -2282,15 +2296,10 @@ def _default_restore(
                 variables=manifest["inputs"]["control_plane_vars"],
                 secrets=manifest["inputs"]["control_plane_secrets"],
             )
-    elif step == "valid-candidate-activation":
-        _operator(
-            manifest,
-            "rollback",
-            "control-plane",
-            confirm=True,
-            variables=manifest["inputs"]["control_plane_vars"],
-            secrets=manifest["inputs"]["control_plane_secrets"],
-        )
+    else:
+        # The agent and dead-man have no operator rollback, and a control-plane
+        # rollback re-applies the current inputs, not the pre-rotation material.
+        raise ManualRestoreRequired(step)
 
 
 def _receipt_dir(path: Path) -> Path:
@@ -2423,7 +2432,12 @@ def advance(
                     "completed_step": step,
                 }
             approval = _approval(manifest, step, now)
-            restorer(step, STEP_RESTORES[step], manifest, approval)
+            try:
+                restorer(step, STEP_RESTORES[step], manifest, approval)
+            except AcceptanceError:
+                raise
+            except Exception:
+                raise AcceptanceError("bounded restore failed") from None
             journal["current_step"] = None
             journal["status"] = "incomplete"
             _atomic_private(journal_path, journal)
@@ -2445,17 +2459,18 @@ def advance(
             if result != "observed":
                 raise AcceptanceError("action result rejected")
         except Exception as exc:
-            restore_failed = False
+            journal["status"] = "incomplete"
             try:
                 restorer(step, STEP_RESTORES[step], manifest, approval)
-            except Exception:
-                restore_failed = True
-            finally:
-                journal["current_step"] = None
-                journal["status"] = "incomplete"
+            except Exception as restore_exc:
+                # Keep the row current: the restore is not done, so the next
+                # invocation must restore it before any later row can run.
                 _atomic_private(journal_path, journal)
-            if restore_failed:
+                if isinstance(restore_exc, ManualRestoreRequired):
+                    raise restore_exc from None
                 raise AcceptanceError("bounded restore failed") from None
+            journal["current_step"] = None
+            _atomic_private(journal_path, journal)
             if isinstance(exc, AcceptanceError):
                 raise
             raise AcceptanceError("bounded action failed") from None
