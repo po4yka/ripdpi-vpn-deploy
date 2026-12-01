@@ -63,6 +63,16 @@ def test_collector_override_uses_bounded_private_contract(tmp_path, policy, acce
             validator.validate(path)
 
 
+@pytest.mark.parametrize('value,accepted', [(True, True), (False, True), ('true', False), (1, False)])
+def test_tailnet_ssh_admit_range_is_a_strict_boolean(tmp_path, value, accepted):
+    path = write_yaml(tmp_path, {'firewall_tailnet_ssh_admit_range': value})
+    if accepted:
+        validator.validate(path)
+    else:
+        with pytest.raises(ValueError, match='firewall_tailnet_ssh_admit_range must be a boolean'):
+            validator.validate(path)
+
+
 @pytest.mark.parametrize('value,accepted', [
     ({'approved_sources': ['100.64.0.3', 'fd7a:115c:a1e0::3']}, True),
     ({'approved_sources': []}, False),

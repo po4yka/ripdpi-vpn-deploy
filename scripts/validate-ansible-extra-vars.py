@@ -22,6 +22,7 @@ ALLOWED_KEYS = {
     "firewall_awg_uplink6_interface",
     "firewall_forward_interface_contract",
     "firewall_tailnet_collector_ingress",
+    "firewall_tailnet_ssh_admit_range",
     "public_site_canonical_url",
     "nginx_xhttp_public_site_dir",
     "reality_self_steal_public_site_dir",
@@ -166,6 +167,9 @@ def validate(path: Path) -> None:
             or not 1 <= port <= 65535
         ):
             raise ValueError("ansible_port must be an integer from 1 through 65535")
+
+    if type(document.get("firewall_tailnet_ssh_admit_range", False)) is not bool:
+        raise ValueError("firewall_tailnet_ssh_admit_range must be a boolean")
 
     if "public_site_canonical_url" in document:
         url = document["public_site_canonical_url"]
