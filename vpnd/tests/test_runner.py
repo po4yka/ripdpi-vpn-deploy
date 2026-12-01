@@ -29,73 +29,61 @@ def fake_ctx(root=Path("/repo"), explain=False):
     )
 
 
-# Rust test: vpnd/src/runner/process.rs::explain_plain_program_no_env_no_cwd
 def test_explain_plain_program_no_env_no_cwd():
     assert Cmd.new("echo").arg("hello").explain() == "echo hello"
 
 
-# Rust test: vpnd/src/runner/process.rs::explain_arg_with_spaces_is_quoted
 def test_explain_arg_with_spaces_is_quoted():
     s = Cmd.new("echo").arg("hello world").explain()
     assert "'hello world'" in s or '"hello world"' in s
 
 
-# Rust test: vpnd/src/runner/process.rs::explain_arg_with_single_quote
 def test_explain_arg_with_single_quote():
     s = Cmd.new("echo").arg("it's here").explain()
     assert "it" in s and "s here" in s
     assert "it's here" not in s
 
 
-# Rust test: vpnd/src/runner/process.rs::explain_arg_with_double_quote
 def test_explain_arg_with_double_quote():
     s = Cmd.new("echo").arg('say "hi"').explain()
     assert len(s) > 10
     assert s != 'echo say "hi"'
 
 
-# Rust test: vpnd/src/runner/process.rs::explain_arg_with_dollar_var
 def test_explain_arg_with_dollar_var():
     assert not Cmd.new("echo").arg("$HOME").explain().endswith(" $HOME")
 
 
-# Rust test: vpnd/src/runner/process.rs::explain_arg_with_newline
 def test_explain_arg_with_newline():
     s = Cmd.new("echo").arg("line1\nline2").explain()
     assert "\n" not in s or "'" in s or '"' in s
 
 
-# Rust test: vpnd/src/runner/process.rs::explain_env_vars_appear_before_program
 def test_explain_env_vars_appear_before_program():
     s = Cmd.new("make").env("FOO", "bar").env("BAZ", "qux").arg("target").explain()
     assert s.index("FOO=") < s.index("BAZ=") < s.index("make")
 
 
-# Rust test: vpnd/src/runner/process.rs::explain_env_value_with_spaces_is_quoted
 def test_explain_env_value_with_spaces_is_quoted():
     assert "K=value with spaces" not in Cmd.new("echo").env("K", "value with spaces").explain()
 
 
-# Rust test: vpnd/src/runner/process.rs::explain_cwd_wraps_with_cd_and_ampersand
 def test_explain_cwd_wraps_with_cd_and_ampersand():
     s = Cmd.new("make").arg("all").cwd(Path("/some/path")).explain()
     assert s.startswith("(cd ") and "&& make" in s and s.endswith(")")
 
 
-# Rust test: vpnd/src/runner/process.rs::explain_cwd_with_spaces_is_quoted
 def test_explain_cwd_with_spaces_is_quoted():
     assert (
         "(cd /path with spaces" not in Cmd.new("make").cwd(Path("/path with spaces/repo")).explain()
     )
 
 
-# Rust test: vpnd/src/runner/process.rs::explain_env_ordering_is_stable
 def test_explain_env_ordering_is_stable():
     s = Cmd.new("x").env("ZEBRA", "1").env("ALPHA", "2").env("MANGO", "3").explain()
     assert s.index("ZEBRA=") < s.index("ALPHA=") < s.index("MANGO=")
 
 
-# Rust test: vpnd/src/runner/process.rs::sensitive_paths_are_masked_before_shell_quoting_without_changing_argv
 def test_sensitive_paths_are_masked_before_shell_quoting_without_changing_argv():
     path = "/private/O'Brien/runtime secrets.yaml"
     cmd = Cmd.new("make").arg(f"SECRETS_FILE={path}").env("VPN_SECRETS_FILE", path).sensitive(path)
@@ -103,30 +91,25 @@ def test_sensitive_paths_are_masked_before_shell_quoting_without_changing_argv()
     assert cmd.argv[0] == f"SECRETS_FILE={path}" and cmd.environment[0][1] == path
 
 
-# Rust test: vpnd/src/runner/make.rs::target_pushes_env_then_provider_after_name
 def test_target_pushes_env_then_provider_after_name():
     s = make.target(fake_ctx(), "deploy").explain()
     assert s.index("deploy") < s.index("ENV=prod") < s.index("PROVIDER=upcloud")
 
 
-# Rust test: vpnd/src/runner/make.rs::target_carries_resolved_secrets_file_after_provider
 def test_target_carries_resolved_secrets_file_after_provider():
     ctx = fake_ctx()
     s = make.target(ctx, "decrypt").explain()
     assert s.index("PROVIDER=upcloud") < s.index(f"SECRETS_FILE={ctx.secrets_file}")
 
 
-# Rust test: vpnd/src/runner/make.rs::target_program_is_make
 def test_target_program_is_make():
     assert "make" in make.target(fake_ctx(), "deploy").explain()
 
 
-# Rust test: vpnd/src/runner/make.rs::target_cwd_is_repo_root
 def test_target_cwd_is_repo_root():
     assert "/repo" in make.target(fake_ctx(), "deploy").explain()
 
 
-# Rust test: vpnd/src/runner/make.rs::target_with_appends_kvs_after_provider
 def test_target_with_appends_kvs_after_provider():
     s = make.target_with(
         fake_ctx(), "emit-singbox", [("CLIENT", "phone"), ("EXTRA", "1")]
@@ -134,7 +117,6 @@ def test_target_with_appends_kvs_after_provider():
     assert s.index("PROVIDER=") < s.index("CLIENT=phone") < s.index("EXTRA=1")
 
 
-# Rust test: vpnd/src/runner/make.rs::target_with_no_extra_kvs_matches_target
 def test_target_with_no_extra_kvs_matches_target():
     assert (
         make.target(fake_ctx(), "decrypt").explain()
@@ -142,7 +124,6 @@ def test_target_with_no_extra_kvs_matches_target():
     )
 
 
-# Rust test: vpnd/src/runner/make.rs::per_key_acceptance_table_passes_legitimate_values
 def test_per_key_acceptance_table_passes_legitimate_values():
     for key, value in [
         ("CLIENT", "phone-2"),
@@ -162,7 +143,6 @@ def test_per_key_acceptance_table_passes_legitimate_values():
         )
 
 
-# Rust test: vpnd/src/runner/make.rs::per_key_rejection_table_aborts_naming_key_and_rule
 def test_per_key_rejection_table_aborts_naming_key_and_rule():
     for key, value, rule in [
         ("CLIENT", "$(shell touch /tmp/pwned)", "identifier"),
@@ -184,7 +164,6 @@ def test_per_key_rejection_table_aborts_naming_key_and_rule():
         assert key in str(error.value) and rule in str(error.value)
 
 
-# Rust test: vpnd/src/runner/make.rs::unknown_keys_fail_closed_to_identifier_charset
 def test_unknown_keys_fail_closed_to_identifier_charset():
     make.validate_kv("BRAND_NEW_KEY", "ok")
     with pytest.raises(ValueError) as error:
@@ -192,7 +171,6 @@ def test_unknown_keys_fail_closed_to_identifier_charset():
     assert "BRAND_NEW_KEY" in str(error.value) and "identifier" in str(error.value)
 
 
-# Rust test: vpnd/src/runner/make.rs::target_gates_context_values_before_building_invocation
 def test_target_gates_context_values_before_building_invocation():
     for key, ctx, name in [
         ("ENV", replace(fake_ctx(), env="prod;id"), "deploy"),
@@ -207,14 +185,12 @@ def test_target_gates_context_values_before_building_invocation():
             make.target(ctx, name)
 
 
-# Rust test: vpnd/src/runner/make.rs::secrets_file_rejection_redacts_the_value
 def test_secrets_file_rejection_redacts_the_value():
     with pytest.raises(ValueError) as error:
         make.validate_kv("SECRETS_FILE", "/tmp/$(id)/vpn-prod.secrets.yaml")
     assert "SECRETS_FILE" in str(error.value) and "/tmp/$(id)" not in str(error.value)
 
 
-# Rust test: vpnd/src/runner/make.rs::target_with_first_failing_key_aborts_and_nothing_spawns
 def test_target_with_first_failing_key_aborts_and_nothing_spawns():
     with pytest.raises(ValueError, match="EXTRA"):
         make.target_with(fake_ctx(), "emit-singbox", [("CLIENT", "phone"), ("EXTRA", "`id`")])
@@ -243,18 +219,15 @@ def test_terraform_commands_and_descriptions_are_exact(capsys, build, descriptio
     )
 
 
-# Rust test: vpnd/src/runner/terraform.rs::init_uses_environment_wrapper
 def test_init_uses_environment_wrapper():
     s = terraform.init(fake_ctx()).explain()
     assert "scripts/terraform-env.sh" in s and "PROVIDER=upcloud" in s and "ENV=prod" in s
 
 
-# Rust test: vpnd/src/runner/terraform.rs::init_contains_init_subcommand
 def test_init_contains_init_subcommand():
     assert "init" in terraform.init(fake_ctx()).explain()
 
 
-# Rust test: vpnd/src/runner/terraform.rs::plan_contains_var_file_for_env
 def test_plan_contains_var_file_for_env(tmp_path, monkeypatch):
     monkeypatch.setenv("TFVARS_ROOT", str(tmp_path))
     assert f"-var-file={tmp_path}/upcloud/prod.tfvars" in terraform.plan(fake_ctx()).argv
@@ -263,22 +236,18 @@ def test_plan_contains_var_file_for_env(tmp_path, monkeypatch):
         terraform.plan(fake_ctx())
 
 
-# Rust test: vpnd/src/runner/terraform.rs::plan_contains_out_flag
 def test_plan_contains_out_flag():
     assert "prod.tfplan" in terraform.plan(fake_ctx()).explain()
 
 
-# Rust test: vpnd/src/runner/terraform.rs::apply_references_tfplan
 def test_apply_references_tfplan():
     assert "prod.tfplan" in terraform.apply(fake_ctx()).explain()
 
 
-# Rust test: vpnd/src/runner/terraform.rs::output_contains_json_flag
 def test_output_contains_json_flag():
     assert "-json" in terraform.output(fake_ctx()).explain()
 
 
-# Rust test: vpnd/src/runner/terraform.rs::all_cmds_use_environment_wrapper
 def test_all_cmds_use_environment_wrapper():
     for function in (terraform.plan, terraform.apply, terraform.output):
         assert "scripts/terraform-env.sh" in function(fake_ctx()).explain()
@@ -292,51 +261,42 @@ def test_decrypt_command_and_description_are_exact_and_redact_both_paths(capsys)
     )
 
 
-# Rust test: vpnd/src/runner/sops.rs::decrypt_program_is_sops
 def test_decrypt_program_is_sops():
     s = sops.decrypt(fake_ctx()).explain()
     assert s.startswith("sops") or " sops " in s
 
 
-# Rust test: vpnd/src/runner/sops.rs::decrypt_contains_decrypt_flag
 def test_decrypt_contains_decrypt_flag():
     assert "--decrypt" in sops.decrypt(fake_ctx()).explain()
 
 
-# Rust test: vpnd/src/runner/sops.rs::decrypt_contains_output_flag_and_secrets_file
 def test_decrypt_contains_output_flag_and_secrets_file():
     s = sops.decrypt(fake_ctx()).explain()
     assert "--output" in s and "/tmp/vpn-prod.secrets.yaml" in s
 
 
-# Rust test: vpnd/src/runner/sops.rs::decrypt_contains_sops_source_file
 def test_decrypt_contains_sops_source_file():
     assert "prod.secrets.sops.yaml" in sops.decrypt(fake_ctx()).explain()
 
 
-# Rust test: vpnd/src/runner/ansible.rs::playbook_program_is_ansible_playbook
 def test_playbook_program_is_ansible_playbook():
     assert "ansible-playbook" in ansible.playbook(fake_ctx(), "site").explain()
 
 
-# Rust test: vpnd/src/runner/ansible.rs::playbook_path_contains_playbook_name
 def test_playbook_path_contains_playbook_name():
     assert "rotate-credentials.yml" in ansible.playbook(fake_ctx(), "rotate-credentials").explain()
 
 
-# Rust test: vpnd/src/runner/ansible.rs::playbook_sets_ansible_config_env
 def test_playbook_sets_ansible_config_env():
     s = ansible.playbook(fake_ctx(), "site").explain()
     assert "ANSIBLE_CONFIG=" in s and "ansible.cfg" in s
 
 
-# Rust test: vpnd/src/runner/ansible.rs::playbook_sets_vpn_secrets_file_env
 def test_playbook_sets_vpn_secrets_file_env():
     s = ansible.playbook(fake_ctx(), "site").explain()
     assert "VPN_SECRETS_FILE=" in s and "/tmp/vpn-prod.secrets.yaml" in s
 
 
-# Rust test: vpnd/src/runner/ansible.rs::dry_run_appends_check_and_diff
 def test_dry_run_appends_check_and_diff():
     s = ansible.dry_run(fake_ctx()).explain()
     assert "--check" in s and "--diff" in s
@@ -447,12 +407,10 @@ def test_inventory_limit_accepts_uppercase_names_and_visits_each_group_once_desp
     assert ansible.inventory_limit(raw, "prod", "upcloud") == "Upper-1,c,d"
 
 
-# Rust test: vpnd/src/runner/ansible.rs::site_uses_site_playbook
 def test_site_uses_site_playbook():
     assert "site.yml" in ansible.site(fake_ctx()).explain()
 
 
-# Rust test: vpnd/src/runner/ansible.rs::rotate_uses_rotate_credentials_playbook
 def test_rotate_uses_rotate_credentials_playbook():
     s = ansible.rotate(fake_ctx(), "node-a").explain()
     assert "rotate-credentials.yml" in s and "--limit node-a" in s and "ENV=prod" in s
@@ -520,7 +478,6 @@ def inventory():
     }
 
 
-# Rust test: vpnd/src/runner/ansible.rs::inventory_scope_uses_public_address_and_exact_host_key
 def test_inventory_scope_uses_public_address_and_exact_host_key():
     raw = json.dumps(inventory())
     assert ansible.inventory_limit(raw, "prod", "upcloud", "203.0.113.5") == "fixture-node"
@@ -530,7 +487,6 @@ def test_inventory_scope_uses_public_address_and_exact_host_key():
             ansible.inventory_limit(raw, "prod", provider, ip)
 
 
-# Rust test: vpnd/src/runner/ansible.rs::inventory_scope_rejects_ambiguous_addresses_and_group_collisions
 def test_inventory_scope_rejects_ambiguous_addresses_and_group_collisions():
     raw = inventory()
     raw["_meta"]["hostvars"]["staging-node"].update(env="prod", ansible_host="203.0.113.5")
@@ -542,7 +498,6 @@ def test_inventory_scope_rejects_ambiguous_addresses_and_group_collisions():
         ansible.inventory_limit(json.dumps(raw), "prod", "upcloud", "203.0.113.5")
 
 
-# Rust test: vpnd/src/runner/ansible.rs::inventory_scope_rejects_pattern_names_and_missing_scope_metadata
 def test_inventory_scope_rejects_pattern_names_and_missing_scope_metadata():
     for name in ("all", "vpn:*", "host,other", "@targets", "[nodes]", "!other"):
         raw = inventory()
@@ -557,7 +512,6 @@ def test_inventory_scope_rejects_pattern_names_and_missing_scope_metadata():
         ansible.inventory_limit(json.dumps(raw), "prod", "upcloud")
 
 
-# Rust test: vpnd/tests/runner_execution.rs::run_and_capture_report_real_process_outcomes
 def test_run_and_capture_report_real_process_outcomes():
     async def exercise():
         foreground = await Cmd.new("sh").args(["-c", "ps -o pgid= -p $$"]).capture()
@@ -577,7 +531,6 @@ def test_run_and_capture_report_real_process_outcomes():
     asyncio.run(exercise())
 
 
-# Rust test: vpnd/tests/runner_execution.rs::capture_timeout_terminates_real_make_child_and_grandchild
 def test_capture_timeout_terminates_real_make_child_and_grandchild(tmp_path):
     import subprocess
     import signal

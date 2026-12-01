@@ -6,7 +6,6 @@ def pages():
     return {name: page.replace(r"\-", "-") for name, page in render_page_set()}
 
 
-# Rust test: vpnd/tests/man_page.rs::man_pages_cover_every_subcommand_and_visible_flag
 def test_man_pages_cover_every_subcommand_and_visible_flag():
     result = pages()
     for name in [
@@ -43,7 +42,6 @@ def test_man_pages_cover_every_subcommand_and_visible_flag():
                         assert flag in page
 
 
-# Rust test: vpnd/tests/man_page.rs::man_pages_render_the_real_flag_values_the_replica_drifted_on
 def test_man_pages_render_the_real_flag_values_the_replica_drifted_on():
     result = pages()
     assert "--duration" in result["vpnd-probe-matrix"] and "4h" in result["vpnd-probe-matrix"]
@@ -51,7 +49,6 @@ def test_man_pages_render_the_real_flag_values_the_replica_drifted_on():
     assert "--clip" in result["vpnd-doctor"] and "--ai" in result["vpnd-doctor"]
 
 
-# Rust test: vpnd/tests/man_page.rs::man_pages_are_written_to_target_man_for_install
 def test_man_pages_are_written_to_target_man_for_install(tmp_path):
     out = tmp_path / "target/man"
     write_man_pages(out)

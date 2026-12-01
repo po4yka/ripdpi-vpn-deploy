@@ -31,7 +31,6 @@ def args(root, out=None):
     )
 
 
-# Rust test: vpnd/tests/share_command.rs::share_generates_a_bundle_for_a_canonical_xray_client
 @pytest.mark.parametrize("qr_type", ["singbox", "uri"])
 def test_share_generates_a_bundle_for_a_canonical_xray_client(tmp_path, monkeypatch, qr_type):
     qr_targets = {}
@@ -71,7 +70,6 @@ def test_share_generates_a_bundle_for_a_canonical_xray_client(tmp_path, monkeypa
     assert len(list(out.iterdir())) == 8
 
 
-# Rust test: vpnd/tests/share_command.rs::invalid_tokens_from_stdin_and_file_fail_before_emission
 def test_invalid_tokens_from_stdin_and_file_fail_before_emission(tmp_path):
     setup(tmp_path)
     (tmp_path / "Makefile").write_text("emit-singbox:\n\t@touch emitted\n")
@@ -86,7 +84,6 @@ def test_invalid_tokens_from_stdin_and_file_fail_before_emission(tmp_path):
             assert not (tmp_path / "emitted").exists() and not (tmp_path / "share").exists()
 
 
-# Rust test: vpnd/tests/share_command.rs::missing_or_blank_host_fails_before_creating_a_bundle
 def test_missing_or_blank_host_fails_before_creating_a_bundle(tmp_path):
     for value in ["", "nginx_xhttp:\n  server_name: '  '\nsubscription:\n  server_name: ''\n"]:
         ctx = setup(tmp_path, "xray:\n  clients:\n    - name: phone\n" + value)
@@ -95,7 +92,6 @@ def test_missing_or_blank_host_fails_before_creating_a_bundle(tmp_path):
         assert not (tmp_path / "share").exists()
 
 
-# Rust test: vpnd/tests/share_command.rs::failed_qr_publication_removes_its_temp_file
 def test_failed_qr_publication_removes_its_temp_file(tmp_path):
     path = tmp_path / "qr.svg"
     path.mkdir()
@@ -104,7 +100,6 @@ def test_failed_qr_publication_removes_its_temp_file(tmp_path):
     assert len(list(tmp_path.iterdir())) == 1 and path.is_dir()
 
 
-# Rust test: vpnd/tests/share_command.rs::cli_bundle_artifacts_are_private_even_with_permissive_umask
 def test_cli_bundle_artifacts_are_private_even_with_permissive_umask(tmp_path):
     setup(tmp_path)
     out = tmp_path / "bundle"
@@ -122,7 +117,6 @@ def test_cli_bundle_artifacts_are_private_even_with_permissive_umask(tmp_path):
     assert len(list(out.iterdir())) == 4
 
 
-# Rust test: vpnd/src/commands/share.rs::token_file_gate_rejects_symlink
 def test_token_file_gate_rejects_symlink(tmp_path):
     private(tmp_path / "real-token", "tok")
     (tmp_path / "link-token").symlink_to(tmp_path / "real-token")
@@ -130,7 +124,6 @@ def test_token_file_gate_rejects_symlink(tmp_path):
         share.load_token_file(tmp_path / "link-token")
 
 
-# Rust test: vpnd/src/commands/share.rs::token_file_gate_rejects_loose_mode
 def test_token_file_gate_rejects_loose_mode(tmp_path):
     path = private(tmp_path / "token", "tok")
     path.chmod(0o644)
@@ -138,7 +131,6 @@ def test_token_file_gate_rejects_loose_mode(tmp_path):
         share.load_token_file(path)
 
 
-# Rust test: vpnd/src/commands/share.rs::token_file_gate_accepts_0600_raw
 def test_token_file_gate_accepts_0600_raw(tmp_path):
     assert share.load_token_file(private(tmp_path / "token", "  tok-value \n")) == "  tok-value \n"
 

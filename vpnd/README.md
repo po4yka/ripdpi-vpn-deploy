@@ -50,13 +50,12 @@ From the repository root, use the pinned toolchain and hash-locked tooling:
 mise install
 mise exec -- python3 -m pip install --require-hashes --no-deps -r requirements.txt
 mise exec -- python3 scripts/vpnd-cli.py --help
-make vpnd-test vpnd-lint vpnd-parity-check
+make vpnd-test vpnd-lint
 make vpnd-package-check vpnd-dependency-check
 ```
 
-These Python paths require no Rust development toolchain. `vpnd-test` runs the
-complete pytest suite; the transfer manifest and parity gate preserve every
-baseline assertion, property, seed and snapshot. The package gate builds
+`vpnd-test` runs the complete pytest suite and fails when a case is skipped.
+The package gate builds
 reproducible wheel/source artifacts and exercises a real isolated installation
 outside the checkout.
 

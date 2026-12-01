@@ -2,14 +2,12 @@ from pathlib import Path
 from vpnd.commands.probe_matrix import synthetic_report_for_snapshot, report_to_json
 
 
-# Rust test: vpnd/tests/probe_matrix_snapshot.rs::probe_matrix_report_snapshot
 def test_probe_matrix_report_snapshot():
     path = Path(__file__).parent / "snapshots/probe_matrix_snapshot__probe_matrix_report.snap"
     original = path.read_text().split("---", 2)[2].strip()
     assert report_to_json(synthetic_report_for_snapshot()) == original
 
 
-# Rust test: vpnd/tests/probe_matrix_snapshot.rs::probe_matrix_report_carries_required_top_level_fields
 def test_probe_matrix_report_carries_required_top_level_fields():
     text = report_to_json(synthetic_report_for_snapshot())
     for name in [
@@ -26,7 +24,6 @@ def test_probe_matrix_report_carries_required_top_level_fields():
         assert '"' + name + '"' in text
 
 
-# Rust test: vpnd/tests/probe_matrix_snapshot.rs::probe_matrix_destination_classes_are_technical_signatures
 def test_probe_matrix_destination_classes_are_technical_signatures():
     text = report_to_json(synthetic_report_for_snapshot())
     for forbidden in [

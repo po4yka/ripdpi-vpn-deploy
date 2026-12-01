@@ -270,7 +270,6 @@ def token_file(directory):
     return token
 
 
-# Rust test: vpnd/src/commands/mod.rs::cleanup_runs_after_failure_and_original_error_wins
 def test_cleanup_runs_after_failure_and_original_error_wins(tmp_path):
     (tmp_path / "Makefile").write_text(
         ".PHONY: clean\nclean:\n\t@echo cleaned >> stamp\n\t@exit 7\n"
@@ -290,14 +289,12 @@ def test_cleanup_runs_after_failure_and_original_error_wins(tmp_path):
     assert (tmp_path / "stamp").is_file() and (tmp_path / "stamp").read_text().strip() == "cleaned"
 
 
-# Rust test: vpnd/src/commands/mod.rs::successful_pipeline_requires_successful_cleanup
 def test_successful_pipeline_requires_successful_cleanup(tmp_path):
     (tmp_path / "Makefile").write_text("clean:\n\t@exit 7\n")
     with pytest.raises(RuntimeError, match="make clean"):
         asyncio.run(finish_with_cleanup(fake_ctx(tmp_path)))
 
 
-# Rust test: vpnd/src/commands/mod.rs::ensure_host_rejects_unknown_alias_and_accepts_match
 def test_ensure_host_rejects_unknown_alias_and_accepts_match(tmp_path):
     registry = Registry({"prod1": Host("prod", "upcloud", "203.0.113.5")})
     ctx = fake_ctx(tmp_path)
@@ -307,7 +304,6 @@ def test_ensure_host_rejects_unknown_alias_and_accepts_match(tmp_path):
     ensure_host_in_registry(ctx, registry, "prod1")
 
 
-# Rust test: vpnd/src/commands/deploy.rs::pipeline_matches_makefile_order_before_unconditional_cleanup
 def test_pipeline_matches_makefile_order_before_unconditional_cleanup(tmp_path):
     rendered = [
         cmd.explain()
@@ -334,7 +330,6 @@ def test_pipeline_matches_makefile_order_before_unconditional_cleanup(tmp_path):
     assert all(f"make {name} " in value for value, name in zip(rendered[1:], expected[1:]))
 
 
-# Rust test: vpnd/src/commands/deploy.rs::skip_precheck_and_tag_on_success_flow_into_their_targets
 def test_skip_precheck_and_tag_on_success_flow_into_their_targets(tmp_path):
     rendered = [
         cmd.explain()
@@ -347,7 +342,6 @@ def test_skip_precheck_and_tag_on_success_flow_into_their_targets(tmp_path):
     assert names[-3:] == ["verify", "smoke-test", "tag-known-good"]
 
 
-# Rust test: vpnd/src/commands/deploy.rs::plan_summary_renders_placeholders_not_paths
 def test_plan_summary_renders_placeholders_not_paths(tmp_path):
     ctx = replace(
         fake_ctx(tmp_path),
@@ -358,7 +352,6 @@ def test_plan_summary_renders_placeholders_not_paths(tmp_path):
     assert rows and all("/" not in value and ".yaml" not in value for _, value in rows)
 
 
-# Rust test: vpnd/src/commands/preflight.rs::guards_run_in_order_and_include_certs_by_default
 def test_guards_run_in_order_and_include_certs_by_default(tmp_path):
     steps = [s.explain() for s in preflight.required_steps(fake_ctx(tmp_path), False)]
     names = ["validate-secrets", "spot-check-secrets", "audit-permissions", "check-certs"]
@@ -366,13 +359,11 @@ def test_guards_run_in_order_and_include_certs_by_default(tmp_path):
     assert all(f"make {name} " in step for step, name in zip(steps, names))
 
 
-# Rust test: vpnd/src/commands/preflight.rs::skip_certs_drops_only_the_cert_check
 def test_skip_certs_drops_only_the_cert_check(tmp_path):
     steps = [s.explain() for s in preflight.required_steps(fake_ctx(tmp_path), True)]
     assert len(steps) == 3 and all("check-certs" not in s for s in steps)
 
 
-# Rust test: vpnd/src/commands/fleet.rs::rotate_flags_map_to_make_kvs
 def test_rotate_flags_map_to_make_kvs(tmp_path):
     plan = tmp_path / "fleet.yaml"
     plan.write_text("")
@@ -382,7 +373,6 @@ def test_rotate_flags_map_to_make_kvs(tmp_path):
     assert "RESUME=1" in full and "DRY_RUN=1" in full
 
 
-# Rust test: vpnd/tests/deploy_lifecycle.rs::reconverge_dry_run_cleans_plaintext_and_uses_scoped_inventory_name
 def test_reconverge_dry_run_cleans_plaintext_and_uses_scoped_inventory_name(tmp_path):
     for i, args in enumerate(
         (["reconverge", "--dry-run"], ["reconverge", "--dry-run", "--host", "alias"])
@@ -402,7 +392,6 @@ def test_reconverge_dry_run_cleans_plaintext_and_uses_scoped_inventory_name(tmp_
         )
 
 
-# Rust test: vpnd/tests/deploy_lifecycle.rs::deploy_and_reconverge_preserve_primary_failures_and_still_clean
 def test_deploy_and_reconverge_preserve_primary_failures_and_still_clean(tmp_path):
     for name in ("deploy", "reconverge"):
         f = Fixture(tmp_path / name)
@@ -415,7 +404,6 @@ def test_deploy_and_reconverge_preserve_primary_failures_and_still_clean(tmp_pat
         assert "make plan" in output.stderr and "cleanup also failed" in output.stderr
 
 
-# Rust test: vpnd/tests/deploy_lifecycle.rs::registered_probe_uses_address_and_invalid_aliases_fail_before_work
 def test_registered_probe_uses_address_and_invalid_aliases_fail_before_work(tmp_path):
     f = Fixture(tmp_path / "positive")
     successful(f.command(["probe", "--profile", "p1", "--host", "alias"]))
@@ -427,7 +415,6 @@ def test_registered_probe_uses_address_and_invalid_aliases_fail_before_work(tmp_
             assert not f.calls()
 
 
-# Rust test: vpnd/tests/deploy_lifecycle.rs::reconverge_explain_does_not_execute_or_harden_an_existing_file
 def test_reconverge_explain_does_not_execute_or_harden_an_existing_file(tmp_path):
     f = Fixture(tmp_path)
     f.secrets().write_text("fixture: true\n")
@@ -436,7 +423,6 @@ def test_reconverge_explain_does_not_execute_or_harden_an_existing_file(tmp_path
     assert not f.calls() and f.secrets().stat().st_mode & 0o777 == 0o644
 
 
-# Rust test: vpnd/tests/deploy_lifecycle.rs::doctor_redacts_both_ai_and_every_bundle_entry
 def test_doctor_redacts_both_ai_and_every_bundle_entry(tmp_path):
     f = Fixture(tmp_path)
     for name in ("uname", "tofu", "ansible"):
@@ -464,7 +450,6 @@ def test_doctor_redacts_both_ai_and_every_bundle_entry(tmp_path):
             assert "vpn-test.secrets.yaml" not in text and client_id not in text
 
 
-# Rust test: vpnd/tests/deploy_lifecycle.rs::share_without_xdg_decrypts_once_through_the_canonical_script
 def test_share_without_xdg_decrypts_once_through_the_canonical_script(tmp_path):
     f = Fixture(tmp_path)
     f.executable("sops", '#!/bin/sh\ncat "$SOPS_FIXTURE"\n')
@@ -525,7 +510,6 @@ def test_share_removes_the_plaintext_it_decrypted_when_it_stops(tmp_path, stop):
     assert not f.secrets().exists()
 
 
-# Rust test: vpnd/tests/deploy_lifecycle.rs::every_decrypting_caller_stops_at_an_unsafe_or_missing_plaintext_file
 def test_every_decrypting_caller_stops_at_an_unsafe_or_missing_plaintext_file(tmp_path):
     for i, args in enumerate(
         (["share", "phone", "--token-file", str(token_file(tmp_path))], ["preflight"], ["reconverge"])
@@ -544,7 +528,6 @@ def test_every_decrypting_caller_stops_at_an_unsafe_or_missing_plaintext_file(tm
             )
 
 
-# Rust test: vpnd/tests/deploy_lifecycle.rs::every_decrypting_caller_propagates_a_real_fd_chmod_failure
 def test_every_decrypting_caller_propagates_a_real_fd_chmod_failure(tmp_path):
     for i, args in enumerate(
         (["share", "phone", "--token-file", str(token_file(tmp_path))], ["preflight"], ["reconverge"])

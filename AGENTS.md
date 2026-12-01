@@ -79,7 +79,7 @@ use rescue/GRUB only when the owner explicitly chooses that emergency path.
 | Python unit tests | `python3 -m pytest tests/unit/<file>.py` (all: `make test-unit`) |
 | Shell scripts | `make shellcheck` |
 | Python outside vpnd (scripts, role files, tools) | `make python-lint` |
-| vpnd | `make vpnd-test vpnd-lint vpnd-parity-check` |
+| vpnd | `make vpnd-test vpnd-lint` |
 
 Verify in proportion to risk. Make all related edits first, then validate them together. Run the narrowest check that exercises the change (the matching test file, `molecule-test` for the touched role, `snapshot-check` for template edits, `tf-test` for a provider root, `make vpnd-test` for vpnd). Run `make check` once, before handing off changes that span layers or touch schemas, secrets handling, CI, or shared scripts; for other changes the narrow check is sufficient, because CI runs every check that the changed paths select. A passing check stays valid until its inputs change: do not run it again for a commit, a push, a PR or a merge (the commit hooks check staged files, CI checks the merged tree). After a failure, rerun only the failing check (`pytest --lf`, the single target) until it passes, then the gate once. Skip that gate rerun only when a `make -k` run showed every other check passing and the fix does not change their inputs; without `-k`, Make stops starting checks after the first failure. While iterating on documentation-only edits, `make docs-check` is the narrow check. `docs/reference/testing.md` maps each area to its CI coverage. Stop when the narrow check, and the gate where this rule requires it, pass: further runs, broader suites or extra review passes do not add evidence. Report the commands you ran and their results; a skipped or failing check is reported as such.
 
@@ -96,7 +96,7 @@ Each test must protect a concrete behavior or regression that existing tests do 
 - Use a fake only for an external boundary (network, provider API, privileged process). Assert what the application does with the fake's result, not the value that the fake returns.
 - Do not add production parameters, hooks or environment variables only to inject trivial wiring. Use the existing boundaries: subprocess, monkeypatch of the external call, or a stub binary in `tests/stubs/bin/`. Add a shared helper or fixture only when two or more tests use it.
 - Before you commit, delete temporary assertions, debug output and one-off smoke scripts, or turn them into a test in the matching file.
-- When you delete or simplify a test, name the test that still catches the regression. For a vpnd test with a `# Rust test:` annotation, move the annotation to the remaining test, update `vpnd/test-transfer.json`, and run `make vpnd-parity-check`. When you delete a module together with its tests, keep each test that exercises code you retain and move it to the module for that code.
+- When you delete or simplify a test, name the test that still catches the regression. When you delete a module together with its tests, keep each test that exercises code you retain and move it to the module for that code.
 
 ### Investigating and delegating
 

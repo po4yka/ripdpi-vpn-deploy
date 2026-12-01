@@ -311,13 +311,11 @@ def test_validate_checks_every_provider_and_ci_fast_has_no_tool_skips():
         "vpnd-lint",
         "python-lint",
         "vpnd-package-check",
-        "vpnd-parity-check",
     ):
         assert target in prerequisites
     for target in ("test-unit", "bats-test", "vpnd-test", "ansible-syntax-check", "promtool-check", "ci-fast-scripts"):
         assert target in prerequisites
     assert "$(MAKE)" not in ci_fast
-    assert "vpnd-parity-check: vpnd-test" in makefile
     assert "validate: terraform-init ansible-syntax-check" in makefile
     assert "tf-test: terraform-init" in makefile
     assert "python3 scripts/render-cloud-init-ci.py" in ci

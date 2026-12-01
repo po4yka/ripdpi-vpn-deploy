@@ -9,14 +9,12 @@ from vpnd.pages.qr import write_svg
 PAYLOAD = "https://vpn.example.com/sub/phone"
 
 
-# Rust test: vpnd/tests/qr_encode.rs::write_svg_produces_file
 def test_write_svg_produces_file(tmp_path):
     path = tmp_path / "qr.svg"
     write_svg(PAYLOAD, path)
     assert path.is_file() and path.stat().st_size > 0
 
 
-# Rust test: vpnd/tests/qr_encode.rs::write_svg_output_is_valid_xml_with_svg_root
 def test_write_svg_output_is_valid_xml_with_svg_root(tmp_path):
     path = tmp_path / "qr.svg"
     write_svg(PAYLOAD, path)
@@ -24,14 +22,12 @@ def test_write_svg_output_is_valid_xml_with_svg_root(tmp_path):
     assert ET.parse(path).getroot().tag.endswith("svg")
 
 
-# Rust test: vpnd/tests/qr_encode.rs::write_svg_contains_rect_or_path_elements
 def test_write_svg_contains_rect_or_path_elements(tmp_path):
     path = tmp_path / "qr.svg"
     write_svg(PAYLOAD, path)
     assert "<rect" in path.read_text() or "<path" in path.read_text()
 
 
-# Rust test: vpnd/tests/qr_encode.rs::write_svg_min_dimensions_at_least_256
 def test_write_svg_min_dimensions_at_least_256(tmp_path):
     path = tmp_path / "qr.svg"
     write_svg(PAYLOAD, path)

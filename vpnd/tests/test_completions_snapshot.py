@@ -19,40 +19,33 @@ SUBCOMMANDS = [
 ]
 
 
-# Rust test: vpnd/tests/completions_snapshot.rs::bash_completion_snapshot
 def test_bash_completion_snapshot():
     assert generate_completion("bash") == (SNAPSHOTS / "python_bash_completions.snap").read_text()
 
 
-# Rust test: vpnd/tests/completions_snapshot.rs::zsh_completion_snapshot
 def test_zsh_completion_snapshot():
     assert generate_completion("zsh") == (SNAPSHOTS / "python_zsh_completions.snap").read_text()
 
 
-# Rust test: vpnd/tests/completions_snapshot.rs::fish_completion_snapshot
 def test_fish_completion_snapshot():
     assert generate_completion("fish") == (SNAPSHOTS / "python_fish_completions.snap").read_text()
 
 
-# Rust test: vpnd/tests/completions_snapshot.rs::bash_completion_contains_vpnd_subcommands
 def test_bash_completion_contains_vpnd_subcommands():
     for command in SUBCOMMANDS:
         assert command in generate_completion("bash")
 
 
-# Rust test: vpnd/tests/completions_snapshot.rs::zsh_completion_contains_vpnd_subcommands
 def test_zsh_completion_contains_vpnd_subcommands():
     for command in SUBCOMMANDS:
         assert command in generate_completion("zsh")
 
 
-# Rust test: vpnd/tests/completions_snapshot.rs::fish_completion_contains_vpnd_subcommands
 def test_fish_completion_contains_vpnd_subcommands():
     for command in SUBCOMMANDS:
         assert command in generate_completion("fish")
 
 
-# Rust test: vpnd/tests/completions_snapshot.rs::share_completions_offer_only_token_input_flags
 def test_share_completions_offer_only_token_input_flags():
     for shell in ["bash", "zsh", "fish"]:
         output = generate_completion(shell)
@@ -67,7 +60,6 @@ def test_share_completions_offer_only_token_input_flags():
             assert "--token " not in output and "--token=[" not in output
 
 
-# Rust test: vpnd/tests/completions_snapshot.rs::bash_completion_mentions_global_flags
 def test_bash_completion_mentions_global_flags():
     assert "--explain" in generate_completion("bash")
 
