@@ -288,6 +288,31 @@ def test_running_journal_recovers_fixed_step_and_stops(acceptance) -> None:
     assert stored["current_step"] is None
 
 
+def test_failed_retry_restore_is_bounded_and_keeps_the_row(acceptance) -> None:
+    module = _load()
+    manifest, digest = module.load_manifest(acceptance["manifest_path"])
+    journal = module.new_journal(manifest, digest)
+    journal["current_step"] = {
+        "name": "staleness",
+        "started_at": "2026-09-29T01:00:00Z",
+    }
+    _private(acceptance["journal"], journal)
+
+    def restorer(*_args):
+        raise ValueError("malformed remote report")
+
+    with pytest.raises(module.AcceptanceError, match="^bounded restore failed$"):
+        module.advance(
+            acceptance["manifest_path"],
+            acceptance["journal"],
+            acceptance["receipts"],
+            executor=lambda *_: pytest.fail("forward executor called"),
+            restorer=restorer,
+        )
+
+    assert json.loads(acceptance["journal"].read_text()) == journal
+
+
 def test_completed_receipt_reconciles_interrupted_journal_without_repeating_action(
     acceptance,
 ) -> None:
@@ -1180,34 +1205,6 @@ def test_valid_candidate_activation_precedes_exact_rollback(
     ]
 
 
-def test_interrupted_candidate_activation_restores_last_known_good_inputs(
-    monkeypatch, acceptance
-) -> None:
-    module = _load()
-    calls: list[tuple[str | None, str | None]] = []
-
-    def operator(_manifest, command, component, **kwargs):
-        assert command == "rollback"
-        assert component == "control-plane"
-        calls.append((kwargs.get("variables"), kwargs.get("secrets")))
-        return {"state": "rolled-back"}
-
-    monkeypatch.setattr(module, "_operator", operator)
-    module._default_restore(
-        "valid-candidate-activation",
-        module.STEP_RESTORES["valid-candidate-activation"],
-        acceptance["manifest"],
-        {"deadline_seconds": 600},
-    )
-
-    assert calls == [
-        (
-            acceptance["manifest"]["inputs"]["control_plane_vars"],
-            acceptance["manifest"]["inputs"]["control_plane_secrets"],
-        )
-    ]
-
-
 def test_makefile_exposes_one_literal_staging_acceptance_target() -> None:
     source = (ROOT / "Makefile").read_text()
     assert "observability-staging-acceptance:" in source
@@ -1645,3 +1642,170 @@ def test_interrupted_step_runs_only_its_owned_cleanup(monkeypatch, acceptance, s
     expected = list(_EXECUTE_TRACES[step])
     expected = expected[: expected.index(interrupt_at) + 1] + ([cleanup] if cleanup else [])
     assert (result, trace) == ("interrupted", expected)
+
+
+def test_failed_rotation_restore_is_not_recorded_as_done(monkeypatch, acceptance):
+    module = _load()
+    step = "primary-bot-rotation"
+    manifest, digest = module.load_manifest(acceptance["manifest_path"])
+    journal = module.new_journal(manifest, digest)
+    journal["status"] = "incomplete"
+    journal["completed_checks"] = list(module.ACCEPTANCE_CHECKS[: module.STEPS.index(step)])
+    _private(acceptance["journal"], journal)
+    calls: list[str] = []
+
+    def operator(_manifest, command, component, **_kwargs):
+        calls.append(f"operator {command} {component}")
+        return {"state": "healthy"} if command == "status" else {}
+
+    def remote(_manifest, role, _program, _timeout):
+        calls.append(f"remote {role}")
+        return b'{"state":"stalled"}'
+
+    monkeypatch.setattr(module, "_operator", operator)
+    monkeypatch.setattr(module, "_remote", remote)
+    monkeypatch.setattr(module, "_hetzner_action", lambda *_: calls.append("hetzner"))
+
+    with pytest.raises(module.AcceptanceError) as raised:
+        module.advance(
+            acceptance["manifest_path"],
+            acceptance["journal"],
+            acceptance["receipts"],
+            executor=module._default_execute,
+        )
+    stored = json.loads(acceptance["journal"].read_text())
+    with pytest.raises(module.AcceptanceError) as again:
+        module.advance(
+            acceptance["manifest_path"],
+            acceptance["journal"],
+            acceptance["receipts"],
+            executor=lambda *_: pytest.fail("forward executor called"),
+        )
+    retained = json.loads(acceptance["journal"].read_text())
+
+    message = "primary-bot-rotation: no automatic restore; node needs manual restore"
+    assert (str(raised.value), str(again.value)) == (message, message)
+    assert calls == [
+        "operator rotate control-plane",
+        "operator status control-plane",
+        "remote control-plane",
+    ]
+    assert stored["status"] == "incomplete"
+    assert stored["current_step"]["name"] == step
+    assert retained == stored
+
+
+_GENERATION_READ = b"generation-read"
+
+
+def _restore_outcome(monkeypatch, module, manifest, step, current="3"):
+    """Run the default restorer for one row; return what it did."""
+    calls: list[str] = []
+
+    def remote(_manifest, role, program, _timeout):
+        if program == _GENERATION_READ:
+            calls.append(f"remote {role} generation")
+            return json.dumps({
+                "schema_version": 1, "state": "verified", "current": current * 64,
+                "previous": "0" * 64, "tsdb_device": 1, "tsdb_inode": 2, "schedule_count": 3,
+            }).encode()
+        calls.append(f"remote {role}")
+        return b'{"schema_version":1,"state":"restored"}'
+
+    names = {value: name for name, value in manifest["inputs"].items()}
+
+    def operator(_manifest, command, component, **kwargs):
+        shown = [f"{key}={names.get(value, value)}" for key, value in sorted(kwargs.items())]
+        calls.append(" ".join(["operator", command, component, *shown]))
+        return {}
+
+    monkeypatch.setattr(module, "_remote", remote)
+    monkeypatch.setattr(module, "_operator", operator)
+    monkeypatch.setattr(module, "_hetzner_action", lambda _manifest, action: calls.append(f"hetzner {action}"))
+    monkeypatch.setattr(module, "_control_plane_generation_program", lambda: _GENERATION_READ)
+    monkeypatch.setattr(module, "_rollback_generation", lambda _manifest: "f" * 64)
+    monkeypatch.setattr(module, "_silence_owner", lambda _manifest: "operator-a")
+    monkeypatch.setattr(module, "_silence_binding", lambda _approval: "binding")
+    monkeypatch.setattr(module, "_finite_silence_restore_program", lambda *_: b"silence")
+    try:
+        module._default_restore(step, module.STEP_RESTORES[step], manifest, {"deadline_seconds": 600})
+    except module.ManualRestoreRequired as exc:
+        return "refused", calls, str(exc)
+    return "acted" if calls else "nothing", calls, None
+
+
+def test_every_declared_restore_acts_or_refuses(monkeypatch, acceptance):
+    module = _load()
+    outcomes = {}
+    for step, restore in module.STEP_RESTORES.items():
+        with monkeypatch.context() as patch:
+            outcome, calls, message = _restore_outcome(patch, module, acceptance["manifest"], step)
+        outcomes[step] = outcome
+        if restore in {"none", "retain-provider-resources"}:
+            assert (step, outcome) == (step, "nothing")
+        elif outcome == "refused":
+            assert (calls, message) == ([], f"{step}: no automatic restore; node needs manual restore")
+        else:
+            assert (step, outcome) == (step, "acted")
+    assert sorted(step for step, outcome in outcomes.items() if outcome == "refused") == [
+        "canary-sender-rotation",
+        "primary-bot-rotation",
+        "secondary-bot-rotation",
+    ]
+
+
+@pytest.mark.parametrize("step", ["valid-candidate-activation", "control-plane-rollback"])
+@pytest.mark.parametrize(
+    ("current", "expected"),
+    [
+        ("3", [
+            "remote control-plane generation",
+            "operator rollback control-plane confirm=True secrets=control_plane_secrets"
+            " variables=control_plane_vars",
+        ]),
+        ("f", ["remote control-plane generation"]),
+    ],
+    ids=["candidate-current", "prior-current"],
+)
+def test_candidate_rows_restore_prior_generation_only_when_not_current(
+    monkeypatch, acceptance, step, current, expected
+):
+    module = _load()
+    _, calls, _ = _restore_outcome(monkeypatch, module, acceptance["manifest"], step, current)
+    assert calls == expected
+
+
+@pytest.mark.parametrize(
+    ("restore_error", "raised", "status", "row_kept"),
+    [
+        (None, "action failed", "incomplete", False),
+        (RuntimeError, "bounded restore failed", "incomplete", True),
+        (KeyboardInterrupt, "KeyboardInterrupt", "active", True),
+    ],
+    ids=["restored", "restore-failed", "restore-interrupted"],
+)
+def test_forward_restore_outcome_decides_whether_row_is_released(
+    acceptance, restore_error, raised, status, row_kept
+):
+    module = _load()
+
+    def executor(*_args):
+        raise module.AcceptanceError("action failed")
+
+    def restorer(*_args):
+        if restore_error is not None:
+            raise restore_error
+
+    with pytest.raises(BaseException) as caught:
+        module.advance(
+            acceptance["manifest_path"],
+            acceptance["journal"],
+            acceptance["receipts"],
+            executor=executor,
+            restorer=restorer,
+        )
+    stored = json.loads(acceptance["journal"].read_text())
+
+    assert (str(caught.value) or type(caught.value).__name__) == raised
+    assert stored["status"] == status
+    assert (stored["current_step"] is not None) == row_kept
