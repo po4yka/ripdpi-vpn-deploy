@@ -1699,491 +1699,486 @@ def _generation_state(raw: bytes) -> dict[str, Any]:
     return value
 
 
-def _default_execute(
-    step: str, manifest: dict[str, Any], approval: dict[str, Any]
-) -> str:
-    deadline = approval["deadline_seconds"]
-    if step == "fresh-metrics":
-        raw = _remote(manifest, "control-plane", _metrics_program(), deadline)
-        if json.loads(raw).get("state") != "advancing":
-            raise AcceptanceError("fresh metrics unavailable")
-    elif step == "ingestion-negative":
-        raw = _remote(manifest, "canary", _ingestion_negative_program(), deadline)
-        _expect_remote_verified(raw, "ingestion negative matrix rejected")
-        raw = _remote(manifest, "control-plane", _metrics_program(), 130)
-        if json.loads(raw).get("state") != "advancing":
-            raise AcceptanceError("ingestion recovery rejected")
-    elif step == "agent-wal":
-        _require_healthy(manifest, "agent")
-        _require_healthy(manifest, "control-plane")
-        baseline = _queue_sample(
-            _remote(manifest, "canary", _queue_metrics_program(), 30)
+def _require_fresh(manifest: dict[str, Any], timeout: int, category: str) -> None:
+    raw = _remote(manifest, "control-plane", _metrics_program(), timeout)
+    if json.loads(raw).get("state") != "advancing":
+        raise AcceptanceError(category)
+
+
+def _deadman_evidence(
+    manifest: dict[str, Any], *, firing: bool, wait_seconds: int, timeout: int
+) -> bytes:
+    return _remote(
+        manifest,
+        "deadman",
+        _deadman_evidence_program(
+            incident=firing,
+            delivery="firing" if firing else "recovery",
+            wait_seconds=wait_seconds,
+            require_advancing=not firing,
+        ),
+        timeout,
+    )
+
+
+def _canary_queue_sample(manifest: dict[str, Any]) -> dict[str, Any]:
+    return _queue_sample(_remote(manifest, "canary", _queue_metrics_program(), 30))
+
+
+def _control_plane_generation(manifest: dict[str, Any]) -> dict[str, Any]:
+    return _generation_state(
+        _remote(manifest, "control-plane", _control_plane_generation_program(), 30)
+    )
+
+
+def _execute_fresh_metrics(manifest: dict[str, Any], approval: dict[str, Any]) -> None:
+    _require_fresh(manifest, approval["deadline_seconds"], "fresh metrics unavailable")
+
+
+def _execute_ingestion_negative(
+    manifest: dict[str, Any], approval: dict[str, Any]
+) -> None:
+    raw = _remote(
+        manifest, "canary", _ingestion_negative_program(), approval["deadline_seconds"]
+    )
+    _expect_remote_verified(raw, "ingestion negative matrix rejected")
+    _require_fresh(manifest, 130, "ingestion recovery rejected")
+
+
+def _agent_queue_outage(
+    manifest: dict[str, Any],
+) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any]]:
+    """Sample the canary queue before, at the start of and during an ingress outage."""
+    ingress = ("observability-ingress.service",)
+    baseline = _canary_queue_sample(manifest)
+    _remote(manifest, "control-plane", _unit_action_program("stop", ingress), 60)
+    try:
+        started = _canary_queue_sample(manifest)
+        time.sleep(65)
+        outage = _canary_queue_sample(manifest)
+    finally:
+        _remote(manifest, "control-plane", _unit_action_program("start", ingress), 60)
+    samples = (started, outage)
+    if (
+        any(sample["node"] != baseline["node"] for sample in samples)
+        or any(
+            sample["process_start_time_seconds"] != baseline["process_start_time_seconds"]
+            for sample in samples
         )
-        _remote(
-            manifest,
-            "control-plane",
-            _unit_action_program("stop", ("observability-ingress.service",)),
-            60,
+        or not baseline["observed_at"] <= started["observed_at"] < outage["observed_at"]
+        or any(
+            sample[name] != baseline[name]
+            for sample in samples
+            for name in AGENT_QUEUE_DROP_METRICS
         )
-        try:
-            started = _queue_sample(
-                _remote(manifest, "canary", _queue_metrics_program(), 30)
-            )
-            time.sleep(65)
-            outage = _queue_sample(
-                _remote(manifest, "canary", _queue_metrics_program(), 30)
-            )
-        finally:
-            _remote(
-                manifest,
-                "control-plane",
-                _unit_action_program("start", ("observability-ingress.service",)),
-                60,
-            )
+        or outage["vmagent_remotewrite_pending_data_bytes"]
+        <= baseline["vmagent_remotewrite_pending_data_bytes"]
+    ):
+        raise AcceptanceError("agent queue outage evidence rejected")
+    return baseline, started, outage
+
+
+def _await_agent_queue_recovery(
+    manifest: dict[str, Any], baseline: dict[str, Any], outage: dict[str, Any]
+) -> None:
+    """Poll the canary queue for 180 seconds until the outage backlog drains."""
+    recovery_deadline = time.monotonic() + 180
+    while True:
+        recovered = _canary_queue_sample(manifest)
         if (
-            any(sample["node"] != baseline["node"] for sample in (started, outage))
-            or any(sample["process_start_time_seconds"] != baseline["process_start_time_seconds"]
-                   for sample in (started, outage))
-            or not baseline["observed_at"] <= started["observed_at"] < outage["observed_at"]
-            or any(sample[name] != baseline[name]
-                   for sample in (started, outage) for name in AGENT_QUEUE_DROP_METRICS)
-            or outage["vmagent_remotewrite_pending_data_bytes"]
-            <= baseline["vmagent_remotewrite_pending_data_bytes"]
+            recovered["node"] != baseline["node"]
+            or recovered["process_start_time_seconds"]
+            != baseline["process_start_time_seconds"]
+            or recovered["observed_at"] < outage["observed_at"]
+            or any(recovered[name] != baseline[name] for name in AGENT_QUEUE_DROP_METRICS)
         ):
-            raise AcceptanceError("agent queue outage evidence rejected")
-        recovery_deadline = time.monotonic() + 180
-        while True:
-            recovered = _queue_sample(
-                _remote(manifest, "canary", _queue_metrics_program(), 30)
-            )
-            if (
-                recovered["node"] != baseline["node"]
-                or recovered["process_start_time_seconds"] != baseline["process_start_time_seconds"]
-                or recovered["observed_at"] < outage["observed_at"]
-                or any(recovered[name] != baseline[name] for name in AGENT_QUEUE_DROP_METRICS)
-            ):
-                raise AcceptanceError("agent queue recovery evidence rejected")
-            if (
-                recovered["vmagent_remotewrite_pending_data_bytes"]
-                <= baseline["vmagent_remotewrite_pending_data_bytes"]
-                and recovered["vmagent_remotewrite_blocks_sent_total"]
-                > baseline["vmagent_remotewrite_blocks_sent_total"]
-            ):
-                break
-            if time.monotonic() >= recovery_deadline:
-                raise AcceptanceError("agent queue recovery rejected")
-            time.sleep(10)
-        raw = _remote(
-            manifest, "control-plane",
-            _queue_backlog_program(baseline["node"], started["observed_at"], outage["observed_at"]),
-            45,
-        )
-        _expect_remote_verified(raw, "agent historical backlog rejected")
-        raw = _remote(manifest, "control-plane", _metrics_program(), 130)
-        if json.loads(raw).get("state") != "advancing":
-            raise AcceptanceError("agent queue delivery recovery rejected")
-    elif step == "staleness":
-        _require_healthy(manifest, "agent")
-        _require_healthy(manifest, "control-plane")
-        raw = _remote(manifest, "canary", _stale_producer_program("inject"), 60)
-        if json.loads(raw) != {"schema_version": 1, "state": "held"}:
-            raise AcceptanceError("stale producer fault rejected")
-        try:
-            raw = _remote(
-                manifest,
-                "control-plane",
-                _alert_evidence_program(
-                    exact=("ObservabilityWatchdogEvidenceStale",),
-                    wait_seconds=300,
-                ),
-                330,
-            )
-            _expect_remote_verified(raw, "stale producer evidence rejected")
-        finally:
-            restored = _remote(
-                manifest, "canary", _stale_producer_program("restore"), 60
-            )
-            if json.loads(restored) != {"schema_version": 1, "state": "restored"}:
-                raise AcceptanceError("stale producer restoration rejected")
-        _remote(
-            manifest,
-            "canary",
-            _unit_action_program("stop", ("observability-agent.service",)),
-            60,
-        )
-        try:
-            raw = _remote(
-                manifest,
-                "control-plane",
-                _alert_evidence_program(
-                    exact=("ObservabilityExpectedTargetMissing",),
-                    prefixes=("ObservabilityRequiredFamilyMissing_",),
-                    wait_seconds=600,
-                ),
-                630,
-            )
-            _expect_remote_verified(raw, "missing target evidence rejected")
-        finally:
-            _remote(
-                manifest,
-                "canary",
-                _unit_action_program("start", ("observability-agent.service",)),
-                60,
-            )
-        raw = _remote(manifest, "control-plane", _metrics_program(), 130)
-        if json.loads(raw).get("state") != "advancing":
-            raise AcceptanceError("staleness recovery rejected")
-    elif step == "grouping-inhibition":
+            raise AcceptanceError("agent queue recovery evidence rejected")
+        if (
+            recovered["vmagent_remotewrite_pending_data_bytes"]
+            <= baseline["vmagent_remotewrite_pending_data_bytes"]
+            and recovered["vmagent_remotewrite_blocks_sent_total"]
+            > baseline["vmagent_remotewrite_blocks_sent_total"]
+        ):
+            return
+        if time.monotonic() >= recovery_deadline:
+            raise AcceptanceError("agent queue recovery rejected")
+        time.sleep(10)
+
+
+def _execute_agent_wal(manifest: dict[str, Any], approval: dict[str, Any]) -> None:
+    _require_healthy(manifest, "agent")
+    _require_healthy(manifest, "control-plane")
+    baseline, started, outage = _agent_queue_outage(manifest)
+    _await_agent_queue_recovery(manifest, baseline, outage)
+    raw = _remote(
+        manifest,
+        "control-plane",
+        _queue_backlog_program(
+            baseline["node"], started["observed_at"], outage["observed_at"]
+        ),
+        45,
+    )
+    _expect_remote_verified(raw, "agent historical backlog rejected")
+    _require_fresh(manifest, 130, "agent queue delivery recovery rejected")
+
+
+def _execute_staleness(manifest: dict[str, Any], approval: dict[str, Any]) -> None:
+    _require_healthy(manifest, "agent")
+    _require_healthy(manifest, "control-plane")
+    raw = _remote(manifest, "canary", _stale_producer_program("inject"), 60)
+    if json.loads(raw) != {"schema_version": 1, "state": "held"}:
+        raise AcceptanceError("stale producer fault rejected")
+    try:
         raw = _remote(
             manifest,
             "control-plane",
-            _grouping_inhibition_program(manifest["hosts"]["canary"]),
-            deadline,
-        )
-        _expect_remote_verified(raw, "grouping and inhibition evidence rejected")
-    elif step == "finite-silence":
-        raw = _remote(
-            manifest,
-            "control-plane",
-            _finite_silence_program(
-                _silence_owner(manifest),
-                manifest["hosts"]["canary"],
-                _silence_binding(approval),
-            ),
-            deadline,
-        )
-        _expect_remote_verified(raw, "finite silence evidence rejected")
-    elif step == "primary-lifecycle":
-        raw = _remote(
-            manifest, "control-plane", _critical_lifecycle_program(), deadline
-        )
-        value = json.loads(raw)
-        if value != {
-            "schema_version": 1,
-            "receiver": "telegram-primary",
-            "state": "resolved",
-        }:
-            raise AcceptanceError("critical lifecycle result rejected")
-    elif step == "deadman-lifecycle":
-        _require_healthy(manifest, "control-plane")
-        _require_healthy(manifest, "deadman")
-        _remote(
-            manifest,
-            "control-plane",
-            _unit_action_program("stop", ("observability-deadman-pulse.timer",)),
-            deadline,
-        )
-        time.sleep(3700)
-        raw = _remote(
-            manifest,
-            "deadman",
-            _deadman_evidence_program(
-                incident=True,
-                delivery="firing",
-                wait_seconds=60,
-                require_advancing=False,
-            ),
-            90,
-        )
-        _expect_remote_verified(raw, "deadman firing evidence rejected")
-        _remote(
-            manifest,
-            "control-plane",
-            _unit_action_program("start", ("observability-deadman-pulse.timer",)),
-            deadline,
-        )
-        raw = _remote(
-            manifest,
-            "deadman",
-            _deadman_evidence_program(
-                incident=False,
-                delivery="recovery",
+            _alert_evidence_program(
+                exact=("ObservabilityWatchdogEvidenceStale",),
                 wait_seconds=300,
-                require_advancing=True,
-            ),
-            390,
-        )
-        _expect_remote_verified(raw, "deadman recovery evidence rejected")
-    elif step == "control-service-loss":
-        _require_healthy(manifest, "control-plane")
-        _require_healthy(manifest, "deadman")
-        units = (
-            "observability-prometheus.service",
-            "observability-alertmanager.service",
-            "observability-deadman-pulse.timer",
-        )
-        _remote(
-            manifest, "control-plane", _unit_action_program("stop", units), deadline
-        )
-        raw = _remote(
-            manifest,
-            "deadman",
-            _deadman_evidence_program(
-                incident=True,
-                delivery="firing",
-                wait_seconds=600,
-                require_advancing=False,
-            ),
-            630,
-        )
-        _expect_remote_verified(raw, "control service loss evidence rejected")
-        _remote(
-            manifest, "control-plane", _unit_action_program("start", units), deadline
-        )
-        raw = _remote(
-            manifest,
-            "deadman",
-            _deadman_evidence_program(
-                incident=False,
-                delivery="recovery",
-                wait_seconds=300,
-                require_advancing=True,
-            ),
-            390,
-        )
-        _expect_remote_verified(raw, "control service recovery rejected")
-        _require_healthy(manifest, "control-plane")
-    elif step == "control-host-loss":
-        _require_healthy(manifest, "control-plane")
-        _require_healthy(manifest, "deadman")
-        _hetzner_action(manifest, "poweroff")
-        try:
-            raw = _remote(
-                manifest,
-                "deadman",
-                _deadman_evidence_program(
-                    incident=True,
-                    delivery="firing",
-                    wait_seconds=600,
-                    require_advancing=False,
-                ),
-                630,
-            )
-        finally:
-            _hetzner_action(manifest, "poweron")
-        _expect_remote_verified(raw, "control host loss evidence rejected")
-        raw = _remote(
-            manifest,
-            "deadman",
-            _deadman_evidence_program(
-                incident=False,
-                delivery="recovery",
-                wait_seconds=600,
-                require_advancing=True,
-            ),
-            690,
-        )
-        _expect_remote_verified(raw, "control host recovery rejected")
-        _require_healthy(manifest, "control-plane")
-    elif step == "deadman-service-loss":
-        _require_healthy(manifest, "control-plane")
-        _require_healthy(manifest, "deadman")
-        _remote(
-            manifest,
-            "deadman",
-            _unit_action_program("stop", ("observability-deadman.service",)),
-            deadline,
-        )
-        raw = _remote(
-            manifest,
-            "control-plane",
-            _primary_alert_evidence_program(
-                "ObservabilityDeadmanReverseMissing", active=True, wait_seconds=600
-            ),
-            630,
-        )
-        _expect_remote_verified(raw, "deadman service loss evidence rejected")
-        _remote(
-            manifest,
-            "deadman",
-            _unit_action_program("start", ("observability-deadman.service",)),
-            deadline,
-        )
-        raw = _remote(
-            manifest,
-            "control-plane",
-            _primary_alert_evidence_program(
-                "ObservabilityDeadmanReverseMissing", active=False, wait_seconds=300
             ),
             330,
         )
-        _expect_remote_verified(raw, "deadman service recovery rejected")
-        _require_healthy(manifest, "deadman")
-    elif step == "primary-authority-loss":
+        _expect_remote_verified(raw, "stale producer evidence rejected")
+    finally:
+        restored = _remote(manifest, "canary", _stale_producer_program("restore"), 60)
+        if json.loads(restored) != {"schema_version": 1, "state": "restored"}:
+            raise AcceptanceError("stale producer restoration rejected")
+    agent = ("observability-agent.service",)
+    _remote(manifest, "canary", _unit_action_program("stop", agent), 60)
+    try:
         raw = _remote(
             manifest,
             "control-plane",
-            _primary_canary_program(False),
-            deadline,
-        )
-        if json.loads(raw) != {"schema_version": 1, "state": "failed"}:
-            raise AcceptanceError("primary authority loss result rejected")
-        raw = _remote(
-            manifest,
-            "deadman",
-            _deadman_evidence_program(
-                incident=True,
-                delivery="firing",
+            _alert_evidence_program(
+                exact=("ObservabilityExpectedTargetMissing",),
+                prefixes=("ObservabilityRequiredFamilyMissing_",),
                 wait_seconds=600,
-                require_advancing=False,
             ),
             630,
         )
-        _expect_remote_verified(raw, "primary authority loss evidence rejected")
-        _operator(manifest, "rotate", "control-plane", confirm=True)
-        raw = _remote(
-            manifest,
-            "control-plane",
-            _primary_canary_program(True),
-            deadline,
-        )
-        if json.loads(raw) != {"schema_version": 1, "state": "succeeded"}:
-            raise AcceptanceError("primary authority recovery rejected")
-        raw = _remote(
-            manifest,
-            "deadman",
-            _deadman_evidence_program(
-                incident=False,
-                delivery="recovery",
-                wait_seconds=300,
-                require_advancing=True,
-            ),
-            390,
-        )
-        _expect_remote_verified(raw, "primary authority recovery rejected")
-        _require_healthy(manifest, "control-plane")
-    elif step == "canary-sender-rotation":
-        _operator(manifest, "rotate", "agent", confirm=True)
-        _require_healthy(manifest, "agent")
-    elif step == "primary-bot-rotation":
-        _operator(manifest, "rotate", "control-plane", confirm=True)
-        _require_healthy(manifest, "control-plane")
-        raw = _remote(manifest, "control-plane", _metrics_program(), 130)
-        if json.loads(raw).get("state") != "advancing":
-            raise AcceptanceError("primary rotation freshness rejected")
-    elif step == "secondary-bot-rotation":
-        _operator(manifest, "rotate", "deadman", confirm=True)
-        _require_healthy(manifest, "deadman")
-    elif step == "old-material-rejection":
-        old_sender = _remote(
-            manifest,
-            "canary",
-            _old_sender_rejection_program(_old_sender_generation(manifest)),
-            deadline,
-        )
-        try:
-            sender_rejected = json.loads(old_sender) == {
-                "schema_version": 1,
-                "state": "rejected",
-            }
-        except (UnicodeError, TypeError, json.JSONDecodeError):
-            sender_rejected = False
-        if not sender_rejected or not all(
-            _token_rejected(Path(manifest["inputs"][name]))
-            for name in ("primary_old_token", "secondary_old_token")
-        ):
-            raise AcceptanceError("still-valid old canary sender authority")
-        raw = _remote(manifest, "control-plane", _metrics_program(), 130)
-        if json.loads(raw).get("state") != "advancing":
-            raise AcceptanceError("replacement canary sender freshness rejected")
-    elif step == "invalid-candidate-refusal":
-        expected = _rollback_generation(manifest)
-        before = _generation_state(
-            _remote(manifest, "control-plane", _control_plane_generation_program(), 30)
-        )
-        if before["current"] != expected:
-            raise AcceptanceError("invalid candidate baseline rejected")
-        invalid_variables = _invalid_candidate_vars(manifest)
-        rendered = _operator(
-            manifest,
-            "render",
-            "control-plane",
-            variables=manifest["inputs"]["candidate_control_plane_vars"],
-            secrets=manifest["inputs"]["candidate_control_plane_secrets"],
-        )
-        if rendered.get("state") != "rendered-check":
-            raise AcceptanceError("candidate render evidence rejected")
-        refusal = _operator(
-            manifest,
-            "rotate",
-            "control-plane",
-            confirm=True,
-            variables=invalid_variables,
-            secrets=manifest["inputs"]["candidate_control_plane_secrets"],
-            expect_role_guard_refusal=True,
-        )
-        if refusal.get("state") != "role-guard-refused":
-            raise AcceptanceError("invalid candidate refusal evidence rejected")
-        after = _generation_state(
-            _remote(manifest, "control-plane", _control_plane_generation_program(), 30)
-        )
-        if after != before:
-            raise AcceptanceError("invalid candidate changed retained state")
-        _require_healthy(manifest, "control-plane")
-    elif step == "valid-candidate-activation":
-        expected = _rollback_generation(manifest)
-        before = _generation_state(
-            _remote(manifest, "control-plane", _control_plane_generation_program(), 30)
-        )
-        if before["current"] != expected:
-            raise AcceptanceError("candidate activation baseline rejected")
-        _operator(
-            manifest,
-            "rotate",
-            "control-plane",
-            confirm=True,
-            variables=manifest["inputs"]["candidate_control_plane_vars"],
-            secrets=manifest["inputs"]["candidate_control_plane_secrets"],
-        )
-        after = _generation_state(
-            _remote(manifest, "control-plane", _control_plane_generation_program(), 30)
-        )
-        if (
-            after["current"] == expected
-            or after["previous"] != expected
-            or after["tsdb_device"] != before["tsdb_device"]
-            or after["tsdb_inode"] != before["tsdb_inode"]
-            or after["schedule_count"] != before["schedule_count"]
-        ):
-            raise AcceptanceError("candidate activation evidence rejected")
-        _require_healthy(manifest, "control-plane")
-        raw = _remote(manifest, "control-plane", _metrics_program(), 130)
-        if json.loads(raw).get("state") != "advancing":
-            raise AcceptanceError("candidate activation freshness rejected")
-    elif step == "control-plane-rollback":
-        expected = _rollback_generation(manifest)
-        before = _generation_state(
-            _remote(manifest, "control-plane", _control_plane_generation_program(), 30)
-        )
-        if before["current"] == expected or before["previous"] != expected:
-            raise AcceptanceError("rollback baseline rejected")
-        _operator(
-            manifest,
-            "rollback",
-            "control-plane",
-            confirm=True,
-            variables=manifest["inputs"]["control_plane_vars"],
-            secrets=manifest["inputs"]["control_plane_secrets"],
-        )
-        after = _generation_state(
-            _remote(manifest, "control-plane", _control_plane_generation_program(), 30)
-        )
-        if (
-            after["current"] != expected
-            or after["tsdb_device"] != before["tsdb_device"]
-            or after["tsdb_inode"] != before["tsdb_inode"]
-            or after["schedule_count"] != before["schedule_count"]
-        ):
-            raise AcceptanceError("rollback generation evidence rejected")
-        _require_healthy(manifest, "control-plane")
-        raw = _remote(manifest, "control-plane", _metrics_program(), 130)
-        if json.loads(raw).get("state") != "advancing":
-            raise AcceptanceError("rollback freshness rejected")
-    elif step == "component-removal":
-        for component in ("agent", "control-plane", "deadman"):
-            _operator(manifest, "remove", component, confirm=True)
-    else:  # pragma: no cover
+        _expect_remote_verified(raw, "missing target evidence rejected")
+    finally:
+        _remote(manifest, "canary", _unit_action_program("start", agent), 60)
+    _require_fresh(manifest, 130, "staleness recovery rejected")
+
+
+def _execute_grouping_inhibition(
+    manifest: dict[str, Any], approval: dict[str, Any]
+) -> None:
+    raw = _remote(
+        manifest,
+        "control-plane",
+        _grouping_inhibition_program(manifest["hosts"]["canary"]),
+        approval["deadline_seconds"],
+    )
+    _expect_remote_verified(raw, "grouping and inhibition evidence rejected")
+
+
+def _execute_finite_silence(manifest: dict[str, Any], approval: dict[str, Any]) -> None:
+    raw = _remote(
+        manifest,
+        "control-plane",
+        _finite_silence_program(
+            _silence_owner(manifest),
+            manifest["hosts"]["canary"],
+            _silence_binding(approval),
+        ),
+        approval["deadline_seconds"],
+    )
+    _expect_remote_verified(raw, "finite silence evidence rejected")
+
+
+def _execute_primary_lifecycle(
+    manifest: dict[str, Any], approval: dict[str, Any]
+) -> None:
+    raw = _remote(
+        manifest,
+        "control-plane",
+        _critical_lifecycle_program(),
+        approval["deadline_seconds"],
+    )
+    value = json.loads(raw)
+    if value != {
+        "schema_version": 1,
+        "receiver": "telegram-primary",
+        "state": "resolved",
+    }:
+        raise AcceptanceError("critical lifecycle result rejected")
+
+
+def _execute_deadman_lifecycle(
+    manifest: dict[str, Any], approval: dict[str, Any]
+) -> None:
+    deadline = approval["deadline_seconds"]
+    pulse = ("observability-deadman-pulse.timer",)
+    _require_healthy(manifest, "control-plane")
+    _require_healthy(manifest, "deadman")
+    _remote(manifest, "control-plane", _unit_action_program("stop", pulse), deadline)
+    time.sleep(3700)
+    raw = _deadman_evidence(manifest, firing=True, wait_seconds=60, timeout=90)
+    _expect_remote_verified(raw, "deadman firing evidence rejected")
+    _remote(manifest, "control-plane", _unit_action_program("start", pulse), deadline)
+    raw = _deadman_evidence(manifest, firing=False, wait_seconds=300, timeout=390)
+    _expect_remote_verified(raw, "deadman recovery evidence rejected")
+
+
+def _execute_control_service_loss(
+    manifest: dict[str, Any], approval: dict[str, Any]
+) -> None:
+    deadline = approval["deadline_seconds"]
+    units = (
+        "observability-prometheus.service",
+        "observability-alertmanager.service",
+        "observability-deadman-pulse.timer",
+    )
+    _require_healthy(manifest, "control-plane")
+    _require_healthy(manifest, "deadman")
+    _remote(manifest, "control-plane", _unit_action_program("stop", units), deadline)
+    raw = _deadman_evidence(manifest, firing=True, wait_seconds=600, timeout=630)
+    _expect_remote_verified(raw, "control service loss evidence rejected")
+    _remote(manifest, "control-plane", _unit_action_program("start", units), deadline)
+    raw = _deadman_evidence(manifest, firing=False, wait_seconds=300, timeout=390)
+    _expect_remote_verified(raw, "control service recovery rejected")
+    _require_healthy(manifest, "control-plane")
+
+
+def _execute_control_host_loss(
+    manifest: dict[str, Any], approval: dict[str, Any]
+) -> None:
+    _require_healthy(manifest, "control-plane")
+    _require_healthy(manifest, "deadman")
+    _hetzner_action(manifest, "poweroff")
+    try:
+        raw = _deadman_evidence(manifest, firing=True, wait_seconds=600, timeout=630)
+    finally:
+        _hetzner_action(manifest, "poweron")
+    _expect_remote_verified(raw, "control host loss evidence rejected")
+    raw = _deadman_evidence(manifest, firing=False, wait_seconds=600, timeout=690)
+    _expect_remote_verified(raw, "control host recovery rejected")
+    _require_healthy(manifest, "control-plane")
+
+
+def _execute_deadman_service_loss(
+    manifest: dict[str, Any], approval: dict[str, Any]
+) -> None:
+    deadline = approval["deadline_seconds"]
+    deadman = ("observability-deadman.service",)
+    _require_healthy(manifest, "control-plane")
+    _require_healthy(manifest, "deadman")
+    _remote(manifest, "deadman", _unit_action_program("stop", deadman), deadline)
+    raw = _remote(
+        manifest,
+        "control-plane",
+        _primary_alert_evidence_program(
+            "ObservabilityDeadmanReverseMissing", active=True, wait_seconds=600
+        ),
+        630,
+    )
+    _expect_remote_verified(raw, "deadman service loss evidence rejected")
+    _remote(manifest, "deadman", _unit_action_program("start", deadman), deadline)
+    raw = _remote(
+        manifest,
+        "control-plane",
+        _primary_alert_evidence_program(
+            "ObservabilityDeadmanReverseMissing", active=False, wait_seconds=300
+        ),
+        330,
+    )
+    _expect_remote_verified(raw, "deadman service recovery rejected")
+    _require_healthy(manifest, "deadman")
+
+
+def _execute_primary_authority_loss(
+    manifest: dict[str, Any], approval: dict[str, Any]
+) -> None:
+    deadline = approval["deadline_seconds"]
+    raw = _remote(manifest, "control-plane", _primary_canary_program(False), deadline)
+    if json.loads(raw) != {"schema_version": 1, "state": "failed"}:
+        raise AcceptanceError("primary authority loss result rejected")
+    raw = _deadman_evidence(manifest, firing=True, wait_seconds=600, timeout=630)
+    _expect_remote_verified(raw, "primary authority loss evidence rejected")
+    _operator(manifest, "rotate", "control-plane", confirm=True)
+    raw = _remote(manifest, "control-plane", _primary_canary_program(True), deadline)
+    if json.loads(raw) != {"schema_version": 1, "state": "succeeded"}:
+        raise AcceptanceError("primary authority recovery rejected")
+    raw = _deadman_evidence(manifest, firing=False, wait_seconds=300, timeout=390)
+    _expect_remote_verified(raw, "primary authority recovery rejected")
+    _require_healthy(manifest, "control-plane")
+
+
+def _execute_canary_sender_rotation(
+    manifest: dict[str, Any], approval: dict[str, Any]
+) -> None:
+    _operator(manifest, "rotate", "agent", confirm=True)
+    _require_healthy(manifest, "agent")
+
+
+def _execute_primary_bot_rotation(
+    manifest: dict[str, Any], approval: dict[str, Any]
+) -> None:
+    _operator(manifest, "rotate", "control-plane", confirm=True)
+    _require_healthy(manifest, "control-plane")
+    _require_fresh(manifest, 130, "primary rotation freshness rejected")
+
+
+def _execute_secondary_bot_rotation(
+    manifest: dict[str, Any], approval: dict[str, Any]
+) -> None:
+    _operator(manifest, "rotate", "deadman", confirm=True)
+    _require_healthy(manifest, "deadman")
+
+
+def _execute_old_material_rejection(
+    manifest: dict[str, Any], approval: dict[str, Any]
+) -> None:
+    old_sender = _remote(
+        manifest,
+        "canary",
+        _old_sender_rejection_program(_old_sender_generation(manifest)),
+        approval["deadline_seconds"],
+    )
+    try:
+        sender_rejected = json.loads(old_sender) == {
+            "schema_version": 1,
+            "state": "rejected",
+        }
+    except (UnicodeError, TypeError, json.JSONDecodeError):
+        sender_rejected = False
+    if not sender_rejected or not all(
+        _token_rejected(Path(manifest["inputs"][name]))
+        for name in ("primary_old_token", "secondary_old_token")
+    ):
+        raise AcceptanceError("still-valid old canary sender authority")
+    _require_fresh(manifest, 130, "replacement canary sender freshness rejected")
+
+
+def _execute_invalid_candidate_refusal(
+    manifest: dict[str, Any], approval: dict[str, Any]
+) -> None:
+    expected = _rollback_generation(manifest)
+    before = _control_plane_generation(manifest)
+    if before["current"] != expected:
+        raise AcceptanceError("invalid candidate baseline rejected")
+    invalid_variables = _invalid_candidate_vars(manifest)
+    rendered = _operator(
+        manifest,
+        "render",
+        "control-plane",
+        variables=manifest["inputs"]["candidate_control_plane_vars"],
+        secrets=manifest["inputs"]["candidate_control_plane_secrets"],
+    )
+    if rendered.get("state") != "rendered-check":
+        raise AcceptanceError("candidate render evidence rejected")
+    refusal = _operator(
+        manifest,
+        "rotate",
+        "control-plane",
+        confirm=True,
+        variables=invalid_variables,
+        secrets=manifest["inputs"]["candidate_control_plane_secrets"],
+        expect_role_guard_refusal=True,
+    )
+    if refusal.get("state") != "role-guard-refused":
+        raise AcceptanceError("invalid candidate refusal evidence rejected")
+    after = _control_plane_generation(manifest)
+    if after != before:
+        raise AcceptanceError("invalid candidate changed retained state")
+    _require_healthy(manifest, "control-plane")
+
+
+def _execute_valid_candidate_activation(
+    manifest: dict[str, Any], approval: dict[str, Any]
+) -> None:
+    expected = _rollback_generation(manifest)
+    before = _control_plane_generation(manifest)
+    if before["current"] != expected:
+        raise AcceptanceError("candidate activation baseline rejected")
+    _operator(
+        manifest,
+        "rotate",
+        "control-plane",
+        confirm=True,
+        variables=manifest["inputs"]["candidate_control_plane_vars"],
+        secrets=manifest["inputs"]["candidate_control_plane_secrets"],
+    )
+    after = _control_plane_generation(manifest)
+    if (
+        after["current"] == expected
+        or after["previous"] != expected
+        or after["tsdb_device"] != before["tsdb_device"]
+        or after["tsdb_inode"] != before["tsdb_inode"]
+        or after["schedule_count"] != before["schedule_count"]
+    ):
+        raise AcceptanceError("candidate activation evidence rejected")
+    _require_healthy(manifest, "control-plane")
+    _require_fresh(manifest, 130, "candidate activation freshness rejected")
+
+
+def _execute_control_plane_rollback(
+    manifest: dict[str, Any], approval: dict[str, Any]
+) -> None:
+    expected = _rollback_generation(manifest)
+    before = _control_plane_generation(manifest)
+    if before["current"] == expected or before["previous"] != expected:
+        raise AcceptanceError("rollback baseline rejected")
+    _operator(
+        manifest,
+        "rollback",
+        "control-plane",
+        confirm=True,
+        variables=manifest["inputs"]["control_plane_vars"],
+        secrets=manifest["inputs"]["control_plane_secrets"],
+    )
+    after = _control_plane_generation(manifest)
+    if (
+        after["current"] != expected
+        or after["tsdb_device"] != before["tsdb_device"]
+        or after["tsdb_inode"] != before["tsdb_inode"]
+        or after["schedule_count"] != before["schedule_count"]
+    ):
+        raise AcceptanceError("rollback generation evidence rejected")
+    _require_healthy(manifest, "control-plane")
+    _require_fresh(manifest, 130, "rollback freshness rejected")
+
+
+def _execute_component_removal(
+    manifest: dict[str, Any], approval: dict[str, Any]
+) -> None:
+    for component in ("agent", "control-plane", "deadman"):
+        _operator(manifest, "remove", component, confirm=True)
+
+
+_STEP_EXECUTORS: dict[str, Callable[[dict[str, Any], dict[str, Any]], None]] = {
+    "fresh-metrics": _execute_fresh_metrics,
+    "ingestion-negative": _execute_ingestion_negative,
+    "agent-wal": _execute_agent_wal,
+    "staleness": _execute_staleness,
+    "grouping-inhibition": _execute_grouping_inhibition,
+    "finite-silence": _execute_finite_silence,
+    "primary-lifecycle": _execute_primary_lifecycle,
+    "deadman-lifecycle": _execute_deadman_lifecycle,
+    "control-service-loss": _execute_control_service_loss,
+    "control-host-loss": _execute_control_host_loss,
+    "deadman-service-loss": _execute_deadman_service_loss,
+    "primary-authority-loss": _execute_primary_authority_loss,
+    "canary-sender-rotation": _execute_canary_sender_rotation,
+    "primary-bot-rotation": _execute_primary_bot_rotation,
+    "secondary-bot-rotation": _execute_secondary_bot_rotation,
+    "old-material-rejection": _execute_old_material_rejection,
+    "invalid-candidate-refusal": _execute_invalid_candidate_refusal,
+    "valid-candidate-activation": _execute_valid_candidate_activation,
+    "control-plane-rollback": _execute_control_plane_rollback,
+    "component-removal": _execute_component_removal,
+}
+
+
+def _default_execute(
+    step: str, manifest: dict[str, Any], approval: dict[str, Any]
+) -> str:
+    execute = _STEP_EXECUTORS.get(step)
+    if execute is None:  # pragma: no cover
         raise AcceptanceError("action rejected")
+    execute(manifest, approval)
     return "observed"
 
 
