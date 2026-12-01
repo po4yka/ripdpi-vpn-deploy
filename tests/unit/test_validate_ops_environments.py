@@ -129,18 +129,20 @@ jobs:
 """
 
 
+# tailscale/github-action v4 always passes --accept-routes; a second copy failed `tailscale up`
+# ("flag provided multiple times") in the first CI SSH probe run.
 @pytest.mark.parametrize(("tags", "args", "accepted"), [
-    ("tag:ci-deploy", "--accept-routes", True), ("tag:ci-deploy", "--accept-dns=false --accept-routes", True),
-    ("tag:ci-deploy", None, False), ("tag:ci-deploy", "--accept-routes=false", False),
-    ("tag:ci-tofu", None, True), ("tag:ci-tofu", "--accept-routes", False),
+    ("tag:ci-deploy", None, True), ("tag:ci-deploy", "--accept-dns=false", True), ("tag:ci-tofu", None, True),
+    ("tag:ci-deploy", "--accept-routes", False), ("tag:ci-deploy", "--accept-dns=false --accept-routes", False),
+    ("tag:ci-deploy", "--accept-routes=false", False), ("tag:ci-tofu", "--accept-routes", False),
 ])
-def test_runner_tailnet_join_accepts_routes_only_as_ci_deploy(ops, tags, args, accepted):
+def test_runner_tailnet_join_leaves_accept_routes_to_the_action(ops, tags, args, accepted):
     text = JOIN.replace("TAGS", tags) + (f"          args: {args}\n" if args else "")
     workflow(ops, text, [entry("deploy", "TS_AUTHKEY")])
     result = run(ops)
     assert (result.returncode == 0) is accepted, result.stdout + result.stderr
     if not accepted:
-        assert "must pass --accept-routes exactly when it joins as tag:ci-deploy" in result.stdout + result.stderr
+        assert "must not pass --accept-routes; tailscale/github-action already does" in result.stdout + result.stderr
 
 
 @pytest.mark.parametrize(("environment", "command", "secret"), [

@@ -126,13 +126,13 @@ def check_job(where: str, job: dict, events: dict[str, object], shared: set[str]
                              or "tags" in push or "branches-ignore" in push):
         findings.append(f"{where}: push trigger must name only branch {default_branch}")
     steps = job.get("steps") or []
-    # Deploy runners reach node public SSH only through the egress node's /32 subnet routes.
+    # tailscale/github-action always runs `tailscale up --accept-routes`; a second copy in
+    # args makes `tailscale up` refuse. The Tailnet policy grant decides who reaches routes.
     for index, step in enumerate(steps):
         if isinstance(step, dict) and str(step.get("uses", "")).startswith("tailscale/github-action"):
-            settings = step.get("with") or {}
-            accepts = "--accept-routes" in str(settings.get("args", "")).split()
-            if (settings.get("tags") == "tag:ci-deploy") != accepts:
-                findings.append(f"{where}: step {index + 1} must pass --accept-routes exactly when it joins as tag:ci-deploy")
+            args = str((step.get("with") or {}).get("args", "")).split()
+            if any(arg.split("=", 1)[0] == "--accept-routes" for arg in args):
+                findings.append(f"{where}: step {index + 1} must not pass --accept-routes; tailscale/github-action already does")
     if kind == "preview":
         for index, step in enumerate(steps):
             if isinstance(step, dict) and MUTATING_COMMAND.search(str(step.get("run", ""))):
