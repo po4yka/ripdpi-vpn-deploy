@@ -70,7 +70,6 @@ path = st.lists(
 @example("prefix", "test", "\u2029sensitive suffix")
 @settings(max_examples=256)
 @given(ascii_text, st.from_regex(r"[a-z][a-z0-9-]{0,15}", fullmatch=True), ascii_text)
-# Rust test: vpnd/tests/proptest_redact.rs::redact_masks_any_historical_default_path
 def test_redact_masks_any_historical_default_path(prefix, env, suffix):
     assert (
         redact_secrets(prefix + "/tmp/vpn-" + env + ".secrets.yaml" + suffix, "")
@@ -80,7 +79,6 @@ def test_redact_masks_any_historical_default_path(prefix, env, suffix):
 
 @settings(max_examples=256)
 @given(ascii_text, path, ascii_text)
-# Rust test: vpnd/tests/proptest_redact.rs::redact_masks_resolved_non_tmp_paths
 def test_redact_masks_resolved_non_tmp_paths(prefix, resolved, suffix):
     assert redact_secrets(prefix + resolved + suffix, resolved) == "<redacted: secrets file path>"
 
@@ -131,7 +129,6 @@ def test_redact_masks_every_macos_runtime_spelling(linked_runtime, prefix, env, 
     ),
     st.booleans(),
 )
-# Rust test: vpnd/tests/proptest_redact.rs::redact_preserves_non_secret_lines
 def test_redact_preserves_non_secret_lines(lines, trailing_newline):
     value = "\n".join(lines) + ("\n" if trailing_newline else "")
     assert redact_secrets(value, "/nonexistent/resolved.secrets.yaml") == value

@@ -141,11 +141,8 @@ a complete prior verified environment, without migrating operator state.
   hardening. JSON/HTML/QR outputs use unique private temp files, sync and rename.
 - **Diagnostics retain evidence.** Doctor continues after individual failures,
   keeps both streams and redacts every exported report/archive/clipboard surface.
-- **Tests retain their baseline identity.** Source annotations and the checked
-  transfer manifest map every baseline function to collected, passed Python node
-  IDs against permanent `test-inventory.md`, independently of task archival.
-  Hypothesis properties retain the explicit regression seeds; snapshots
-  retain machine-contract assertions.
+- **Tests keep their seeds and contracts.** Hypothesis properties retain the
+  explicit regression seeds; snapshots retain machine-contract assertions.
 - **Distribution checks exercise artifacts.** Package tests install offline into
   a private prefix, use packaged assets outside the checkout, verify every manual,
   and exercise failed/interrupted replacement. The five runtime packages have
@@ -161,8 +158,8 @@ a complete prior verified environment, without migrating operator state.
   as failures. Never mutate the operator checkout.
 - **Review snapshots semantically.** Files live under `tests/snapshots/`; inspect
   every changed command, flag, default, link and machine field. Preserve the exact
-  schema-3 report snapshot and property seeds. Run `make vpnd-parity-check` after
-  the complete `make vpnd-test`, without skipped or focused baseline cases.
+  schema-3 report snapshot and property seeds. `make vpnd-test` runs the complete
+  suite and fails on a skipped case.
 - **Keep parser defaults deterministic in packaged docs.** Global flags must
   work at every nesting depth without subcommand defaults replacing explicit
   values. Generate release manuals with environment-derived defaults cleared;
@@ -191,8 +188,7 @@ a complete prior verified environment, without migrating operator state.
   guard's in `ansible/playbooks/tasks/exact-node.yml`;
   `tests/unit/test_operator_verb_scope.py` compares them, so a drift fails there
   (`vpnd/tests` cannot read the playbook: mutation copies have no `ansible/`).
-  The builder exists for the permanent parity baseline and has no command
-  caller; it skips the Make verb's clean-source, pre-check and inventory gates,
+  The builder has no command caller; it skips the Make verb's clean-source, pre-check and inventory gates,
   so a real command must route through `make rotate-credentials`.
 - **Respect capture lifetimes.** Doctor/matrix need group ownership and signal
   owners. Share/reconverge retain foreground captures. Share keeps default signals

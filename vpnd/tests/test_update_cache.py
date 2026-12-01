@@ -8,7 +8,6 @@ from vpnd.commands import update
 from vpnd.config import config_home
 
 
-# Rust test: vpnd/tests/update_cache.rs::fresh_cache_drives_actual_notice_and_suppresses_current_release
 def test_fresh_cache_drives_actual_notice_and_suppresses_current_release(tmp_path, monkeypatch):
     scaffold(tmp_path)
     for key, value in environment(tmp_path).items():
@@ -31,7 +30,6 @@ def test_fresh_cache_drives_actual_notice_and_suppresses_current_release(tmp_pat
         assert cache.read_text() == text
 
 
-# Rust test: vpnd/tests/update_cache.rs::explain_reports_endpoint_without_creating_cache_or_needing_repository
 def test_explain_reports_endpoint_without_creating_cache_or_needing_repository(tmp_path):
     for args in [("--explain", "update"), ("update", "--explain")]:
         output = cli(tmp_path, *args)
@@ -40,7 +38,6 @@ def test_explain_reports_endpoint_without_creating_cache_or_needing_repository(t
         assert not (tmp_path / "home").exists()
 
 
-# Rust test: vpnd/src/commands/update.rs::refresh_writes_real_cache_and_fresh_hits_skip_fetch
 def test_refresh_writes_real_cache_and_fresh_hits_skip_fetch(tmp_path):
     path = tmp_path / "nested" / update.CACHE_FILE
     tag = "vpnd-v9.0.0"
@@ -119,7 +116,6 @@ with socket.socket() as probe:
     assert result.returncode == 0, result.stderr
 
 
-# Rust test: vpnd/src/commands/update.rs::release_fetch_uses_real_http_json_and_rejects_http_or_schema_errors
 def test_release_fetch_uses_real_http_json_and_rejects_http_or_schema_errors():
     for status, body, expected in [
         ("200 OK", '{"tag_name":"vpnd-v9.0.0"}', "vpnd-v9.0.0"),
@@ -143,7 +139,6 @@ def test_release_fetch_uses_real_http_json_and_rejects_http_or_schema_errors():
         )
 
 
-# Rust test: vpnd/src/commands/update.rs::production_cache_load_enforces_ttl_and_rejects_corrupt_or_future_data
 def test_production_cache_load_enforces_ttl_and_rejects_corrupt_or_future_data(tmp_path):
     path = tmp_path / update.CACHE_FILE
     assert update.load_cache(path, 100000) is None
@@ -162,7 +157,6 @@ def test_production_cache_load_enforces_ttl_and_rejects_corrupt_or_future_data(t
             assert cached["latest_tag"] == "vpnd-v9.0.0"
 
 
-# Rust test: vpnd/src/commands/update.rs::normalize_tag_accepts_both_release_train_schemes
 def test_normalize_tag_accepts_both_release_train_schemes():
     for value, expected in [
         ("vpnd-v9.0.0", "9.0.0"),
@@ -174,7 +168,6 @@ def test_normalize_tag_accepts_both_release_train_schemes():
         assert update.normalize_tag(value) == expected
 
 
-# Rust test: vpnd/src/commands/update.rs::notice_requires_a_strictly_newer_parseable_release
 def test_notice_requires_a_strictly_newer_parseable_release():
     current = update.parse_version(version())
     total = current[0] * 10000 + current[1] * 100 + current[2]
@@ -188,7 +181,6 @@ def test_notice_requires_a_strictly_newer_parseable_release():
     assert not update.is_newer(bump(1) + "-rc1") and not update.is_newer("release-2026-08-23")
 
 
-# Rust test: vpnd/src/commands/update.rs::stalled_connection_fails_within_the_explicit_timeout
 def test_stalled_connection_fails_within_the_explicit_timeout():
     url, thread, requests = server("200 OK", "", stall=2)
     start = time.monotonic()

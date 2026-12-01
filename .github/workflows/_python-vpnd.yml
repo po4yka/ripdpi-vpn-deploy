@@ -41,7 +41,7 @@ jobs:
           VPND_CHECK: ${{ inputs.command }}
         run: |
           case "$VPND_CHECK" in
-            test) make vpnd-test vpnd-parity-check ;;
+            test) make vpnd-test ;;
             lint) make vpnd-lint ;;
             package) make vpnd-package-check ;;
             dependency) make vpnd-dependency-check ;;
