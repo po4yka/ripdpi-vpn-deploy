@@ -1,0 +1,3 @@
+schema: ripdpi-deploy-change
+created: 2026-12-01
+goal: VPD-1796125571763781 Retire the vpnd Rust test-transfer gate

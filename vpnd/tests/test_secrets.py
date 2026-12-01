@@ -35,41 +35,34 @@ def secret(tmp_path, payload=FIXTURE):
     return path
 
 
-# Rust test: vpnd/tests/secrets_parse.rs::fixture_loads_without_error
 def test_fixture_loads_without_error(tmp_path):
     Secrets.load(secret(tmp_path))
 
 
-# Rust test: vpnd/tests/secrets_parse.rs::find_client_hit_returns_correct_client
 def test_find_client_hit_returns_correct_client(tmp_path):
     assert Secrets.load(secret(tmp_path)).find_client("phone").name == "phone"
 
 
-# Rust test: vpnd/tests/secrets_parse.rs::find_client_miss_returns_none
 def test_find_client_miss_returns_none(tmp_path):
     assert Secrets.load(secret(tmp_path)).find_client("nonexistent-client-xyz") is None
 
 
-# Rust test: vpnd/tests/secrets_parse.rs::extra_preserves_unknown_top_level_keys
 def test_extra_preserves_unknown_top_level_keys(tmp_path):
     assert Secrets.load(secret(tmp_path)).extra_key_count() > 0
 
 
-# Rust test: vpnd/tests/secrets_parse.rs::malformed_or_empty_secrets_fail_without_a_typed_payload
 def test_malformed_or_empty_secrets_fail_without_a_typed_payload(tmp_path):
     for raw in ("", " \n", "[unclosed", "42", "xray: 7", "xray: {clients: [{uuid: secret}]}"):
         with pytest.raises(ValueError):
             Secrets.load(secret(tmp_path, raw))
 
 
-# Rust test: vpnd/tests/secrets_parse.rs::load_fails_gracefully_for_missing_file
 def test_load_fails_gracefully_for_missing_file():
     with pytest.raises(ValueError) as error:
         Secrets.load(Path("/nonexistent/path/secrets.yaml"))
     assert str(error.value)
 
 
-# Rust test: vpnd/tests/secrets_parse.rs::load_rejects_group_readable_secrets
 def test_load_rejects_group_readable_secrets(tmp_path):
     path = secret(tmp_path)
     path.chmod(0o640)
@@ -77,18 +70,15 @@ def test_load_rejects_group_readable_secrets(tmp_path):
         Secrets.load(path)
 
 
-# Rust test: vpnd/tests/secrets_parse.rs::fixture_exposes_nginx_xhttp_server_name
 def test_fixture_exposes_nginx_xhttp_server_name(tmp_path):
     assert Secrets.load(secret(tmp_path)).nginx_xhttp.server_name == "vpn.example.com"
 
 
-# Rust test: vpnd/tests/secrets_gate.rs::hardening_rejects_missing_plaintext
 def test_hardening_rejects_missing_plaintext(tmp_path):
     with pytest.raises(ValueError):
         harden(tmp_path / "missing.yaml")
 
 
-# Rust test: vpnd/tests/secrets_gate.rs::hardening_rejects_symlinks_without_chmoding_the_target
 def test_hardening_rejects_symlinks_without_chmoding_the_target(tmp_path):
     path = secret(tmp_path, "not a secret")
     path.chmod(0o644)
@@ -99,7 +89,6 @@ def test_hardening_rejects_symlinks_without_chmoding_the_target(tmp_path):
     assert path.stat().st_mode & 0o777 == 0o644
 
 
-# Rust test: vpnd/tests/secrets_gate.rs::hardening_regular_plaintext_sets_0600_and_keeps_it_readable
 def test_hardening_regular_plaintext_sets_0600_and_keeps_it_readable(tmp_path):
     path = secret(tmp_path, STUB_YAML)
     path.chmod(0o644)
@@ -108,14 +97,12 @@ def test_hardening_regular_plaintext_sets_0600_and_keeps_it_readable(tmp_path):
     assert Secrets.load(path).find_client("phone") is not None
 
 
-# Rust test: vpnd/tests/secrets_gate.rs::load_accepts_private_read_only_files
 def test_load_accepts_private_read_only_files(tmp_path):
     path = secret(tmp_path, STUB_YAML)
     path.chmod(0o400)
     assert Secrets.load(path).find_client("phone") is not None
 
 
-# Rust test: vpnd/tests/secrets_gate.rs::file_gates_reject_fifos_without_waiting_for_a_writer
 def test_file_gates_reject_fifos_without_waiting_for_a_writer(tmp_path):
     import json
     import subprocess
@@ -147,8 +134,6 @@ print(json.dumps(outcomes))
     assert json.loads(result.stdout) == [True, True]
 
 
-# Rust test: vpnd/tests/secrets_parse.rs::load_rejects_symlinked_secrets
-# Rust test: vpnd/tests/secrets_gate.rs::load_rejects_symlink_even_to_compliant_file
 def test_load_rejects_symlink_even_to_compliant_file(tmp_path):
     path = secret(tmp_path, STUB_YAML)
     link = tmp_path / "link"
@@ -157,7 +142,6 @@ def test_load_rejects_symlink_even_to_compliant_file(tmp_path):
         Secrets.load(link)
 
 
-# Rust test: vpnd/tests/secrets_gate.rs::load_rejects_loose_mode_on_held_handle
 def test_load_rejects_loose_mode_on_held_handle(tmp_path):
     path = secret(tmp_path, STUB_YAML)
     path.chmod(0o644)
@@ -165,12 +149,10 @@ def test_load_rejects_loose_mode_on_held_handle(tmp_path):
         Secrets.load(path)
 
 
-# Rust test: vpnd/tests/secrets_gate.rs::load_accepts_compliant_0600_regular_file
 def test_load_accepts_compliant_0600_regular_file(tmp_path):
     assert Secrets.load(secret(tmp_path, STUB_YAML)).find_client("phone") is not None
 
 
-# Rust test: vpnd/tests/secrets_gate.rs::file_gates_never_follow_concurrently_swapped_symlinks
 def test_file_gates_never_follow_concurrently_swapped_symlinks(tmp_path):
     trusted = secret(tmp_path, STUB_YAML)
     other = tmp_path / "other.yaml"

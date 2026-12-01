@@ -20,7 +20,6 @@ def fake_ctx(root=Path("/repo"), explain=False):
     )
 
 
-# Rust test: vpnd/src/protected_file.rs::private_write_preserves_an_unrelated_temp_file
 def test_private_write_preserves_an_unrelated_temp_file(tmp_path):
     output = tmp_path / "report.json"
     unrelated = tmp_path / "report.tmp"
@@ -31,7 +30,6 @@ def test_private_write_preserves_an_unrelated_temp_file(tmp_path):
     assert output.stat().st_mode & 0o777 == 0o600
 
 
-# Rust test: vpnd/src/protected_file.rs::parallel_private_writes_with_shared_stems_do_not_collide
 def test_parallel_private_writes_with_shared_stems_do_not_collide(tmp_path):
     def worker(extension):
         path = tmp_path / f"report.{extension}"
@@ -44,7 +42,6 @@ def test_parallel_private_writes_with_shared_stems_do_not_collide(tmp_path):
     assert len(list(tmp_path.iterdir())) == 4
 
 
-# Rust test: vpnd/src/protected_file.rs::metadata_gate_rejects_a_foreign_uid_even_for_a_private_regular_file
 def test_metadata_gate_rejects_a_foreign_uid_even_for_a_private_regular_file(tmp_path):
     path = tmp_path / "file"
     path.write_bytes(b"")

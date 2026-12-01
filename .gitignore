@@ -115,7 +115,6 @@ sbom/*.json
 /vpnd/build/
 /vpnd/src/*.egg-info/
 /vpnd/src/vpnd/data/
-/vpnd/test-results.json
 /vpnd/mutants/
 
 # Recipient setup guide kept outside the repository.

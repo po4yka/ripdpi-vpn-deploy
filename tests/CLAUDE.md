@@ -19,7 +19,7 @@ Per-area decisions (native lanes, AWG, REALITY, monitoring, recovery, delivery a
 **`ci-fast` is the portable CI parity bundle** — runs the credential-free required
 CI checks, including workflow/YAML/shell lint, cloud-init schema, all Terraform
 tests, pytest/bats, Go helper integration, and vpnd Python tests, lint/type
-checks, baseline parity, packages and dependency policy. `make check` adds
+checks, packages and dependency policy. `make check` adds
 `task-check`, Terraform fmt/validate, gitleaks, and ansible-lint. Native Linux runtime integration, Molecule, GitHub-native
 security services, and credentialed deploy jobs remain CI-only or explicit.
 

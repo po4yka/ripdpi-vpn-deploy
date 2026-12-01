@@ -36,7 +36,6 @@ def test_redact_masks_secret_values_and_keeps_diagnostics():
     assert redact_secrets(diagnostics, "/run/user/1000/vpn-test.secrets.yaml") == diagnostics
 
 
-# Rust test: vpnd/tests/doctor_bundle.rs::redact_masks_historical_default_tmp_path
 def test_redact_masks_historical_default_tmp_path():
     text = "a\nSECRETS_FILE=/tmp/vpn-prod.secrets.yaml\nz\n"
     assert redact_secrets(text, "") == "a\n<redacted: secrets file path>\nz\n"
@@ -47,7 +46,6 @@ def test_redact_masks_historical_default_tmp_path():
     assert value == "<redacted: secrets file path>" and "/tmp/vpn-" not in value
 
 
-# Rust test: vpnd/tests/doctor_bundle.rs::redact_masks_resolved_path_outside_tmp
 def test_redact_masks_resolved_path_outside_tmp():
     path = "/Users/op/Library/Caches/vpn-provision/vpn-prod.secrets.yaml"
     assert (
@@ -58,20 +56,17 @@ def test_redact_masks_resolved_path_outside_tmp():
     assert value == "<redacted: secrets file path>" and "Library/Caches" not in value
 
 
-# Rust test: vpnd/tests/doctor_bundle.rs::redact_leaves_innocent_lines_unchanged
 def test_redact_leaves_innocent_lines_unchanged():
     text = "healthy\n/tmp/innocent.yaml\n\n"
     assert redact_secrets(text, "/nonexistent") == text
 
 
-# Rust test: vpnd/src/commands/doctor.rs::healthy_section_renders_invocation_and_stdout
 def test_healthy_section_renders_invocation_and_stdout():
     value = render_step_section("make fleet-status", "all green\n", "", False)
     assert value.startswith("### make fleet-status\n\n") and "Failed" not in value
     assert "```\nall green\n```" in value and "stderr:" not in value
 
 
-# Rust test: vpnd/src/commands/doctor.rs::failed_section_marks_failure_and_keeps_both_streams
 def test_failed_section_marks_failure_and_keeps_both_streams():
     value = render_step_section("make burn-check", "partial stdout\n", "IP is burned\n", True)
     assert (
@@ -82,7 +77,6 @@ def test_failed_section_marks_failure_and_keeps_both_streams():
     assert value.index("partial stdout") < value.index("IP is burned")
 
 
-# Rust test: vpnd/src/commands/doctor.rs::capture_failure_section_records_the_error_without_streams
 def test_capture_failure_section_records_the_error_without_streams():
     value = render_step_section("make fleet-status", "", "(capture failed: boom)", True)
     assert "**Failed**" in value and "(capture failed: boom)" in value

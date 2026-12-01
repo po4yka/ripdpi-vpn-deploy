@@ -21,7 +21,6 @@ def ctx(client="phone"):
     )
 
 
-# Rust test: vpnd/tests/recipient_render.rs::recipient_page_renders_with_expected_sections
 def test_recipient_page_renders_with_expected_sections():
     out = render(ctx())
     for value in [
@@ -40,7 +39,6 @@ def test_recipient_page_renders_with_expected_sections():
         assert value in out
 
 
-# Rust test: vpnd/tests/recipient_render.rs::recipient_page_escapes_hostile_input
 def test_recipient_page_escapes_hostile_input():
     out = render(ctx("<script>alert(1)</script>"))
     assert "<script>alert(1)</script>" not in out

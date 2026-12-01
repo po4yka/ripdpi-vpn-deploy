@@ -94,7 +94,7 @@ def test_reusable_workflow_dispatches_only_fixed_checks(tmp_path):
     )
     command.chmod(0o755)
     selected = {
-        "test": ["vpnd-test", "vpnd-parity-check"],
+        "test": ["vpnd-test"],
         "lint": ["vpnd-lint"],
         "package": ["vpnd-package-check"],
         "dependency": ["vpnd-dependency-check"],
