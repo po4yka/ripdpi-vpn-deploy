@@ -20,17 +20,17 @@ artifact_evidence: No release artifact is produced.
 
 # Verification
 
-Planning only. No step is implemented; evidence is recorded per step when it
-lands.
+Evidence is recorded per step when it lands. Step 1 (`SCR-1796034447782518`) adds
+`scripts/opslib/` and its tests; no caller changes.
 
 ## Requirement evidence
 
 | Requirement | Execution step | Evidence | Result |
 |---|---|---|---|
-| REQ-SCRIPT-ENTRY-PATHS | SCR-1796034447782518 | pending: M6 in `design.md` rerun after this and every later step; entry rows unchanged against `inventory.md` | pending |
-| REQ-SCRIPT-LIBRARY-PACKAGE | SCR-1796034447782518 | pending: `tests/unit/test_safe_io.py`; M7 shows no node-copied importer | pending |
-| REQ-SAFE-PRIVATE-WRITE | SCR-1796034447782518 | pending: `tests/unit/test_safe_io.py`, then the tests of each migrated writer | pending |
-| REQ-SAFE-PUBLISH-MODES | SCR-1796034447782518 | pending: `tests/unit/test_safe_io.py`, then the tests of each migrated writer | pending |
-| REQ-SAFE-JSON-UNIQUE | SCR-1796034447782518 | pending: `tests/unit/test_safe_io.py`, then the tests of each migrated guard | pending |
+| REQ-SCRIPT-ENTRY-PATHS | SCR-1796034447782518 | step 1 adds files only (`git diff --name-status origin/main HEAD`: 3 added, 2 notes modified); recheck after every later step | pending |
+| REQ-SCRIPT-LIBRARY-PACKAGE | SCR-1796034447782518 | `scripts/opslib/__init__.py` added; `tests/unit/test_safe_io.py` imports `from opslib import safe_io`; `git grep opslib -- ansible terraform vpnd` finds nothing | passed |
+| REQ-SAFE-PRIVATE-WRITE | SCR-1796034447782518 | `mise exec -- python3 -m pytest tests/unit/test_safe_io.py`: 27 passed; mutants removing directory fsync, parent `O_NOFOLLOW` or cleanup each fail a test | passed |
+| REQ-SAFE-PUBLISH-MODES | SCR-1796034447782518 | `tests/unit/test_safe_io.py`: no-replace and create-new refusals keep the existing target; returned status equals the published file | passed |
+| REQ-SAFE-JSON-UNIQUE | SCR-1796034447782518 | `tests/unit/test_safe_io.py`: caller error class raised, key absent from the message, parse failures mapped | passed |
 | REQ-SAFE-NO-REDIRECT | SCR-1796039607224063 | pending: `tests/unit/test_authenticated_http.py` with a local redirect server | pending |
 | REQ-SCRIPT-TEST-LOADER | SCR-1796034908729619 | pending: the three tests moved to `tests/script_loader.py` | pending |

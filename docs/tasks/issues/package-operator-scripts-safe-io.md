@@ -2,17 +2,17 @@
 id: SCR-1796032247444463
 title: Package operator scripts and share safe file and HTTP primitives
 kind: chore
-status: backlog
+status: doing
 area: scripts
 priority: medium
 risk: standard
-owner: unassigned
+owner: Operator scripts
 parent: null
 blocked_by: []
 spec_mode: required
 openspec_change: scr-1796032247444463-package-operator-scripts-safe-io
 created: 2026-11-30
-updated: 2026-11-30
+updated: 2026-12-01
 related_tasks: []
 ---
 
