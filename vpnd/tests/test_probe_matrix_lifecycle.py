@@ -147,7 +147,6 @@ def running(pid):
     )
 
 
-# Rust test: vpnd/tests/probe_matrix_lifecycle.rs::normal_run_checkpoints_private_report_and_jsonl_journal
 def test_normal_run_checkpoints_private_report_and_jsonl_journal(tmp_path):
     f = Fixture(tmp_path)
     output = f.run()
@@ -170,7 +169,6 @@ def test_normal_run_checkpoints_private_report_and_jsonl_journal(tmp_path):
         assert p.stat().st_mode & 0o777 == 0o600
 
 
-# Rust test: vpnd/tests/probe_matrix_lifecycle.rs::signal_during_scheduled_wait_flushes_prior_ticks_without_synthetic_cells
 def test_signal_during_scheduled_wait_flushes_prior_ticks_without_synthetic_cells(tmp_path):
     f = Fixture(tmp_path)
     child = f.start("120s", None, "--poll-interval-seconds", "60")
@@ -194,7 +192,6 @@ def test_signal_during_scheduled_wait_flushes_prior_ticks_without_synthetic_cell
         f.close()
 
 
-# Rust test: vpnd/tests/probe_matrix_lifecycle.rs::signals_during_cells_flush_partial_evidence_and_reclaim_descendants
 def test_signals_during_cells_flush_partial_evidence_and_reclaim_descendants(tmp_path):
     for signum in [signal.SIGINT, signal.SIGTERM]:
         root = tmp_path / str(signum)
@@ -249,7 +246,6 @@ wait
             f.close()
 
 
-# Rust test: vpnd/tests/probe_matrix_lifecycle.rs::same_output_sessions_are_exclusive_and_lock_survives_reuse
 def test_same_output_sessions_are_exclusive_and_lock_survives_reuse(tmp_path):
     f = Fixture(tmp_path)
     first = f.start("120s", None, "--poll-interval-seconds", "60")
@@ -269,7 +265,6 @@ def test_same_output_sessions_are_exclusive_and_lock_survives_reuse(tmp_path):
         f.close()
 
 
-# Rust test: vpnd/tests/probe_matrix_lifecycle.rs::output_names_with_shared_stems_keep_distinct_companions
 def test_output_names_with_shared_stems_keep_distinct_companions(tmp_path):
     f = Fixture(tmp_path)
     paths = [tmp_path / "report.json", tmp_path / "report.txt"]
@@ -281,7 +276,6 @@ def test_output_names_with_shared_stems_keep_distinct_companions(tmp_path):
             assert companion_path(path, suffix).exists()
 
 
-# Rust test: vpnd/tests/probe_matrix_lifecycle.rs::unsafe_output_locks_and_reserved_suffixes_fail_before_make
 def test_unsafe_output_locks_and_reserved_suffixes_fail_before_make(tmp_path):
     for kind in ["jsonl", "lock", "permissive", "nonempty", "symlink"]:
         root = tmp_path / kind
@@ -300,7 +294,6 @@ def test_unsafe_output_locks_and_reserved_suffixes_fail_before_make(tmp_path):
         assert f.run(output=output).returncode != 0 and not (root / "invoked").exists()
 
 
-# Rust test: vpnd/tests/probe_matrix_lifecycle.rs::failed_interrupted_checkpoint_preserves_last_valid_report_and_exits_one
 def test_failed_interrupted_checkpoint_preserves_last_valid_report_and_exits_one(tmp_path):
     f = Fixture(tmp_path)
     child = f.start("120s", None, "--poll-interval-seconds", "60")
@@ -319,7 +312,6 @@ def test_failed_interrupted_checkpoint_preserves_last_valid_report_and_exits_one
     assert terminal["completed"] is False and terminal["interrupted"] is True
 
 
-# Rust test: vpnd/tests/probe_matrix_lifecycle.rs::hanging_control_records_unknown_and_continues_real_make_cells
 def test_hanging_control_records_unknown_and_continues_real_make_cells(tmp_path):
     f = Fixture(tmp_path, "sh control.sh", "touch cell-invoked; " + OK)
     (tmp_path / "control.sh").write_text(
@@ -341,7 +333,6 @@ def test_hanging_control_records_unknown_and_continues_real_make_cells(tmp_path)
         f.close()
 
 
-# Rust test: vpnd/tests/probe_matrix_lifecycle.rs::invalid_durations_fail_before_probes_without_panicking
 def test_invalid_durations_fail_before_probes_without_panicking(tmp_path):
     f = Fixture(tmp_path, "touch invoked", "touch invoked")
     for duration in ["0", "0s", "0m", "0h", "0d", "18446744073709551615d", "18446744073709551615s"]:
@@ -350,7 +341,6 @@ def test_invalid_durations_fail_before_probes_without_panicking(tmp_path):
             assert output.returncode not in [0, 101] and not (tmp_path / "invoked").exists()
 
 
-# Rust test: vpnd/tests/probe_matrix_lifecycle.rs::unrepresentable_next_poll_finishes_with_observed_results
 def test_unrepresentable_next_poll_finishes_with_observed_results(tmp_path):
     for override in [False, True]:
         root = tmp_path / str(override)
@@ -375,7 +365,6 @@ def test_unrepresentable_next_poll_finishes_with_observed_results(tmp_path):
         )
 
 
-# Rust test: vpnd/tests/probe_matrix_lifecycle.rs::direct_and_foreground_signals_reclaim_probe_jobs_and_doctor_captures
 def test_direct_and_foreground_signals_reclaim_probe_jobs_and_doctor_captures(tmp_path):
     for doctor in [False, True]:
         for signum in [signal.SIGINT, signal.SIGTERM]:
@@ -418,7 +407,6 @@ def test_direct_and_foreground_signals_reclaim_probe_jobs_and_doctor_captures(tm
                     f.close()
 
 
-# Rust test: vpnd/tests/probe_matrix_lifecycle.rs::invalid_config_and_profile_inputs_fail_before_probe_execution
 def test_invalid_config_and_profile_inputs_fail_before_probe_execution(tmp_path):
     valid = tmp_path / "valid"
     valid.mkdir()
@@ -489,7 +477,6 @@ def test_invalid_config_and_profile_inputs_fail_before_probe_execution(tmp_path)
         assert f.run("1s", None, "--explain").returncode != 0
 
 
-# Rust test: vpnd/tests/probe_matrix_lifecycle.rs::share_stdin_and_reconverge_prompt_preserve_signal_termination
 def test_share_stdin_and_reconverge_prompt_preserve_signal_termination(tmp_path):
     scaffold(tmp_path)
     (tmp_path / "Makefile").write_text("emit-singbox:\n\t@touch emitted\n")

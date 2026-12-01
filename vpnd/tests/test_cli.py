@@ -19,7 +19,6 @@ def fake_ctx(root=Path("/repo"), explain=False):
     )
 
 
-# Rust test: vpnd/src/cli.rs::clip_without_ai_is_a_parse_time_error
 def test_clip_without_ai_is_a_parse_time_error(capsys):
     with pytest.raises(SystemExit) as error:
         parse_args(["doctor", "--clip"])
@@ -27,13 +26,11 @@ def test_clip_without_ai_is_a_parse_time_error(capsys):
     assert "--ai" in capsys.readouterr().err
 
 
-# Rust test: vpnd/src/cli.rs::clip_with_ai_parses_and_carries_both_flags
 def test_clip_with_ai_parses_and_carries_both_flags():
     args = parse_args(["doctor", "--ai", "--clip"])
     assert args.command == "doctor" and args.ai and args.clip
 
 
-# Rust test: vpnd/src/cli.rs::json_flag_is_rejected_for_unsupported_subcommands
 def test_json_flag_is_rejected_for_unsupported_subcommands():
     for argv in (
         ["--json", "host", "list"],

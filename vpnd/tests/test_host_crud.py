@@ -24,7 +24,6 @@ def invoke(root, args):
     )
 
 
-# Rust test: vpnd/tests/host_crud.rs::host_cli_persists_add_show_overwrite_and_remove
 def test_host_cli_persists_add_show_overwrite_and_remove(tmp_path):
     assert "no hosts registered" in invoke(tmp_path, ["host", "list"]).stderr
     assert (
@@ -70,7 +69,6 @@ def test_host_cli_persists_add_show_overwrite_and_remove(tmp_path):
     assert "no hosts registered" in invoke(tmp_path, ["host", "list"]).stderr
 
 
-# Rust test: vpnd/tests/host_crud.rs::json_flag_emits_machine_readable_list_and_show
 def test_json_flag_emits_machine_readable_list_and_show(tmp_path):
     empty = invoke(tmp_path, ["host", "list", "--json"])
     assert empty.returncode == 0 and json.loads(empty.stdout) == []

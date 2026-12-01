@@ -33,7 +33,6 @@ def setup_tree(root):
     return ctx
 
 
-# Rust test: vpnd/tests/ai_docs_emit.rs::emits_llms_txt_index
 def test_emits_llms_txt_index(tmp_path):
     asyncio.run(run(setup(tmp_path), SimpleNamespace(out=tmp_path / "out")))
     text = (tmp_path / "out/llms.txt").read_text()
@@ -46,7 +45,6 @@ def test_emits_llms_txt_index(tmp_path):
     )
 
 
-# Rust test: vpnd/tests/ai_docs_emit.rs::emits_llms_full_txt_concatenation
 def test_emits_llms_full_txt_concatenation(tmp_path):
     asyncio.run(run(setup(tmp_path), SimpleNamespace(out=tmp_path / "out")))
     text = (tmp_path / "out/llms-full.txt").read_text()
@@ -58,7 +56,6 @@ def test_emits_llms_full_txt_concatenation(tmp_path):
     )
 
 
-# Rust test: vpnd/tests/ai_docs_emit.rs::emits_per_doc_copies_in_md_subdir
 def test_emits_per_doc_copies_in_md_subdir(tmp_path):
     asyncio.run(run(setup(tmp_path), SimpleNamespace(out=tmp_path / "out")))
     for name in ["ALPHA.md", "BETA.md"]:
@@ -66,14 +63,12 @@ def test_emits_per_doc_copies_in_md_subdir(tmp_path):
     assert len(list((tmp_path / "out/md").iterdir())) == 2
 
 
-# Rust test: vpnd/tests/ai_docs_emit.rs::index_sorted_by_path
 def test_index_sorted_by_path(tmp_path):
     asyncio.run(run(setup(tmp_path), SimpleNamespace(out=tmp_path / "out")))
     text = (tmp_path / "out/llms.txt").read_text()
     assert text.index("ALPHA") < text.index("BETA")
 
 
-# Rust test: vpnd/tests/ai_docs_emit.rs::explain_mode_does_not_write_files
 def test_explain_mode_does_not_write_files(tmp_path):
     ctx = setup(tmp_path)
     ctx.explain = True
