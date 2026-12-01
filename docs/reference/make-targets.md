@@ -161,7 +161,6 @@ Variables (override on command line):
   audit-log-append ACTION=…  Append a record (operator-driven hook)
   emit-sbom                  CycloneDX SBOM of pinned binaries → sbom/<label>.json
   security-audit             Non-blocking host audit report (Lynis/listeners/systemd/nft/sshd/sysctl)
-  pyinfra-audit              Experimental read-only host audit (requires PYINFRA_HOSTS=host[,host])
 
 ── TEST / CI ──────────────────────────────────────────────────────────
   test-unit                  Run portable pytest tests; selected skips fail

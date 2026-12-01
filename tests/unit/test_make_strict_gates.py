@@ -329,7 +329,7 @@ def test_validate_checks_every_provider_and_ci_fast_has_no_tool_skips():
 @pytest.mark.parametrize(("source", "fails"), [("print(undefined_name)\n", True), ("print('ok')\n", False)])
 def test_python_lint_fails_on_an_undefined_name_in_node_code(tmp_path, source, fails):
     root = Path(__file__).resolve().parents[2]
-    for directory in ("scripts", "ansible/roles/example/files", "terraform/shared", "tools", "pyinfra"):
+    for directory in ("scripts", "ansible/roles/example/files", "terraform/shared", "tools"):
         (tmp_path / directory).mkdir(parents=True)
     (tmp_path / "ansible/roles/example/files/check.py").write_text(source)
     env = {k: v for k, v in os.environ.items() if k not in ("MAKEFILES", "MAKEFLAGS", "GNUMAKEFLAGS", "MFLAGS")}
