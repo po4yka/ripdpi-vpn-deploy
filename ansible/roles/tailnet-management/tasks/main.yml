@@ -7,6 +7,10 @@
     fail_msg: First enrollment must use the explicit bootstrap-tailnet command.
   no_log: true
 
+# Bootstrap installs these once; refresh them so the check below runs the current source.
+- name: Refresh the Tailnet guest scripts
+  ansible.builtin.import_tasks: guest-scripts.yml
+
 - name: Verify existing ordinary OpenSSH Tailnet access
   ansible.builtin.command:
     argv:

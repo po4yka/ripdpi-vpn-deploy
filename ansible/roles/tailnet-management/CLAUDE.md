@@ -11,6 +11,8 @@ firewall role owns exact `tailscale0` SSH source rules.
 
 **The egress node advertises only its SSH relay routes** — `tasks/main.yml` sends `advertised_routes` to the check only for a host in group `egress` with a nonempty `tailnet_management_advertised_routes` (the egress playbook sets it from `egress_ssh_relay_destinations` and runs `tailscale set --advertise-routes=` first). The check then admits 1-16 canonical public IPv4 `/32`s (`ROUTE_DENY_V4` equals the recipient deny list), requires exactly `tag:egress`, and compares the advertised set order-insensitively; every other preference, including `netfilter-mode=off`, is unchanged. Without the key every node still needs the empty string. Enrollment and the bootstrap existing-node guard stay route-free: clear the routes before re-bootstrapping an egress node.
 
+**Guest scripts follow the source** — bootstrap and ordinary `tasks/main.yml` both import `tasks/guest-scripts.yml`, so a converge refreshes `/usr/local/lib/vpn-tailnet/` before its check. A bootstrap-only install left the egress node checking advertised routes with a library older than the controller's.
+
 **Bootstrap owns first enrollment** — ordinary `tasks/main.yml` requires a
 confirmed receipt bound to the exact inventory target and current Tailnet
 identity, then rejects enrollment keys. An existing node without that receipt
