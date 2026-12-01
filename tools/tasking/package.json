@@ -13,5 +13,8 @@
   "devDependencies": {
     "@fission-ai/openspec": "1.14.3",
     "mdtask": "0.1.17"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.0"
   }
 }
