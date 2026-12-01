@@ -1,16 +1,14 @@
 """The image scan must include every pinned observer architecture."""
-import importlib.util
 from pathlib import Path
 
 import yaml
+from script_loader import load_script
 
 ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_scan_matrix_includes_production_images_and_deduplicates_test_images(tmp_path):
-    spec = importlib.util.spec_from_file_location("list_container_images", ROOT / "scripts/list-container-images.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    module = load_script("scripts/list-container-images.py")
     role = tmp_path / "ansible/roles/observability_kuma/defaults"
     role.mkdir(parents=True)
     observer = {"image_repository": "example.invalid/observer", "image_digests": {"x86_64": "sha256:" + "a" * 64, "aarch64": "sha256:" + "b" * 64}}

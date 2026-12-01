@@ -21,7 +21,8 @@ artifact_evidence: No release artifact is produced.
 # Verification
 
 Evidence is recorded per step when it lands. Step 1 (`SCR-1796034447782518`) adds
-`scripts/opslib/` and its tests; no caller changes.
+`scripts/opslib/` and its tests; no caller changes. Step 2 (`SCR-1796034908729619`)
+adds `tests/script_loader.py` and moves three tests to it.
 
 ## Requirement evidence
 
@@ -33,4 +34,4 @@ Evidence is recorded per step when it lands. Step 1 (`SCR-1796034447782518`) add
 | REQ-SAFE-PUBLISH-MODES | SCR-1796034447782518 | `tests/unit/test_safe_io.py`: no-replace and create-new refusals keep the existing target; returned status equals the published file | passed |
 | REQ-SAFE-JSON-UNIQUE | SCR-1796034447782518 | `tests/unit/test_safe_io.py`: caller error class raised, key absent from the message, parse failures mapped | passed |
 | REQ-SAFE-NO-REDIRECT | SCR-1796039607224063 | pending: `tests/unit/test_authenticated_http.py` with a local redirect server | pending |
-| REQ-SCRIPT-TEST-LOADER | SCR-1796034908729619 | pending: the three tests moved to `tests/script_loader.py` | pending |
+| REQ-SCRIPT-TEST-LOADER | SCR-1796034908729619 | `tests/unit/test_script_loader.py`: two loads are separate modules, registration only on request; `test_list_container_images.py`, `test_security_runtime_build.py` and `test_render_snapshots.py` use `load_script` and pass | passed |

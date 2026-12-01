@@ -1,17 +1,12 @@
 """A compiler rebuild must not accept unverified source or overwrite prior output."""
 
-import importlib.util
 import io
-from pathlib import Path
 import tarfile
 
 import pytest
+from script_loader import load_script
 
-
-ROOT = Path(__file__).resolve().parents[2]
-spec = importlib.util.spec_from_file_location("security_runtime_build", ROOT / "scripts/build-security-runtimes.py")
-builder = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(builder)
+builder = load_script("scripts/build-security-runtimes.py")
 
 
 @pytest.mark.parametrize("payload,accepted", [(b"abc", True), (b"abd", False)])

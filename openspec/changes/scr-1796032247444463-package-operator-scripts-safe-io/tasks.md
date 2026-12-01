@@ -11,7 +11,7 @@ Each step owns only the files that `design.md` (Migration Plan) names for it: th
 ## Execution
 
 - [x] SCR-1796034447782518 Add scripts/opslib with safe_io write, create and strict JSON primitives and tests/unit/test_safe_io.py #chore @item:SCR-1796032247444463
-- [ ] SCR-1796034908729619 Add tests/script_loader.py and move three hyphenated-script tests to it #chore @item:SCR-1796032247444463
+- [x] SCR-1796034908729619 Add tests/script_loader.py and move three hyphenated-script tests to it #chore @item:SCR-1796032247444463
 - [ ] SCR-1796035056688569 Move the four liveness monitor atomic_json writers to opslib.safe_io #chore @item:SCR-1796032247444463
 - [ ] SCR-1796035219749012 Move ops_deploy_inputs, porkbun-import-blocks, backup-configure, observability-contract and observability-staging-acceptance writers to opslib.safe_io #chore @item:SCR-1796032247444463
 - [ ] SCR-1796035525942440 Move real-vps-awg-nat and real-vps-awg-nat-rotation writers to opslib.safe_io #chore @item:SCR-1796032247444463

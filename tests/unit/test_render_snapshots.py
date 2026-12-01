@@ -1,17 +1,11 @@
 """Snapshot updates must report failed renders while retaining valid updates."""
 
-import importlib.util
-from pathlib import Path
 import sys
 
 import pytest
+from script_loader import load_script
 
-
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "scripts"))
-spec = importlib.util.spec_from_file_location("snapshot_renderer", ROOT / "scripts/render-snapshots.py")
-renderer = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(renderer)
+renderer = load_script("scripts/render-snapshots.py")
 
 
 @pytest.fixture
