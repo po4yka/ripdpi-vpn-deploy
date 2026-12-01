@@ -72,6 +72,10 @@ counts or prose. Suite sizes come from runner output for a specific revision.
   `native_runtime` tests run separately with pinned
   OpenTofu/Alertmanager and UID/GID capabilities on a disposable Linux runner.
   Both use `--fail-on-skip`. Never run the full workstation suite as root.
+- **Load a hyphenated script with `load_script`** from `tests/script_loader.py`
+  (`register=True` only when dataclasses or pickling need `sys.modules`); each
+  call returns a fresh module. Move an old inline loader to it only when that
+  test changes for another reason.
 - Pytest module basenames must be unique across `tests/unit`, `scripts/tests` and
   `vpnd/tests`: the full collection and shard-consistency checks import them together.
 - **Snapshot files are committed** — never gitignore `tests/snapshot/golden/`.
