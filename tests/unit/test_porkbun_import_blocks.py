@@ -5,12 +5,14 @@ from __future__ import annotations
 import importlib.util
 import io
 import json
+import os
 import stat
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+from script_loader import load_script
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/porkbun-import-blocks.py"
@@ -121,6 +123,25 @@ def test_fetch_reads_each_domain_once_and_keeps_the_inventory_private(tmp_path, 
     assert json.loads(out.read_text()) == LIVE
     assert stat.S_IMODE(out.stat().st_mode) == 0o600
     assert "sk1_test" not in out.read_text()
+
+
+def test_failed_fetch_write_keeps_the_previous_inventory(tmp_path, monkeypatch):
+    module = load_script("scripts/porkbun-import-blocks.py")
+    monkeypatch.setattr(module.urllib.request, "urlopen", lambda request, timeout: io.BytesIO(
+        json.dumps({"status": "SUCCESS", "records": LIVE["example.com"]}).encode()))
+    monkeypatch.setenv("PORKBUN_API_KEY", "pk1_test")
+    monkeypatch.setenv("PORKBUN_SECRET_API_KEY", "sk1_test")
+    out = tmp_path / "live.json"
+    out.write_text('{"previous": []}\n')
+
+    def fsync(_fd):
+        raise OSError("injected fsync failure")
+
+    monkeypatch.setattr(os, "fsync", fsync)
+    with pytest.raises(OSError, match="injected"):
+        module.fetch(["example.com"], out)
+    assert out.read_text() == '{"previous": []}\n'
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["live.json"]
 
 
 def test_fetch_refuses_without_both_keys(tmp_path, monkeypatch):

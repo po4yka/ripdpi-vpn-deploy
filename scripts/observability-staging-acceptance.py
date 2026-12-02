@@ -22,7 +22,6 @@ import re
 import stat
 import subprocess
 import sys
-import tempfile
 import time
 from typing import Any, Callable
 import urllib.error
@@ -31,6 +30,7 @@ import urllib.request
 import fleet_inspection
 import tofu_state
 import yaml
+from opslib import safe_io
 
 ROOT = Path(__file__).resolve().parents[1]
 TASK_ID = "MON-1790650904289505"
@@ -260,26 +260,7 @@ def _atomic_private(path: Path, value: dict[str, Any]) -> None:
             or metadata.st_nlink != 1
         ):
             raise AcceptanceError("private output rejected")
-    descriptor, temporary = tempfile.mkstemp(
-        prefix=f".{absolute.name}.", dir=absolute.parent
-    )
-    try:
-        os.fchmod(descriptor, 0o600)
-        os.write(descriptor, _canonical(value))
-        os.fsync(descriptor)
-        os.close(descriptor)
-        descriptor = -1
-        os.replace(temporary, absolute)
-        directory = os.open(absolute.parent, os.O_RDONLY | os.O_DIRECTORY)
-        try:
-            os.fsync(directory)
-        finally:
-            os.close(directory)
-    finally:
-        if descriptor >= 0:
-            os.close(descriptor)
-        if os.path.exists(temporary):
-            os.unlink(temporary)
+    safe_io.write_private(absolute, _canonical(value))
 
 
 def _path_mapping(value: object, keys: set[str], category: str) -> dict[str, str]:

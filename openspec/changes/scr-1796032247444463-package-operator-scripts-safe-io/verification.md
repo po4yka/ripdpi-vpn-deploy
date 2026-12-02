@@ -25,7 +25,17 @@ Evidence is recorded per step when it lands. Step 1 (`SCR-1796034447782518`) add
 adds `tests/script_loader.py` and moves three tests to it. Step 3 (`SCR-1796035056688569`)
 moves the `atomic_json` writers of the four liveness and REALITY monitors to
 `safe_io.write_private`; `tests/unit/test_safe_io.py` checks each migrated
-writer for mode, content, no leftover file and symlink refusal.
+writer for mode, content, no leftover file and symlink refusal. Step 4
+(`SCR-1796035219749012`) moves the private writers of `ops_deploy_inputs.py`
+(`create_private`), `porkbun-import-blocks.py` and
+`observability-staging-acceptance.py` (`write_private`);
+`tests/unit/test_porkbun_import_blocks.py` checks that a failed write keeps the
+previous file. `backup-configure.py` (run on the node) and
+`observability-contract.py` (stricter own writer) stay, as `design.md` records;
+`tests/unit/test_safe_io.py` refuses an `opslib` import in every `scripts/` file
+that an Ansible file names with a `../scripts/` path, directly or through a
+literal `loop` (45 files, which include 26 of the inventory's 27 node-copied
+files; the 27th, `recovery.py`, is a controller script, see `design.md` D5).
 
 ## Requirement evidence
 
