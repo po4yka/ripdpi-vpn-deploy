@@ -23,6 +23,8 @@ import sys
 import urllib.request
 from pathlib import Path
 
+from opslib import safe_io
+
 API = "https://api.porkbun.com/api/json/v3/dns/retrieve/"
 ADDRESS = re.compile(r'^porkbun_dns_record\.this\["([a-z0-9][a-z0-9_-]{0,63})"\]$')
 DOMAIN = re.compile(r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.[a-z]{2,63}$")
@@ -31,13 +33,6 @@ IMPORT = re.compile(r'import \{\s*to = (porkbun_dns_record\.this\["[a-z0-9_-]+"\
 
 class AdoptionError(Exception):
     """A categorical refusal."""
-
-
-def _write_private(path: Path, text: str) -> None:
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
-    os.fchmod(fd, 0o600)  # an existing file keeps its mode through O_CREAT
-    with os.fdopen(fd, "w") as handle:
-        handle.write(text)
 
 
 def fetch(domains: list[str], out: Path) -> int:
@@ -55,7 +50,7 @@ def fetch(domains: list[str], out: Path) -> int:
         if body.get("status") != "SUCCESS" or not isinstance(body.get("records"), list):
             raise AdoptionError(f"{domain}: record retrieval refused")
         live[domain] = body["records"]
-    _write_private(out, json.dumps(live, indent=1, sort_keys=True) + "\n")
+    safe_io.write_private(out, (json.dumps(live, indent=1, sort_keys=True) + "\n").encode())
     return sum(len(records) for records in live.values())
 
 

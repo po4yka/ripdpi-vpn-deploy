@@ -545,9 +545,12 @@ Entry points stay at the top of `scripts/` and import it by name
 top-level libraries stay where they are; a move would change many files for no
 behaviour gain.
 
-Files that Ansible copies to a node, and every program under
-`ansible/roles/*/files/`, must not import `opslib`: Ansible copies them alone,
-and node programs run with `python3 -Es`. They keep their own helpers. A test
+Files that Ansible copies to a node or runs there with `ansible.builtin.script`
+(for example `backup-configure.py`), and every program under
+`ansible/roles/*/files/`, must not import `opslib`: Ansible sends them alone,
+and node programs run with `python3 -Es`. They keep their own helpers.
+`test_safe_io.py` refuses the import in every `scripts/` file that an Ansible
+file names with a `../scripts/` path, directly or through a literal `loop`. A test
 that copies scripts into a temporary repository must copy `opslib/` with an
 importer, or the copied entry point fails with `ModuleNotFoundError`.
 

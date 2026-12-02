@@ -170,7 +170,7 @@ comment or a folder note; otherwise the verdict is "accidental".
 | File fsync before publication | absent in `atomic_json` of four liveness monitors (`monitor-protocol-liveness.py`, `protocol-liveness.py`, `reality_target_monitor.py`, `snell-refinement.py`), and in `_write_private` of `ops_deploy_inputs.py` and `porkbun-import-blocks.py` | accidental: no comment or note gives a reason, and the monitors keep durable state | always |
 | Directory fsync after publication | present in 11 helpers; absent in 8 operator and 11 node helpers that rename | accidental; harmless for node exporters that rewrite the file each cycle | always |
 | Publication | replace by `os.replace` (most); no-replace by `os.link` (`staging_lifecycle.py`, `replace=False`); create in place with `O_EXCL` (`_private_write_new` in both cleanup guards, `_write_private_at`, `ops_deploy_inputs.py`); rewrite of the same inode (`_rewrite_private_inode`, Vultr guard); truncate in place (`porkbun-import-blocks.py`); symlink swap (`_atomic_link`, node) | no-replace and create-new: deliberate (evidence and claims must not overwrite; notes: "no-replace publication", "reserved evidence inode"); inode rewrite: deliberate (the journal binds the inode); symlink swap: deliberate, node-only; truncate in place: accidental (a crash leaves a partial file) | `publish="replace"` or `"no-replace"`; a second function `create_private` for create-new; inode rewrite and symlink swap stay with their callers |
-| Parent anchoring | path-based in most; descriptor-anchored with a checked directory chain in `observability-contract.py`, `prepare-observability-staging.py`, both cleanup guards, `staging_lifecycle.py`, `observability-staging-acceptance.py` | deliberate: these write into directories that an attacker could swap | optional `dir_fd` parameter; the caller keeps its own chain checks |
+| Parent anchoring | path-based in most; path-based after a checked directory chain in `observability-staging-acceptance.py`; descriptor-anchored with a checked directory chain in `observability-contract.py`, `prepare-observability-staging.py`, both cleanup guards, `staging_lifecycle.py` | deliberate: these write into directories that an attacker could swap | optional `dir_fd` parameter; the caller keeps its own chain checks |
 | Symlink refusal | `O_NOFOLLOW` in 13 helpers | accidental where absent: an in-place open without it follows a planted link | always on every open of a target or parent |
 | Existing-target admission | some refuse an existing target that is not a regular, owned, single-link 0600 file (`observability-staging-acceptance.py`) | deliberate where the path comes from the operator | stays in the caller |
 | Return value | `None`; `(st_dev, st_ino)` in `staging_lifecycle.py` | deliberate (the journal binds the inode) | return the `os.stat_result` of the published file |
@@ -223,7 +223,16 @@ Decision for this change: C. The 0640/0600 exporter modes and the model-news
 umask are deliberate per unit, so a shared node helper would need the same
 parameters, and no node copy has a known defect. B is not planned (Q4). The
 27 node-copied files in `scripts/` (`inventory.md`) follow the same rule: they
-do not import `opslib`, because Ansible copies them alone.
+do not import `opslib`, because Ansible copies them alone. So do the files that
+Ansible sends to a node with `ansible.builtin.script` (`backup-configure.py`,
+`awg_uplink.py`, `verify-public-listeners.py`, `verify-ssh-listeners.py`),
+which the inventory lists as entry points only. `tests/unit/test_safe_io.py`
+refuses an `opslib` import in every `scripts/` file that an Ansible file names
+with a controller-relative `../scripts/` path, directly or through a literal
+`loop`; a node-side path such as `/opt/…/current/scripts/` does not count,
+because that tree is a deployed checkout. The inventory's node-copied mark on
+`recovery.py` is wrong: it is a controller script that imports sibling
+libraries.
 
 ### D6. Shared test loader
 
@@ -326,8 +335,12 @@ file of another open change waits for that change to merge.
    and their tests use `write_private` (gains file and directory fsync).
 4. **Operator private writes.** `ops_deploy_inputs.py` (`create_private`),
    `porkbun-import-blocks.py` (`write_private`, ends the in-place truncate),
-   `backup-configure.py`, `observability-contract.py`,
-   `observability-staging-acceptance.py` and their tests.
+   `observability-staging-acceptance.py` and their tests. Two files of the
+   first plan stay: Ansible runs `backup-configure.py` on the node with
+   `ansible.builtin.script` (D5), and `_atomic_write` in
+   `observability-contract.py` already meets the floor and checks the parent
+   chain and the target again between the write and the rename, which
+   `write_private` cannot do.
 5. **Real-VPS AWG evidence writers.** `real-vps-awg-nat.py` (three helpers)
    and `real-vps-awg-nat-rotation.py` and their tests. Both run from the
    repository or from its `git archive` on the executor, so the import works;

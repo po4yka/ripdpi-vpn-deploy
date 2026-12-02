@@ -21,7 +21,6 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
-import os
 import re
 import sys
 import tempfile
@@ -30,6 +29,7 @@ from pathlib import Path
 import yaml
 
 import fleet_inspection
+from opslib import safe_io
 from sshd_contexts import ContextError, bind_contexts, validate_contexts
 
 SCRIPTS = Path(__file__).resolve().parent
@@ -60,12 +60,6 @@ def _unique_object(pairs):
     if len({key for key, _ in pairs}) != len(pairs):
         raise ValueError("repeated key")
     return dict(pairs)
-
-
-def _write_private(path: Path, data: bytes) -> None:
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "wb") as handle:
-        handle.write(data)
 
 
 def materialize(root: Path, alias: str, out: Path) -> dict[str, str]:
@@ -115,7 +109,7 @@ def materialize(root: Path, alias: str, out: Path) -> dict[str, str]:
                 raise InputError(f"{relative}/extra-vars.yml: {key} must name an existing sites/<bundle> directory")
             document[key] = str(site)
         target = out / "extra-vars.yml"
-        _write_private(target, yaml.safe_dump(document, sort_keys=True).encode())
+        safe_io.create_private(target, yaml.safe_dump(document, sort_keys=True).encode())
         try:
             extra_vars.validate(target)
         except Exception as error:
@@ -136,7 +130,7 @@ def materialize(root: Path, alias: str, out: Path) -> dict[str, str]:
                          "management addresses and SSH port") from error
 
     target = out / "ssh-contexts.json"
-    _write_private(target, json.dumps({alias: contexts}, sort_keys=True).encode())
+    safe_io.create_private(target, json.dumps({alias: contexts}, sort_keys=True).encode())
     written["DEPLOY_SSH_CONTEXTS_FILE"] = str(target)
     return written
 

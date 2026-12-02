@@ -3,10 +3,13 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import stat
+import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 from opslib import safe_io
 from script_loader import load_script
@@ -240,6 +243,54 @@ def test_migrated_state_writers_publish_private_json_and_refuse_symlinks(
         writer(link, {"a": 1})
     assert victim.read_text() == "victim"
     assert link.is_symlink()
+
+
+def _loop_items(node: object) -> set[str]:
+    # Literal loop items of every task whose own text names ../scripts/ with an item.
+    items: set[str] = set()
+    if isinstance(node, list):
+        for child in node:
+            items |= _loop_items(child)
+    elif isinstance(node, dict):
+        loop = node.get("loop")
+        if isinstance(loop, list) and "../scripts/" in json.dumps(node, default=str):
+            items |= {f"scripts/{item}" for item in loop if isinstance(item, str) and item.endswith(".py")}
+        for child in node.values():
+            items |= _loop_items(child)
+    return items
+
+
+def test_files_that_ansible_runs_or_copies_do_not_import_opslib() -> None:
+    # Ansible resolves ../scripts/ on the controller and sends that one file to
+    # the host (copy, script, file lookup), so the file cannot import opslib.
+    root = Path(__file__).resolve().parents[2]
+    tracked = subprocess.run(
+        ["git", "ls-files", "ansible"], cwd=root, capture_output=True, text=True, check=True
+    ).stdout.splitlines()
+    shipped = {name for name in tracked if re.fullmatch(r"ansible/roles/[^/]+/files/.+\.py", name)}
+    for name in tracked:
+        if not name.endswith((".yml", ".yaml", ".j2")):
+            continue
+        text = (root / name).read_text(errors="replace")
+        shipped.update(f"scripts/{match}" for match in re.findall(r"\.\./scripts/([A-Za-z0-9_.-]+\.py)", text))
+        if re.search(r"\.\./scripts/(?:\{\{\s*item|'+\s*~\s*item)", text):
+            looped = _loop_items(yaml.safe_load(text))
+            assert looped, f"{name}: no literal loop items for a ../scripts/ item reference"
+            shipped |= looped
+    assert {
+        "scripts/backup-configure.py",
+        "scripts/tailnet_management.py",
+        "scripts/transport_socks.py",
+        "scripts/payload_probe_content.py",
+    } <= shipped
+    # A node-side path such as /opt/.../current/scripts/ runs from a deployed tree.
+    assert "scripts/real-vps-awg-nat-rotation.py" not in shipped
+    importer = re.compile(r"^\s*(?:from\s+opslib\b|import\s+(?:[\w.]+\s*,\s*)*opslib\b)", re.MULTILINE)
+    offenders = sorted(
+        name for name in shipped
+        if (root / name).is_file() and importer.search((root / name).read_text(errors="replace"))
+    )
+    assert offenders == []
 
 
 class Refusal(Exception):
