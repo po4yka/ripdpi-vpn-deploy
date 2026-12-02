@@ -4,8 +4,11 @@
 # validation and the untrusted-input classifier run before any secret; only a
 # "preview" verdict releases the read-only plan credentials, and the plan uses
 # the base configuration with the validated boolean toggles applied.
-# Host operations (dry-run, deploy, verify, acceptance) get no credentialed
-# preview yet: their deploy inputs are not in the ops repository.
+# A dry-run or deploy request gets a dry-run preview of the base configuration in
+# deploy-check: the runner joins the Tailnet as tag:ci-deploy, reaches public SSH
+# through the egress node's routes and management SSH through the Tailnet range,
+# and reports only the play recap and the names of the changed tasks. Other host
+# operations (verify, acceptance) get no credentialed preview yet.
 name: pr-preview
 
 on:
@@ -30,6 +33,7 @@ jobs:
     outputs:
       verdict: ${{ steps.classify.outputs.verdict }}
       plan_targets: ${{ steps.classify.outputs.plan_targets }}
+      dry_run_targets: ${{ steps.classify.outputs.dry_run_targets }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -72,23 +76,28 @@ jobs:
           "$python" - "$RUNNER_TEMP/verdict.json" <<'EOF'
           import json, os, subprocess, sys, yaml
           verdict = json.load(open(sys.argv[1]))
-          tofu, plan_targets, host = {"plan", "apply", "destroy", "dns"}, [], []
+          tofu, dry_run = {"plan", "apply", "destroy", "dns"}, {"dry-run", "deploy"}
+          plan_targets, dry_run_targets, host = [], [], []
           for path in verdict.get("requests", []):
               text = subprocess.run(["git", "-C", "ops", "show", f"{os.environ['HEAD_SHA']}:{path}"],
                                     capture_output=True, text=True, check=True).stdout
               request = yaml.safe_load(text)
               if request["operation"] in tofu:
                   plan_targets += [target for target in request["targets"] if target not in plan_targets]
+              elif request["operation"] in dry_run:
+                  dry_run_targets += [target for target in request["targets"] if target not in dry_run_targets]
               elif request["targets"]:
                   host.append(request["operation"])
           lines = [f"Verdict: {verdict['verdict']}"] + [f"- {reason}" for reason in verdict["reasons"]]
           lines += [f"Plan preview: {', '.join(plan_targets)}"] if plan_targets else []
+          lines += [f"Dry-run preview: {', '.join(dry_run_targets)}"] if dry_run_targets else []
           if host:
               lines.append(f"No credentialed preview yet for: {', '.join(sorted(set(host)))}; the merge run validates them.")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
               summary.write("\n".join(lines) + "\n")
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-              output.write(f"verdict={verdict['verdict']}\nplan_targets={json.dumps(plan_targets)}\n")
+              output.write(f"verdict={verdict['verdict']}\nplan_targets={json.dumps(plan_targets)}\n"
+                           f"dry_run_targets={json.dumps(dry_run_targets)}\n")
           EOF
 
   plan:
@@ -198,3 +207,112 @@ jobs:
           open(os.environ["GITHUB_STEP_SUMMARY"], "a").write("\n".join(lines) + "\n")'
           grep -E 'Terraform policy check' "$RUNNER_TEMP/plan.log" >> "$GITHUB_STEP_SUMMARY" || true
           rm -f "$TF_PLAN_FILE"
+  dry-run:
+    needs: classify
+    if: needs.classify.outputs.verdict == 'preview' && needs.classify.outputs.dry_run_targets != '[]'
+    runs-on: ubuntu-24.04
+    environment: deploy-check
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        target: ${{ fromJSON(needs.classify.outputs.dry_run_targets) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          path: ops
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: pr
+      - name: Fetch the pull request commits into the trusted clone
+        run: git -C ops fetch --quiet --no-tags "$GITHUB_WORKSPACE/pr" "$HEAD_SHA"
+      - name: Read the public revision from the trusted base
+        id: lock
+        run: |
+          revision="$(sed -n 's/^revision=\([0-9a-f]\{40\}\)$/\1/p' ops/upstream.lock)"
+          test -n "$revision"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          repository: po4yka/ripdpi-vpn-deploy
+          ref: ${{ steps.lock.outputs.revision }}
+          path: public
+      - name: Install pinned Python dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r public/requirements.txt
+      - name: Classify again before any secret
+        run: |
+          python="$RUNNER_TEMP/venv/bin/python"
+          "$python" public/scripts/validate-ops-request.py --root ops --pr "$BASE_SHA" "$HEAD_SHA"
+          "$python" public/scripts/validate-ops-environments.py --root ops --pr "$BASE_SHA" "$HEAD_SHA" > /dev/null
+      - uses: ./public/.github/actions/install-sops-age
+      - name: Join the Tailnet with the pre-signed key
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c  # v4.4.0
+        with:
+          authkey: ${{ secrets.TS_AUTHKEY }}
+          tags: tag:ci-deploy
+          version: "1.104.4"
+      - name: Dry-run the base configuration
+        env:
+          TARGET: ${{ matrix.target }}
+          SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
+          CI_SSH_PRIVATE_KEY: ${{ secrets.CI_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python="$RUNNER_TEMP/venv/bin/python"
+          work="$RUNNER_TEMP/dry-run"
+          mkdir -m 700 "$work" "$work/inputs"
+          plain="$work/plaintext.yaml"
+          trap 'make -C public --no-print-directory clean SECRETS_FILE="$plain" > /dev/null 2>&1 || true; rm -rf "$work"' EXIT
+          printf '%s\n' "$CI_SSH_PRIVATE_KEY" > "$work/ci-ssh-key"
+          # The inventory names the operator key path; the runner uses its own private copy of the CI key.
+          sed "s|^ansible_ssh_private_key_file=.*|ansible_ssh_private_key_file=$work/ci-ssh-key|" \
+            ops/config/inventories/current.ini > "$work/inventory.ini"
+          "$python" public/scripts/ops_deploy_inputs.py --root ops --out "$work/inputs" "$TARGET" > /dev/null
+          read -r provider environment cohorts < <(PYTHONPATH=public/scripts "$python" - "$work/inventory.ini" "$TARGET" <<'PY'
+          import sys, fleet_inspection
+          host = fleet_inspection.select_hosts(sys.argv[1], [sys.argv[2]], read_key=False, include_variables=True,
+                                               include_cohorts=True)[0]
+          print(host["variables"]["provider"], host["variables"]["env"], ",".join(host["cohorts"]) or "-")
+          PY
+          )
+          [ "$cohorts" = "-" ] && cohorts=""
+          printf 'include %s/ops/fleet.mk\n' "$GITHUB_WORKSPACE" > public/.fleet.mk
+          export PATH="$RUNNER_TEMP/venv/bin:$PATH" ANSIBLE_HOST_KEY_CHECKING=true DEPLOY_CI_TAILNET_HANDOFF='' \
+            ANSIBLE_EXTRA_VARS_FILE="$work/inputs/extra-vars.yml" DEPLOY_SSH_CONTEXTS_FILE="$work/inputs/ssh-contexts.json"
+          set -- ANSIBLE_LIMIT="$TARGET" ANSIBLE_TAGS='' ANSIBLE_INVENTORY="$work/inventory.ini" ENV="$environment" \
+            PROVIDER="$provider" COHORTS="$cohorts" \
+            SECRETS_FILE="$plain" INSPECT_KNOWN_HOSTS="$GITHUB_WORKSPACE/ops/config/known_hosts"
+          make -C public --no-print-directory decrypt "$@" > "$work/decrypt.log" 2>&1 \
+            || { echo "decrypt failed"; exit 1; }
+          status=0
+          make -C public --no-print-directory dry-run "$@" > "$work/dry-run.log" 2>&1 || status=$?
+          # Only the recap, the changed task names and the failed task names leave the runner.
+          "$python" - "$work/dry-run.log" "$TARGET" "$status" <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import re, sys
+          log, target, status = open(sys.argv[1], errors="replace").read().splitlines(), sys.argv[2], sys.argv[3]
+          task, changed, failed, recap = None, [], [], []
+          for line in log:
+              if m := re.match(r"TASK \[([^\]]{1,200})\]", line):
+                  task = m.group(1)
+              elif line.startswith("changed: ") and task and task not in changed:
+                  changed.append(task)
+              elif line.startswith(("fatal: ", "failed: ")) and task and task not in failed:
+                  failed.append(task)
+              elif re.match(rf"{re.escape(target)}\s+: ok=", line):
+                  recap.append(re.sub(r"\s+", " ", line))
+          print(f"### Dry-run {target} (exit {status})")
+          print(*(f"- recap: {line}" for line in recap), sep="\n")
+          print(*(f"- changed: {name}" for name in changed), sep="\n")
+          print(*(f"- failed: {name}" for name in failed), sep="\n")
+          PY
+          exit "$status"
