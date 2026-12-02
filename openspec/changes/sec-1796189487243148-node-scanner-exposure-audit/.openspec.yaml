@@ -1,0 +1,4 @@
+schema: ripdpi-deploy-change
+created: 2026-12-02
+goal: SEC-1796189487243148 Audit node public exposure as an internet-wide
+  scanner records it

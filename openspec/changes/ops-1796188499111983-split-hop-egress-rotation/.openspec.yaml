@@ -1,0 +1,4 @@
+schema: ripdpi-deploy-change
+created: 2026-12-02
+goal: OPS-1796188499111983 Rotate a blocked split-hop egress address without
+  client reissue
