@@ -148,7 +148,7 @@
     "socks-proxy-agent": "~8.0.5",
     "sqlstring": "~2.3.3",
     "ssh2-sftp-client": "~12.0.1",
-    "tar": "7.5.21",
+    "tar": "8.0.5",
     "tcp-ping": "~0.1.1",
     "thirty-two": "~1.0.2",
     "tldts": "~7.0.23",
@@ -156,7 +156,7 @@
     "unlimited-timeout": "~0.1.0",
     "validator": "~13.15.26",
     "web-push": "~3.6.7",
-    "ws": "8.21.0"
+    "ws": "8.23.1"
   },
   "allowScripts": {
     "@louislam/sqlite3@15.1.6": true,
@@ -195,11 +195,12 @@
     "picomatch@^4": "4.0.4",
     "protobufjs": "$protobufjs",
     "tar": "$tar",
+    "ws": "$ws",
     "js-yaml@^3": "3.15.2",
     "js-yaml@^4": "4.3.2",
     "@mapbox/node-pre-gyp": "2.0.3",
     "gamedig": {
-      "fast-xml-parser": "5.12.0"
+      "fast-xml-parser": "5.12.1"
     }
   }
 }

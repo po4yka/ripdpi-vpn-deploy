@@ -55,7 +55,8 @@ jobs:
           --security-opt no-new-privileges --memory 512m --pids-limit 128
           --mount type=bind,src="$PWD/images/observability-kuma/runtime-compatibility.cjs",dst=/runtime-compatibility.cjs,readonly
           --entrypoint node "${IMAGE}:${IMAGE_TAG}" /runtime-compatibility.cjs
-      - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.31.0
+      - id: trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.31.0
         with:
           image-ref: ${{ env.IMAGE }}:${{ env.IMAGE_TAG }}
           severity: HIGH,CRITICAL
@@ -64,7 +65,7 @@ jobs:
           format: sarif
           output: trivy-results.sarif
           limit-severities-for-sarif: true
-      - if: always()
+      - if: ${{ !cancelled() && (steps.trivy.outcome == 'success' || hashFiles('trivy-results.sarif') != '') }}
         uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea  # v4.39.4
         with:
           sarif_file: trivy-results.sarif
