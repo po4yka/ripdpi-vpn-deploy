@@ -352,8 +352,12 @@ PLAN_SECRETS = ["STATE_PASSPHRASE", "STATE_ACCESS_KEY_ID", "STATE_SECRET_ACCESS_
                 "VULTR_API_KEY", "SCW_ACCESS_KEY", "SCW_SECRET_KEY", "PORKBUN_API_KEY", "PORKBUN_SECRET_API_KEY", "TS_AUTHKEY"]
 
 
+DRY_RUN_SECRETS = ["SOPS_AGE_KEY", "CI_SSH_PRIVATE_KEY", "TS_AUTHKEY"]
+
+
 def test_preview_template_keeps_plan_secrets_behind_classification(ops):
-    workflow(ops, PREVIEW_TEMPLATE, [entry("tofu-plan", name) for name in PLAN_SECRETS])
+    workflow(ops, PREVIEW_TEMPLATE, [entry("tofu-plan", name) for name in PLAN_SECRETS]
+             + [entry("deploy-check", name) for name in DRY_RUN_SECRETS])
     result = run(ops)
     assert result.returncode == 0, result.stderr
     # Without the classification step, the Tailnet key would be the first secret a pull request reaches.
