@@ -19,7 +19,9 @@ python="$RUNNER_TEMP/venv/bin/python"
 work="$RUNNER_TEMP/ops-host"
 mkdir -m 700 "$work" "$work/inputs"
 plain="$work/plaintext.yaml"
-trap 'make -C public --no-print-directory clean SECRETS_FILE="$plain" > /dev/null 2>&1 || true; rm -rf "$work"' EXIT
+# The deploy installs a sentinel SSH config that names the CI key; it goes with the key.
+trap 'make -C public --no-print-directory clean SECRETS_FILE="$plain" > /dev/null 2>&1 || true; rm -rf "$work"
+  if [ "$mode" = deploy ]; then rm -f "$HOME/.ssh/config"; fi' EXIT
 printf '%s\n' "$CI_SSH_PRIVATE_KEY" > "$work/ci-ssh-key"
 # The inventory names the operator key path; the runner uses its own private copy of the CI key.
 sed "s|^ansible_ssh_private_key_file=.*|ansible_ssh_private_key_file=$work/ci-ssh-key|" \
@@ -88,11 +90,12 @@ for row in target sentinel; do
   make -C public --no-print-directory PROVIDER="$row_provider" ENV="$row_environment" init > "$work/init.log" 2>&1 \
     || { echo "state backend init failed for the $row"; exit 1; }
 done
+digest="$(cd public && scripts/deploy-source-identity.sh --digest)"
+revision="$(git -C public rev-parse HEAD)"
 written="$(PYTHONPATH=public/scripts "$python" public/scripts/ops_deploy_promotion.py --root ops --out "$work/promotion" \
   --secrets "$plain" --sops-file "$GITHUB_WORKSPACE/ops/config/$environment.secrets.sops.yaml" \
   --age-key-file "$work/age.key" --identity "$work/ci-ssh-key" --known-hosts "$GITHUB_WORKSPACE/ops/config/known_hosts" \
-  --inventory "$work/inventory.ini" --digest "$(cd public && scripts/deploy-source-identity.sh --digest)" \
-  --revision "$(git -C public rev-parse HEAD)" "$target")"
+  --inventory "$work/inventory.ini" --digest "$digest" --revision "$revision" "$target")"
 read -r promotion_file sinks_file ssh_config < <(printf '%s' "$written" | "$python" -c \
   'import json,sys; w=json.load(sys.stdin); print(w["DEPLOY_PROMOTION_CONFIG_FILE"], w["DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE"], w["SENTINEL_SSH_CONFIG"])')
 [ -d "$HOME/.ssh" ] || mkdir -m 700 "$HOME/.ssh"

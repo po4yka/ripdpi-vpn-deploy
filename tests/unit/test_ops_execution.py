@@ -171,31 +171,46 @@ def fake_gh(tmp_path: Path, monkeypatch, responses: dict) -> None:
 
 
 def preview_answers(ops: Path, base: str, *, conclusion="success", jobs=None) -> dict:
-    added = git(ops, "log", "--diff-filter=A", "--format=%H", "-1", "--", "requests/deploy-node-a.yaml")
+    added = git(ops, "log", "--format=%H", "-1", "--", "requests/deploy-node-a.yaml")
     head = "c" * 40
     return {f"repos/example/ops/commits/{added}/pulls": [{"merged_at": "2026-12-03T00:00:00Z",
-                                                         "base": {"sha": base}, "head": {"sha": head}}],
-            f"repos/example/ops/actions/runs?head_sha={head}&event=pull_request_target":
+                                                         "base": {"sha": "f" * 40}, "head": {"sha": head}}],
+            f"repos/example/ops/actions/runs?head_sha={head}&event=pull_request_target&per_page=100":
                 {"workflow_runs": [{"id": 9, "name": "pr-preview", "conclusion": conclusion}]},
-            "repos/example/ops/actions/runs/9/jobs":
-                {"jobs": jobs if jobs is not None else [{"name": "dry-run (node-a)", "conclusion": "success"}]}}
+            "repos/example/ops/actions/runs/9/jobs?per_page=100":
+                {"jobs": jobs if jobs is not None else [{"name": f"dry-run (node-a @ {base})", "conclusion": "success"}]}}
+
+
+def commit_config(ops: Path, text: str) -> None:
+    (ops / "config").mkdir(exist_ok=True)
+    (ops / "config/known_hosts").write_text(text)
+    git(ops, "add", "-A")
+    git(ops, "-c", "user.name=t", "-c", "user.email=t@invalid", "commit", "-qm", "config change")
 
 
 @pytest.mark.parametrize(("change", "refusal"), [
     (None, None),
-    ("config", "inputs-changed-since-preview"),
+    ("config-after-request", "inputs-changed-since-preview"),
+    ("config-before-merge", "inputs-changed-since-preview"),
     ("failed-preview", "no-successful-preview"),
     ("no-target-job", "target-not-previewed"),
+    ("unnamed-base", "target-not-previewed"),
 ])
 def test_mutation_acts_only_on_the_inputs_its_preview_dry_ran(ops, tmp_path, monkeypatch, change, refusal):
-    base = git(ops, "rev-parse", "HEAD~1")  # the deploy request's own commit is the last one
-    if change == "config":
-        (ops / "config").mkdir()
-        (ops / "config/known_hosts").write_text("changed after the preview\n")
+    previewed_base = git(ops, "rev-parse", "HEAD~1")  # the tree the preview dry-ran: before the deploy request
+    if change == "config-before-merge":
+        # main moved after the preview: an unpreviewed config change lands before the request's own commit
+        request_file = (ops / "requests/deploy-node-a.yaml").read_text()
+        git(ops, "rm", "-q", "requests/deploy-node-a.yaml")
+        commit_config(ops, "merged after the preview\n")
+        (ops / "requests/deploy-node-a.yaml").write_text(request_file)
         git(ops, "add", "-A")
-        git(ops, "-c", "user.name=t", "-c", "user.email=t@invalid", "commit", "-qm", "unpreviewed input")
-    answers = preview_answers(ops, base, conclusion="failure" if change == "failed-preview" else "success",
-                              jobs=[] if change == "no-target-job" else None)
+        git(ops, "-c", "user.name=t", "-c", "user.email=t@invalid", "commit", "-qm", "request after config")
+    elif change == "config-after-request":
+        commit_config(ops, "changed after the preview\n")
+    jobs = {"no-target-job": [], "unnamed-base": [{"name": "dry-run (node-a)", "conclusion": "success"}]}.get(change)
+    answers = preview_answers(ops, previewed_base, conclusion="failure" if change == "failed-preview" else "success",
+                              jobs=jobs)
     fake_gh(tmp_path, monkeypatch, answers)
     result = run(ops, "previewed", "--request", "deploy-node-a", "--repository", "example/ops")
     if refusal is None:
@@ -203,3 +218,12 @@ def test_mutation_acts_only_on_the_inputs_its_preview_dry_ran(ops, tmp_path, mon
         assert json.loads(result.stdout)["preview_run"] == 9
     else:
         assert result.returncode == 1 and refusal in result.stderr
+
+
+def test_mutation_failure_is_never_replaced_and_receipt_names_its_preview(ops):
+    assert ok(ops, "claim", "--request", "deploy-node-a", "--run", "91", "--preview-run", "9")["decision"] == "run"
+    assert record(ops, "deploy-node-a", "91", "failure").returncode == 0
+    receipt = json.loads(git(ops, "show", "origin/ops-receipts:receipts/deploy-node-a/91.json"))
+    assert receipt["preview_run"] == "9"
+    # "Re-run failed jobs" keeps the run ID, but a mutation's failure stays until it is reconciled.
+    assert "no-matching-claim" in record(ops, "deploy-node-a", "91", "success").stderr

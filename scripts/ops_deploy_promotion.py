@@ -145,6 +145,10 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv)
     try:
         written = prepare(args)
+    except (KeyError, TypeError, AttributeError):
+        # A malformed template names its file, never a value.
+        print(f"ops_deploy_promotion: config/deploy/{args.alias}/promotion.json: malformed template", file=sys.stderr)
+        return 1
     except InputError as error:
         print(f"ops_deploy_promotion: {error}", file=sys.stderr)
         return 1

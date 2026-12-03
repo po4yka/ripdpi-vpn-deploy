@@ -208,6 +208,8 @@ jobs:
           grep -E 'Terraform policy check' "$RUNNER_TEMP/plan.log" >> "$GITHUB_STEP_SUMMARY" || true
           rm -f "$TF_PLAN_FILE"
   dry-run:
+    # The name records the exact base the dry-run used; merge-execute deploys only that tree.
+    name: dry-run (${{ matrix.target }} @ ${{ github.event.pull_request.base.sha }})
     needs: classify
     if: needs.classify.outputs.verdict == 'preview' && needs.classify.outputs.dry_run_targets != '[]'
     runs-on: ubuntu-24.04
@@ -223,6 +225,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+          ref: ${{ github.event.pull_request.base.sha }}
           path: ops
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
