@@ -105,6 +105,17 @@ install -m 600 "$ssh_config" "$HOME/.ssh/config"
 export DEPLOY_PROMOTION_CONFIG_FILE="$promotion_file" DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE="$sinks_file"
 make -C public --no-print-directory deploy "$@" > "$work/deploy.log" 2>&1 || status=$?
 summarize "$work/deploy.log" Deploy "$status"
+# The SSH promotion's failure receipt holds one fixed reason from FAILURE_REASONS and goes with the work
+# directory, so the summary keeps that category for reconciliation.
+"$python" - "$work/promotion/baseline-failure.json" <<'PY' >> "$GITHUB_STEP_SUMMARY"
+import json, re, sys
+try:
+    reason = json.load(open(sys.argv[1])).get("reason", "")
+except (OSError, ValueError, AttributeError):
+    sys.exit(0)
+if isinstance(reason, str) and re.fullmatch(r"[a-z][a-z-]{0,79}", reason):
+    print(f"- SSH promotion failure receipt: {reason}")
+PY
 [ "$status" -eq 0 ] || exit "$status"
 make -C public --no-print-directory verify "$@" > "$work/verify.log" 2>&1 || status=$?
 summarize "$work/verify.log" Verify "$status"
