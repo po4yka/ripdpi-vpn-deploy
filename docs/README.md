@@ -131,6 +131,7 @@ Dated findings. Not normative; a research page never authorizes a change.
 | [Android client research for the deployed VPN fleet](research/android-client.md) (Research) | Android client research for the deployed fleet, including the physical AmneziaWG acceptance matrix | — |
 | [iOS client research for the deployed VPN fleet](research/ios-client.md) (Research) | iOS client research for the deployed fleet | — |
 | [iOS split routing: curated direct allowlist, fail-closed VPN default](research/ios-split-routing.md) (Research) | iOS split routing: curated direct allowlist with a fail-closed VPN default | — |
+| [Post-quantum key agreement inventory — 2026-12-03](research/pq-key-agreement-inventory-2026-12.md) (Research) | Key agreement and authentication of every layer, where the repository sets them, and record-now, decrypt-later exposure | — |
 | [Fleet-wide transport signatures — 2026-11-15](research/fleet-transport-signatures-2026-11.md) (Research) | Lab measurement and verdict for each transport signature that is the same on every node | — |
 | [Full-graph preview cost and concurrent previews — 2026-11-26](research/preview-cost-2026-11.md) (Research) | Timed check-mode previews, a decision for each slow task, and the design for concurrent per-node previews | — |
 | [Porkbun OpenTofu provider vetting — 2026-11-28](research/porkbun-provider-vetting-2026-11.md) (Research) | Review of the pinned Porkbun provider release: license, activity, credential hosts and proxy support | — |
