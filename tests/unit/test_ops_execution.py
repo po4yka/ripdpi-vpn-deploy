@@ -100,6 +100,17 @@ def test_request_id_reuse_with_other_content_is_refused(ops, finish):
     assert listed["dry-run-node-a"]["refused"] == "request-id-reused"
 
 
+def test_rerun_of_the_same_run_replaces_its_failure_but_never_a_success(ops):
+    ok(ops, "claim", "--request", "dry-run-node-a", "--run", "81")
+    assert record(ops, "dry-run-node-a", "81", "failure").returncode == 0
+    # "Re-run failed jobs" repeats the record job under the same run ID after the route claim.
+    assert record(ops, "dry-run-node-a", "81", "success").returncode == 0
+    state = json.loads(git(ops, "show", "origin/ops-receipts:state/dry-run-node-a.json"))
+    assert (state["phase"], state["outcome"]) == ("done", "success")
+    assert "no-matching-claim" in record(ops, "dry-run-node-a", "81", "failure").stderr
+    assert "no-matching-claim" in record(ops, "dry-run-node-a", "82", "success").stderr
+
+
 def test_failed_read_only_request_is_claimed_again_but_failed_mutation_is_not(ops):
     ok(ops, "claim", "--request", "dry-run-node-a", "--run", "61")
     assert record(ops, "dry-run-node-a", "61", "failure").returncode == 0

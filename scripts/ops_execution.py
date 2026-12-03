@@ -178,7 +178,9 @@ def record(root: str, request_id: str, run: str, outcome: str, environment: str,
     wanted = request(root, request_id)
     base = tip(root)
     state = read_state(root, base, request_id)
-    if not state or state.get("run") != run or state.get("phase") != "running":
+    # A re-run of the same workflow run may replace that run's recorded failure; nothing replaces a success.
+    rerun = state is not None and state.get("phase") == "done" and state.get("outcome") == "failure"
+    if not state or state.get("run") != run or not (state.get("phase") == "running" or rerun):
         raise Refusal("no-matching-claim")
     if state["request_sha256"] != wanted["request_sha256"]:
         raise Refusal("request-id-reused")

@@ -4,7 +4,7 @@
 # Expects the ops checkout at $GITHUB_WORKSPACE/ops, the public checkout at
 # $GITHUB_WORKSPACE/public, the pinned venv at $RUNNER_TEMP/venv, a Tailnet join as
 # tag:ci-deploy, and SOPS_AGE_KEY and CI_SSH_PRIVATE_KEY in the environment.
-# Only the play recap and the changed and failed task names reach the step summary.
+# Only the play recap, the changed and failed task names and the controller refusal reach the step summary.
 set -euo pipefail
 target="${1:?usage: ops-ci-dry-run.sh <inventory alias>}"
 cd "$GITHUB_WORKSPACE"
@@ -37,11 +37,12 @@ make -C public --no-print-directory decrypt "$@" > "$work/decrypt.log" 2>&1 \
   || { echo "decrypt failed"; exit 1; }
 status=0
 make -C public --no-print-directory dry-run "$@" > "$work/dry-run.log" 2>&1 || status=$?
-# Only the recap, the changed task names and the failed task names leave the runner.
+# Only the recap, the changed and failed task names and the controller's refusal line
+# ("deploy: <fixed message>", never a value) leave the runner.
 "$python" - "$work/dry-run.log" "$target" "$status" <<'PY' >> "$GITHUB_STEP_SUMMARY"
 import re, sys
 log, target, status = open(sys.argv[1], errors="replace").read().splitlines(), sys.argv[2], sys.argv[3]
-task, changed, failed, recap = None, [], [], []
+task, changed, failed, recap, refusals = None, [], [], [], []
 for line in log:
     if m := re.match(r"TASK \[([^\]]{1,200})\]", line):
         task = m.group(1)
@@ -51,9 +52,12 @@ for line in log:
         failed.append(task)
     elif re.match(rf"{re.escape(target)}\s+: ok=", line):
         recap.append(re.sub(r"\s+", " ", line))
+    elif re.fullmatch(r"deploy: [A-Za-z0-9 ,:()./_-]{1,160}", line) and line not in refusals:
+        refusals.append(line)
 print(f"### Dry-run {target} (exit {status})")
 print(*(f"- recap: {line}" for line in recap), sep="\n")
 print(*(f"- changed: {name}" for name in changed), sep="\n")
 print(*(f"- failed: {name}" for name in failed), sep="\n")
+print(*(f"- refused: {line}" for line in refusals), sep="\n")
 PY
 exit "$status"
