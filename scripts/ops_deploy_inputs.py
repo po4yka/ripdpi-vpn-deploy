@@ -7,6 +7,7 @@ Layout in the ops repository:
 
   config/deploy/<alias>/ssh-contexts.json   required: the 2-8 SSH contexts of the node
   config/deploy/<alias>/extra-vars.yml      optional: the node's non-secret extra variables
+  config/deploy/<alias>/promotion.json      optional: the deploy promotion template (ops_deploy_promotion.py)
   sites/<bundle>/                           public site trees named by the extra variables
 
 Site directory values are paths relative to the ops checkout (`sites/<bundle>`).
@@ -39,7 +40,7 @@ _spec.loader.exec_module(extra_vars)
 
 SITE_KEYS = ("nginx_xhttp_public_site_dir", "reality_self_steal_public_site_dir", "hysteria_public_site_dir")
 SITE_VALUE = re.compile(r"sites/[a-z0-9][a-z0-9._-]{0,62}")
-INPUT_FILES = {"ssh-contexts.json", "extra-vars.yml"}
+INPUT_FILES = {"ssh-contexts.json", "extra-vars.yml", "promotion.json"}
 
 
 class InputError(ValueError):
