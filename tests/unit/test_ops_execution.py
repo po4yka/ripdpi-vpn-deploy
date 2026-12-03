@@ -76,7 +76,7 @@ def test_interrupted_mutation_halts_but_read_only_request_reclaims(ops):
     ok(ops, "claim", "--request", "deploy-node-a", "--run", "21")
     refused = run(ops, "claim", "--request", "deploy-node-a", "--run", "22")
     assert refused.returncode == 1
-    assert "interrupted-mutation-needs-reconciliation" in refused.stderr
+    assert "mutation-needs-reconciliation" in refused.stderr
 
     ok(ops, "claim", "--request", "dry-run-node-a", "--run", "21")
     assert ok(ops, "claim", "--request", "dry-run-node-a", "--run", "22")["decision"] == "run"
@@ -86,12 +86,41 @@ def test_interrupted_mutation_halts_but_read_only_request_reclaims(ops):
     assert "no-matching-claim" in record(ops, "dry-run-node-a", "21").stderr
 
 
-def test_request_id_reuse_with_other_content_is_refused(ops):
+@pytest.mark.parametrize("finish", [False, True], ids=["while-running", "after-success"])
+def test_request_id_reuse_with_other_content_is_refused(ops, finish):
     ok(ops, "claim", "--request", "dry-run-node-a", "--run", "31")
+    if finish:
+        assert record(ops, "dry-run-node-a", "31").returncode == 0
     commit_request(ops, "dry-run-node-a", "dry-run", reason="changed after the claim")
     refused = run(ops, "claim", "--request", "dry-run-node-a", "--run", "32")
     assert refused.returncode == 1
     assert "request-id-reused" in refused.stderr
+    # pending names the reused ID instead of dropping it as done.
+    listed = {item["request_id"]: item for item in ok(ops, "pending")}
+    assert listed["dry-run-node-a"]["refused"] == "request-id-reused"
+
+
+def test_failed_read_only_request_is_claimed_again_but_failed_mutation_is_not(ops):
+    ok(ops, "claim", "--request", "dry-run-node-a", "--run", "61")
+    assert record(ops, "dry-run-node-a", "61", "failure").returncode == 0
+    assert ok(ops, "claim", "--request", "dry-run-node-a", "--run", "62")["decision"] == "run"
+
+    ok(ops, "claim", "--request", "deploy-node-a", "--run", "61")
+    assert record(ops, "deploy-node-a", "61", "failure").returncode == 0
+    refused = run(ops, "claim", "--request", "deploy-node-a", "--run", "62")
+    assert refused.returncode == 1
+    assert "mutation-needs-reconciliation" in refused.stderr
+
+
+def test_malformed_request_is_reported_without_hiding_the_others(ops):
+    (ops / "requests/bad-target.yaml").write_text(
+        "schema_version: 1\nrequest_id: bad-target\noperation: dry-run\ntargets: [-limit]\n")
+    git(ops, "add", "-A")
+    git(ops, "-c", "user.name=t", "-c", "user.email=t@invalid", "commit", "-qm", "bad request")
+    listed = {item["request_id"]: item for item in ok(ops, "pending")}
+    assert listed["bad-target"] == {"request_id": "bad-target", "refused": "invalid-request"}
+    assert {"deploy-node-a", "dry-run-node-a"} <= set(listed)
+    assert "invalid-request" in run(ops, "claim", "--request", "bad-target", "--run", "71").stderr
 
 
 def test_concurrent_writer_keeps_the_first_record(ops, tmp_path):

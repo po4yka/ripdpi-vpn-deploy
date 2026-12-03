@@ -54,7 +54,7 @@ Each step is a live action that needs the operator's authorization:
 3. Run `sops updatekeys` over every `config/*.secrets.sops.yaml`, then dry-run and deploy `baseline` so that every node accepts both admin keys.
 4. Import the live Tailnet policy byte for byte into `tailnet/policy.hujson`, then add `tag:ci-tofu` and `tag:ci-deploy` with their `tagOwners` and grants. Create a Tailscale OAuth client with only the policy-file write scope, store its ID and secret as `TS_POLICY_OAUTH_CLIENT_ID` and `TS_POLICY_OAUTH_SECRET` in `tailnet-policy`, and merge the `tailnet-policy` workflow. Each later push to `main` that changes the file runs the policy tests and then applies the file.
 5. Issue the provider tokens and record a catalog entry for each environment secret. Then run the validator on the ops repository.
-6. Create the executor deploy key for `ops-receipts`: add its public half as a deploy key with write access, store the private half as `OPS_RECEIPTS_DEPLOY_KEY` in the `ops-receipts` environment, and add a ruleset on `refs/heads/ops-receipts` that blocks updates, force pushes and deletion with that deploy key as the only bypass. Record its catalog entry.
+6. Create the executor deploy key for `ops-receipts`: add its public half as a deploy key with write access, store the private half as `OPS_RECEIPTS_DEPLOY_KEY` in the `ops-receipts` environment, and add a ruleset on `refs/heads/ops-receipts` that restricts creation and blocks updates, force pushes and deletion, with deploy keys as the only bypass; keep this the only deploy key with write access, because the bypass covers every deploy key. Record its catalog entry.
 
 ## Revocation
 

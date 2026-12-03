@@ -17,8 +17,10 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+  # One run ID across re-run attempts, so a re-run record job matches the route claim.
+  RUN_ID: ${{ github.run_id }}
   RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+  # The operator's merge to main is the approval; the actor is the identity that merged.
   APPROVER: ${{ github.actor }}
   OPS_REMOTE: git@github.com:${{ github.repository }}.git
 
@@ -58,28 +60,46 @@ jobs:
           OPS_RECEIPTS_DEPLOY_KEY: ${{ secrets.OPS_RECEIPTS_DEPLOY_KEY }}
         run: |
           set -euo pipefail
+          trap 'rm -rf "$RUNNER_TEMP/ops-receipts-ssh"' EXIT
           public/scripts/ops-receipts-remote.sh
+          unset OPS_RECEIPTS_DEPLOY_KEY
+          "$RUNNER_TEMP/venv/bin/python" public/scripts/validate-ops-request.py --root ops
           "$RUNNER_TEMP/venv/bin/python" - <<'PY'
           import json, os, subprocess
           tool = ["public/scripts/ops_execution.py"]
           python = os.path.join(os.environ["RUNNER_TEMP"], "venv/bin/python")
+          class Refused(Exception):
+              pass
           def call(*args):
-              return json.loads(subprocess.run([python, *tool, *args, "--root", "ops"], check=True,
-                                               capture_output=True, text=True).stdout)
+              done = subprocess.run([python, *tool, *args, "--root", "ops"], capture_output=True, text=True)
+              if done.returncode:
+                  raise Refused(done.stderr.strip().splitlines()[-1] if done.stderr.strip() else "failed")
+              return json.loads(done.stdout)
           pairs, requests, lines = [], [], ["### Merged requests"]
           for item in call("pending"):
-              request_id, operation = item["request_id"], item["operation"]
+              request_id = item["request_id"]
+              # One refused request is reported and never blocks the others.
+              if "refused" in item:
+                  lines.append(f"- {request_id}: refused ({item['refused']})")
+                  print(f"::warning::{request_id}: {item['refused']}")
+                  continue
+              operation = item["operation"]
               if operation not in ("none", "dry-run"):
                   lines.append(f"- {request_id}: {operation} has no merge execution yet; left unclaimed")
                   continue
-              if call("claim", "--request", request_id, "--run", os.environ["RUN_ID"])["decision"] == "skip":
-                  lines.append(f"- {request_id}: already succeeded; skipped")
-                  continue
-              if operation == "none":
-                  call("record", "--request", request_id, "--run", os.environ["RUN_ID"], "--outcome", "success",
-                       "--environment", "ops-receipts", "--run-url", os.environ["RUN_URL"],
-                       "--approver", os.environ["APPROVER"])
-                  lines.append(f"- {request_id}: none; recorded")
+              try:
+                  if call("claim", "--request", request_id, "--run", os.environ["RUN_ID"])["decision"] == "skip":
+                      lines.append(f"- {request_id}: already succeeded; skipped")
+                      continue
+                  if operation == "none":
+                      call("record", "--request", request_id, "--run", os.environ["RUN_ID"], "--outcome", "success",
+                           "--environment", "ops-receipts", "--run-url", os.environ["RUN_URL"],
+                           "--approver", os.environ["APPROVER"])
+                      lines.append(f"- {request_id}: none; recorded")
+                      continue
+              except Refused as refusal:
+                  lines.append(f"- {request_id}: refused ({refusal})")
+                  print(f"::warning::{request_id}: {refusal}")
                   continue
               requests.append(request_id)
               pairs += [{"request": request_id, "target": target} for target in item["targets"]]
@@ -90,6 +110,7 @@ jobs:
               output.write(f"dry_run_pairs={json.dumps(pairs)}\ndry_run_requests={json.dumps(requests)}\n")
           PY
   dry-run:
+    name: dry-run ${{ matrix.item.request }} ${{ matrix.item.target }}
     needs: route
     if: needs.route.outputs.dry_run_pairs != '[]'
     runs-on: ubuntu-24.04
@@ -121,6 +142,8 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r public/requirements.txt
+      - name: Validate the merged requests before any secret
+        run: '"$RUNNER_TEMP/venv/bin/python" public/scripts/validate-ops-request.py --root ops'
       - uses: ./public/.github/actions/install-sops-age
       - name: Join the Tailnet with the pre-signed key
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c  # v4.4.0
@@ -140,6 +163,9 @@ jobs:
     runs-on: ubuntu-24.04
     environment: ops-receipts
     timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read  # read each dry-run job's conclusion
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -166,14 +192,34 @@ jobs:
         env:
           OPS_RECEIPTS_DEPLOY_KEY: ${{ secrets.OPS_RECEIPTS_DEPLOY_KEY }}
           REQUESTS: ${{ needs.route.outputs.dry_run_requests }}
-          # The matrix result is all-or-nothing, so one failed target marks every request failed;
-          # a failed read-only request is claimed again by the next run.
-          OUTCOME: ${{ needs.dry-run.result == 'success' && 'success' || 'failure' }}
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
+          trap 'rm -rf "$RUNNER_TEMP/ops-receipts-ssh"' EXIT
           public/scripts/ops-receipts-remote.sh
-          for request in $(printf '%s' "$REQUESTS" | "$RUNNER_TEMP/venv/bin/python" -c 'import json,sys;print(" ".join(json.load(sys.stdin)))'); do
-            "$RUNNER_TEMP/venv/bin/python" public/scripts/ops_execution.py record --root ops --request "$request" \
-              --run "$RUN_ID" --outcome "$OUTCOME" --environment deploy-check --run-url "$RUN_URL" --approver "$APPROVER" > /dev/null
-            echo "- $request: $OUTCOME" >> "$GITHUB_STEP_SUMMARY"
-          done
+          unset OPS_RECEIPTS_DEPLOY_KEY
+          gh api --paginate "repos/$REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" \
+            --jq '.jobs[] | select(.name | startswith("dry-run ")) | [.name, (.conclusion // "none")] | @tsv' > "$RUNNER_TEMP/jobs.tsv"
+          "$RUNNER_TEMP/venv/bin/python" - "$RUNNER_TEMP/jobs.tsv" <<'PY'
+          import json, os, subprocess, sys
+          conclusions = {}
+          for line in open(sys.argv[1]):
+              name, conclusion = line.rstrip("\n").split("\t")
+              conclusions.setdefault(name.split()[1], []).append(conclusion)
+          python = os.path.join(os.environ["RUNNER_TEMP"], "venv/bin/python")
+          failed = 0
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              for request_id in json.loads(os.environ["REQUESTS"]):
+                  # A request succeeds only when every one of its target jobs succeeded.
+                  found = conclusions.get(request_id, [])
+                  outcome = "success" if found and all(c == "success" for c in found) else "failure"
+                  done = subprocess.run([python, "public/scripts/ops_execution.py", "record", "--root", "ops",
+                                         "--request", request_id, "--run", os.environ["RUN_ID"], "--outcome", outcome,
+                                         "--environment", "deploy-check", "--run-url", os.environ["RUN_URL"],
+                                         "--approver", os.environ["APPROVER"]], capture_output=True, text=True)
+                  summary.write(f"- {request_id}: {outcome}" + ("" if done.returncode == 0 else
+                                f"; not recorded ({done.stderr.strip()})") + "\n")
+                  failed |= done.returncode != 0
+          sys.exit(failed)
+          PY
