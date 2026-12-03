@@ -1,0 +1,179 @@
+# Runs merged requests once (W7). After a push to main, the route job claims every
+# pending `none` and `dry-run` request on the protected ops-receipts branch with the
+# executor deploy key, the dry-run job dry-runs each claimed target in deploy-check,
+# and the record job writes the outcome and a receipt. Mutating operations stay
+# unclaimed until their execution lands; the summary names them.
+name: merge-execute
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: merge-execute
+  cancel-in-progress: false
+
+env:
+  RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+  RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+  APPROVER: ${{ github.actor }}
+  OPS_REMOTE: git@github.com:${{ github.repository }}.git
+
+jobs:
+  route:
+    runs-on: ubuntu-24.04
+    environment: ops-receipts
+    timeout-minutes: 15
+    outputs:
+      dry_run_pairs: ${{ steps.claim.outputs.dry_run_pairs }}
+      dry_run_requests: ${{ steps.claim.outputs.dry_run_requests }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          path: ops
+      - name: Read the public revision from the merged tree
+        id: lock
+        run: |
+          revision="$(sed -n 's/^revision=\([0-9a-f]\{40\}\)$/\1/p' ops/upstream.lock)"
+          test -n "$revision"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          repository: po4yka/ripdpi-vpn-deploy
+          ref: ${{ steps.lock.outputs.revision }}
+          path: public
+      - name: Install pinned Python dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r public/requirements.txt
+      - name: Claim pending read-only requests
+        id: claim
+        env:
+          OPS_RECEIPTS_DEPLOY_KEY: ${{ secrets.OPS_RECEIPTS_DEPLOY_KEY }}
+        run: |
+          set -euo pipefail
+          public/scripts/ops-receipts-remote.sh
+          "$RUNNER_TEMP/venv/bin/python" - <<'PY'
+          import json, os, subprocess
+          tool = ["public/scripts/ops_execution.py"]
+          python = os.path.join(os.environ["RUNNER_TEMP"], "venv/bin/python")
+          def call(*args):
+              return json.loads(subprocess.run([python, *tool, *args, "--root", "ops"], check=True,
+                                               capture_output=True, text=True).stdout)
+          pairs, requests, lines = [], [], ["### Merged requests"]
+          for item in call("pending"):
+              request_id, operation = item["request_id"], item["operation"]
+              if operation not in ("none", "dry-run"):
+                  lines.append(f"- {request_id}: {operation} has no merge execution yet; left unclaimed")
+                  continue
+              if call("claim", "--request", request_id, "--run", os.environ["RUN_ID"])["decision"] == "skip":
+                  lines.append(f"- {request_id}: already succeeded; skipped")
+                  continue
+              if operation == "none":
+                  call("record", "--request", request_id, "--run", os.environ["RUN_ID"], "--outcome", "success",
+                       "--environment", "ops-receipts", "--run-url", os.environ["RUN_URL"],
+                       "--approver", os.environ["APPROVER"])
+                  lines.append(f"- {request_id}: none; recorded")
+                  continue
+              requests.append(request_id)
+              pairs += [{"request": request_id, "target": target} for target in item["targets"]]
+              lines.append(f"- {request_id}: dry-run of {', '.join(item['targets'])}")
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+              summary.write("\n".join(lines) + "\n")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              output.write(f"dry_run_pairs={json.dumps(pairs)}\ndry_run_requests={json.dumps(requests)}\n")
+          PY
+  dry-run:
+    needs: route
+    if: needs.route.outputs.dry_run_pairs != '[]'
+    runs-on: ubuntu-24.04
+    environment: deploy-check
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        item: ${{ fromJSON(needs.route.outputs.dry_run_pairs) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          path: ops
+      - name: Read the public revision from the merged tree
+        id: lock
+        run: |
+          revision="$(sed -n 's/^revision=\([0-9a-f]\{40\}\)$/\1/p' ops/upstream.lock)"
+          test -n "$revision"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          repository: po4yka/ripdpi-vpn-deploy
+          ref: ${{ steps.lock.outputs.revision }}
+          path: public
+      - name: Install pinned Python dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r public/requirements.txt
+      - uses: ./public/.github/actions/install-sops-age
+      - name: Join the Tailnet with the pre-signed key
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c  # v4.4.0
+        with:
+          authkey: ${{ secrets.TS_AUTHKEY }}
+          tags: tag:ci-deploy
+          version: "1.104.4"
+      - name: Dry-run the merged configuration
+        env:
+          TARGET: ${{ matrix.item.target }}
+          SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
+          CI_SSH_PRIVATE_KEY: ${{ secrets.CI_SSH_PRIVATE_KEY }}
+        run: public/scripts/ops-ci-dry-run.sh "$TARGET"
+  record:
+    needs: [route, dry-run]
+    if: always() && needs.route.result == 'success' && needs.route.outputs.dry_run_requests != '[]'
+    runs-on: ubuntu-24.04
+    environment: ops-receipts
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          path: ops
+      - name: Read the public revision from the merged tree
+        id: lock
+        run: |
+          revision="$(sed -n 's/^revision=\([0-9a-f]\{40\}\)$/\1/p' ops/upstream.lock)"
+          test -n "$revision"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          repository: po4yka/ripdpi-vpn-deploy
+          ref: ${{ steps.lock.outputs.revision }}
+          path: public
+      - name: Install pinned Python dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r public/requirements.txt
+      - name: Record the dry-run outcomes
+        env:
+          OPS_RECEIPTS_DEPLOY_KEY: ${{ secrets.OPS_RECEIPTS_DEPLOY_KEY }}
+          REQUESTS: ${{ needs.route.outputs.dry_run_requests }}
+          # The matrix result is all-or-nothing, so one failed target marks every request failed;
+          # a failed read-only request is claimed again by the next run.
+          OUTCOME: ${{ needs.dry-run.result == 'success' && 'success' || 'failure' }}
+        run: |
+          set -euo pipefail
+          public/scripts/ops-receipts-remote.sh
+          for request in $(printf '%s' "$REQUESTS" | "$RUNNER_TEMP/venv/bin/python" -c 'import json,sys;print(" ".join(json.load(sys.stdin)))'); do
+            "$RUNNER_TEMP/venv/bin/python" public/scripts/ops_execution.py record --root ops --request "$request" \
+              --run "$RUN_ID" --outcome "$OUTCOME" --environment deploy-check --run-url "$RUN_URL" --approver "$APPROVER" > /dev/null
+            echo "- $request: $OUTCOME" >> "$GITHUB_STEP_SUMMARY"
+          done

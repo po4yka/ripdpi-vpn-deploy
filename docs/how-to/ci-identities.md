@@ -15,6 +15,7 @@ CI operates the fleet from the private ops repository with its own identities: a
 | `ops-secrets` | push to `main` | `SOPS_AGE_KEY` only |
 | `tailnet-policy` | push to `main` | `TS_POLICY_OAUTH_*` only |
 | `ci-bootstrap` | push to `main` | `CI_BOOTSTRAP_TOKEN` only: a short-lived fine-grained token that writes the generated CI identities into their environments |
+| `ops-receipts` | push to `main` | `OPS_RECEIPTS_DEPLOY_KEY` only: the executor deploy key, the one identity that may push the protected `ops-receipts` branch |
 
 The four `tofu-*` and `deploy*` environments join the Tailnet with the environment secret `TS_AUTHKEY`. The Tailnet uses Tailnet Lock, which rejects unsigned node keys, and a join through an OIDC trust credential gets no key that can be signed in advance, so each environment holds its own reusable, ephemeral auth key tagged only `tag:ci-tofu` or `tag:ci-deploy`, with an expiry of at most 90 days. Create it in the Tailscale admin console, sign it on a device that holds a Tailnet Lock key (`tailscale lock sign file:<key file>`), and store only the signed form. A job passes it to `tailscale/github-action` as `authkey`. Its catalog entry records the expiry; replace the key before it expires.
 
@@ -25,7 +26,7 @@ Provider token names are `HCLOUD_TOKEN`, `UPCLOUD_TOKEN`, `VULTR_API_KEY`, `SCW_
 `scripts/validate-ops-environments.py --root <ops checkout>` enforces the matrix on every workflow in the ops repository:
 
 - a job uses only the secrets of its own environment, and every secret needs an environment;
-- `tofu-apply`, `deploy`, `ops-secrets` and `tailnet-policy` run only on a push to `main`;
+- `tofu-apply`, `deploy`, `ops-secrets`, `tailnet-policy`, `ci-bootstrap` and `ops-receipts` run only on a push to `main`;
 - preview environments run no mutating command (`make apply`, `deploy*`, `rotate-*`, `issue-*`, `tofu apply`, `sops` writes and similar);
 - a `pull_request_target` job checks out the pull request head only into a separate directory and runs the `--pr` classifier before its first secret;
 - `secrets: inherit`, the whole `secrets` context and dynamic environment names are refused;
@@ -48,11 +49,12 @@ The classifier prints a JSON verdict. `preview` (exit 0) means the diff changes 
 
 Each step is a live action that needs the operator's authorization:
 
-1. Create the seven environments with a deployment branch policy of `main` only. Confirm that the `operator-merge-gate` ruleset is active.
+1. Create the eight environments with a deployment branch policy of `main` only. Confirm that the `operator-merge-gate` ruleset is active.
 2. Generate the CI age identity and the CI SSH key in one `ci-bootstrap` run, so that the private halves exist only as environment secrets. The operator creates a fine-grained token limited to the ops repository with environment write access and the shortest expiry, stores it as `CI_BOOTSTRAP_TOKEN` in `ci-bootstrap`, and revokes it and deletes the secret after the run. The run refuses to replace an existing identity secret. Commit the public recipient to the ops `.sops.yaml` and the public key to the tfvars `admin_ssh_public_keys` lists and the inventory variables.
 3. Run `sops updatekeys` over every `config/*.secrets.sops.yaml`, then dry-run and deploy `baseline` so that every node accepts both admin keys.
 4. Import the live Tailnet policy byte for byte into `tailnet/policy.hujson`, then add `tag:ci-tofu` and `tag:ci-deploy` with their `tagOwners` and grants. Create a Tailscale OAuth client with only the policy-file write scope, store its ID and secret as `TS_POLICY_OAUTH_CLIENT_ID` and `TS_POLICY_OAUTH_SECRET` in `tailnet-policy`, and merge the `tailnet-policy` workflow. Each later push to `main` that changes the file runs the policy tests and then applies the file.
 5. Issue the provider tokens and record a catalog entry for each environment secret. Then run the validator on the ops repository.
+6. Create the executor deploy key for `ops-receipts`: add its public half as a deploy key with write access, store the private half as `OPS_RECEIPTS_DEPLOY_KEY` in the `ops-receipts` environment, and add a ruleset on `refs/heads/ops-receipts` that blocks updates, force pushes and deletion with that deploy key as the only bypass. Record its catalog entry.
 
 ## Revocation
 

@@ -74,4 +74,6 @@ python3 scripts/ops_execution.py record --root <ops checkout> --request <id> --r
 - `claim` returns `skip` for a request that already succeeded. It refuses a request ID whose merged file differs from the claimed digest, and a mutation whose earlier claim stopped before its record: reconcile that durable result before a new run. A read-only operation (`plan`, `dry-run`, `verify`, `acceptance`, `none`) may be claimed again.
 - `record` accepts only the run that holds the claim and only an `https://github.com/` run URL without credentials or a query.
 
+The `merge-execute` workflow runs these commands after each push to `main`. Its `route` job claims every pending `none` and `dry-run` request, the `dry-run` job dry-runs each claimed target in `deploy-check` with `scripts/ops-ci-dry-run.sh` (the same script as the pull request preview), and the `record` job writes the outcome and a receipt. Mutating operations stay unclaimed until their merge execution lands, and the summary names them.
+
 Only the executor writes `ops-receipts`: a deploy key with write access, held as an environment secret that only `main` can use and listed as the only bypass of the branch ruleset, which blocks other pushes, force pushes and deletion.

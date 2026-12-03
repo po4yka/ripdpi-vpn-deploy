@@ -44,6 +44,8 @@ TAILNET_POLICY = {"TS_POLICY_OAUTH_CLIENT_ID", "TS_POLICY_OAUTH_SECRET"}
 TAILNET_JOIN = {"TS_AUTHKEY"}
 # A short-lived token that only writes the generated CI identities into their environments.
 CI_BOOTSTRAP = {"CI_BOOTSTRAP_TOKEN"}
+# The deploy key that alone may push the protected ops-receipts branch.
+OPS_RECEIPTS = {"OPS_RECEIPTS_DEPLOY_KEY"}
 MATRIX = {
     "tofu-plan": STATE | PROVIDERS | TAILNET_JOIN,
     "tofu-apply": STATE | PROVIDERS | TAILNET_JOIN,
@@ -52,8 +54,9 @@ MATRIX = {
     "ops-secrets": CI_AGE,
     "tailnet-policy": TAILNET_POLICY,
     "ci-bootstrap": CI_BOOTSTRAP,
+    "ops-receipts": OPS_RECEIPTS,
 }
-MUTATING = {"tofu-apply", "deploy", "ops-secrets", "tailnet-policy", "ci-bootstrap"}
+MUTATING = {"tofu-apply", "deploy", "ops-secrets", "tailnet-policy", "ci-bootstrap", "ops-receipts"}
 EVENTS = {"preview": {"pull_request_target", "schedule", "push"}, "mutating": {"push"}}
 MUTATING_COMMAND = re.compile(
     r"\bmake\b[^\n]*?\b(apply|destroy|staging-destroy|deploy[\w-]*|rotate-[\w-]+|issue-[\w-]+|promote-spare|"
