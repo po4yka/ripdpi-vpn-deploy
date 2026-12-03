@@ -11,7 +11,7 @@ CI operates the fleet from the private ops repository with its own identities: a
 | `tofu-plan` | `pull_request_target` preview, schedule | `STATE_PASSPHRASE`, `STATE_ACCESS_KEY_ID`/`STATE_SECRET_ACCESS_KEY` (state bucket `tofu-state-plan`), provider tokens (read-only where the provider offers one) |
 | `tofu-apply` | push to `main` | the same names, with the `tofu-state-apply` identity and write tokens |
 | `deploy-check` | `pull_request_target` preview, schedule | `SOPS_AGE_KEY` (CI age identity), `CI_SSH_PRIVATE_KEY` |
-| `deploy` | push to `main` | the same names as `deploy-check` |
+| `deploy` | push to `main` | the same names as `deploy-check`, plus the read-only state identity of `tofu-plan` (`STATE_PASSPHRASE`, `STATE_ACCESS_KEY_ID`/`STATE_SECRET_ACCESS_KEY`): the promotion proof binds target and sentinel to their state digests |
 | `ops-secrets` | push to `main` | `SOPS_AGE_KEY` only |
 | `tailnet-policy` | push to `main` | `TS_POLICY_OAUTH_*` only |
 | `ci-bootstrap` | push to `main` | `CI_BOOTSTRAP_TOKEN` only: a short-lived fine-grained token that writes the generated CI identities into their environments |

@@ -1,7 +1,10 @@
-# Runs merged requests once (W7). After a push to main, the route job claims every
-# pending `none` and `dry-run` request on the protected ops-receipts branch with the
-# executor deploy key, the dry-run job dry-runs each claimed target in deploy-check,
-# and the record job writes the outcome and a receipt. Mutating operations stay
+# Runs merged requests once (W7). After a push to main, the route job claims every pending
+# `none`, `dry-run` and `deploy` request on the protected ops-receipts branch with the
+# executor deploy key. A `deploy` request is claimed only when its merged inputs equal those
+# its pull-request preview dry-ran; otherwise it is recorded as failed and needs a new
+# request. The dry-run job dry-runs each claimed dry-run target in deploy-check; the deploy
+# job dry-runs and then deploys each claimed deploy target in deploy, one at a time; the
+# record job writes each request's outcome and a receipt. Other mutating operations stay
 # unclaimed until their execution lands; the summary names them.
 name: merge-execute
 
@@ -29,9 +32,14 @@ jobs:
     runs-on: ubuntu-24.04
     environment: ops-receipts
     timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read  # find each deploy request's preview run
+      pull-requests: read  # find the pull request that merged each deploy request
     outputs:
       dry_run_pairs: ${{ steps.claim.outputs.dry_run_pairs }}
-      dry_run_requests: ${{ steps.claim.outputs.dry_run_requests }}
+      deploy_pairs: ${{ steps.claim.outputs.deploy_pairs }}
+      requests: ${{ steps.claim.outputs.requests }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -54,10 +62,12 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r public/requirements.txt
-      - name: Claim pending read-only requests
+      - name: Claim pending requests
         id: claim
         env:
           OPS_RECEIPTS_DEPLOY_KEY: ${{ secrets.OPS_RECEIPTS_DEPLOY_KEY }}
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
         run: |
           set -euo pipefail
           trap 'rm -rf "$RUNNER_TEMP/ops-receipts-ssh"' EXIT
@@ -75,7 +85,11 @@ jobs:
               if done.returncode:
                   raise Refused(done.stderr.strip().splitlines()[-1] if done.stderr.strip() else "failed")
               return json.loads(done.stdout)
-          pairs, requests, lines = [], [], ["### Merged requests"]
+          def record(request_id, outcome, environment):
+              call("record", "--request", request_id, "--run", os.environ["RUN_ID"], "--outcome", outcome,
+                   "--environment", environment, "--run-url", os.environ["RUN_URL"], "--approver", os.environ["APPROVER"])
+          jobs = {"dry-run": [], "deploy": []}
+          requests, lines = [], ["### Merged requests"]
           for item in call("pending"):
               request_id = item["request_id"]
               # One refused request is reported and never blocks the others.
@@ -84,30 +98,42 @@ jobs:
                   print(f"::warning::{request_id}: {item['refused']}")
                   continue
               operation = item["operation"]
-              if operation not in ("none", "dry-run"):
+              if operation not in ("none", "dry-run", "deploy"):
                   lines.append(f"- {request_id}: {operation} has no merge execution yet; left unclaimed")
                   continue
               try:
+                  unpreviewed = None
+                  if operation == "deploy":
+                      try:
+                          call("previewed", "--request", request_id, "--repository", os.environ["REPOSITORY"])
+                      except Refused as refusal:
+                          unpreviewed = str(refusal)
                   if call("claim", "--request", request_id, "--run", os.environ["RUN_ID"])["decision"] == "skip":
                       lines.append(f"- {request_id}: already succeeded; skipped")
                       continue
                   if operation == "none":
-                      call("record", "--request", request_id, "--run", os.environ["RUN_ID"], "--outcome", "success",
-                           "--environment", "ops-receipts", "--run-url", os.environ["RUN_URL"],
-                           "--approver", os.environ["APPROVER"])
+                      record(request_id, "success", "ops-receipts")
                       lines.append(f"- {request_id}: none; recorded")
+                      continue
+                  if unpreviewed:
+                      # The deploy never runs; its failure receipt tells the operator to merge a new request.
+                      record(request_id, "failure", "deploy")
+                      lines.append(f"- {request_id}: deploy refused ({unpreviewed}); merge a new request after its preview")
+                      print(f"::warning::{request_id}: {unpreviewed}")
                       continue
               except Refused as refusal:
                   lines.append(f"- {request_id}: refused ({refusal})")
                   print(f"::warning::{request_id}: {refusal}")
                   continue
-              requests.append(request_id)
-              pairs += [{"request": request_id, "target": target} for target in item["targets"]]
-              lines.append(f"- {request_id}: dry-run of {', '.join(item['targets'])}")
+              environment = "deploy" if operation == "deploy" else "deploy-check"
+              requests.append({"request": request_id, "environment": environment, "job": operation})
+              jobs[operation] += [{"request": request_id, "target": target} for target in item["targets"]]
+              lines.append(f"- {request_id}: {operation} of {', '.join(item['targets'])}")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
               summary.write("\n".join(lines) + "\n")
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-              output.write(f"dry_run_pairs={json.dumps(pairs)}\ndry_run_requests={json.dumps(requests)}\n")
+              output.write(f"dry_run_pairs={json.dumps(jobs['dry-run'])}\ndeploy_pairs={json.dumps(jobs['deploy'])}\n"
+                           f"requests={json.dumps(requests)}\n")
           PY
   dry-run:
     name: dry-run ${{ matrix.item.request }} ${{ matrix.item.target }}
@@ -156,16 +182,73 @@ jobs:
           TARGET: ${{ matrix.item.target }}
           SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
           CI_SSH_PRIVATE_KEY: ${{ secrets.CI_SSH_PRIVATE_KEY }}
-        run: public/scripts/ops-ci-dry-run.sh "$TARGET"
+        run: public/scripts/ops-ci-host.sh dry-run "$TARGET"
+  deploy:
+    name: deploy ${{ matrix.item.request }} ${{ matrix.item.target }}
+    needs: route
+    if: needs.route.outputs.deploy_pairs != '[]'
+    runs-on: ubuntu-24.04
+    environment: deploy
+    timeout-minutes: 240
+    strategy:
+      fail-fast: true
+      max-parallel: 1
+      matrix:
+        item: ${{ fromJSON(needs.route.outputs.deploy_pairs) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          path: ops
+      - name: Read the public revision from the merged tree
+        id: lock
+        run: |
+          revision="$(sed -n 's/^revision=\([0-9a-f]\{40\}\)$/\1/p' ops/upstream.lock)"
+          test -n "$revision"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          repository: po4yka/ripdpi-vpn-deploy
+          ref: ${{ steps.lock.outputs.revision }}
+          path: public
+      - name: Install pinned Python dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r public/requirements.txt
+      - name: Validate the merged requests before any secret
+        run: '"$RUNNER_TEMP/venv/bin/python" public/scripts/validate-ops-request.py --root ops'
+      - uses: ./public/.github/actions/install-sops-age
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4  # v2.0.2
+        with:
+          tofu_version: "1.13.10"
+          tofu_wrapper: false
+          checksums: c1f0d6b34d8328f963d3b1ad10896fae30a6c6890596190ffef477dab991090f
+      - name: Join the Tailnet with the pre-signed key
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c  # v4.4.0
+        with:
+          authkey: ${{ secrets.TS_AUTHKEY }}
+          tags: tag:ci-deploy
+          version: "1.104.4"
+      - name: Dry-run, then deploy the merged configuration
+        env:
+          TARGET: ${{ matrix.item.target }}
+          SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
+          CI_SSH_PRIVATE_KEY: ${{ secrets.CI_SSH_PRIVATE_KEY }}
+          # Read-only state identity: the promotion proof binds target and sentinel to their state digests.
+          TF_VAR_state_passphrase: ${{ secrets.STATE_PASSPHRASE }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.STATE_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.STATE_SECRET_ACCESS_KEY }}
+        run: public/scripts/ops-ci-host.sh deploy "$TARGET"
   record:
-    needs: [route, dry-run]
-    if: always() && needs.route.result == 'success' && needs.route.outputs.dry_run_requests != '[]'
+    needs: [route, dry-run, deploy]
+    if: always() && needs.route.result == 'success' && needs.route.outputs.requests != '[]'
     runs-on: ubuntu-24.04
     environment: ops-receipts
     timeout-minutes: 15
     permissions:
       contents: read
-      actions: read  # read each dry-run job's conclusion
+      actions: read  # read each host job's conclusion
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -188,10 +271,10 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r public/requirements.txt
-      - name: Record the dry-run outcomes
+      - name: Record the host job outcomes
         env:
           OPS_RECEIPTS_DEPLOY_KEY: ${{ secrets.OPS_RECEIPTS_DEPLOY_KEY }}
-          REQUESTS: ${{ needs.route.outputs.dry_run_requests }}
+          REQUESTS: ${{ needs.route.outputs.requests }}
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
         run: |
@@ -200,25 +283,27 @@ jobs:
           public/scripts/ops-receipts-remote.sh
           unset OPS_RECEIPTS_DEPLOY_KEY
           gh api --paginate "repos/$REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" \
-            --jq '.jobs[] | select(.name | startswith("dry-run ")) | [.name, (.conclusion // "none")] | @tsv' > "$RUNNER_TEMP/jobs.tsv"
+            --jq '.jobs[] | select(.name | test("^(dry-run|deploy) ")) | [.name, (.conclusion // "none")] | @tsv' \
+            > "$RUNNER_TEMP/jobs.tsv"
           "$RUNNER_TEMP/venv/bin/python" - "$RUNNER_TEMP/jobs.tsv" <<'PY'
           import json, os, subprocess, sys
           conclusions = {}
           for line in open(sys.argv[1]):
               name, conclusion = line.rstrip("\n").split("\t")
-              conclusions.setdefault(name.split()[1], []).append(conclusion)
+              kind, request_id = name.split()[:2]
+              conclusions.setdefault((kind, request_id), []).append(conclusion)
           python = os.path.join(os.environ["RUNNER_TEMP"], "venv/bin/python")
           failed = 0
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
-              for request_id in json.loads(os.environ["REQUESTS"]):
+              for item in json.loads(os.environ["REQUESTS"]):
                   # A request succeeds only when every one of its target jobs succeeded.
-                  found = conclusions.get(request_id, [])
+                  found = conclusions.get((item["job"], item["request"]), [])
                   outcome = "success" if found and all(c == "success" for c in found) else "failure"
                   done = subprocess.run([python, "public/scripts/ops_execution.py", "record", "--root", "ops",
-                                         "--request", request_id, "--run", os.environ["RUN_ID"], "--outcome", outcome,
-                                         "--environment", "deploy-check", "--run-url", os.environ["RUN_URL"],
+                                         "--request", item["request"], "--run", os.environ["RUN_ID"], "--outcome", outcome,
+                                         "--environment", item["environment"], "--run-url", os.environ["RUN_URL"],
                                          "--approver", os.environ["APPROVER"]], capture_output=True, text=True)
-                  summary.write(f"- {request_id}: {outcome}" + ("" if done.returncode == 0 else
+                  summary.write(f"- {item['request']}: {outcome}" + ("" if done.returncode == 0 else
                                 f"; not recorded ({done.stderr.strip()})") + "\n")
                   failed |= done.returncode != 0
           sys.exit(failed)

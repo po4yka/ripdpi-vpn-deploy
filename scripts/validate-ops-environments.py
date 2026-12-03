@@ -50,7 +50,8 @@ MATRIX = {
     "tofu-plan": STATE | PROVIDERS | TAILNET_JOIN,
     "tofu-apply": STATE | PROVIDERS | TAILNET_JOIN,
     "deploy-check": CI_AGE | CI_SSH | TAILNET_JOIN,
-    "deploy": CI_AGE | CI_SSH | TAILNET_JOIN,
+    # A deploy binds its promotion proof to state digests through the read-only plan identity.
+    "deploy": CI_AGE | CI_SSH | TAILNET_JOIN | STATE,
     "ops-secrets": CI_AGE,
     "tailnet-policy": TAILNET_POLICY,
     "ci-bootstrap": CI_BOOTSTRAP,
