@@ -6,7 +6,7 @@
 payload_origin_server_name: ""
 
 # Exact Debian 13 versions (apt-cache policy <name>); a superseded pin fails the install closed.
-payload_origin_nginx_version: "1.26.3-3+deb13u11"
+payload_origin_nginx_version: "1.26.3-3+deb13u12"
 payload_origin_certbot_version: "4.0.0-2+deb13u1"
 
 # HTTP-01 issuance through the port-80 webroot. Molecule turns it off and supplies its own certificate.
