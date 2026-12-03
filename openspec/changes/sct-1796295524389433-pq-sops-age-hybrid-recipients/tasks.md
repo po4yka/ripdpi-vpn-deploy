@@ -13,8 +13,8 @@ The detector and validator files listed in `design.md`, a new mixed-recipient ch
 - [x] SCT-1796295725895304 Detect hybrid age secret keys in gitleaks, the user-data policy, the operator kit scanner and vpnd doctor, with lab-key tests #feature !high @item:SCT-1796295524389433
 - [x] SCT-1796295751082517 Accept hybrid age recipients in the eight recipient validators, with tests for valid and malformed recipients #feature !high @item:SCT-1796295524389433
 - [x] SCT-1796295777807533 Refuse SOPS rules and documents that mix hybrid and classical age recipients, with a test #feature !high @item:SCT-1796295524389433
-- [ ] SCT-1796295802906794 Make and store the hybrid identity, test its restore, and publish its recipient in the kit and the ops repository #feature !high @item:SCT-1796295524389433
-- [ ] SCT-1796295829991776 Update and rotate every SOPS document, re-encrypt receipts, state backups and age files, and replace the CI identity #feature !high @item:SCT-1796295524389433
+- [x] SCT-1796295802906794 Make and store the hybrid identity, test its restore, and publish its recipient in the kit and the ops repository #feature !high @item:SCT-1796295524389433
+- [x] SCT-1796295829991776 Update and rotate every SOPS document, re-encrypt receipts, state backups and age files, and replace the CI identity #feature !high @item:SCT-1796295524389433
 - [ ] SCT-1796295856125098 Rotate the secrets held in classical copies made before the move #feature !high @item:SCT-1796295524389433
 
 ## Verification
