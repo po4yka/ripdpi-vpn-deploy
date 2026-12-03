@@ -2,7 +2,7 @@
 id: SEC-1796287450681858
 title: Inventory classical key agreement and plan hybrid post-quantum migration
 kind: research
-status: doing
+status: review
 area: security
 priority: high
 risk: standard
