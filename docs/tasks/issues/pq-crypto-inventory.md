@@ -2,7 +2,7 @@
 id: SEC-1796287450681858
 title: Inventory classical key agreement and plan hybrid post-quantum migration
 kind: research
-status: review
+status: done
 area: security
 priority: high
 risk: standard
@@ -15,6 +15,9 @@ created: 2026-12-03
 updated: 2026-12-03
 spec_reason: research-only
 related_tasks: []
+closed_at: "2026-12-03T12:13:36Z"
+closed_reason: "All acceptance criteria are met: the per-layer inventory, the observed groups, the age and SOPS check, the ranked gaps with follow-up tasks, and the ADR 0006 review."
+evidence_summary: docs/research/pq-key-agreement-inventory-2026-12.md (inventory and ranked gaps); local loopback lab and age/SOPS results in docs/tasks/work/SEC-1796287450681858.md; follow-up tasks SCT-1796295524389433, ANS-1796295992948470, ANS-1796296225974174, XRY-1796296442092933, SEC-1796296656683615; ADR 0006 review 2026-12-03; merged in PRs 883, 884, 885 and 887.
 ---
 
 ## Context

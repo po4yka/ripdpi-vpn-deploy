@@ -1,0 +1,11 @@
+{
+  "change": null,
+  "evidence_summary": "docs/research/pq-key-agreement-inventory-2026-12.md (inventory and ranked gaps); local loopback lab and age/SOPS results in docs/tasks/work/SEC-1796287450681858.md; follow-up tasks SCT-1796295524389433, ANS-1796295992948470, ANS-1796296225974174, XRY-1796296442092933, SEC-1796296656683615; ADR 0006 review 2026-12-03; merged in PRs 883, 884, 885 and 887.",
+  "execution_sha256": "42fac7e030c505ceb78ae393a31958e90f2785d85acde743842dfa2d7b2b35f6",
+  "issue_sha256": "e8c7178a071d1b0e7afb81ac4191728018a40d14efd468b34401921a72e90ae5",
+  "outcome": "done",
+  "prepared_at": "2026-12-03T12:13:36Z",
+  "reason": "All acceptance criteria are met: the per-layer inventory, the observed groups, the age and SOPS check, the ranked gaps with follow-up tasks, and the ADR 0006 review.",
+  "schema": 1,
+  "task_id": "SEC-1796287450681858"
+}
