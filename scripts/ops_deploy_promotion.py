@@ -2,7 +2,8 @@
 """Prepare the promotion-proof inputs of one ops deploy target from its template and live state.
 
 Usage: ops_deploy_promotion.py --root OPS --out DIR --secrets PLAINTEXT --sops-file FILE
-           --age-key-file FILE --identity KEY --known-hosts PINS --digest DIGEST --revision SHA ALIAS
+           --age-key-file FILE --identity KEY --known-hosts PINS --inventory INI --digest DIGEST
+           --revision SHA ALIAS
 
 The ops repository keeps `config/deploy/<alias>/promotion.json` with two objects:
 `provisioning` (the schema-1 provisioning manifest without its run-bound fields: source
@@ -12,8 +13,9 @@ This command adds those fields: the state digest of target and sentinel from
 `tofu_state.pull`, the deployable digest and revision of the public checkout, the
 runner-private paths, and, when the cohort needs AmneziaWG, the probe client's key from
 the decrypted secrets. It writes the mode-0600 files that `make deploy` reads as
-DEPLOY_PROMOTION_CONFIG_FILE and DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE, plus an empty
-mode-0700 state directory, and prints only their paths. Findings name a rule, never a value.
+DEPLOY_PROMOTION_CONFIG_FILE and DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE, an SSH config
+with one Host block per sentinel target (the CI identity and the pinned host keys), and an
+empty mode-0700 state directory, and prints only their paths. Findings name a rule, never a value.
 """
 
 from __future__ import annotations
@@ -22,11 +24,13 @@ import argparse
 import copy
 import hashlib
 import json
+import re
 import sys
 from pathlib import Path
 
 import yaml
 
+import fleet_inspection
 import recovery_promotion as promotion
 import tofu_state
 from opslib import safe_io
@@ -93,17 +97,49 @@ def prepare(args: argparse.Namespace) -> dict[str, str]:
     except (promotion.PromotionError, ValueError, KeyError, TypeError):
         raise InputError(f"{relative}: the prepared intent is not a valid cloud promotion intent") from None
 
+    ssh_text = sentinel_ssh_config(intent, provisioning, args)
     safe_io.create_private(manifest, json.dumps(provisioning, sort_keys=True).encode())
     configs = out / "promotion-configs.json"
     safe_io.create_private(configs, json.dumps({alias: intent}, sort_keys=True).encode())
     sinks = out / "baseline-failure-sinks.json"
     safe_io.create_private(sinks, json.dumps({alias: str(out / "baseline-failure.json")}).encode())
-    return {"DEPLOY_PROMOTION_CONFIG_FILE": str(configs), "DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE": str(sinks)}
+    ssh_config = out / "ssh_config"
+    safe_io.create_private(ssh_config, ssh_text.encode())
+    return {"DEPLOY_PROMOTION_CONFIG_FILE": str(configs), "DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE": str(sinks),
+            "SENTINEL_SSH_CONFIG": str(ssh_config)}
+
+
+def sentinel_ssh_config(intent: dict, provisioning: dict, args: argparse.Namespace) -> str:
+    """One Host block per sentinel SSH target, with the settings the promotion scope compares.
+
+    The probes pass HostName and HostKeyAlias themselves; the block fixes user, port, the
+    single CI identity and the pinned host-key file, exactly as the operator's own block does.
+    """
+    try:
+        host = fleet_inspection.select_hosts(args.inventory, [provisioning["sentinel"]["inventory_alias"]],
+                                             read_key=False)[0]
+    except (fleet_inspection.InspectionError, IndexError):
+        raise InputError("the sentinel is not an inventory host") from None
+    blocks = []
+    for sentinel in intent.get("liveness", {}).get("sentinels", []):
+        # The target is "[user@]alias"; a user in the target wins over the inventory user, as in ssh.
+        match = re.fullmatch(r"(?:([a-z_][a-z0-9_-]{0,31})@)?([A-Za-z0-9][A-Za-z0-9_.-]{0,127})",
+                             str(sentinel.get("ssh_target", "")))
+        if not match:
+            raise InputError("a sentinel SSH target is not [user@]alias")
+        blocks.append("\n".join([
+            f"Host {match.group(2)}", f"  User {match.group(1) or host['user']}", f"  Port {host['port']}", f"  IdentityFile {args.identity}",
+            "  IdentitiesOnly yes", "  IdentityAgent none", f"  UserKnownHostsFile {args.known_hosts}",
+            "  GlobalKnownHostsFile /dev/null", "  StrictHostKeyChecking yes", "  UpdateHostKeys no",
+            "  ForwardAgent no", "  ForwardX11 no", "  ProxyCommand none", "  ProxyJump none", "  ControlMaster no",
+            "  ControlPersist no", "  ControlPath none", "  PermitLocalCommand no", "  RequestTTY no"]))
+    return "\n".join(blocks) + "\n"
 
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    for name in ("root", "out", "secrets", "sops-file", "age-key-file", "identity", "known-hosts", "digest", "revision"):
+    for name in ("root", "out", "secrets", "sops-file", "age-key-file", "identity", "known-hosts", "digest", "revision",
+                 "inventory"):
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("alias")
     args = parser.parse_args(argv)
