@@ -24,6 +24,8 @@ from typing import Any
 import jsonschema
 import yaml
 
+from opslib import safe_io
+
 ROOT = Path(__file__).resolve().parents[1]
 TASK_ID = "MON-1790650904289505"
 CHANGE = "staging-observability-telegram-acceptance"
@@ -290,26 +292,10 @@ def _private_json(path: Path, category: str) -> dict[str, Any]:
     return value
 
 
-def _write_all(descriptor: int, raw: bytes) -> None:
-    offset = 0
-    while offset < len(raw):
-        offset += os.write(descriptor, raw[offset:])
-
-
 def _write_private_at(directory: int, name: str, raw: bytes) -> None:
     if not name or "/" in name or name in (".", ".."):
         raise PreparationError("private output rejected")
-    descriptor = os.open(
-        name,
-        os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0),
-        0o600,
-        dir_fd=directory,
-    )
-    try:
-        _write_all(descriptor, raw)
-        os.fsync(descriptor)
-    finally:
-        os.close(descriptor)
+    safe_io.create_private(name, raw, dir_fd=directory)
 
 
 def _write_private(path: Path, raw: bytes) -> None:
@@ -1201,29 +1187,7 @@ def _atomic_materialized_at(directory: int, name: str, raw: bytes) -> None:
             or metadata.st_nlink != 1
         ):
             raise PreparationError("materialized output rejected")
-    temporary = f".{name}.{secrets.token_hex(16)}"
-    descriptor = -1
-    try:
-        descriptor = os.open(
-            temporary,
-            os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0),
-            0o600,
-            dir_fd=directory,
-        )
-        _write_all(descriptor, raw)
-        os.fsync(descriptor)
-        os.close(descriptor)
-        descriptor = -1
-        os.replace(temporary, name, src_dir_fd=directory, dst_dir_fd=directory)
-        os.fsync(directory)
-    finally:
-        if descriptor >= 0:
-            os.close(descriptor)
-        try:
-            os.unlink(temporary, dir_fd=directory)
-        except FileNotFoundError:
-            # A successful atomic replace already consumed the temporary name.
-            pass
+    safe_io.write_private(name, raw, dir_fd=directory)
 
 
 def materialize(root_path: Path) -> None:

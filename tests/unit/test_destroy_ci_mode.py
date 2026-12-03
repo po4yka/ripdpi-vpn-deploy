@@ -48,6 +48,7 @@ def _test_repo(tmp_path: Path) -> Path:
         "tofu_backend.py",
     ):
         shutil.copy2(REPO_ROOT / "scripts" / name, scripts / name)
+    shutil.copytree(REPO_ROOT / "scripts" / "opslib", scripts / "opslib")
     for provider in ("upcloud", "hetzner", "vultr", "scaleway"):
         (root / f"terraform/providers/{provider}/environments").mkdir(parents=True)
     _audit_stub(root)

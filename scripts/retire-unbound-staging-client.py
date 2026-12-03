@@ -33,6 +33,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import disposable_liveness_executor as executor  # noqa: E402
 import disposable_promotion as promotion  # noqa: E402
 import tofu_state  # noqa: E402
+from opslib import safe_io  # noqa: E402
 
 MAX_INPUT = 256 * 1024
 HEX64 = re.compile(r"[0-9a-f]{64}\Z")
@@ -172,40 +173,13 @@ def _unlink_exact(
 
 def _write_new(path: Path, payload: bytes, category: str) -> tuple[int, int]:
     parent, name = _parent_fd(path, category)
-    fd = -1
-    identity: tuple[int, int] | None = None
     try:
         try:
-            fd = os.open(
-                name,
-                os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-                0o600,
-                dir_fd=parent,
-            )
+            created = safe_io.create_private(name, payload, dir_fd=parent)
         except OSError as exc:
             raise RetirementError(category) from exc
-        try:
-            opened = os.fstat(fd)
-            identity = (opened.st_dev, opened.st_ino)
-            os.fchmod(fd, 0o600)
-            _exact_write(fd, payload)
-            os.fsync(fd)
-        except BaseException as exc:
-            try:
-                if identity is not None:
-                    _unlink_exact(parent, name, identity, category)
-            except RetirementError as cleanup:
-                raise RetirementError(category) from cleanup
-            if isinstance(exc, RetirementError):
-                raise
-            if isinstance(exc, OSError):
-                raise RetirementError(category) from exc
-            raise
-        os.fsync(parent)
-        return identity
+        return created.st_dev, created.st_ino
     finally:
-        if fd >= 0:
-            os.close(fd)
         os.close(parent)
 
 

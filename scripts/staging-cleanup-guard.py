@@ -40,6 +40,7 @@ from typing import Any, Callable
 
 import staging_lifecycle as lifecycle
 import tofu_state
+from opslib import safe_io
 
 GuardError = lifecycle.GuardError
 
@@ -322,40 +323,14 @@ def _unlink_matching_entry(
 
 def _private_write_new(path: Path, data: bytes, label: str) -> tuple[int, int]:
     parent_fd, name = _open_private_parent(path, label)
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
-    flags |= os.O_NOFOLLOW
     try:
         try:
-            fd = os.open(name, flags, 0o600, dir_fd=parent_fd)
+            created = safe_io.create_private(name, data, dir_fd=parent_fd)
         except FileExistsError as exc:
             raise GuardError(f"{label} already exists") from exc
         except OSError as exc:
             raise GuardError(f"{label} could not be created privately") from exc
-        identity: tuple[int, int]
-        try:
-            try:
-                os.fchmod(fd, 0o600)
-                view = memoryview(data)
-                while view:
-                    written = os.write(fd, view)
-                    if written <= 0:
-                        raise GuardError(f"{label} write failed")
-                    view = view[written:]
-                os.fsync(fd)
-                opened = os.fstat(fd)
-                identity = (opened.st_dev, opened.st_ino)
-            except BaseException:
-                try:
-                    _unlink_matching_entry(parent_fd, name, os.fstat(fd), label)
-                except GuardError as exc:
-                    raise GuardError(
-                        f"{label} write failed and cleanup requires manual recovery"
-                    ) from exc
-                raise
-        finally:
-            os.close(fd)
-        os.fsync(parent_fd)
-        return identity
+        return created.st_dev, created.st_ino
     finally:
         os.close(parent_fd)
 

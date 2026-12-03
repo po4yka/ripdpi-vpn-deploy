@@ -41,7 +41,14 @@ Step 5 (`SCR-1796035525942440`) moves `atomic` in
 `tests/unit/test_real_vps_awg_nat_provisioning.py` checks its mode and its
 refusal of a symlinked target. `real-vps-awg-nat.py` stays, because the AWG
 lane installs it alone; the `opslib` guard now also covers files that an
-`install` command in a workflow or a `scripts/*.sh` file copies.
+`install` command in a workflow or a `scripts/*.sh` file copies. Step 6
+(`SCR-1796036106700332`) moves the create-new writers of both cleanup guards,
+the retirement client and `prepare-observability-staging.py` to
+`create_private`, and `staging_lifecycle._atomic` and the materialized output
+to `write_private`; `tests/unit/test_prepare_observability_staging.py` checks
+that a failed private write leaves no partial file, and the existing guard,
+lifecycle, destroy and retirement tests cover the rest. The three writers that
+`design.md` names stay.
 
 ## Requirement evidence
 

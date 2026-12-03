@@ -27,6 +27,7 @@ from typing import Any
 
 import staging_lifecycle as lifecycle
 import tofu_state
+from opslib import safe_io
 
 GuardError = lifecycle.GuardError
 
@@ -183,35 +184,10 @@ def _private_write_new(path: Path, data: bytes, label: str) -> tuple[int, int]:
     parent, name = _private_parent(path, label)
     try:
         try:
-            fd = os.open(
-                name,
-                os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0),
-                0o600,
-                dir_fd=parent,
-            )
+            created = safe_io.create_private(name, data, dir_fd=parent)
         except OSError as exc:
             raise GuardError(f"{label} could not be created privately") from exc
-        identity = os.fstat(fd)
-        try:
-            os.fchmod(fd, 0o600)
-            view = memoryview(data)
-            while view:
-                count = os.write(fd, view)
-                if count <= 0:
-                    raise GuardError(f"{label} write failed")
-                view = view[count:]
-            os.fsync(fd)
-            info = os.fstat(fd)
-        except BaseException:
-            os.close(fd)
-            fd = -1
-            _tombstone_unlink(path, (identity.st_dev, identity.st_ino), label)
-            raise
-        finally:
-            if fd >= 0:
-                os.close(fd)
-        os.fsync(parent)
-        return info.st_dev, info.st_ino
+        return created.st_dev, created.st_ino
     finally:
         os.close(parent)
 
