@@ -118,7 +118,9 @@ tags = ["vpn", "secret"]
 [[rules]]
 id = "age-secret-key"
 description = "age secret key"
-regex = '''AGE-SECRET-KEY-[A-Z0-9]{58}'''
+regex = '''AGE-SECRET-KEY-(?:PQ-)?[A-Z0-9]{58}'''
+# The default rule's keyword "age-secret-key-1" would skip a hybrid key before the regex runs.
+keywords = ["age-secret-key-"]
 tags = ["age", "secret"]
 
 [[rules]]

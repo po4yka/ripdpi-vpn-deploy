@@ -93,6 +93,38 @@ def test_sops_recipient_outside_the_policy_is_refused(ops: Path) -> None:
     assert "encrypted to a recipient outside config/.sops.yaml" in run(ops).stderr
 
 
+HYBRID_OPERATOR = "age1pq1operatorrecipientfixture"
+HYBRID_CI = "age1pq1cirecipientfixture"
+
+
+def test_hybrid_only_policy_and_document_pass(ops: Path) -> None:
+    (ops / "config/.sops.yaml").write_text(
+        f"creation_rules:\n  - path_regex: config/.*\\.sops\\.yaml$\n    age: {HYBRID_OPERATOR},{HYBRID_CI}\n")
+    (ops / "config/prod.secrets.sops.yaml").write_text(sops_document(HYBRID_OPERATOR, HYBRID_CI))
+    result = run(ops)
+    assert result.returncode == 0, result.stderr
+
+
+def test_rule_mixing_hybrid_and_classical_recipients_is_refused(ops: Path) -> None:
+    (ops / "config/.sops.yaml").write_text(
+        f"creation_rules:\n  - path_regex: config/.*\\.sops\\.yaml$\n    age: {HYBRID_OPERATOR},{CI}\n")
+    (ops / "config/prod.secrets.sops.yaml").write_text(sops_document(HYBRID_OPERATOR))
+    result = run(ops)
+    assert result.returncode == 1
+    assert "config/.sops.yaml: rule 0 mixes hybrid and classical age recipients" in result.stderr
+
+
+def test_document_mixing_hybrid_and_classical_recipients_is_refused(ops: Path) -> None:
+    (ops / "config/.sops.yaml").write_text(
+        f"creation_rules:\n  - path_regex: config/a\\.sops\\.yaml$\n    age: {OPERATOR}\n"
+        f"  - path_regex: config/b\\.sops\\.yaml$\n    age: {HYBRID_OPERATOR}\n")
+    (ops / "config/prod.secrets.sops.yaml").write_text(sops_document(HYBRID_OPERATOR, OPERATOR))
+    result = run(ops)
+    assert result.returncode == 1
+    assert "config/prod.secrets.sops.yaml: SOPS document mixes hybrid and classical age recipients" in result.stderr
+    assert ".sops.yaml: rule" not in result.stderr
+
+
 @pytest.mark.parametrize("entry", [{"id": "token"}, {"id": "token", "authority": "laptop"}, "token"])
 def test_catalog_credentials_need_an_allowed_authority(ops: Path, entry: object) -> None:
     (ops / "catalog.json").write_text(json.dumps({"credentials": [entry]}))

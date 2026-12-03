@@ -65,7 +65,7 @@ def validate_config(value, distro, profile):
             or not value["probe_url"].startswith("https://")
             # Liveness needs a payload origin: a zero-body canary passes during a post-handshake cut.
             or not re.fullmatch(r"https://[^/?#]+/__throttle_probe", value["bulk_probe_url"])
-            or not re.fullmatch(r"age1[0-9a-z]{58}", value["recovery_age_recipient"])):
+            or not re.fullmatch(r"age1(?:pq1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{1952}|[0-9a-z]{58})", value["recovery_age_recipient"])):
         raise DeploymentError("ci-endpoint-configuration-invalid")
     if profile == "p0p4":
         entry = value["research"].get("dns_morph_bridge", {})

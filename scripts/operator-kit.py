@@ -41,7 +41,7 @@ def absolute_path(value):
 def configuration(path):
     value = document(path)
     if (set(value) != FIELDS or value['schema_version'] != 1
-            or not re.fullmatch('age1[0-9a-z]{58}', value['recipient'])
+            or not re.fullmatch('age1(?:pq1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{1952}|[0-9a-z]{58})', value['recipient'])
             or not re.fullmatch('[0-9a-f]{64}', value['rclone_sha256'])
             or not re.fullmatch('[0-9a-f]+', value['bucket_id'])
             or not re.fullmatch('[a-zA-Z0-9-]{6,63}', value['bucket_name'])
@@ -81,7 +81,7 @@ def snapshot(config):
         raw = read_bytes(path, allow_empty=True)
         if not raw and path.name.endswith(('.tfstate.age', '.sops.yaml', '.sops.yml', '.sops.json')):
             raise MaintenanceError('empty-encrypted-authority')
-        if (re.search(rb'AGE-SECRET-KEY-1[0-9A-Z]{58}', raw)
+        if (re.search(rb'AGE-SECRET-KEY-(?:PQ-)?1[0-9A-Z]{58}', raw)
                 or re.search(rb'-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]+?-----END [A-Z ]*PRIVATE KEY-----', raw)):
             raise MaintenanceError('plaintext-private-key-in-snapshot')
         size += len(raw)

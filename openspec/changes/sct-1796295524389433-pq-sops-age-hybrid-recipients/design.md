@@ -20,7 +20,8 @@ See `proposal.md`. Measured facts are in the "age and SOPS hybrid recipients" se
 ## Contracts and ownership
 
 - Detectors: `.gitleaks.toml`, `terraform/policy/no_secrets_in_user_data.rego`, `scripts/operator-kit.py`, `vpnd/src/vpnd/commands/doctor.py`.
-- Validators: the recipient patterns in `scripts/operator-kit.py`, `scripts/ci-real-deploy.py`, `scripts/fleet-maintenance.py`, `scripts/prepare-observability-pki.py`, `scripts/validate-ops-request.py`, `scripts/prepare-observability-staging.py`, `ansible/roles/observability_kuma/files/observability-kuma-recovery-contract.py` and `ansible/roles/observability_kuma/tasks/main.yml`.
+- Validators: the recipient patterns in `scripts/operator-kit.py`, `scripts/ci-real-deploy.py`, `scripts/fleet-maintenance.py`, `scripts/prepare-observability-pki.py`, `scripts/validate-ops-request.py`, `scripts/prepare-observability-staging.py`, `ansible/roles/observability_kuma/files/observability-kuma-recovery-contract.py` and `ansible/roles/observability_kuma/tasks/main.yml`, and the Kuma backup recipient and identity patterns in `secrets/schema.json`.
+- Mixed-recipient refusal: `scripts/validate-ops-repo.py` for the ops repository `.sops.yaml` rules and SOPS document metadata, and `scripts/setup_yubikey_age.py` for the recipient lists it writes.
 - Secrets boundary: the operator kit `config/age-recipient.txt`, the ops repository `.sops.yaml`, and the CI age identity secret.
 
 ## Risks / Trade-offs
@@ -28,6 +29,10 @@ See `proposal.md`. Measured facts are in the "age and SOPS hybrid recipients" se
 - A lost hybrid identity makes every document unreadable → store it in the password manager and verify a restore before the first `updatekeys`.
 - Larger documents (about five times for small files) → acceptable; check that no size limit in CI or in Ansible lookups is hit.
 - A tool in the chain that is not SOPS or age (for example a CI action) may not parse a hybrid recipient → the CI identity is changed and tested in a dry run before the kit moves.
+- The Kuma backup runs the host's `/usr/bin/age`, and age before 1.3.0 cannot encrypt to a hybrid recipient; the backup discards age's error output. The role therefore encrypts a test message with the host's age before it accepts a hybrid backup recipient. The backup encrypts to that one recipient only; the operator recipients in the recovery contract are compared, never given to age, so the contract does not need one recipient kind.
+- The gitleaks default `age-secret-key` rule filters on the keyword `age-secret-key-1`, which skips a hybrid key before the regex runs. The repository rule sets its own keyword.
+- Validators check the length and the Bech32 character set of a hybrid recipient; the classical branch keeps its existing pattern. age checks the checksum where the recipient is used: `ci-real-deploy.py` encrypts a test message, and `operator-kit.py` compares the recipient with `age-keygen -y` of its identity.
+- `scripts/setup_yubikey_age.py` adds a classical hardware recipient to existing documents. It refuses to add one to a hybrid document, so step 5 cannot be undone by a later hardware enrollment. A post-quantum hardware recipient is not in this change.
 
 ## Migration Plan
 

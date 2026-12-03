@@ -165,6 +165,22 @@ def test_a_new_molecule_or_example_file_is_scanned(tmp_path: Path, path: str) ->
 
 
 @pytest.mark.usefixtures("isolated_synthetic_git_config")
+def test_gitleaks_history_detects_committed_hybrid_age_identity(tmp_path: Path) -> None:
+    repo = _temporary_repo(tmp_path)
+    subprocess.run(["age-keygen", "-pq", "-o", str(tmp_path / "identity.txt")], check=True, capture_output=True)
+    # Only the secret line: the public key comment would trip the unrelated generic-api-key rule.
+    secret = next(line for line in (tmp_path / "identity.txt").read_text().splitlines() if line.startswith("AGE-"))
+    (repo / "identity.txt").write_text(secret + "\n")
+    _git(repo, "add", "identity.txt")
+    _git(repo, "commit", "-qm", "add identity")
+
+    result = _gitleaks(repo)
+
+    assert result.returncode == 1
+    assert secret not in result.stdout + result.stderr
+
+
+@pytest.mark.usefixtures("isolated_synthetic_git_config")
 def test_gitleaks_history_detects_committed_secret(tmp_path: Path) -> None:
     repo = _temporary_repo(tmp_path)
     secret = "A" * 32

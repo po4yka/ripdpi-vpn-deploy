@@ -6,6 +6,7 @@ import io
 import json
 import ipaddress
 import os
+import shutil
 import signal
 import stat
 import subprocess
@@ -116,6 +117,36 @@ def test_first_check_defers_only_exact_planned_units(tmp_path, check, service, t
                             env={**os.environ, 'ANSIBLE_CONFIG': str(ROOT / 'ansible/ansible.cfg')})
     assert (result.returncode == 0) is (accepted if check else True), result.stdout + result.stderr
     assert (len(trace.read_text().splitlines()) if trace.exists() else 0) == (actions if check else 2)
+
+
+@pytest.mark.parametrize('kind,host_age,accepted', [
+    ('classical', 'old', True), ('hybrid', 'current', True), ('hybrid', 'old', False),
+])
+def test_hybrid_backup_recipient_requires_a_host_age_that_encrypts_to_it(tmp_path, kind, host_age, accepted):
+    identity = tmp_path / 'identity'
+    subprocess.run(['age-keygen', *(['-pq'] if kind == 'hybrid' else []), '-o', str(identity)], check=True, capture_output=True)
+    recipient = subprocess.check_output(['age-keygen', '-y', str(identity)], text=True).strip()
+    binary = tmp_path / 'age'
+    if host_age == 'old':
+        # age before 1.3.0 reads age1pq1 as a plugin recipient and fails.
+        binary.write_text('#!/bin/sh\necho "age-plugin-pq not found" >&2\nexit 1\n')
+        binary.chmod(0o755)
+    else:
+        binary.symlink_to(shutil.which('age'))
+    tasks = yaml.safe_load((ROLE / 'tasks/main.yml').read_text())
+    enabled = next(task['block'] for task in tasks if task['name'] == 'Converge the admitted independent observer')
+    selected = [task.copy() for task in enabled if task['name'] == 'Require the host age to encrypt to a hybrid backup recipient']
+    assert len(selected) == 1
+    selected[0]['ansible.builtin.command'] = {**selected[0]['ansible.builtin.command'],
+                                              'argv': [str(binary), *selected[0]['ansible.builtin.command']['argv'][1:]]}
+    play = [{'hosts': 'localhost', 'connection': 'local', 'gather_facts': False, 'become': False,
+             'vars': {'ansible_python_interpreter': sys.executable,
+                      'observability_kuma_secrets': {'backup': {'age_recipient': recipient}}},
+             'tasks': selected}]
+    path = tmp_path / 'age-check.yml';path.write_text(yaml.safe_dump(play))
+    result = subprocess.run(['ansible-playbook', '-i', 'localhost,', str(path)], capture_output=True, text=True, timeout=60,
+                            env={**os.environ, 'ANSIBLE_CONFIG': str(ROOT / 'ansible/ansible.cfg')})
+    assert (result.returncode == 0) is accepted, result.stdout + result.stderr
 
 
 @pytest.fixture

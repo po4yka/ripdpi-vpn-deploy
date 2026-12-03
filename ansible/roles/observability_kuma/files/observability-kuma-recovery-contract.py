@@ -16,7 +16,8 @@ def validate(config):
         raise ValueError('recovery-contract')
     recipients = config['operator_recipients']
     if (not isinstance(recipients, list) or not 1 <= len(recipients) <= 10
-            or any(not isinstance(value, str) or not re.fullmatch('age1[0-9a-z]{58}', value)
+            or any(not isinstance(value, str)
+                   or not re.fullmatch('age1(?:pq1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{1952}|[0-9a-z]{58})', value)
                    for value in [config['recipient'], *recipients])
             or len(set(recipients)) != len(recipients) or config['recipient'] in recipients):
         raise ValueError('independent-kuma-recipient-required')

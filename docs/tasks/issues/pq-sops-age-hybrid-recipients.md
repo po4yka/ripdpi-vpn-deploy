@@ -2,11 +2,11 @@
 id: SCT-1796295524389433
 title: Move SOPS and age recipients to hybrid ML-KEM-768 with X25519
 kind: feature
-status: backlog
+status: doing
 area: secrets
 priority: high
 risk: high
-owner: unassigned
+owner: po4yka
 parent: null
 blocked_by: []
 spec_mode: required

@@ -124,7 +124,11 @@ def age_recipients(value):
     if not isinstance(recipients, list) or not recipients or not all(
             isinstance(item, str) and re.fullmatch(r'age1[a-z0-9]+', item.strip()) for item in recipients):
         raise ValueError('age-only-recipient-policy-required')
-    return [item.strip() for item in recipients]
+    recipients = [item.strip() for item in recipients]
+    # A classical recipient beside a hybrid one keeps the document decryptable by a classical key.
+    if len({item.startswith('age1pq1') for item in recipients}) > 1:
+        raise ValueError('mixed-hybrid-and-classical-recipients')
+    return recipients
 
 
 def admit_rule(rule):
@@ -145,7 +149,7 @@ def additive_rule(encrypted, recipient):
     if not isinstance(entries, list) or not entries or not all(isinstance(item, dict) for item in entries):
         raise ValueError('age-only-document-required')
     recipients = age_recipients([item.get('recipient') for item in entries])
-    rule = {'age': list(dict.fromkeys([*recipients, recipient]))}
+    rule = {'age': age_recipients(list(dict.fromkeys([*recipients, recipient])))}
     for key in ('unencrypted_suffix', 'encrypted_suffix', 'unencrypted_regex',
                 'encrypted_regex', 'unencrypted_comment_regex', 'encrypted_comment_regex',
                 'mac_only_encrypted'):

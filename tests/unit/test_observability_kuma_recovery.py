@@ -260,6 +260,25 @@ def test_controller_admits_only_independent_identity_and_confirmed_narrow_grant(
     assert remote == []
 
 
+HYBRID = 'age1pq1' + 'q' * 1952
+
+
+@pytest.mark.parametrize('recipient,operators,accepted', [
+    (HYBRID, ['age1' + 'p' * 58], True),
+    (HYBRID[:-1], ['age1' + 'p' * 58], False),
+    ('age1pq1' + 'b' * 1952, ['age1' + 'p' * 58], False),
+], ids=['hybrid', 'truncated', 'not-bech32'])
+def test_recovery_contract_admits_only_well_formed_hybrid_recipients(recovery, recipient, operators, accepted):
+    _, config, _, _ = recovery
+    contract = runpy.run_path(str(ROLE / 'files/observability-kuma-recovery-contract.py'))
+    value = {**config, 'recipient': recipient, 'operator_recipients': operators}
+    if accepted:
+        assert contract['validate'](value) == value
+    else:
+        with pytest.raises(ValueError, match='independent-kuma-recipient-required'):
+            contract['validate'](value)
+
+
 def test_controller_admission_precedes_host_mutation_and_hides_credentials():
     import yaml
     tasks = yaml.safe_load((ROLE / 'tasks/main.yml').read_text())

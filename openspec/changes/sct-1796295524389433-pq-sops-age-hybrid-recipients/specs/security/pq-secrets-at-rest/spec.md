@@ -24,8 +24,8 @@ Every repository validator of an age recipient MUST accept a well-formed `age1pq
 
 #### Scenario: truncated hybrid recipient
 
-- **WHEN** a validator receives an `age1pq1` recipient with a wrong length or checksum
-- **THEN** it refuses the recipient
+- **WHEN** a validator receives an `age1pq1` recipient with a wrong length or a character outside the Bech32 set
+- **THEN** it refuses the recipient, and age refuses a wrong checksum before the recipient is used
 
 ### Requirement: REQ-PQ-AGE-NO-MIX — No mixed recipient lists
 

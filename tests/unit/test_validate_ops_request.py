@@ -12,6 +12,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/validate-ops-request.py"
 RECIPIENT = "age1" + "qpzry9x8gf2tvdw0s3jn54khce6mua7l" * 2
 RECIPIENT = RECIPIENT[:62]
+# A hybrid ML-KEM-768 with X25519 recipient has the same shape: 1952 Bech32 characters after age1pq1.
+HYBRID_RECIPIENT = "age1pq1" + "qpzry9x8gf2tvdw0s3jn54khce6mua7l" * 61
 
 
 def git(repository: Path, *args: str) -> str:
@@ -48,6 +50,8 @@ VALID = {
     "deploy-two.yaml": "schema_version: 1\nrequest_id: deploy-two\noperation: deploy\ntargets: [node-a, node-c]\nreason: roll out the pinned release\n",
     "issue-phone.yaml": ("schema_version: 1\nrequest_id: issue-phone\noperation: issue-device\ntargets: [node-a]\n"
                          f"parameters:\n  device: phone-1\n  recipient: {RECIPIENT}\n"),
+    "issue-hybrid.yaml": ("schema_version: 1\nrequest_id: issue-hybrid\noperation: issue-device\ntargets: [node-a]\n"
+                          f"parameters:\n  device: phone-1\n  recipient: {HYBRID_RECIPIENT}\n"),
     "policy-only.yaml": "schema_version: 1\nrequest_id: policy-only\noperation: tailnet-policy\ntargets: []\n",
     "config-only.yaml": "schema_version: 1\nrequest_id: config-only\noperation: none\ntargets: []\n",
 }
@@ -73,6 +77,8 @@ BASE = "schema_version: 1\nrequest_id: bad-one\n"
     ("operation: none\ntargets: [node-a]\n", "none takes no targets"),
     ("operation: issue-device\ntargets: [node-a]\nparameters:\n  device: phone-1\n", "parameters.recipient is missing or malformed"),
     ("operation: issue-device\ntargets: [node-a]\nparameters:\n  device: phone-1\n  recipient: age1short\n",
+     "parameters.recipient is missing or malformed"),
+    (f"operation: issue-device\ntargets: [node-a]\nparameters:\n  device: phone-1\n  recipient: {HYBRID_RECIPIENT[:-1]}\n",
      "parameters.recipient is missing or malformed"),
     ("operation: deploy\ntargets: [node-a]\nparameters:\n  tags: all\n", "parameters.tags is not accepted by deploy"),
     ("operation: none\ntargets: []\nreason: '{{ lookup(\"env\", \"HOME\") }}'\n", "request.reason contains template or shell syntax"),

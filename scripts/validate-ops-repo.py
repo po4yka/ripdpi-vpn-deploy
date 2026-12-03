@@ -54,12 +54,21 @@ def policy_recipients(root: Path) -> tuple[set[str], list[str]]:
     except (yaml.YAMLError, UnicodeDecodeError, AttributeError):
         return set(), ["config/.sops.yaml: not a SOPS policy mapping"]
     recipients: set[str] = set()
-    for rule in rules if isinstance(rules, list) else [None]:
+    findings: list[str] = []
+    for index, rule in enumerate(rules if isinstance(rules, list) else [None]):
         if not isinstance(rule, dict) or "key_groups" in rule:
             return set(), ["config/.sops.yaml: rules must be mappings with an age recipient list"]
         keys = rule.get("age", "")
-        recipients |= {key.strip() for key in (keys if isinstance(keys, list) else str(keys).split(",")) if key.strip()}
-    return recipients, []
+        keys = {key.strip() for key in (keys if isinstance(keys, list) else str(keys).split(",")) if key.strip()}
+        if mixed(keys):
+            findings.append(f"config/.sops.yaml: rule {index} mixes hybrid and classical age recipients")
+        recipients |= keys
+    return recipients, findings
+
+
+def mixed(recipients) -> bool:
+    # A classical recipient beside a hybrid one keeps every document decryptable by the classical identity.
+    return len({str(key).startswith("age1pq1") for key in recipients}) > 1
 
 
 def load(path: Path):
@@ -94,6 +103,8 @@ def check_structured(path: Path, relative: str, recipients: set[str]) -> list[st
     entries = metadata.get("age") if isinstance(metadata, dict) else None
     if not isinstance(entries, list) or not entries or not all(isinstance(entry, dict) for entry in entries):
         return [f"{relative}: SOPS document without age metadata"]
+    if mixed(entry.get("recipient") for entry in entries):
+        return [f"{relative}: SOPS document mixes hybrid and classical age recipients"]
     if not {entry.get("recipient") for entry in entries} <= recipients:
         return [f"{relative}: encrypted to a recipient outside config/.sops.yaml"]
     body = {key: value for key, value in document.items() if key != "sops"}

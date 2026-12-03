@@ -118,6 +118,15 @@ def test_pki_preparation_rejects_unscoped_authority(module, fault):
         module.validate_config(config)
 
 
+def test_pki_preparation_accepts_only_a_whole_hybrid_recipient(module):
+    config = configuration()
+    config["recipient"] = "age1pq1" + "q" * 1952
+    assert module.validate_config(config)["recipient"] == config["recipient"]
+    config["recipient"] = "age1pq1" + "q" * 1951
+    with pytest.raises(ValueError, match="recipient"):
+        module.validate_config(config)
+
+
 def test_real_sops_round_trip_no_clobber_and_no_plaintext_output(module, tmp_path):
     directory = tmp_path.resolve()
     directory.chmod(0o700)
