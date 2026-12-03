@@ -108,3 +108,20 @@ def test_unusable_template_or_state_refuses_before_writing_inputs(intent, tmp_pa
     with pytest.raises(ops_deploy_promotion.InputError):
         run(tmp_path, document, monkeypatch, states=states)
     assert not (tmp_path / "out/promotion-configs.json").exists()
+
+
+def test_malformed_template_names_its_file_without_a_traceback(tmp_path, capsys, monkeypatch):
+    ops = tmp_path / "ops"
+    (ops / "config/deploy/node-a").mkdir(parents=True)
+    (ops / "config/deploy/node-a/promotion.json").write_text(json.dumps({"provisioning": {
+        "schema_version": 1, "cleanup_manifest": None,
+        "target": {"provider": "upcloud", "environment": "p0-node", "inventory_alias": "node-a", "server_id": "s"},
+        "sentinel": {"provider": "vultr", "environment": "p2-node", "inventory_alias": "node-c", "server_id": "s"}},
+        "intent": {"cohort": "p0-minimal"}}))
+    (tmp_path / "out").mkdir()
+    argv = ["--root", str(ops), "--out", str(tmp_path / "out"), "--secrets", "/absent", "--sops-file", "/s",
+            "--age-key-file", "/k", "--identity", "/i", "--known-hosts", "/h", "--digest", DIGEST,
+            "--revision", "a" * 40, "--inventory", "/absent", "node-a"]
+    monkeypatch.setattr(tofu_state, "pull", lambda provider, environment: b"{}")
+    assert ops_deploy_promotion.main(argv) == 1
+    assert capsys.readouterr().err.strip() == "ops_deploy_promotion: config/deploy/node-a/promotion.json: malformed template"

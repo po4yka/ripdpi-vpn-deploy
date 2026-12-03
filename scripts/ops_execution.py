@@ -3,7 +3,7 @@
 
 Usage:
   ops_execution.py pending --root OPS
-  ops_execution.py claim   --root OPS --request ID --run RUN
+  ops_execution.py claim   --root OPS --request ID --run RUN [--preview-run PREVIEW_RUN]
   ops_execution.py previewed --root OPS --request ID --repository OWNER/REPO
   ops_execution.py record  --root OPS --request ID --run RUN --outcome success|failure
                            --environment ENV --run-url URL [--approver LOGIN]
@@ -150,7 +150,7 @@ def pending(root: str) -> list[dict]:
     return result
 
 
-def claim(root: str, request_id: str, run: str) -> dict:
+def claim(root: str, request_id: str, run: str, preview_run: str | None = None) -> dict:
     if not RUN_ID.fullmatch(run):
         raise Refusal("invalid-run-id")
     wanted = request(root, request_id)
@@ -164,7 +164,9 @@ def claim(root: str, request_id: str, run: str) -> dict:
         if wanted["operation"] not in READ_ONLY:
             # A mutation that stopped or failed after its claim may have acted: reconcile its durable result first.
             raise Refusal("mutation-needs-reconciliation")
-    claimed = {**wanted, "phase": "running", "outcome": None, "run": run, "claimed_at": now(),
+    if preview_run is not None and not RUN_ID.fullmatch(preview_run):
+        raise Refusal("invalid-preview-run")
+    claimed = {**wanted, "phase": "running", "outcome": None, "run": run, "claimed_at": now(), "preview_run": preview_run,
                "attempts": (state or {}).get("attempts", 0) + 1, "ops_commit": git(root, "rev-parse", "HEAD")}
     write(root, base, {f"state/{request_id}.json": claimed}, f"claim {request_id} for run {run}")
     return {"decision": "run", **wanted}
@@ -179,8 +181,10 @@ def record(root: str, request_id: str, run: str, outcome: str, environment: str,
     wanted = request(root, request_id)
     base = tip(root)
     state = read_state(root, base, request_id)
-    # A re-run of the same workflow run may replace that run's recorded failure; nothing replaces a success.
-    rerun = state is not None and state.get("phase") == "done" and state.get("outcome") == "failure"
+    # A re-run of the same workflow run may replace a read-only request's recorded failure; nothing
+    # replaces a success, and a mutation's failure stays until it is reconciled.
+    rerun = (state is not None and state.get("phase") == "done" and state.get("outcome") == "failure"
+             and state.get("operation") in READ_ONLY)
     if not state or state.get("run") != run or not (state.get("phase") == "running" or rerun):
         raise Refusal("no-matching-claim")
     if state["request_sha256"] != wanted["request_sha256"]:
@@ -191,7 +195,7 @@ def record(root: str, request_id: str, run: str, outcome: str, environment: str,
         raise Refusal("missing-public-revision")
     receipt = {**wanted, "run": run, "run_url": run_url, "environment": environment, "approver": approver,
                "ops_commit": git(root, "rev-parse", "HEAD"), "public_sha": public.group(1),
-               "outcome": outcome, "recorded_at": now()}
+               "preview_run": state.get("preview_run"), "outcome": outcome, "recorded_at": now()}
     finished = {**state, "phase": "done", "outcome": outcome, "finished_at": receipt["recorded_at"]}
     write(root, base, {f"state/{request_id}.json": finished, f"receipts/{request_id}/{run}.json": receipt},
           f"record {outcome} for {request_id} run {run}")
@@ -212,28 +216,37 @@ def github(path: str) -> object:
 def previewed(root: str, request_id: str, repository: str) -> dict:
     """Prove that a merged mutation acts on the inputs its pull-request preview dry-ran.
 
-    The preview dry-runs the base configuration of the pull request. The merged tree must
-    equal that base outside requests/, and that preview run must have dry-run every target.
+    The preview dry-runs the pull request's base configuration and names that base in each
+    dry-run job ("dry-run (<target> @ <sha>)"). The latest preview of the pull request head must
+    have dry-run every target on one base, and the merged tree must equal that base outside
+    requests/; a config change merged after the preview therefore refuses the deploy.
     """
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
         raise Refusal("invalid-repository")
     wanted = request(root, request_id)
-    added = git(root, "log", "--diff-filter=A", "--format=%H", "-1", "HEAD", "--", f"requests/{request_id}.yaml")
+    added = git(root, "log", "--format=%H", "-1", "HEAD", "--", f"requests/{request_id}.yaml")
     pulls = [pull for pull in github(f"repos/{repository}/commits/{added}/pulls")
              if isinstance(pull, dict) and pull.get("merged_at")] if added else []
     if len(pulls) != 1:
         raise Refusal("no-merged-pull-request")
-    base, head = pulls[0]["base"]["sha"], pulls[0]["head"]["sha"]
+    head = pulls[0]["head"]["sha"]
+    runs = [run for run in github(f"repos/{repository}/actions/runs?head_sha={head}&event=pull_request_target"
+                                  "&per_page=100")["workflow_runs"] if run.get("name") == "pr-preview"]
+    if not runs or runs[0].get("conclusion") != "success":
+        raise Refusal("no-successful-preview")
+    bases = set()
+    for job in github(f"repos/{repository}/actions/runs/{runs[0]['id']}/jobs?per_page=100")["jobs"]:
+        match = re.fullmatch(r"dry-run \((\S+) @ ([0-9a-f]{40})\)", str(job.get("name", "")))
+        if match and match.group(1) in wanted["targets"] and job.get("conclusion") == "success":
+            bases.add((match.group(1), match.group(2)))
+    if {target for target, _ in bases} != set(wanted["targets"]) or len({base for _, base in bases}) != 1:
+        raise Refusal("target-not-previewed")
+    base = next(iter(bases))[1]
+    if subprocess.run(["git", "-C", root, "merge-base", "--is-ancestor", base, "HEAD"], capture_output=True).returncode:
+        raise Refusal("preview-base-not-merged")
     changed = [path for path in git(root, "diff", "--name-only", base, "HEAD").splitlines() if not path.startswith("requests/")]
     if changed:
         raise Refusal("inputs-changed-since-preview")
-    runs = [run for run in github(f"repos/{repository}/actions/runs?head_sha={head}&event=pull_request_target")["workflow_runs"]
-            if run.get("name") == "pr-preview"]
-    if not runs or runs[0].get("conclusion") != "success":
-        raise Refusal("no-successful-preview")
-    jobs = {job["name"]: job.get("conclusion") for job in github(f"repos/{repository}/actions/runs/{runs[0]['id']}/jobs")["jobs"]}
-    if any(jobs.get(f"dry-run ({target})") != "success" for target in wanted["targets"]):
-        raise Refusal("target-not-previewed")
     return {**wanted, "preview_run": runs[0]["id"], "preview_base": base}
 
 
@@ -241,6 +254,7 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("command", choices=("pending", "claim", "record", "previewed"))
     parser.add_argument("--repository")
+    parser.add_argument("--preview-run")
     parser.add_argument("--root", required=True)
     parser.add_argument("--request")
     parser.add_argument("--run")
@@ -253,7 +267,7 @@ def main(argv: list[str]) -> int:
         if args.command == "pending":
             result: object = pending(args.root)
         elif args.command == "claim":
-            result = claim(args.root, args.request or "", args.run or "")
+            result = claim(args.root, args.request or "", args.run or "", args.preview_run)
         elif args.command == "previewed":
             result = previewed(args.root, args.request or "", args.repository or "")
         else:

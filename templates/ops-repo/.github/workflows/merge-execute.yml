@@ -102,13 +102,14 @@ jobs:
                   lines.append(f"- {request_id}: {operation} has no merge execution yet; left unclaimed")
                   continue
               try:
-                  unpreviewed = None
+                  unpreviewed, preview = None, []
                   if operation == "deploy":
                       try:
-                          call("previewed", "--request", request_id, "--repository", os.environ["REPOSITORY"])
+                          proof = call("previewed", "--request", request_id, "--repository", os.environ["REPOSITORY"])
+                          preview = ["--preview-run", str(proof["preview_run"])]
                       except Refused as refusal:
                           unpreviewed = str(refusal)
-                  if call("claim", "--request", request_id, "--run", os.environ["RUN_ID"])["decision"] == "skip":
+                  if call("claim", "--request", request_id, "--run", os.environ["RUN_ID"], *preview)["decision"] == "skip":
                       lines.append(f"- {request_id}: already succeeded; skipped")
                       continue
                   if operation == "none":
@@ -230,6 +231,9 @@ jobs:
           authkey: ${{ secrets.TS_AUTHKEY }}
           tags: tag:ci-deploy
           version: "1.104.4"
+      - name: Refuse a repeated deploy attempt
+        # A re-run may follow a deploy that already changed hosts; reconcile it and merge a new request.
+        run: test "$GITHUB_RUN_ATTEMPT" = 1 || { echo "a deploy runs once per workflow run"; exit 1; }
       - name: Dry-run, then deploy the merged configuration
         env:
           TARGET: ${{ matrix.item.target }}
