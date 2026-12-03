@@ -81,6 +81,8 @@ fi
 "$python" public/scripts/install-liveness-engines.py "$work/bin"
 export PATH="$work/bin:$PATH" TF_BACKEND_ROOT="$GITHUB_WORKSPACE/ops/config/backend"
 printf '%s\n' "$SOPS_AGE_KEY" > "$work/age.key"
+# The promotion preflight reads its inputs only as private mode-0600 files; a checkout writes 0644.
+install -m 600 "ops/config/$environment.secrets.sops.yaml" "$work/secrets.sops.yaml"
 mkdir -m 700 "$work/promotion"
 template="ops/config/deploy/$target/promotion.json"
 for row in target sentinel; do
@@ -93,7 +95,7 @@ done
 digest="$(cd public && scripts/deploy-source-identity.sh --digest)"
 revision="$(git -C public rev-parse HEAD)"
 written="$(PYTHONPATH=public/scripts "$python" public/scripts/ops_deploy_promotion.py --root ops --out "$work/promotion" \
-  --secrets "$plain" --sops-file "$GITHUB_WORKSPACE/ops/config/$environment.secrets.sops.yaml" \
+  --secrets "$plain" --sops-file "$work/secrets.sops.yaml" \
   --age-key-file "$work/age.key" --identity "$work/ci-ssh-key" --known-hosts "$GITHUB_WORKSPACE/ops/config/known_hosts" \
   --inventory "$work/inventory.ini" --digest "$digest" --revision "$revision" "$target")"
 read -r promotion_file sinks_file ssh_config < <(printf '%s' "$written" | "$python" -c \
