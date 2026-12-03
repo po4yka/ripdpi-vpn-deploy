@@ -294,6 +294,7 @@ def test_check_certs_resolves_exact_inventory_profiles_without_cohort_flags(
     for name in ("check-certs.sh", "deploy-controller.py", "deployment_silence.py", "public_site_inputs.py", "fleet_inspection.py", "bootstrap_readiness.py",
                  "sshd_bundle_source.py", "sshd_contexts.py", "sshd_transaction_limits.py", "transport_semantics.py"):
         shutil.copy2(ROOT / "scripts" / name, scripts / name)
+    shutil.copytree(ROOT / "scripts" / "opslib", scripts / "opslib")
     group_vars = repo / "ansible/group_vars"
     group_vars.mkdir(parents=True)
     for name, value in {

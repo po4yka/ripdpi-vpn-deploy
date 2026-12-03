@@ -11,6 +11,7 @@ import re
 import tempfile
 
 import fleet_inspection
+from opslib.safe_io import unique_object
 from sshd_bundle_source import bundle_manifest
 from sshd_contexts import bind_contexts
 
@@ -33,18 +34,9 @@ def _module(name):
     return module
 
 
-def _unique(pairs):
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError("duplicate-key")
-        result[key] = value
-    return result
-
-
 def _document(raw):
     try:
-        value = json.loads(raw, object_pairs_hook=_unique)
+        value = json.loads(raw, object_pairs_hook=unique_object)
         if (not isinstance(value, dict) or set(value) != FIELDS
                 or type(value["schema_version"]) is not int or value["schema_version"] != 3
                 or value["inventory_section"] not in {"vpn", "observability-kuma", "egress", "payload-origin"}
@@ -68,7 +60,7 @@ def _document(raw):
 
 def _contexts(raw, alias):
     try:
-        value = json.loads(raw, object_pairs_hook=_unique)
+        value = json.loads(raw, object_pairs_hook=unique_object)
         if not isinstance(value, dict) or set(value) != {alias}:
             raise ValueError
         return value[alias]

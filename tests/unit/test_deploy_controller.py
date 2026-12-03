@@ -53,6 +53,7 @@ def workspace(tmp_path):
             target = root / "scripts" / name
             target.parent.mkdir(exist_ok=True)
             shutil.copy2(source, target)
+    shutil.copytree(ROOT / "scripts" / "opslib", root / "scripts" / "opslib")
     for name in ("sshd_migrate.py", "sshd_transaction.py", "sshd_ownership.py"):
         source = ROOT / "ansible/roles/baseline/files" / name
         target = root / "ansible/roles/baseline/files" / name

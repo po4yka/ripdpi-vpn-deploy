@@ -23,6 +23,7 @@ import yaml
 
 import deployment_silence
 import fleet_inspection
+from opslib.safe_io import unique_object
 from public_site_inputs import SiteInputError, read_site
 from bootstrap_readiness import (CommandTimeout, ReadinessError, SshTransportError,
                                  cancellation, run_command, wait_for_bootstrap)
@@ -75,15 +76,6 @@ def approved_inputs():
         yield
     finally:
         APPROVED_INPUTS.reset(token)
-
-
-def unique_object(pairs):
-    value = {}
-    for key, item in pairs:
-        if key in value:
-            raise ValueError("duplicate-key")
-        value[key] = item
-    return value
 
 
 # Ansible's add_all_plugin_dirs scans these subdirs independently of configured
