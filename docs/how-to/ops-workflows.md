@@ -59,3 +59,19 @@ For a `preview` verdict with `plan`, `apply`, `destroy` or `dns` requests, one j
 A `dry-run` or `deploy` request gets a dry-run preview of the base configuration in `deploy-check`, one job per target and one target at a time. The job joins the Tailnet as `tag:ci-deploy`, reaches node public SSH through the egress node's `/32` routes and management SSH through the Tailnet range that `firewall_tailnet_ssh_admit_range` admits, writes `CI_SSH_PRIVATE_KEY` to a runner-private file in place of the inventory's operator key path, and materializes the node's `config/deploy/<alias>/` inputs with `scripts/ops_deploy_inputs.py` ([layout](../reference/ops-repository.md#layout)). It runs `make decrypt`, `make dry-run` and `make clean`, and the summary shows only the play recap and the names of the changed and failed tasks. `verify` and `acceptance` get no credentialed preview yet; the summary says so, and the merge run validates those requests.
 
 `pull_request_target` is a trigger zizmor reports as dangerous. The workflow keeps it because the request path needs a preview with credentials: it never runs pull request code, checks the head out only as data, and loads no secret before both validators pass.
+
+## Claim and record a merged request
+
+A merged request runs once. `scripts/ops_execution.py` keeps the execution state on the ops repository branch `ops-receipts`: `state/<request-id>.json` holds the claim (request digest, operation, targets, run, phase, outcome) and `receipts/<request-id>/<run>.json` one receipt per run (request ID, operation, targets, public revision from `upstream.lock`, ops commit, environment, approver, run URL, outcome). Every write is one commit on top of the branch tip that it read, pushed without force, so a concurrent writer is refused instead of overwriting a record.
+
+```bash
+python3 scripts/ops_execution.py pending --root <ops checkout>
+python3 scripts/ops_execution.py claim --root <ops checkout> --request <id> --run <run id>
+python3 scripts/ops_execution.py record --root <ops checkout> --request <id> --run <run id> --outcome success --environment deploy-check --run-url <run URL> --approver <login>
+```
+
+- `pending` lists the merged requests without a `success` or `skipped` outcome.
+- `claim` returns `skip` for a request that already succeeded. It refuses a request ID whose merged file differs from the claimed digest, and a mutation whose earlier claim stopped before its record: reconcile that durable result before a new run. A read-only operation (`plan`, `dry-run`, `verify`, `acceptance`, `none`) may be claimed again.
+- `record` accepts only the run that holds the claim and only an `https://github.com/` run URL without credentials or a query.
+
+Only the executor writes `ops-receipts`: a deploy key with write access, held as an environment secret that only `main` can use and listed as the only bypass of the branch ruleset, which blocks other pushes, force pushes and deletion.
