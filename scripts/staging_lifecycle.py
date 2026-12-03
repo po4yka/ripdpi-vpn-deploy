@@ -17,13 +17,14 @@ import hashlib
 import inspect
 import json
 import os
-import secrets
 import stat
 import subprocess
 import sys
 import threading
 from pathlib import Path
 from typing import Any, Callable, Iterator
+
+from opslib import safe_io
 
 MAX_BYTES = 4 * 1024 * 1024
 _LOCAL = threading.local()
@@ -118,40 +119,10 @@ def _present(path: Path) -> bool:
 def _atomic(parent: int, name: str, raw: bytes, *, replace: bool) -> tuple[int, int]:
     if len(raw) > MAX_BYTES:
         raise GuardError("lifecycle journal exceeds size limit")
-    temporary = ".staging-" + secrets.token_hex(16)
-    fd = os.open(
-        temporary,
-        os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-        0o600,
-        dir_fd=parent,
+    info = safe_io.write_private(
+        name, raw, publish="replace" if replace else "no-replace", dir_fd=parent
     )
-    try:
-        os.fchmod(fd, 0o600)
-        view = memoryview(raw)
-        while view:
-            written = os.write(fd, view)
-            if written <= 0:
-                raise GuardError("lifecycle artifact write failed")
-            view = view[written:]
-        os.fsync(fd)
-        info = os.fstat(fd)
-        if replace:
-            os.replace(temporary, name, src_dir_fd=parent, dst_dir_fd=parent)
-        else:
-            os.link(
-                temporary,
-                name,
-                src_dir_fd=parent,
-                dst_dir_fd=parent,
-                follow_symlinks=False,
-            )
-        os.fsync(parent)
-        return info.st_dev, info.st_ino
-    finally:
-        os.close(fd)
-        with contextlib.suppress(FileNotFoundError):
-            os.unlink(temporary, dir_fd=parent)
-        os.fsync(parent)
+    return info.st_dev, info.st_ino
 
 
 def _registry() -> Path:

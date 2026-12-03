@@ -355,8 +355,19 @@ file of another open change waits for that change to merge.
 6. **Staging guards and lifecycle primitives.** `staging-cleanup-guard.py`,
    `vultr-staging-cleanup-guard.py`, `staging_lifecycle.py`,
    `prepare-observability-staging.py`, `retire-unbound-staging-client.py` and
-   their tests. Only the write and read primitives change; the two state
-   machines stay separate. `_rewrite_private_inode` stays.
+   their tests. Only the write primitives change; the two state machines stay
+   separate. `safe_io` has no file-read primitive, so the reads stay, and
+   their JSON parsing moves in step 7. Create-new writers use
+   `create_private`; `staging_lifecycle._atomic` and the materialized output
+   use `write_private`, and the output keeps its existing-target check. Three
+   writers stay: `_rewrite_private_inode` (the journal binds the inode),
+   `_publish_transition_journal` (crash recovery reads its fixed `.pending`
+   name), and `_atomic_replace` in the retirement client (it checks the
+   expected content again between the write and the rename). A failed
+   create-new write now removes the file only while the name still holds it
+   and keeps the original error; before, the guards moved it to a tombstone
+   name and reported a cleanup failure. A file left behind still makes the
+   next create fail closed.
 7. **Duplicate-key guards in operator code**, in batches of at most six files
    by subsystem, each with its tests.
 8. **No-redirect handlers.** Move `authenticated_http.py` into `opslib`

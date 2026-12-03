@@ -467,6 +467,22 @@ def test_materialize_validates_decrypted_fragment_and_writes_atomically_private(
     assert stat.S_IMODE(output.stat().st_mode) == 0o600
 
 
+def test_failed_private_write_leaves_no_partial_output(
+    inputs, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    module = _load(SCRIPT, "observability_preparer_failed_write")
+    root = inputs["root"]
+    root.mkdir(mode=0o700)
+
+    def fail_fsync(_fd: int) -> None:
+        raise OSError("injected fsync failure")
+
+    monkeypatch.setattr(module.os, "fsync", fail_fsync)
+    with pytest.raises(OSError, match="injected fsync failure"):
+        module._write_private(root / "identity.txt", b"AGE-SECRET-KEY-fixture\n")
+    assert list(root.iterdir()) == []
+
+
 def test_materialize_refuses_root_substitution_before_plaintext_write(
     inputs, monkeypatch: pytest.MonkeyPatch
 ) -> None:
