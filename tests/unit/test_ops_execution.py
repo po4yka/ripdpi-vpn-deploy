@@ -165,7 +165,13 @@ def fake_gh(tmp_path: Path, monkeypatch, responses: dict) -> None:
     (tmp_path / "gh.json").write_text(json.dumps(responses))
     (bin_dir / "gh").write_text(f"#!{sys.executable}\nimport json, sys\n"
                                 f"answers = json.load(open({str(tmp_path / 'gh.json')!r}))\n"
-                                "path = sys.argv[2]\nif path not in answers: sys.exit(1)\nprint(json.dumps(answers[path]))\n")
+                                "path = sys.argv[2]\nif path not in answers: sys.exit(1)\nanswer = answers[path]\n"
+                                "if isinstance(answer, dict) and 'sequence' in answer:\n"
+                                f"    count = __import__('pathlib').Path({str(tmp_path / 'gh.count')!r})\n"
+                                "    seen = int(count.read_text()) if count.exists() else 0\n"
+                                "    count.write_text(str(seen + 1))\n"
+                                "    answer = answer['sequence'][min(seen, len(answer['sequence']) - 1)]\n"
+                                "print(json.dumps(answer))\n")
     (bin_dir / "gh").chmod(0o755)
     monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
 
@@ -176,7 +182,7 @@ def preview_answers(ops: Path, base: str, *, conclusion="success", jobs=None) ->
     return {f"repos/example/ops/commits/{added}/pulls": [{"merged_at": "2026-12-03T00:00:00Z",
                                                          "base": {"sha": "f" * 40}, "head": {"sha": head}}],
             f"repos/example/ops/actions/runs?head_sha={head}&event=pull_request_target&per_page=100":
-                {"workflow_runs": [{"id": 9, "name": "pr-preview", "conclusion": conclusion}]},
+                {"workflow_runs": [{"id": 9, "name": "pr-preview", "status": "completed", "conclusion": conclusion}]},
             "repos/example/ops/actions/runs/9/jobs?per_page=100":
                 {"jobs": jobs if jobs is not None else [{"name": f"dry-run (node-a @ {base})", "conclusion": "success"}]}}
 
@@ -227,3 +233,19 @@ def test_mutation_failure_is_never_replaced_and_receipt_names_its_preview(ops):
     assert receipt["preview_run"] == "9"
     # "Re-run failed jobs" keeps the run ID, but a mutation's failure stays until it is reconciled.
     assert "no-matching-claim" in record(ops, "deploy-node-a", "91", "success").stderr
+
+
+@pytest.mark.parametrize(("wait", "refusal"), [("0", "preview-still-running"), ("5", None)])
+def test_a_merge_during_its_preview_waits_for_that_preview(ops, tmp_path, monkeypatch, wait, refusal):
+    previewed_base = git(ops, "rev-parse", "HEAD~1")
+    answers = preview_answers(ops, previewed_base)
+    runs = next(path for path in answers if "head_sha=" in path)
+    finished = answers[runs]["workflow_runs"][0]
+    answers[runs] = {"sequence": [{"workflow_runs": [{**finished, "status": "in_progress", "conclusion": None}]},
+                                  {"workflow_runs": [{**finished, "status": "completed"}]}]}
+    fake_gh(tmp_path, monkeypatch, answers)
+    result = run(ops, "previewed", "--request", "deploy-node-a", "--repository", "example/ops", "--wait", wait)
+    if refusal:
+        assert result.returncode == 1 and refusal in result.stderr
+    else:
+        assert result.returncode == 0, result.stderr
