@@ -546,11 +546,14 @@ top-level libraries stay where they are; a move would change many files for no
 behaviour gain.
 
 Files that Ansible copies to a node or runs there with `ansible.builtin.script`
-(for example `backup-configure.py`), and every program under
-`ansible/roles/*/files/`, must not import `opslib`: Ansible sends them alone,
-and node programs run with `python3 -Es`. They keep their own helpers.
-`test_safe_io.py` refuses the import in every `scripts/` file that an Ansible
-file names with a `../scripts/` path, directly or through a literal `loop`. A test
+(for example `backup-configure.py`), every program under
+`ansible/roles/*/files/`, and files that an `install` command copies out of
+`scripts/` (for example `real-vps-awg-nat.py`, the AWG lane runner) must not
+import `opslib`: they run alone, and node programs run with `python3 -Es`. They
+keep their own helpers. `test_safe_io.py` refuses the import in every
+`scripts/` file that an Ansible file names with a `../scripts/` path, directly
+or through a literal `loop`, and in every file that an `install` command in a
+workflow or a `scripts/*.sh` file copies. A test
 that copies scripts into a temporary repository must copy `opslib/` with an
 importer, or the copied entry point fails with `ModuleNotFoundError`.
 

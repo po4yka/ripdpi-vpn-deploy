@@ -260,14 +260,26 @@ def _loop_items(node: object) -> set[str]:
     return items
 
 
-def test_files_that_ansible_runs_or_copies_do_not_import_opslib() -> None:
+def test_files_that_run_outside_the_checkout_do_not_import_opslib() -> None:
     # Ansible resolves ../scripts/ on the controller and sends that one file to
-    # the host (copy, script, file lookup), so the file cannot import opslib.
+    # the host (copy, script, file lookup), and an install command in a workflow
+    # or shell script copies one file out of scripts/, so the file cannot import opslib.
     root = Path(__file__).resolve().parents[2]
-    tracked = subprocess.run(
-        ["git", "ls-files", "ansible"], cwd=root, capture_output=True, text=True, check=True
-    ).stdout.splitlines()
+
+    def ls_files(*paths: str) -> list[str]:
+        return subprocess.run(
+            ["git", "ls-files", *paths], cwd=root, capture_output=True, text=True, check=True
+        ).stdout.splitlines()
+
+    tracked = ls_files("ansible")
     shipped = {name for name in tracked if re.fullmatch(r"ansible/roles/[^/]+/files/.+\.py", name)}
+    install = re.compile(
+        r"^[ \t]*(?:sudo[ \t]+(?:-\S+[ \t]+)*)?install[ \t](?:[^\n]*\\\n)*?[^\n]*?\bscripts/([A-Za-z0-9_.-]+\.py)",
+        re.MULTILINE,
+    )
+    for name in ls_files(".github", "scripts/*.sh"):
+        if (root / name).is_file() and not (root / name).is_symlink():
+            shipped.update(f"scripts/{match}" for match in install.findall((root / name).read_text(errors="replace")))
     for name in tracked:
         if not name.endswith((".yml", ".yaml", ".j2")):
             continue
@@ -282,6 +294,7 @@ def test_files_that_ansible_runs_or_copies_do_not_import_opslib() -> None:
         "scripts/tailnet_management.py",
         "scripts/transport_socks.py",
         "scripts/payload_probe_content.py",
+        "scripts/real-vps-awg-nat.py",
     } <= shipped
     # A node-side path such as /opt/.../current/scripts/ runs from a deployed tree.
     assert "scripts/real-vps-awg-nat-rotation.py" not in shipped

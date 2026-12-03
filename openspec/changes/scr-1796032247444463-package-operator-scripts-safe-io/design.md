@@ -226,11 +226,16 @@ parameters, and no node copy has a known defect. B is not planned (Q4). The
 do not import `opslib`, because Ansible copies them alone. So do the files that
 Ansible sends to a node with `ansible.builtin.script` (`backup-configure.py`,
 `awg_uplink.py`, `verify-public-listeners.py`, `verify-ssh-listeners.py`),
-which the inventory lists as entry points only. `tests/unit/test_safe_io.py`
-refuses an `opslib` import in every `scripts/` file that an Ansible file names
-with a controller-relative `../scripts/` path, directly or through a literal
-`loop`; a node-side path such as `/opt/…/current/scripts/` does not count,
-because that tree is a deployed checkout. The inventory's node-copied mark on
+which the inventory lists as entry points only. The same applies to
+`real-vps-awg-nat.py`: the `real-vps-awg-nat` workflow and
+`install-real-vps-awg-nat-local.sh` install it alone as
+`/usr/local/libexec/ripdpi-real-vps-awg-nat` and run it there.
+`tests/unit/test_safe_io.py` refuses an `opslib` import in every `scripts/`
+file that an Ansible file names with a controller-relative `../scripts/` path,
+directly or through a literal `loop`, and in every `scripts/*.py` file that an
+`install` command in a workflow or a `scripts/*.sh` file copies; a node-side
+path such as `/opt/…/current/scripts/` does not count, because that tree is a
+deployed checkout. The inventory's node-copied mark on
 `recovery.py` is wrong: it is a controller script that imports sibling
 libraries.
 
@@ -341,10 +346,12 @@ file of another open change waits for that change to merge.
    `observability-contract.py` already meets the floor and checks the parent
    chain and the target again between the write and the rename, which
    `write_private` cannot do.
-5. **Real-VPS AWG evidence writers.** `real-vps-awg-nat.py` (three helpers)
-   and `real-vps-awg-nat-rotation.py` and their tests. Both run from the
-   repository or from its `git archive` on the executor, so the import works;
-   `real-vps-awg-nat-server.py` is node-copied and stays.
+5. **Real-VPS AWG evidence writers.** `atomic` in
+   `real-vps-awg-nat-rotation.py` (`write_private`) and its tests. The
+   sentinel runs it from a full source checkout
+   (`/opt/ripdpi-real-vps-awg-nat/current/scripts/`), so the import works.
+   Two files of the first plan stay: `real-vps-awg-nat.py` is installed alone
+   as the lane runner (D5), and `real-vps-awg-nat-server.py` is node-copied.
 6. **Staging guards and lifecycle primitives.** `staging-cleanup-guard.py`,
    `vultr-staging-cleanup-guard.py`, `staging_lifecycle.py`,
    `prepare-observability-staging.py`, `retire-unbound-staging-client.py` and

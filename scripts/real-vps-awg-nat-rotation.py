@@ -9,8 +9,9 @@ import json
 import os
 import re
 import subprocess
-import tempfile
 from pathlib import Path
+
+from opslib import safe_io
 
 KEY = re.compile(rb"[A-Za-z0-9+/]{43}=")
 SHA256 = re.compile(r"[0-9a-f]{64}")
@@ -38,17 +39,7 @@ def sha(raw: bytes) -> str:
 
 
 def atomic(path: Path, raw: bytes) -> None:
-    fd, name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
-    try:
-        os.fchmod(fd, 0o600)
-        with os.fdopen(fd, "wb") as stream:
-            stream.write(raw)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(name, path)
-        sync_parent(path)
-    finally:
-        Path(name).unlink(missing_ok=True)
+    safe_io.write_private(path, raw)
 
 
 def sync_parent(path: Path) -> None:

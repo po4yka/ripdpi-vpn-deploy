@@ -1142,6 +1142,26 @@ def test_rotation_atomic_writes_fsync_file_and_parent_directory(
     assert len(fsynced) == 2
 
 
+def test_rotation_atomic_write_is_private_and_refuses_a_symlinked_target(
+    tmp_path: Path,
+) -> None:
+    module = _load_rotation()
+    target = tmp_path / "current.conf"
+    module.atomic(target, b"config")
+    assert target.read_bytes() == b"config"
+    assert stat.S_IMODE(target.stat().st_mode) == 0o600
+
+    victim = tmp_path / "victim"
+    victim.write_bytes(b"victim")
+    link = tmp_path / "rotated.conf"
+    link.symlink_to(victim)
+    with pytest.raises(OSError):
+        module.atomic(link, b"rotated")
+    assert victim.read_bytes() == b"victim"
+    assert link.is_symlink()
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["current.conf", "rotated.conf", "victim"]
+
+
 def test_server_rotation_cleanup_fsyncs_parent_directory(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

@@ -36,6 +36,12 @@ previous file. `backup-configure.py` (run on the node) and
 that an Ansible file names with a `../scripts/` path, directly or through a
 literal `loop` (45 files, which include 26 of the inventory's 27 node-copied
 files; the 27th, `recovery.py`, is a controller script, see `design.md` D5).
+Step 5 (`SCR-1796035525942440`) moves `atomic` in
+`real-vps-awg-nat-rotation.py` to `write_private`;
+`tests/unit/test_real_vps_awg_nat_provisioning.py` checks its mode and its
+refusal of a symlinked target. `real-vps-awg-nat.py` stays, because the AWG
+lane installs it alone; the `opslib` guard now also covers files that an
+`install` command in a workflow or a `scripts/*.sh` file copies.
 
 ## Requirement evidence
 
