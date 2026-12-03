@@ -34,7 +34,7 @@ DNS_NAME = re.compile(
 )
 REVISION = re.compile(r"^[0-9a-f]{40,64}$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
-AGE_RECIPIENT = re.compile(r"^age1[0-9a-z]{50,90}$")
+AGE_RECIPIENT = re.compile(r"^age1(?:pq1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{1952}|[0-9a-z]{50,90})$")
 MAX_INPUT = 1 << 20
 
 STEPS = (

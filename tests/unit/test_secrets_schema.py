@@ -233,6 +233,17 @@ def test_example_validates_lenient(example_doc):
     assert errors == [], "example schema must validate against itself in lenient mode"
 
 
+@pytest.mark.parametrize("truncated", [False, True], ids=["hybrid", "truncated"])
+def test_kuma_backup_age_fields_accept_only_whole_hybrid_values(example_doc, truncated):
+    doc = deepcopy(example_doc)
+    cut = 1 if truncated else 0
+    backup = doc["observability_kuma_secrets"]["backup"]
+    backup["age_recipient"] = ("age1pq1" + "q" * 1952)[: len("age1pq1") + 1952 - cut]
+    backup["age_identity"] = ("AGE-SECRET-KEY-PQ-1" + "Q" * 58)[: len("AGE-SECRET-KEY-PQ-1") + 58 - cut]
+    fields = sorted(error.path[-1] for error in _validator().iter_errors(doc))
+    assert fields == (["age_identity", "age_recipient"] if truncated else [])
+
+
 def test_observability_secret_authorities_are_versioned_and_distinct(example_doc, schema):
     for name in ("observability_secrets", "observability_kuma_secrets", "observability_deadman_secrets"):
         assert example_doc[name]["schema_version"] == 1

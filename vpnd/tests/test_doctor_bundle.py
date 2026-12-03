@@ -16,6 +16,7 @@ def test_redact_masks_secret_values_and_keeps_diagnostics():
         (f"PrivateKey = {awg}\n", f"PrivateKey = {VALUE}\n"),
         (f"reality {x25519}.", f"reality {VALUE}."),
         (f"age {identity}", f"age {VALUE}"),
+        ("age AGE-SECRET-KEY-PQ-1" + "Q" * 58, f"age {VALUE}"),
         (f'"{link}"', f'"{VALUE}"'),
         (f"ripdpi://import?sub=https%3A%2F%2Fh%2Fsub%2F{x25519} next", f"{VALUE} next"),
         ("amneziawg://" + base64.urlsafe_b64encode(b"[Interface]\n" * 9).decode(), VALUE),

@@ -31,7 +31,7 @@ TFVARS_PATH = re.compile(r"config/tfvars/([a-z0-9-]+)/([A-Za-z0-9][A-Za-z0-9-]*)
 INVENTORY_PATH = re.compile(r"config/inventories/[^/]+\.ini")
 HOST = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,62}")
 DEVICE = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
-AGE_RECIPIENT = re.compile(r"age1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{58}")
+AGE_RECIPIENT = re.compile(r"age1(?:pq1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{1952}|[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{58})")
 # Paths whose change needs no request: the request itself, receipts and prose.
 UNGATED = re.compile(r"(requests/.*|receipts/.*|README\.md|.*/README\.md)")
 

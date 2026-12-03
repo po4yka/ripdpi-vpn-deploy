@@ -76,7 +76,7 @@ def validate_config(config):
     ):
         raise ValueError("nodes")
     if not isinstance(config["recipient"], str) or not re.fullmatch(
-        r"age1[0-9a-z]{58}", config["recipient"]
+        r"age1(?:pq1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{1952}|[0-9a-z]{58})", config["recipient"]
     ):
         raise ValueError("recipient")
     return config

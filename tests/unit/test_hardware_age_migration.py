@@ -131,6 +131,15 @@ def test_existing_writer_lock_prevents_hardware_migration(authority):
     assert path.read_bytes() == before
 
 
+def test_classical_hardware_recipient_is_not_added_to_a_hybrid_document(authority, tmp_path):
+    directory, recipients, _ = authority
+    subprocess.run(['age-keygen', '-pq', '-o', str(tmp_path / 'hybrid')], check=True, capture_output=True)
+    hybrid = subprocess.check_output(['age-keygen', '-y', str(tmp_path / 'hybrid')], text=True).strip()
+    path = encrypted_file(directory, 'hybrid.secrets.sops.yaml', hybrid)
+    with pytest.raises(ValueError, match='mixed-hybrid-and-classical-recipients'):
+        hardware.additive_rule(path.read_bytes(), recipients[2])
+
+
 @pytest.mark.parametrize('where', ['document', 'configuration'])
 def test_grouped_policy_refuses_before_replacing_authority(authority, where):
     directory, recipients, _ = authority

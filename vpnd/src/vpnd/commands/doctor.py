@@ -46,7 +46,7 @@ SECRET_VALUES = re.compile(
             r"(?<![A-Za-z0-9_-])(?<!SHA256:)(?=[A-Za-z0-9_-]*[A-Z])"
             + r"(?=[A-Za-z0-9_-]*[a-z])[A-Za-z0-9_-]{43}(?![A-Za-z0-9_=-])",
             # observability_kuma_secrets.backup.age_identity
-            r"AGE-SECRET-KEY-1[0-9A-Z]{58}",
+            r"AGE-SECRET-KEY-(?:PQ-)?1[0-9A-Z]{58}",
         ]
     )
 )

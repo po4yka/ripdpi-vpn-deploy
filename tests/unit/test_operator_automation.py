@@ -230,6 +230,28 @@ def test_real_operator_kit_roundtrip_excludes_runtime_and_includes_states(kit):
     assert 'receipts/verified.json' not in restored
 
 
+def test_operator_kit_configuration_accepts_a_whole_hybrid_identity(kit):
+    module, config = kit
+    identity = Path(config['identity']).with_name('hybrid-identity')
+    subprocess.run(['age-keygen', '-pq', '-o', str(identity)], capture_output=True, check=True)
+    recipient = subprocess.check_output(['age-keygen', '-y', str(identity)], text=True).strip()
+    value = {**config, 'schema_version': 1, 'identity': str(identity), 'recipient': recipient,
+             'rclone': sys.executable, 'rclone_sha256': hashlib.sha256(Path(sys.executable).read_bytes()).hexdigest(),
+             'bucket_id': 'aabbcc', 'bucket_name': 'example-backup'}
+    path = write(Path(config['kit']).parent / 'hybrid-config.json', json.dumps(value))
+    assert module.configuration(path)['recipient'] == recipient
+    path.write_text(json.dumps({**value, 'recipient': recipient[:-1]}))
+    with pytest.raises(private.MaintenanceError, match='invalid-kit-configuration'):
+        module.configuration(path)
+
+
+def test_operator_kit_snapshot_refuses_a_plaintext_hybrid_secret_key(kit):
+    module, config = kit
+    write(Path(config['kit']) / 'plans' / 'note.txt', 'AGE-SECRET-KEY-PQ-1' + 'Q' * 58)
+    with pytest.raises(private.MaintenanceError, match='plaintext-private-key-in-snapshot'):
+        module.snapshot(config)
+
+
 def test_operator_kit_refuses_changes_during_verification(kit, monkeypatch):
     module, config = kit
     real = module.verify
@@ -1037,6 +1059,17 @@ def test_catalog_reconciles_only_accepted_core_and_resumes_publication(maintenan
     assert hashlib.sha256(receipt.read_bytes()).hexdigest() == record['current_operation_receipt_sha256']
     assert current['unrelated'] == 'preserve'
     assert (kit / 'calls').read_text().count('node-a:deploy') == 1
+
+
+def test_maintenance_log_recipient_may_be_hybrid_but_not_truncated(maintenance):
+    _, kit, _, _, _ = maintenance
+    fleet = load('fleet-maintenance')
+    value = json.loads((kit / 'config.json').read_bytes())
+    value['log_recipient'] = 'age1pq1' + 'q' * 1952
+    fleet.validate_configuration(value)
+    value['log_recipient'] = 'age1pq1' + 'q' * 1951
+    with pytest.raises(private.MaintenanceError, match='invalid-maintenance-configuration'):
+        fleet.validate_configuration(value)
 
 
 @pytest.mark.parametrize('fault', ['none', 'missing', 'symlink', 'duplicate'])

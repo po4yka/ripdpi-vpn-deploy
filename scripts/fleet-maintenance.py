@@ -103,7 +103,7 @@ def known_dependencies(node, inputs, trees):
 def validate_configuration(value):
     if (set(value) != FIELDS or type(value['schema_version']) is not int or value['schema_version'] != 2
             or not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,63}', value['id'])
-            or not re.fullmatch(r'age1[0-9a-z]{58}', value['log_recipient'])
+            or not re.fullmatch(r'age1(?:pq1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{1952}|[0-9a-z]{58})', value['log_recipient'])
             or not isinstance(value['nodes'], list) or not 1 <= len(value['nodes']) <= 10
             or not isinstance(value['liveness_inputs'], list)):
         raise MaintenanceError('invalid-maintenance-configuration')

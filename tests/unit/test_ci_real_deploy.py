@@ -66,6 +66,15 @@ def test_selected_template_is_mandatory_before_provisioning(distro):
         MODULE.validate_config(selected, distro, "p0")
 
 
+def test_recovery_recipient_may_be_hybrid_but_not_truncated():
+    selected = config()
+    selected["recovery_age_recipient"] = "age1pq1" + "a" * 1952
+    assert MODULE.validate_config(selected, "debian13", "p0") == selected
+    selected["recovery_age_recipient"] = "age1pq1" + "a" * 1951
+    with pytest.raises(MODULE.DeploymentError, match="ci-endpoint-configuration-invalid"):
+        MODULE.validate_config(selected, "debian13", "p0")
+
+
 @pytest.mark.parametrize("failure,category", [
     ("json", "ci-configuration-json-invalid"),
     ("template", "ci-template-configuration-invalid"),
@@ -433,10 +442,11 @@ def test_invalid_recipient_checksum_is_refused_by_real_age_before_actions(tmp_pa
     assert len(list(tmp_path.iterdir())) == 1
 
 
-def test_actual_age_recipient_accepts_recoverable_ciphertext(tmp_path, monkeypatch):
+@pytest.mark.parametrize("kind", [[], ["-pq"]], ids=["x25519", "hybrid"])
+def test_actual_age_recipient_accepts_recoverable_ciphertext(tmp_path, monkeypatch, kind):
     monkeypatch.setenv("UPCLOUD_TOKEN", "synthetic-provider-token")
     runtime = MODULE.Runtime(tmp_path)
-    runtime.run(["age-keygen", "-o", tmp_path / "key"])
+    runtime.run(["age-keygen", *kind, "-o", tmp_path / "key"])
     recipient = runtime.run(["age-keygen", "-y", tmp_path / "key"]).decode().strip()
     MODULE.validate_recovery_recipient(runtime, recipient)
     ciphertext = (tmp_path / "command-3.log").read_bytes()

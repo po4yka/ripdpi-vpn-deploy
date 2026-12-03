@@ -618,3 +618,31 @@ def test_real_openssl_pki_has_expected_uses_and_empty_crl(tmp_path: Path) -> Non
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
     )
+
+
+@pytest.mark.parametrize("truncated", [False, True], ids=["hybrid", "truncated"])
+def test_generated_age_authority_admits_only_a_whole_hybrid_recipient(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, truncated: bool
+) -> None:
+    module = _load(SCRIPT, "observability_preparer_hybrid_age")
+    (tmp_path / "age").mkdir(mode=0o700)
+
+    def keygen(argv: list[str], **_: object) -> bytes:
+        # The age-keygen boundary makes a real hybrid identity instead of the default X25519 one.
+        subprocess.run([argv[0], "-pq", *argv[1:]], check=True, capture_output=True)
+        identity = Path(argv[-1])
+        if truncated:
+            text = identity.read_text(encoding="ascii")
+            line = next(item for item in text.splitlines() if item.startswith("# public key: "))
+            identity.write_text(text.replace(line, line[:-1]), encoding="ascii")
+        return b""
+
+    monkeypatch.setattr(module, "_run", keygen)
+    if truncated:
+        with pytest.raises(module.PreparationError, match="age authority rejected"):
+            module._generate_age(tmp_path)
+        assert not (tmp_path / "age" / "recipient.txt").exists()
+    else:
+        recipient = module._generate_age(tmp_path)
+        assert recipient.startswith("age1pq1") and len(recipient) == 1959
+        assert (tmp_path / "age" / "recipient.txt").read_text() == recipient + "\n"
