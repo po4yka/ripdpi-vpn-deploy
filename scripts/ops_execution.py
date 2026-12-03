@@ -4,7 +4,7 @@
 Usage:
   ops_execution.py pending --root OPS
   ops_execution.py claim   --root OPS --request ID --run RUN [--preview-run PREVIEW_RUN]
-  ops_execution.py previewed --root OPS --request ID --repository OWNER/REPO
+  ops_execution.py previewed --root OPS --request ID --repository OWNER/REPO [--wait SECONDS]
   ops_execution.py record  --root OPS --request ID --run RUN --outcome success|failure
                            --environment ENV --run-url URL [--approver LOGIN]
 
@@ -27,6 +27,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import UTC, datetime
 
 import yaml
@@ -213,7 +214,7 @@ def github(path: str) -> object:
         raise Refusal("github-unavailable") from None
 
 
-def previewed(root: str, request_id: str, repository: str) -> dict:
+def previewed(root: str, request_id: str, repository: str, wait: float = 0) -> dict:
     """Prove that a merged mutation acts on the inputs its pull-request preview dry-ran.
 
     The preview dry-runs the pull request's base configuration and names that base in each
@@ -230,8 +231,16 @@ def previewed(root: str, request_id: str, repository: str) -> dict:
     if len(pulls) != 1:
         raise Refusal("no-merged-pull-request")
     head = pulls[0]["head"]["sha"]
-    runs = [run for run in github(f"repos/{repository}/actions/runs?head_sha={head}&event=pull_request_target"
-                                  "&per_page=100")["workflow_runs"] if run.get("name") == "pr-preview"]
+    # A merge can land while its preview still runs; wait for that run instead of refusing at once.
+    deadline = time.monotonic() + wait
+    while True:
+        runs = [run for run in github(f"repos/{repository}/actions/runs?head_sha={head}&event=pull_request_target"
+                                      "&per_page=100")["workflow_runs"] if run.get("name") == "pr-preview"]
+        if not runs or runs[0].get("status") == "completed" or time.monotonic() >= deadline:
+            break
+        time.sleep(min(30.0, max(0.0, deadline - time.monotonic())))
+    if runs and runs[0].get("status") != "completed":
+        raise Refusal("preview-still-running")
     if not runs or runs[0].get("conclusion") != "success":
         raise Refusal("no-successful-preview")
     bases = set()
@@ -255,6 +264,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("command", choices=("pending", "claim", "record", "previewed"))
     parser.add_argument("--repository")
     parser.add_argument("--preview-run")
+    parser.add_argument("--wait", type=float, default=0, help="seconds to wait for a preview that still runs")
     parser.add_argument("--root", required=True)
     parser.add_argument("--request")
     parser.add_argument("--run")
@@ -269,7 +279,7 @@ def main(argv: list[str]) -> int:
         elif args.command == "claim":
             result = claim(args.root, args.request or "", args.run or "", args.preview_run)
         elif args.command == "previewed":
-            result = previewed(args.root, args.request or "", args.repository or "")
+            result = previewed(args.root, args.request or "", args.repository or "", args.wait)
         else:
             result = record(args.root, args.request or "", args.run or "", args.outcome or "",
                             args.environment or "", args.run_url or "", args.approver)
