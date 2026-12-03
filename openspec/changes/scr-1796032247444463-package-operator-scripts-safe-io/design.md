@@ -356,8 +356,12 @@ file of another open change waits for that change to merge.
    `vultr-staging-cleanup-guard.py`, `staging_lifecycle.py`,
    `prepare-observability-staging.py`, `retire-unbound-staging-client.py` and
    their tests. Only the write primitives change; the two state machines stay
-   separate. `safe_io` has no file-read primitive, so the reads stay, and
-   their JSON parsing moves in step 7. Create-new writers use
+   separate. `safe_io` has no file-read primitive, so the reads stay. Their
+   JSON parsers stay too: they have no duplicate-key guard, and step 7 moves
+   only the guards that exist. The parsers of `staging_lifecycle.py`, the
+   retirement input files and the prepared staging inputs compare the
+   parsed document with its canonical bytes, which refuses a repeated key.
+   Create-new writers use
    `create_private`; `staging_lifecycle._atomic` and the materialized output
    use `write_private`, and the output keeps its existing-target check. Three
    writers stay: `_rewrite_private_inode` (the journal binds the inode),
@@ -369,7 +373,24 @@ file of another open change waits for that change to merge.
    name and reported a cleanup failure. A file left behind still makes the
    next create fail closed.
 7. **Duplicate-key guards in operator code**, in batches of at most six files
-   by subsystem, each with its tests.
+   by subsystem, each with its tests. Batch 1 (deploy and Tailnet):
+   `deploy-controller.py`, `tailnet-network-promotion.py`, `ssh-ownership.py`
+   and `sshd-promotion-proof.py`; `bootstrap-tailnet.py` and
+   `staging-tailnet-recovery.py` use the hook through `deploy-controller.py`.
+   Batch 2 (device lifecycle and migration): the three `device_lifecycle_*`
+   and the three `device_migration*` modules. Batch 3 (fleet):
+   `fleet-maintenance.py`, `fleet_inspection.py`, `fleet_rotation.py`,
+   `maintenance_catalog.py`, `install_liveness_sentinel.py` and
+   `network-exposure-review-controller.py`. Batch 4 (operator):
+   `operator-context.py`, `operator-kit.py`, `operator-schedule.py`,
+   `operator_private.py`, `ops_deploy_inputs.py` and
+   `prepare-disposable-promotion-intent.py`. Batch 5: `observability-contract.py`,
+   `prepare-observability-pki.py` and `recovery_io.py`. Rules: a guard whose
+   error text is a reported category keeps that category, because the caller
+   catches the `ValueError` and raises its own error. A file that runs outside
+   the checkout keeps its own guard (the `opslib` guard test refuses the
+   import). A program text that a script sends to a node, such as the status
+   validator in `deploy-controller.py`, keeps its own guard.
 8. **No-redirect handlers.** Move `authenticated_http.py` into `opslib`
    with its 7 importers and its test; add the `error` parameter; move the
    8 other operator handlers to it.

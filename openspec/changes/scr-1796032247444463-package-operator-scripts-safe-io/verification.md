@@ -48,7 +48,15 @@ the retirement client and `prepare-observability-staging.py` to
 to `write_private`; `tests/unit/test_prepare_observability_staging.py` checks
 that a failed private write leaves no partial file, and the existing guard,
 lifecycle, destroy and retirement tests cover the rest. The three writers that
-`design.md` names stay.
+`design.md` names stay. Step 7 (`SCR-1796037645580328`), batch 1, moves the
+duplicate-key hooks of `deploy-controller.py`, `tailnet-network-promotion.py`,
+`ssh-ownership.py` and `sshd-promotion-proof.py` to `safe_io.unique_object`.
+The node program text in `deploy-controller.py` keeps its own guard.
+`tests/unit/test_ssh_ownership_controller.py` checks that a repeated key in the
+configuration or the contexts document refuses before host access. The
+existing duplicate-key tests of the deploy controller, the network promotion,
+the promotion proof and the Tailnet bootstrap cover the rest. Tests that copy
+the scripts into a temporary tree now also copy `scripts/opslib`.
 
 ## Requirement evidence
 

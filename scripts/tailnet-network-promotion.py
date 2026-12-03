@@ -27,6 +27,7 @@ import time
 import uuid
 
 import fleet_inspection
+from opslib.safe_io import unique_object
 from sshd_contexts import ContextError, bind_contexts
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -72,16 +73,8 @@ class PromotionError(RuntimeError):
 
 
 def _json(raw: bytes):
-    def unique(pairs):
-        value = {}
-        for key, item in pairs:
-            if key in value:
-                raise ValueError
-            value[key] = item
-        return value
-
     try:
-        return json.loads(raw, object_pairs_hook=unique)
+        return json.loads(raw, object_pairs_hook=unique_object)
     except (UnicodeError, ValueError, json.JSONDecodeError):
         raise PromotionError("provider-plan-invalid") from None
 

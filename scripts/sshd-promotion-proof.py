@@ -17,6 +17,8 @@ import tempfile
 
 import yaml
 
+from opslib.safe_io import unique_object
+
 
 EVALUATOR = Path(__file__).with_name("protocol-liveness.py")
 PROFILES = {"p0-reality", "p1-xhttp", "p2-hysteria2", "p2-amneziawg"}
@@ -48,15 +50,6 @@ def _best_effort_terminate(process: subprocess.Popen[bytes]) -> tuple[bool, bool
     else:
         reaped = True
     return killed, reaped
-
-
-def unique_object(pairs: list[tuple[str, object]]) -> dict:
-    value = {}
-    for key, item in pairs:
-        if key in value:
-            raise ValueError("duplicate-key")
-        value[key] = item
-    return value
 
 
 def private_bytes(path: Path) -> bytes:

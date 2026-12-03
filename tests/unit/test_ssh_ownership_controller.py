@@ -283,3 +283,18 @@ def test_egress_provider_and_section_must_pair_before_host_access(configured, mo
     monkeypatch.setattr(controller, "transaction_rpc", lambda *args, **kwargs: pytest.fail("RPC before pairing check"))
     with pytest.raises(operator.fleet_inspection.InspectionError, match=category):
         operator.execute(config)
+
+
+@pytest.mark.parametrize(("document", "category"), [
+    ("config", "configuration-invalid"), ("contexts", "contexts-invalid")])
+def test_repeated_json_keys_refuse_before_host_access(configured, monkeypatch, document, category):
+    operator, controller, config, data, contexts = configured
+    # The repeated key carries the same value, so only the duplicate-key guard can refuse it.
+    if document == "config":
+        config.write_text(json.dumps(data)[:-1] + ', "mode": "check"}')
+    else:
+        entries = json.loads(contexts.read_text())["node-a"]
+        contexts.write_text('{"node-a": %s, "node-a": %s}' % (json.dumps(entries), json.dumps(entries)))
+    monkeypatch.setattr(controller, "transaction_rpc", lambda *args, **kwargs: pytest.fail("RPC after duplicate key"))
+    with pytest.raises(operator.OwnershipControllerError, match=category):
+        operator.execute(config)
