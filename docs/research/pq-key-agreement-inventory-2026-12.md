@@ -48,7 +48,29 @@ Out of scope: loopback and network-namespace hops inside one node (the transport
 - P0 key agreement follows the REALITY target. Target selection decides whether a P0 session is hybrid.
 - SSH is already hybrid, so Ansible secret delivery to nodes is hybrid.
 
+## Ranked gaps
+
+Ranked by exposure: how long the recorded ciphertext stays useful, and how much other material it protects. The operator accepted migrations 1 to 4 on 2026-12-03.
+
+| Rank | Gap | Decision | Task |
+|---|---|---|---|
+| 1 | SOPS documents and age files use X25519 recipients. They live longest and protect every other secret. | Accepted: one hybrid `age1pq1` recipient, leak detectors and validators first, then update, rotate and re-encrypt. | SCT-1796295524389433 |
+| 2 | Three nginx profiles pin classical groups. The subscription host delivers per-device credentials over them, and the self-steal site decides the P0 group of its node. | Accepted: hybrid-first group list on OpenSSL 3.5; classical list on older OpenSSL. | ANS-1796295992948470 |
+| 3 | Cascade and split-hop WireGuard tunnels run without a preshared key by default and carry all client traffic of their cohort. | Accepted: required preshared key on both sides. | ANS-1796296225974174 |
+| 4 | P0 follows a classical REALITY target. | Accepted: admit only borrowed targets that select X25519MLKEM768. | XRY-1796296442092933 |
+| 5 | Unchecked items (see below). | Accepted as research. | SEC-1796296656683615 |
+
+Rejected:
+
+- VLESS Encryption over REALITY: stays on HOLD under `docs/decisions/0006-pq-reality-adoption.md`, because no supported client path expresses it. Rank 4 gives P0 hybrid key agreement without a client change.
+- A preshared key for Tailnet management: the vendor protocol has no preshared key setting, and secrets cross the Tailnet only inside SSH, which is already hybrid.
+- A move of SSH to `mlkem768x25519-sha256`: SSH already uses the `sntrup761x25519-sha512` hybrid, so the change removes no exposure.
+- Post-quantum signatures (certificates, SSH host keys, the REALITY authentication key): a signature break allows impersonation after the break, not decryption of recorded traffic, and public certificate authorities issue no ML-DSA certificates.
+- OpenTofu state and restic backups: their encryption is symmetric; rank 1 covers the passphrase and the password.
+
 ## Not checked
+
+Task SEC-1796296656683615 covers these items.
 
 - The sing-box and RIPDPI client key shares for P2 and P0.
 - The Go version of the Naive build and the WARP vendor protocol.

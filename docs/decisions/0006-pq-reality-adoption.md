@@ -1,8 +1,8 @@
 # PQ-REALITY adoption policy
 
-> **Status:** Current · **Type:** decision · **Tier:** — · **Reviewed:** 2026-10-21
+> **Status:** Current · **Type:** decision · **Tier:** — · **Reviewed:** 2026-12-03
 
-Status: **HOLD**; last reviewed 2026-10-17.
+Status: **HOLD**; last reviewed 2026-12-03.
 
 The canonical capability name is **VLESS Encryption (PQE) over REALITY**. This document uses **PQ-REALITY** only as an operator shorthand. VLESS PQE is an encryption layer inside VLESS; it is not the `X25519MLKEM768` key share used by browser-shaped uTLS profiles.
 
@@ -57,3 +57,12 @@ If a staging or production trial fails, restore the prior Xray binary and classi
 ## Review evidence
 
 Refresh the decision from primary upstream sources on every Xray release that mentions VLESS Encryption and every release of the supported client engine. Record the distilled result in `../reference/xray-release-line.md` and keep the executable guard in `scripts/check-xray-breaking-changes.py`; external pages are research inputs, not load-bearing repository documentation.
+
+### Review 2026-12-03: HOLD stays
+
+Reviewed against `../research/pq-key-agreement-inventory-2026-12.md` (task SEC-1796287450681858) after the 2026-12-02 advice to move to post-quantum cryptography immediately.
+
+- The HOLD reason still holds: no supported client path expresses the VLESS Encryption contract, so the STAGING entry criteria are not met.
+- The record-now, decrypt-later exposure of P0 does not need VLESS Encryption. An authenticated REALITY session selects the same TLS group as its target, so a target that selects X25519MLKEM768 makes the session hybrid for every client that offers it. XRY-1796296442092933 adds that admission rule, and ANS-1796295992948470 makes the owned self-steal target hybrid on OpenSSL 3.5.
+- The REALITY authentication key stays X25519 in every case. A break of X25519 allows impersonation of the server after the break; it does not decrypt recorded sessions whose key agreement was hybrid.
+- Review again when a supported client expresses VLESS Encryption, or when REALITY offers a post-quantum authentication key.
