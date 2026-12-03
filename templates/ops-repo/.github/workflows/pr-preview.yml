@@ -265,4 +265,4 @@ jobs:
           TARGET: ${{ matrix.target }}
           SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
           CI_SSH_PRIVATE_KEY: ${{ secrets.CI_SSH_PRIVATE_KEY }}
-        run: public/scripts/ops-ci-dry-run.sh "$TARGET"
+        run: public/scripts/ops-ci-host.sh dry-run "$TARGET"

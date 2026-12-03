@@ -363,7 +363,9 @@ MERGE_TEMPLATE = (ROOT / "templates/ops-repo/.github/workflows/merge-execute.yml
 
 
 def test_merge_template_keeps_the_receipts_key_in_its_own_environment(ops):
-    catalog = [entry("deploy-check", name) for name in DRY_RUN_SECRETS] + [entry("ops-receipts", "OPS_RECEIPTS_DEPLOY_KEY")]
+    catalog = ([entry("deploy-check", name) for name in DRY_RUN_SECRETS] + [entry("ops-receipts", "OPS_RECEIPTS_DEPLOY_KEY")]
+               + [entry("deploy", name) for name in DRY_RUN_SECRETS + ["STATE_PASSPHRASE", "STATE_ACCESS_KEY_ID",
+                                                                       "STATE_SECRET_ACCESS_KEY"]])
     workflow(ops, MERGE_TEMPLATE, catalog)
     result = run(ops)
     assert result.returncode == 0, result.stderr

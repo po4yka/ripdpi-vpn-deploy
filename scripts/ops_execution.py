@@ -4,6 +4,7 @@
 Usage:
   ops_execution.py pending --root OPS
   ops_execution.py claim   --root OPS --request ID --run RUN
+  ops_execution.py previewed --root OPS --request ID --repository OWNER/REPO
   ops_execution.py record  --root OPS --request ID --run RUN --outcome success|failure
                            --environment ENV --run-url URL [--approver LOGIN]
 
@@ -197,9 +198,49 @@ def record(root: str, request_id: str, run: str, outcome: str, environment: str,
     return receipt
 
 
+def github(path: str) -> object:
+    """One read of the GitHub REST API through gh; any failure is a refusal, never an empty answer."""
+    done = subprocess.run(["gh", "api", path], capture_output=True, check=False)
+    if done.returncode:
+        raise Refusal("github-unavailable")
+    try:
+        return json.loads(done.stdout)
+    except ValueError:
+        raise Refusal("github-unavailable") from None
+
+
+def previewed(root: str, request_id: str, repository: str) -> dict:
+    """Prove that a merged mutation acts on the inputs its pull-request preview dry-ran.
+
+    The preview dry-runs the base configuration of the pull request. The merged tree must
+    equal that base outside requests/, and that preview run must have dry-run every target.
+    """
+    if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
+        raise Refusal("invalid-repository")
+    wanted = request(root, request_id)
+    added = git(root, "log", "--diff-filter=A", "--format=%H", "-1", "HEAD", "--", f"requests/{request_id}.yaml")
+    pulls = [pull for pull in github(f"repos/{repository}/commits/{added}/pulls")
+             if isinstance(pull, dict) and pull.get("merged_at")] if added else []
+    if len(pulls) != 1:
+        raise Refusal("no-merged-pull-request")
+    base, head = pulls[0]["base"]["sha"], pulls[0]["head"]["sha"]
+    changed = [path for path in git(root, "diff", "--name-only", base, "HEAD").splitlines() if not path.startswith("requests/")]
+    if changed:
+        raise Refusal("inputs-changed-since-preview")
+    runs = [run for run in github(f"repos/{repository}/actions/runs?head_sha={head}&event=pull_request_target")["workflow_runs"]
+            if run.get("name") == "pr-preview"]
+    if not runs or runs[0].get("conclusion") != "success":
+        raise Refusal("no-successful-preview")
+    jobs = {job["name"]: job.get("conclusion") for job in github(f"repos/{repository}/actions/runs/{runs[0]['id']}/jobs")["jobs"]}
+    if any(jobs.get(f"dry-run ({target})") != "success" for target in wanted["targets"]):
+        raise Refusal("target-not-previewed")
+    return {**wanted, "preview_run": runs[0]["id"], "preview_base": base}
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=("pending", "claim", "record"))
+    parser.add_argument("command", choices=("pending", "claim", "record", "previewed"))
+    parser.add_argument("--repository")
     parser.add_argument("--root", required=True)
     parser.add_argument("--request")
     parser.add_argument("--run")
@@ -213,6 +254,8 @@ def main(argv: list[str]) -> int:
             result: object = pending(args.root)
         elif args.command == "claim":
             result = claim(args.root, args.request or "", args.run or "")
+        elif args.command == "previewed":
+            result = previewed(args.root, args.request or "", args.repository or "")
         else:
             result = record(args.root, args.request or "", args.run or "", args.outcome or "",
                             args.environment or "", args.run_url or "", args.approver)

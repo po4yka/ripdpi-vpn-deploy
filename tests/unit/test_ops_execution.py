@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -155,3 +156,50 @@ def test_receipt_refuses_token_bearing_or_foreign_run_urls(ops, url):
                  "--environment", "deploy-check", "--run-url", url)
     assert result.returncode == 1
     assert "invalid-run-url" in result.stderr
+
+
+def fake_gh(tmp_path: Path, monkeypatch, responses: dict) -> None:
+    """GitHub is the external boundary: gh api answers from a fixed path map."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (tmp_path / "gh.json").write_text(json.dumps(responses))
+    (bin_dir / "gh").write_text(f"#!{sys.executable}\nimport json, sys\n"
+                                f"answers = json.load(open({str(tmp_path / 'gh.json')!r}))\n"
+                                "path = sys.argv[2]\nif path not in answers: sys.exit(1)\nprint(json.dumps(answers[path]))\n")
+    (bin_dir / "gh").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+
+
+def preview_answers(ops: Path, base: str, *, conclusion="success", jobs=None) -> dict:
+    added = git(ops, "log", "--diff-filter=A", "--format=%H", "-1", "--", "requests/deploy-node-a.yaml")
+    head = "c" * 40
+    return {f"repos/example/ops/commits/{added}/pulls": [{"merged_at": "2026-12-03T00:00:00Z",
+                                                         "base": {"sha": base}, "head": {"sha": head}}],
+            f"repos/example/ops/actions/runs?head_sha={head}&event=pull_request_target":
+                {"workflow_runs": [{"id": 9, "name": "pr-preview", "conclusion": conclusion}]},
+            "repos/example/ops/actions/runs/9/jobs":
+                {"jobs": jobs if jobs is not None else [{"name": "dry-run (node-a)", "conclusion": "success"}]}}
+
+
+@pytest.mark.parametrize(("change", "refusal"), [
+    (None, None),
+    ("config", "inputs-changed-since-preview"),
+    ("failed-preview", "no-successful-preview"),
+    ("no-target-job", "target-not-previewed"),
+])
+def test_mutation_acts_only_on_the_inputs_its_preview_dry_ran(ops, tmp_path, monkeypatch, change, refusal):
+    base = git(ops, "rev-parse", "HEAD~1")  # the deploy request's own commit is the last one
+    if change == "config":
+        (ops / "config").mkdir()
+        (ops / "config/known_hosts").write_text("changed after the preview\n")
+        git(ops, "add", "-A")
+        git(ops, "-c", "user.name=t", "-c", "user.email=t@invalid", "commit", "-qm", "unpreviewed input")
+    answers = preview_answers(ops, base, conclusion="failure" if change == "failed-preview" else "success",
+                              jobs=[] if change == "no-target-job" else None)
+    fake_gh(tmp_path, monkeypatch, answers)
+    result = run(ops, "previewed", "--request", "deploy-node-a", "--repository", "example/ops")
+    if refusal is None:
+        assert result.returncode == 0, result.stderr
+        assert json.loads(result.stdout)["preview_run"] == 9
+    else:
+        assert result.returncode == 1 and refusal in result.stderr

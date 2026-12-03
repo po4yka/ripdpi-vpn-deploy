@@ -18,6 +18,7 @@ The ops repository is a private GitHub repository that holds the operator inputs
     inventories/<env>.ini        # canonical generated inventory
     deploy/<alias>/ssh-contexts.json  # the node's 2-8 SSH contexts for dry-run and deploy
     deploy/<alias>/extra-vars.yml     # optional non-secret extra variables of the node
+    deploy/<alias>/promotion.json     # optional deploy promotion template (provisioning and intent without run-bound fields)
     tfvars/<provider>/<env>.tfvars
     group_vars/                  # operator profile overrides
     ssh.conf
