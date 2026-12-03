@@ -1,0 +1,4 @@
+schema: ripdpi-deploy-change
+created: 2026-12-03
+goal: ANS-1796296225974174 Require a preshared key on cascade and split-hop
+  WireGuard tunnels

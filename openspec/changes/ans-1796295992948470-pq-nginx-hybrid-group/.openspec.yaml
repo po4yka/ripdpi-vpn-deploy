@@ -1,0 +1,4 @@
+schema: ripdpi-deploy-change
+created: 2026-12-03
+goal: ANS-1796295992948470 Offer X25519MLKEM768 first in the nginx TLS profiles
+  on OpenSSL 3.5

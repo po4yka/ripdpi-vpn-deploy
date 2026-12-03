@@ -1,0 +1,4 @@
+schema: ripdpi-deploy-change
+created: 2026-12-03
+goal: SCT-1796295524389433 Move SOPS and age recipients to hybrid ML-KEM-768
+  with X25519
