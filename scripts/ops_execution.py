@@ -4,7 +4,7 @@
 Usage:
   ops_execution.py pending --root OPS
   ops_execution.py claim   --root OPS --request ID --run RUN
-  ops_execution.py record  --root OPS --request ID --run RUN --outcome success|failure|skipped
+  ops_execution.py record  --root OPS --request ID --run RUN --outcome success|failure
                            --environment ENV --run-url URL [--approver LOGIN]
 
 OPS is a checkout of the ops repository at the merged commit; its `origin` remote
@@ -33,9 +33,10 @@ import yaml
 BRANCH = "ops-receipts"
 REF = f"refs/heads/{BRANCH}"
 REQUEST_ID = re.compile(r"[a-z0-9][a-z0-9-]{2,62}")
-RUN_ID = re.compile(r"[0-9]{1,20}(-[0-9]{1,4})?")
+RUN_ID = re.compile(r"[0-9]{1,20}")
+TARGET = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,62}")
 READ_ONLY = {"plan", "dry-run", "verify", "acceptance", "none"}
-OUTCOMES = {"success", "failure", "skipped"}
+OUTCOMES = {"success", "failure"}
 
 
 class Refusal(Exception):
@@ -65,9 +66,16 @@ def tip(root: str) -> str | None:
 def read_state(root: str, base: str | None, request_id: str) -> dict | None:
     if base is None:
         return None
-    shown = subprocess.run(["git", "-C", root, "show", f"{base}:state/{request_id}.json"],
-                           capture_output=True, check=False)
-    return json.loads(shown.stdout) if shown.returncode == 0 else None
+    path = f"state/{request_id}.json"
+    if not git(root, "ls-tree", "--name-only", base, path):
+        return None
+    try:
+        state = json.loads(git(root, "show", f"{base}:{path}"))
+    except ValueError:
+        raise Refusal("corrupt-state") from None
+    if not isinstance(state, dict) or not isinstance(state.get("request_sha256"), str):
+        raise Refusal("corrupt-state")
+    return state
 
 
 def request(root: str, request_id: str) -> dict:
@@ -77,11 +85,17 @@ def request(root: str, request_id: str) -> dict:
     raw = subprocess.run(["git", "-C", root, "show", f"HEAD:{path}"], capture_output=True, check=False)
     if raw.returncode:
         raise Refusal("request-not-merged")
-    document = yaml.safe_load(raw.stdout)
-    if not isinstance(document, dict) or document.get("request_id") != request_id:
+    try:
+        document = yaml.safe_load(raw.stdout)
+    except yaml.YAMLError:
+        raise Refusal("invalid-request") from None
+    targets = document.get("targets") if isinstance(document, dict) else None
+    if (not isinstance(document, dict) or document.get("request_id") != request_id
+            or not isinstance(document.get("operation"), str) or not isinstance(targets, list)
+            or not all(isinstance(target, str) and TARGET.fullmatch(target) for target in targets)):
         raise Refusal("invalid-request")
     return {"request_id": request_id, "request_sha256": hashlib.sha256(raw.stdout).hexdigest(),
-            "operation": document["operation"], "targets": list(document.get("targets") or [])}
+            "operation": document["operation"], "targets": targets}
 
 
 def write(root: str, base: str | None, files: dict[str, dict], message: str) -> str:
@@ -100,7 +114,10 @@ def write(root: str, base: str | None, files: dict[str, dict], message: str) -> 
     pushed = subprocess.run(["git", "-C", root, "push", "--quiet", "origin", f"{commit}:{REF}"],
                             capture_output=True, check=False)
     if pushed.returncode:
-        raise Refusal("concurrent-update")
+        # Name a moved tip as a concurrent writer; anything else (network, ruleset) is a refused push.
+        now_tip = subprocess.run(["git", "-C", root, "ls-remote", "origin", REF], capture_output=True, text=True, check=False)
+        moved = now_tip.returncode == 0 and (now_tip.stdout.split() or [None])[0] != base
+        raise Refusal("concurrent-update" if moved else "push-refused")
     return commit
 
 
@@ -116,11 +133,18 @@ def pending(root: str) -> list[dict]:
         match = re.fullmatch(r"requests/(.+)\.yaml", path)
         if not match:
             continue
-        state = read_state(root, base, match.group(1))
-        if state and state.get("outcome") in ("success", "skipped"):
+        try:
+            wanted = request(root, match.group(1))
+            state = read_state(root, base, match.group(1))
+        except Refusal as refusal:
+            result.append({"request_id": match.group(1), "refused": str(refusal)})
             continue
-        result.append({**request(root, match.group(1)),
-                       "phase": state.get("phase") if state else "new",
+        if state and state["request_sha256"] != wanted["request_sha256"]:
+            result.append({**wanted, "refused": "request-id-reused"})
+            continue
+        if state and state.get("outcome") == "success":
+            continue
+        result.append({**wanted, "phase": state.get("phase") if state else "new",
                        "outcome": state.get("outcome") if state else None})
     return result
 
@@ -136,9 +160,9 @@ def claim(root: str, request_id: str, run: str) -> dict:
             raise Refusal("request-id-reused")
         if state.get("outcome") == "success":
             return {"decision": "skip", **wanted}
-        if state.get("phase") == "running" and wanted["operation"] not in READ_ONLY:
-            # A mutation that stopped before its record needs its durable result reconciled first.
-            raise Refusal("interrupted-mutation-needs-reconciliation")
+        if wanted["operation"] not in READ_ONLY:
+            # A mutation that stopped or failed after its claim may have acted: reconcile its durable result first.
+            raise Refusal("mutation-needs-reconciliation")
     claimed = {**wanted, "phase": "running", "outcome": None, "run": run, "claimed_at": now(),
                "attempts": (state or {}).get("attempts", 0) + 1, "ops_commit": git(root, "rev-parse", "HEAD")}
     write(root, base, {f"state/{request_id}.json": claimed}, f"claim {request_id} for run {run}")
@@ -160,8 +184,10 @@ def record(root: str, request_id: str, run: str, outcome: str, environment: str,
         raise Refusal("request-id-reused")
     lock = git(root, "show", "HEAD:upstream.lock")
     public = re.search(r"^revision=([0-9a-f]{40})$", lock, re.MULTILINE)
+    if not public:
+        raise Refusal("missing-public-revision")
     receipt = {**wanted, "run": run, "run_url": run_url, "environment": environment, "approver": approver,
-               "ops_commit": git(root, "rev-parse", "HEAD"), "public_sha": public.group(1) if public else None,
+               "ops_commit": git(root, "rev-parse", "HEAD"), "public_sha": public.group(1),
                "outcome": outcome, "recorded_at": now()}
     finished = {**state, "phase": "done", "outcome": outcome, "finished_at": receipt["recorded_at"]}
     write(root, base, {f"state/{request_id}.json": finished, f"receipts/{request_id}/{run}.json": receipt},
