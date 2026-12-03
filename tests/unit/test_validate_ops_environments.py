@@ -172,16 +172,22 @@ def test_matrix_rejects_unverifiable_secret_use(ops, change, message):
     assert result.returncode == 1 and message in result.stderr
 
 
-@pytest.mark.parametrize(("environment", "event", "message"), [
-    ("ci-bootstrap", "push", None),
-    ("deploy", "push", "secret CI_BOOTSTRAP_TOKEN does not belong to environment deploy"),
-    ("ci-bootstrap", "pull_request_target", "mutating environment ci-bootstrap must not run on pull_request_target"),
-], ids=["own-environment", "other-environment", "pull-request"])
-def test_bootstrap_token_stays_in_its_mutating_environment(ops, environment, event, message):
+@pytest.mark.parametrize(("secret", "environment", "event", "message"), [
+    ("CI_BOOTSTRAP_TOKEN", "ci-bootstrap", "push", None),
+    ("CI_BOOTSTRAP_TOKEN", "deploy", "push", "secret CI_BOOTSTRAP_TOKEN does not belong to environment deploy"),
+    ("CI_BOOTSTRAP_TOKEN", "ci-bootstrap", "pull_request_target",
+     "mutating environment ci-bootstrap must not run on pull_request_target"),
+    ("OPS_RECEIPTS_DEPLOY_KEY", "ops-receipts", "push", None),
+    ("OPS_RECEIPTS_DEPLOY_KEY", "deploy-check", "push", "secret OPS_RECEIPTS_DEPLOY_KEY does not belong to environment deploy-check"),
+    ("OPS_RECEIPTS_DEPLOY_KEY", "ops-receipts", "pull_request_target",
+     "mutating environment ops-receipts must not run on pull_request_target"),
+], ids=["own-environment", "other-environment", "pull-request",
+        "receipts-own-environment", "receipts-preview-environment", "receipts-pull-request"])
+def test_single_purpose_credentials_stay_in_their_mutating_environment(ops, secret, environment, event, message):
     text = APPLY.replace("tofu-apply", environment).replace("push:", f"{event}:").replace("make apply", "gh secret set")
-    text = text.replace("VULTR_API_KEY: ${{ secrets.VULTR_API_KEY }}", "GH_TOKEN: ${{ secrets.CI_BOOTSTRAP_TOKEN }}")
+    text = text.replace("VULTR_API_KEY: ${{ secrets.VULTR_API_KEY }}", f"GH_TOKEN: ${{{{ secrets.{secret} }}}}")
     text = text.replace("          TF_VAR_state_passphrase: ${{ secrets.STATE_PASSPHRASE }}\n", "")
-    workflow(ops, text, [entry(environment, "CI_BOOTSTRAP_TOKEN")])
+    workflow(ops, text, [entry(environment, secret)])
     result = run(ops)
     if message is None:
         assert result.returncode == 0, result.stderr
@@ -353,6 +359,22 @@ PLAN_SECRETS = ["STATE_PASSPHRASE", "STATE_ACCESS_KEY_ID", "STATE_SECRET_ACCESS_
 
 
 DRY_RUN_SECRETS = ["SOPS_AGE_KEY", "CI_SSH_PRIVATE_KEY", "TS_AUTHKEY"]
+MERGE_TEMPLATE = (ROOT / "templates/ops-repo/.github/workflows/merge-execute.yml").read_text()
+
+
+def test_merge_template_keeps_the_receipts_key_in_its_own_environment(ops):
+    catalog = [entry("deploy-check", name) for name in DRY_RUN_SECRETS] + [entry("ops-receipts", "OPS_RECEIPTS_DEPLOY_KEY")]
+    workflow(ops, MERGE_TEMPLATE, catalog)
+    result = run(ops)
+    assert result.returncode == 0, result.stderr
+    # The dry-run job must not see the key that writes execution state.
+    leaked = MERGE_TEMPLATE.replace("          TARGET: ${{ matrix.item.target }}\n",
+                                    "          TARGET: ${{ matrix.item.target }}\n"
+                                    "          KEY: ${{ secrets.OPS_RECEIPTS_DEPLOY_KEY }}\n")
+    workflow(ops, leaked, catalog)
+    result = run(ops)
+    assert result.returncode == 1
+    assert "secret OPS_RECEIPTS_DEPLOY_KEY does not belong to environment deploy-check" in result.stderr
 
 
 def test_preview_template_keeps_plan_secrets_behind_classification(ops):
