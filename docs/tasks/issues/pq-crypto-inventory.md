@@ -2,7 +2,7 @@
 id: SEC-1796287450681858
 title: Inventory classical key agreement and plan hybrid post-quantum migration
 kind: research
-status: backlog
+status: doing
 area: security
 priority: high
 risk: standard
@@ -39,7 +39,7 @@ A research record in `docs/research/` gives, for each layer, the key agreement a
 
 - The record covers SOPS and age, AmneziaWG (`awg0` and cascade tunnels), REALITY and VLESS, nginx XHTTP, Hysteria2, SSH, Tailscale management transport, and the OpenTofu state backend encryption.
 - Each row cites the source file or pinned version that sets the algorithm. A row that a staging node observed says so; a row taken only from source says so.
-- The negotiated TLS group is observed on one staging node for P0, P1 and P2, and the SSH key exchange is observed from the operator host. The record holds no address, key, share link or other secret value.
+- The negotiated TLS group is observed for P0, P1 and P2, and the SSH key exchange is observed from the operator host. With no live staging node, the operator accepted on 2026-12-03 a local loopback lab that runs the pinned binaries with the rendered TLS and SSH settings. The record holds no address, key, share link or other secret value.
 - The record states whether the pinned age and SOPS releases accept a hybrid ML-KEM recipient, and what a re-encryption of every SOPS document and state backup needs.
 - The gaps are ranked by exposure. Each accepted migration has a new portfolio task, and each rejected one has a reason in the record.
 - The ADR 0006 HOLD decision is reviewed against this record, and the review result is written in the ADR.
