@@ -1,5 +1,10 @@
+import asyncio
+import fcntl
+import os
 from pathlib import Path
+from types import SimpleNamespace
 import pytest
+from vpnd.commands import host
 from vpnd.config import Context
 from vpnd.state import Registry, Host, ipv4_limit
 from vpnd.state.version import warn_on_skew
@@ -135,3 +140,40 @@ def test_production_registry_io_roundtrip_and_fail_closed_errors(tmp_path, monke
     assert path.stat().st_mode & 0o777 == 0o600
     assert len(Registry.load().hosts) == 1
     assert not [p for p in path.parent.iterdir() if ".tmp." in p.name or p.name.endswith(".tmp")]
+
+
+def test_concurrent_host_adds_keep_both_records(tmp_path, monkeypatch):
+    monkeypatch.setattr(Registry, "path", staticmethod(lambda: tmp_path / "config/hosts.toml"))
+    both_loaded = threading.Barrier(2, timeout=2)
+    save = Registry.save
+
+    def save_after_the_other_writer(registry):
+        # Unlocked writers both get here with stale loads. A locked writer
+        # waits here alone until the timeout; its peer then finds it broken.
+        try:
+            both_loaded.wait()
+        except threading.BrokenBarrierError:
+            pass
+        save(registry)
+
+    monkeypatch.setattr(Registry, "save", save_after_the_other_writer)
+
+    def add(name):
+        args = SimpleNamespace(
+            action="add", name=name, host_env="staging", host_provider="upcloud", ipv4=None, ipv6=None
+        )
+        asyncio.run(host.run(fake_ctx(), args))
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        list(pool.map(add, ["one", "two"]))
+    assert list(Registry.load().hosts) == ["one", "two"]
+    lock = Registry.path().with_name("hosts.toml.lock")
+    assert Registry.path().stat().st_mode & 0o777 == 0o600
+    assert lock.stat().st_mode & 0o777 == 0o600
+    with pytest.raises(RuntimeError), Registry.edit():
+        raise RuntimeError
+    descriptor = os.open(lock, os.O_RDWR)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    finally:
+        os.close(descriptor)

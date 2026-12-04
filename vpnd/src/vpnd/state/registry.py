@@ -1,7 +1,10 @@
 """Atomic, private, local TOML host registry."""
 
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
+import fcntl
 import ipaddress
+import os
 import tomllib
 import tomli_w
 from ..config import config_home
@@ -64,6 +67,26 @@ class Registry:
             }
         }
         write_private(path, tomli_w.dumps(raw).encode())
+
+    @classmethod
+    @contextmanager
+    def edit(cls):
+        """Load, change and save under an exclusive lock, so that a concurrent
+        edit cannot overwrite this one. Closing the descriptor releases it."""
+        path = cls.path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        descriptor = os.open(
+            path.with_name(path.name + ".lock"),
+            os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | os.O_CLOEXEC,
+            0o600,
+        )
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_EX)
+            registry = cls.load()
+            yield registry
+            registry.save()
+        finally:
+            os.close(descriptor)
 
     def upsert(self, name, host):
         self.hosts[name] = host

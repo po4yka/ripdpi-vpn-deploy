@@ -38,8 +38,8 @@ async def run(ctx, args):
         if ctx.explain:
             print(f"would add '{args.name}' to the local host registry", file=sys.stderr)
             return
-        registry.upsert(args.name, Host(args.host_env, args.host_provider, args.ipv4, args.ipv6))
-        registry.save()
+        with Registry.edit() as registry:
+            registry.upsert(args.name, Host(args.host_env, args.host_provider, args.ipv4, args.ipv6))
         print(f"✓ added '{args.name}'", file=sys.stderr)
     else:
         if registry.get(args.name) is None:
@@ -47,6 +47,6 @@ async def run(ctx, args):
         if ctx.explain:
             print(f"would remove '{args.name}' from the local host registry", file=sys.stderr)
             return
-        registry.remove(args.name)
-        registry.save()
+        with Registry.edit() as registry:
+            registry.remove(args.name)
         print(f"✓ removed '{args.name}'", file=sys.stderr)
