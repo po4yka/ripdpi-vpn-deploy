@@ -393,7 +393,10 @@ file of another open change waits for that change to merge.
    `operator_private.py`, `ops_deploy_inputs.py` and
    `prepare-disposable-promotion-intent.py`. The first three import the
    `recovery_io.py` guard (batch 5). Batch 5: `observability-contract.py`,
-   `prepare-observability-pki.py` and `recovery_io.py`. Rules: a guard whose
+   `prepare-observability-pki.py` and `recovery_io.py`. The callers of the two
+   observability guards catch the `ValueError` and report their own fixed
+   message; `recovery_io.unique` keeps its `duplicate-key` category for its
+   five importers. Rules: a guard whose
    error text is a reported category keeps that category. Where the caller
    catches the `ValueError` and raises its own category, the shared function
    replaces the guard. Where the guard raises the category itself, a small

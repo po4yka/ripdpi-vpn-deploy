@@ -18,6 +18,8 @@ import re
 import sys
 import tempfile
 
+from opslib.safe_io import unique_object
+
 
 def _helpers():
     specification = importlib.util.spec_from_file_location(
@@ -31,15 +33,6 @@ def _helpers():
 
 helpers = _helpers()
 ALIAS = re.compile(r"[a-z][a-z0-9_-]{0,63}\Z")
-
-
-def unique_object(pairs):
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError("duplicate field")
-        result[key] = value
-    return result
 
 
 def validate_config(config):

@@ -15,6 +15,8 @@ import sys
 import time
 from typing import Any
 
+from opslib.safe_io import unique_object
+
 ROOT = Path(__file__).resolve().parents[1]
 CONTRACT_ROOT = ROOT / "contract"
 MAX_INPUT_BYTES = 1024 * 1024
@@ -102,15 +104,6 @@ VPN_PUBLIC_LISTENERS = frozenset(
 
 class ContractError(Exception):
     """A redacted observability contract failure."""
-
-
-def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    value: dict[str, Any] = {}
-    for key, item in pairs:
-        if key in value:
-            raise ValueError("duplicate key")
-        value[key] = item
-    return value
 
 
 def validate_document(schema: dict[str, Any], document: Any) -> None:
@@ -221,7 +214,7 @@ def _load_json(path: Path, *, external: bool = True) -> Any:
             raise ContractError("invalid input")
         return json.loads(
             raw.decode("utf-8"),
-            object_pairs_hook=_unique_object,
+            object_pairs_hook=unique_object,
             parse_constant=lambda _value: (_ for _ in ()).throw(ValueError()),
         )
     except (OSError, UnicodeError, ValueError, json.JSONDecodeError) as exc:

@@ -233,6 +233,7 @@ def _inventory_repo(tmp_path: Path) -> tuple[Path, dict[str, str]]:
     ):
         shutil.copyfile(ROOT / "scripts" / name, root / "scripts" / name)
         (root / "scripts" / name).chmod(0o700)
+    shutil.copytree(ROOT / "scripts" / "opslib", root / "scripts" / "opslib")
     shutil.copyfile(
         ROOT / "contract" / "observability-topology.schema.json",
         root / "contract" / "observability-topology.schema.json",

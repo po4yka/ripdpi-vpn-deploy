@@ -79,6 +79,16 @@ categories. `tests/unit/test_operator_maintenance.py` and
 values differ; the duplicate case of
 `tests/unit/test_prepare_disposable_promotion_intent.py` now repeats a key of
 the valid configuration with the same value, so only the guard can refuse it.
+Batch 5 moves the guards of `observability-contract.py` and
+`prepare-observability-pki.py` to `safe_io.unique_object`, and
+`recovery_io.unique` calls it and keeps the `duplicate-key` category for its
+five importers. The existing duplicate cases of
+`tests/unit/test_observability_contract.py`,
+`tests/unit/test_observability_private_pki.py` and
+`tests/unit/test_recovery_io.py` repeat a key with the same value; each one
+fails when the shared guard is replaced by `dict`.
+`tests/unit/test_observability_topology.py` now also copies `scripts/opslib`.
+This completes step 7.
 
 ## Requirement evidence
 

@@ -180,7 +180,7 @@ def test_duplicate_authority_input_refused_before_generation(module, tmp_path):
     config_path = directory / "config.json"
     config_path.write_text('{"schema_version":1,"schema_version":1}')
     config_path.chmod(0o600)
-    with pytest.raises(ValueError, match="duplicate field"):
+    with pytest.raises(ValueError, match="^duplicate JSON object key$"):
         module.prepare(config_path, directory / "pki.sops.yaml")
     assert not (directory / "pki.sops.yaml").exists()
 
