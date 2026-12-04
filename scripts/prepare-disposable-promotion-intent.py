@@ -10,6 +10,7 @@ import stat
 import sys
 
 from disposable_promotion import KIND, OUTPUTS, validate_intent
+from opslib import safe_io
 
 LIMIT = 32768
 INPUT_ENV = {
@@ -59,12 +60,10 @@ def _directory(path):
 
 
 def _unique(pairs):
-    value = {}
-    for key, item in pairs:
-        if key in value:
-            raise PreparationError("intent-input-refused")
-        value[key] = item
-    return value
+    try:
+        return safe_io.unique_object(pairs)
+    except ValueError:
+        raise PreparationError("intent-input-refused") from None
 
 
 def _constant(_value):

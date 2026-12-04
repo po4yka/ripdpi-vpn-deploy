@@ -130,7 +130,9 @@ def test_refusal_preserves_inputs_and_existing_destination(setup, case):
     elif case == "foreign-cohort":
         values["PROMOTION_COHORT_LITERAL"] = "device-full"
     elif case == "duplicate":
-        config.write_text('{"sentinels":[],"sentinels":[]}')
+        # The repeated key carries the same value, so only the duplicate-key guard can refuse it.
+        text = config.read_text()
+        config.write_text(text[:-1] + ', "sentinels": ' + json.dumps(json.loads(text)["sentinels"]) + "}")
     elif case == "nan":
         config.write_text('{"invalid":NaN}')
     elif case == "deep":

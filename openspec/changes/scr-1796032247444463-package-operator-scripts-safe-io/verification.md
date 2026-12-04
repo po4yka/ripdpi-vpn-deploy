@@ -71,6 +71,14 @@ in `test_fleet_rotation.py`, `test_install_liveness_sentinel.py` and
 the same value refuses; each one fails when the shared guard is replaced by
 `dict`. `fleet_inspection.py` keeps its own guard, and the `opslib` guard test
 now also covers a module whose `Path(<module>.__file__)` source a script reads.
+Batch 4 moves the guard of `ops_deploy_inputs.py` to `safe_io.unique_object`;
+`operator_private.unique` and `prepare-disposable-promotion-intent._unique`
+call it and keep the `duplicate-json-key` and `intent-input-refused`
+categories. `tests/unit/test_operator_maintenance.py` and
+`tests/unit/test_ops_deploy_inputs.py` already refuse a repeated key whose
+values differ; the duplicate case of
+`tests/unit/test_prepare_disposable_promotion_intent.py` now repeats a key of
+the valid configuration with the same value, so only the guard can refuse it.
 
 ## Requirement evidence
 
