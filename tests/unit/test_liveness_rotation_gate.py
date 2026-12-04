@@ -120,7 +120,7 @@ print(pathlib.Path(os.environ['FAKE_DECISION']).read_text())
     assert not (state / "pending-otp").exists()
 
 
-def test_watcher_cannot_replace_an_approval_while_promotion_holds_lock(tmp_path):
+def test_watcher_pauses_without_failing_while_promotion_holds_lock(tmp_path):
     env, decision, _ = _setup(tmp_path)
     _decision(decision, "rotation_candidate", 3)
     assert _run(WATCHER, env).returncode == 0
@@ -130,8 +130,9 @@ def test_watcher_cannot_replace_an_approval_while_promotion_holds_lock(tmp_path)
     with (state / "promotion.lock").open("r+") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         result = _run(WATCHER, env)
-    assert result.returncode != 0
-    assert "lock unavailable" in result.stderr
+    # A cron run during blue-green is not a watcher failure, and it does not replace the approval.
+    assert result.returncode == 0, result.stderr
+    assert "promotion in progress" in result.stdout
     assert all((state / name).read_bytes() == content for name, content in before.items())
 
 
