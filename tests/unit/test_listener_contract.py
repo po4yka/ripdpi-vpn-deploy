@@ -435,6 +435,15 @@ def test_listener_contract_pre_tasks_run_during_tagged_deploys() -> None:
     assert all("always" in task.get("tags", []) for task in tasks.values())
 
 
+def test_missing_secrets_file_is_refused_before_any_pre_task_reads_secrets() -> None:
+    # Without VPN_SECRETS_FILE, vars_files loads the example secrets, so every
+    # later pre-task (transport, DNS-Morph, exposure gate) would read them.
+    play = yaml.safe_load((REPO_ROOT / "ansible/playbooks/site.yml").read_text())[0]
+    first = play["pre_tasks"][0]
+    assert first["name"] == "Ensure VPN_SECRETS_FILE was provided"
+    assert "always" in first["tags"]
+
+
 @pytest.mark.parametrize(
     "case, expected_failure",
     [

@@ -19,6 +19,17 @@
     - "{{ vpn_secrets_file }}"
 
   pre_tasks:
+    # Without VPN_SECRETS_FILE the play loaded the example secrets above;
+    # refuse here, before any pre-task reads secret values.
+    - name: Ensure VPN_SECRETS_FILE was provided
+      tags: [always]
+      ansible.builtin.assert:
+        that:
+          - lookup('env', 'VPN_SECRETS_FILE') | length > 0
+        fail_msg: |
+          VPN_SECRETS_FILE is not set. Run `make decrypt` or export the path
+          to your decrypted secrets file before running this playbook.
+
     - name: Preflight enabled transport input semantics
       ansible.builtin.import_tasks: tasks/transport-input-preflight.yml
       tags: [always]
@@ -56,15 +67,6 @@
       ansible.builtin.import_role:
         name: network-exposure-gate
       tags: [always]
-
-    - name: Ensure VPN_SECRETS_FILE was provided
-      tags: [always]
-      ansible.builtin.assert:
-        that:
-          - lookup('env', 'VPN_SECRETS_FILE') | length > 0
-        fail_msg: |
-          VPN_SECRETS_FILE is not set. Run `make decrypt` or export the path
-          to your decrypted secrets file before running this playbook.
 
     # The firewall renders zero SSH accept rules under policy drop when the
     # allowlist is empty; a non-populated inventory would converge green and
