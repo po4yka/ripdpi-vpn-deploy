@@ -18,7 +18,7 @@ import sys
 import urllib.parse
 import urllib.request
 
-from authenticated_http import NoRedirect
+from opslib.authenticated_http import NoRedirect
 
 DEFAULT_URL = "https://cloudflare-dns.com/dns-query"
 RECORD_TYPES = {"A": 1, "TXT": 16}

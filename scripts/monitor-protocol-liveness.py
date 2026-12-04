@@ -20,7 +20,7 @@ import urllib.request
 from pathlib import Path
 
 import yaml
-from authenticated_http import https_origin, open_no_redirect
+from opslib.authenticated_http import https_origin, open_no_redirect
 from liveness_generation import JOB_TIMEOUT_SECONDS
 from opslib import safe_io
 

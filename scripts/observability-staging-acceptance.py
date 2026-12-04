@@ -31,6 +31,7 @@ import fleet_inspection
 import tofu_state
 import yaml
 from opslib import safe_io
+from opslib.authenticated_http import NoRedirect
 
 ROOT = Path(__file__).resolve().parents[1]
 TASK_ID = "MON-1790650904289505"
@@ -1407,11 +1408,6 @@ def _require_healthy(manifest: dict[str, Any], component: str) -> None:
         raise AcceptanceError("component recovery rejected")
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise AcceptanceError("provider redirect rejected")
-
-
 def _hetzner_action(manifest: dict[str, Any], action: str) -> None:
     binding, _ = _private_json(
         Path(manifest["inputs"]["hetzner_binding"]), "provider binding rejected"
@@ -1490,7 +1486,7 @@ def _hetzner_action(manifest: dict[str, Any], action: str) -> None:
         json.JSONDecodeError,
     ):
         raise AcceptanceError("provider binding rejected") from None
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect(AcceptanceError, "provider redirect rejected"))
     base = f"https://api.hetzner.cloud/v1/servers/{binding['server_id']}/actions/"
     headers = {"Authorization": "Bearer " + token, "Content-Type": "application/json"}
     if action not in {"poweroff", "poweron"}:
@@ -1515,7 +1511,7 @@ def _token_rejected(path: Path) -> bool:
         raise AcceptanceError("old token rejected") from None
     if not re.fullmatch(r"[0-9]{4,16}:[A-Za-z0-9_-]{10,256}", token):
         raise AcceptanceError("old token rejected")
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect(AcceptanceError, "provider redirect rejected"))
     request = urllib.request.Request(
         f"https://api.telegram.org/bot{token}/getMe", method="GET"
     )

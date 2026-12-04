@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib import error, request
 
 import pytest
-from authenticated_http import https_origin, open_no_redirect
+from opslib.authenticated_http import https_origin, open_no_redirect
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -76,6 +76,23 @@ def test_clients_do_not_send_bearer_to_any_redirect(client, status, cross_origin
 
                 monkeypatch.setitem(module["send_notification"].__globals__, "open_no_redirect", fixture_transport)
                 assert module["send_notification"]("alert", {"decision": "unknown"}) == "failed"
+    assert source_requests == [("/start", "Bearer synthetic-bearer")]
+    assert destination_requests == []
+
+
+class SelectedRefusal(Exception):
+    pass
+
+
+@pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
+def test_selected_error_class_refuses_redirect_without_following(status):
+    source_requests, destination_requests = [], []
+    with server(destination_requests) as destination:
+        with server(source_requests, status=status, destination=destination + "/destination") as origin:
+            outbound = request.Request(origin + "/start", headers={"Authorization": "Bearer synthetic-bearer"})
+            with pytest.raises(SelectedRefusal, match="^provider-redirect-refused$"):
+                open_no_redirect(outbound, timeout=5, error=SelectedRefusal,
+                                 message="provider-redirect-refused")
     assert source_requests == [("/start", "Bearer synthetic-bearer")]
     assert destination_requests == []
 

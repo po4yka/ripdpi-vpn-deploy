@@ -24,6 +24,7 @@ from operator_maintenance_io import (LIMIT, MaintenanceError, command_environmen
                                     read_bytes, update_document, write_document)
 from bootstrap_readiness import ReadinessError
 from recovery_io import canonical, unique, document
+from opslib.authenticated_http import NoRedirect
 
 FIELDS = {'schema_version', 'kit', 'recipient', 'identity', 'rclone', 'rclone_sha256',
           'bucket_id', 'bucket_name', 'required_paths'}
@@ -145,11 +146,6 @@ def verify(config, ciphertext):
     return actual
 
 
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *_args, **_kwargs):
-        raise MaintenanceError('provider-redirect-refused')
-
-
 class Storage:
     def __init__(self, config):
         self.config = config
@@ -158,7 +154,7 @@ class Storage:
         if not all(isinstance(v, str) and v for v in credential.values()):
             raise MaintenanceError('invalid-operator-credential-scope')
         self.credential = credential
-        self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+        self.opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect(MaintenanceError, 'provider-redirect-refused'))
         basic = base64.b64encode((credential['key_id'] + ':' + credential['application_key']).encode()).decode()
         self.auth = self.request('https://api.backblazeb2.com/b2api/v4/b2_authorize_account',
                                  headers={'Authorization': 'Basic ' + basic})

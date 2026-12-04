@@ -11,7 +11,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from authenticated_http import open_no_redirect
+from opslib.authenticated_http import open_no_redirect
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_POLICY = REPO_ROOT / "contract" / "amneziawg-arm64-version-floor.json"

@@ -88,7 +88,18 @@ five importers. The existing duplicate cases of
 `tests/unit/test_recovery_io.py` repeat a key with the same value; each one
 fails when the shared guard is replaced by `dict`.
 `tests/unit/test_observability_topology.py` now also copies `scripts/opslib`.
-This completes step 7.
+This completes step 7. Step 8 (`SCR-1796039607224063`) moves
+`authenticated_http.py` to `scripts/opslib/` and changes its 7 importers and
+its test to `opslib.authenticated_http`. `NoRedirect` and `open_no_redirect`
+take an optional error class and message; without them urllib still raises
+`HTTPError`. The handlers of `ci-orphan-sweep.py`, `ci_tailnet_api.py`,
+`observability-staging-acceptance.py`, `observability-staging-cleanup.py`,
+`operator-kit.py` and `staging-cleanup-guard.py` now use it and keep their
+categories. `backup-storage-grant.py` and `wait-public-tls-dns.py` keep their
+handlers, because an Ansible task names them by path (the `opslib` guard
+refuses the import), and so do the handlers in program text sent to a node.
+`tests/unit/test_ci_real_deploy.py` now sends the enrollment request to a
+local server that answers with a redirect.
 
 ## Requirement evidence
 
@@ -99,5 +110,5 @@ This completes step 7.
 | REQ-SAFE-PRIVATE-WRITE | SCR-1796034447782518 | `mise exec -- python3 -m pytest tests/unit/test_safe_io.py`: 27 passed; mutants removing directory fsync, parent `O_NOFOLLOW` or cleanup each fail a test | passed |
 | REQ-SAFE-PUBLISH-MODES | SCR-1796034447782518 | `tests/unit/test_safe_io.py`: no-replace and create-new refusals keep the existing target; returned status equals the published file | passed |
 | REQ-SAFE-JSON-UNIQUE | SCR-1796034447782518 | `tests/unit/test_safe_io.py`: caller error class raised, key absent from the message, parse failures mapped | passed |
-| REQ-SAFE-NO-REDIRECT | SCR-1796039607224063 | pending: `tests/unit/test_authenticated_http.py` with a local redirect server | pending |
+| REQ-SAFE-NO-REDIRECT | SCR-1796039607224063 | `tests/unit/test_authenticated_http.py` with a local redirect server: a selected error class is raised for 301, 302, 303, 307 and 308 and the `Location` target receives no request; the GitHub client gets the `HTTPError` for the status | passed |
 | REQ-SCRIPT-TEST-LOADER | SCR-1796034908729619 | `tests/unit/test_script_loader.py`: two loads are separate modules, registration only on request; `test_list_container_images.py`, `test_security_runtime_build.py` and `test_render_snapshots.py` use `load_script` and pass | passed |

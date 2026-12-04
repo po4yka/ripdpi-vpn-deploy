@@ -450,7 +450,7 @@ def test_provider_http_disables_proxy_and_refuses_redirect(monkeypatch) -> None:
     proxy = next(
         item for item in captured if isinstance(item, urllib.request.ProxyHandler)
     )
-    redirect = next(item for item in captured if isinstance(item, module._NoRedirect))
+    redirect = next(item for item in captured if isinstance(item, module.NoRedirect))
     assert proxy.proxies == {}
     assert (
         redirect.redirect_request(None, None, 302, "redirect", {}, "https://other")

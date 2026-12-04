@@ -17,8 +17,10 @@ import pytest
 import yaml
 from template_render import render_template
 
-from ci_tailnet_api import Enrollment, EnrollmentError, NoRedirect
+import ci_tailnet_api
+from ci_tailnet_api import Enrollment, EnrollmentError
 from disposable_promotion import validate_intent
+from test_authenticated_http import server
 
 ROOT = Path(__file__).resolve().parents[2]
 SPEC = importlib.util.spec_from_file_location("ci_real_deploy", ROOT / "scripts/ci-real-deploy.py")
@@ -183,9 +185,15 @@ def test_enrollment_is_single_use_ephemeral_preauthorized_and_revokes_only_owned
     assert client.owned_keys == []
 
 
-def test_enrollment_redirect_refuses_without_forwarding_credentials():
-    with pytest.raises(EnrollmentError):
-        NoRedirect().redirect_request(None, None, 302, "redirect", {}, "https://example.test/steal")
+def test_enrollment_redirect_refuses_without_forwarding_credentials(monkeypatch):
+    source_requests, destination_requests = [], []
+    with server(destination_requests) as destination:
+        with server(source_requests, status=302, destination=destination + "/steal") as origin:
+            monkeypatch.setattr(ci_tailnet_api, "BASE", origin + "/")
+            with pytest.raises(EnrollmentError, match="^tailnet-request-failed$"):
+                Enrollment("synthetic-client", "synthetic-secret", "example.test", "tag:ci").key()
+    assert [path for path, _ in source_requests] == ["/oauth/token"]
+    assert destination_requests == []
 
 
 def test_private_api_error_body_never_reaches_diagnostics():

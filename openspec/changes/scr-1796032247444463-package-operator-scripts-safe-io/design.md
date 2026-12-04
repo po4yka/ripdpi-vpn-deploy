@@ -205,7 +205,7 @@ API: `unique_object(pairs, *, error=ValueError)` for `object_pairs_hook`, and
 
 | Behaviour | Variants found (M4) | Verdict | Shared code |
 |---|---|---|---|
-| Refusal form | `return None`, so `urllib` raises `HTTPError` for the 3xx (3 operator, 3 node); raise a tool error (5 operator, 3 node) | the form is accidental: both refuse; the error class is deliberate (refusal category) | `authenticated_http.open_no_redirect` gets an `error` parameter; `None` keeps today's `HTTPError` |
+| Refusal form | `return None`, so `urllib` raises `HTTPError` for the 3xx (3 operator, 3 node); raise a tool error (5 operator, 3 node) | the form is accidental: both refuse; the error class is deliberate (refusal category) | `authenticated_http.NoRedirect` and `open_no_redirect` get `error` and `message` parameters; `None` keeps today's `HTTPError` |
 | Scope | 8 operator handlers outside `authenticated_http.py`; 7 importers of it | | `authenticated_http.py` moves to `opslib/authenticated_http.py` with its 7 importers and its test in one step |
 
 ### D5. Node-deployed code stays apart in this change
@@ -407,7 +407,13 @@ file of another open change waits for that change to merge.
    validator in `deploy-controller.py`, keeps its own guard.
 8. **No-redirect handlers.** Move `authenticated_http.py` into `opslib`
    with its 7 importers and its test; add the `error` parameter; move the
-   8 other operator handlers to it.
+   8 other operator handlers to it. Six move: `ci-orphan-sweep.py`,
+   `ci_tailnet_api.py`, `observability-staging-acceptance.py` (its provider
+   handler), `observability-staging-cleanup.py`, `operator-kit.py` and
+   `staging-cleanup-guard.py`. `backup-storage-grant.py` and
+   `wait-public-tls-dns.py` keep their handlers, because an Ansible task names
+   them with a `../scripts/` path and the `opslib` guard test refuses the
+   import there. Handlers inside program text sent to a node also stay.
 
 Rollback: revert the step's pull request. No step changes a runtime contract,
 so no host or operator action is needed.

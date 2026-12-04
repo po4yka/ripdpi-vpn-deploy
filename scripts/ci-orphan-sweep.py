@@ -30,6 +30,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from opslib.authenticated_http import NoRedirect
+
 ROOT = Path(__file__).resolve().parents[1]
 _SPEC = importlib.util.spec_from_file_location("staging_cleanup_guard", ROOT / "scripts/staging-cleanup-guard.py")
 guard = importlib.util.module_from_spec(_SPEC)
@@ -63,11 +65,6 @@ def _allowed(method: str, path: str) -> bool:
 
 def upcloud_request(authorization: str, *, timeout: float = 15.0) -> Request:
     """The only provider boundary: a fixed allowlist of sweep calls, no redirects."""
-
-    class NoRedirect(urllib.request.HTTPRedirectHandler):
-        def redirect_request(self, *args: Any) -> None:
-            return None
-
     opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=ssl.create_default_context()),
                                          NoRedirect())
 

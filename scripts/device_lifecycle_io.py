@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import yaml
-from authenticated_http import https_origin
+from opslib.authenticated_http import https_origin
 from bootstrap_readiness import check_cancelled, run_command
 from client_payload import HOST, ROOT, context, read_document
 from deployment_silence import coverage_silence

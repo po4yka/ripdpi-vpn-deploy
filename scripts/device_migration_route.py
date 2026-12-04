@@ -12,7 +12,7 @@ import ssl
 import sys
 from urllib.parse import urlsplit
 
-from authenticated_http import https_origin
+from opslib.authenticated_http import https_origin
 
 
 def probe(value):
