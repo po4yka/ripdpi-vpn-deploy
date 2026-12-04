@@ -251,3 +251,19 @@ def test_snell_generator_exception_is_exact(tmp_path: Path, case: str) -> None:
     _git(repo, "add", path)
     _git(repo, "commit", "-qm", "credential generation boundary")
     assert (_gitleaks(repo).returncode == 0) == (case == "generator")
+
+
+@pytest.mark.parametrize("case", ["example", "different-value", "different-path"])
+@pytest.mark.usefixtures("isolated_synthetic_git_config")
+def test_vpnd_redaction_test_uuid_exception_is_exact(tmp_path: Path, case: str) -> None:
+    repo = _temporary_repo(tmp_path)
+    value = "123e4567-e89b-12d3-a456-426614174000"
+    if case == "different-value":
+        value = value[:-1] + "1"
+    path = "vpnd/tests/test_runner.py" if case != "different-path" else "vpnd/tests/other.py"
+    target = repo / path
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(f'    uuid = "{value}"\n')
+    _git(repo, "add", path)
+    _git(repo, "commit", "-qm", "synthetic uuid boundary")
+    assert (_gitleaks(repo).returncode == 0) == (case == "example")

@@ -148,11 +148,12 @@ def test_concurrent_host_adds_keep_both_records(tmp_path, monkeypatch):
     save = Registry.save
 
     def save_after_the_other_writer(registry):
-        # Unlocked writers both get here with stale loads. A locked writer
-        # waits here alone until the timeout; its peer then finds it broken.
         try:
             both_loaded.wait()
         except threading.BrokenBarrierError:
+            # Unlocked writers both get past the barrier with stale loads. A
+            # locked writer waits alone until the timeout breaks the barrier,
+            # and its peer then finds it broken; both go on to save.
             pass
         save(registry)
 
@@ -170,8 +171,10 @@ def test_concurrent_host_adds_keep_both_records(tmp_path, monkeypatch):
     lock = Registry.path().with_name("hosts.toml.lock")
     assert Registry.path().stat().st_mode & 0o777 == 0o600
     assert lock.stat().st_mode & 0o777 == 0o600
-    with pytest.raises(RuntimeError), Registry.edit():
-        raise RuntimeError
+    # A corrupt registry fails the load inside the lock; the lock is released.
+    Registry.path().write_text("invalid toml")
+    with pytest.raises(ValueError), Registry.edit():
+        pass
     descriptor = os.open(lock, os.O_RDWR)
     try:
         fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
