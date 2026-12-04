@@ -82,7 +82,7 @@ def restore(states: dict) -> None:
     if not isinstance(states, dict):
         raise ValueError("unit restore")
     names = list(states)
-    inspect(names)  # Validate all names before any lifecycle command.
+    inspect(names)
     allowed = {
         "enabled",
         "enabled-runtime",

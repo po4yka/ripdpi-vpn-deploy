@@ -1,10 +1,4 @@
 ---
-# Profile: device-full family node.
-# Public listeners: family-standard plus AmneziaWG UDP. This preserves the
-# historical all.yml / vpn-fullstack surface where AmneziaWG is part of the
-# default device-VPN contract.
-# Legacy alias: ansible/group_vars/vpn-fullstack.yml.
-
 vpn:
   enable_xray_reality: true
   enable_nginx_xhttp: true

@@ -1,4 +1,3 @@
-# The provider reads the private image locally; only its path and digests enter state.
 variable "ci_ssh_seed" {
   type = object({
     image_path             = string

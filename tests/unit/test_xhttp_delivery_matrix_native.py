@@ -38,7 +38,6 @@ def test_delivered_endpoints_profiles_faults_and_rollback(mode, tuned):
             port = stack.start_client("p1", outbound=outbound)
             time.sleep(.5)
             stack.run_driver(port)
-            # Idle then fresh sessions on the same exact native process.
             time.sleep(3)
             stack.run_driver(port)
             transfer = subprocess.run(["ip", "netns", "exec", stack.namespace, sys.executable,
@@ -58,14 +57,11 @@ def test_delivered_endpoints_profiles_faults_and_rollback(mode, tuned):
             rejected = stack.start_client("p1", True, outbound=outbound)
             time.sleep(.5)
             stack.run_driver(rejected, True)
-        # Refuse wrong TLS identity with the same locally trusted CA.
         wrong = deepcopy(selected[1])
         wrong["streamSettings"]["tlsSettings"]["serverName"] = "wrong.example"
         wrong_port = stack.start_client("p1", outbound=wrong)
         time.sleep(.5)
         stack.run_driver(wrong_port, True)
-        # Block only primary ingress inside the owned namespace; alternate
-        # completion never overwrites the independently red primary observation.
         fixture.command(["ip", "netns", "exec", stack.namespace, "nft", "add", "table", "inet", "matrix"])
         fixture.command(["ip", "netns", "exec", stack.namespace, "nft", "add", "chain", "inet", "matrix", "input",
                          "{ type filter hook input priority -10; policy accept; }"])
@@ -77,7 +73,6 @@ def test_delivered_endpoints_profiles_faults_and_rollback(mode, tuned):
         stack.run_driver(primary, True)
         stack.run_driver(alternate)
         fixture.command(["ip", "netns", "exec", stack.namespace, "nft", "delete", "table", "inet", "matrix"])
-        # Real rejected ingress authority retains both endpoint generations.
         assert publish(stack).returncode == 0
         rejected = publish(stack, invalid=True)
         assert rejected.returncode != 0

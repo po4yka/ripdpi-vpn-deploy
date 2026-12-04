@@ -31,7 +31,6 @@ def _terminate_failed_query(process: subprocess.Popen[bytes]) -> None:
     try:
         os.killpg(process.pid, signal.SIGKILL)
     except ProcessLookupError:
-        # The child exited between the completion check and the group signal.
         pass
     except OSError:
         if process.poll() is None:
@@ -43,7 +42,6 @@ def _terminate_failed_query(process: subprocess.Popen[bytes]) -> None:
         try:
             process.wait(timeout=1)
         except subprocess.TimeoutExpired:
-            # The already-SIGKILLed group was not reaped in the bounded window.
             pass
 
 

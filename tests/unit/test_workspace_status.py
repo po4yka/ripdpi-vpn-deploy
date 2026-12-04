@@ -111,7 +111,7 @@ def test_active_content_filter_is_rejected_without_execution(repo, tmp_path, dri
     os.utime(tracked, (stat.st_atime, stat.st_mtime + 60))
     subprocess.run(["git", "-C", str(repo), "status", "--porcelain"],
                    capture_output=True, timeout=10)
-    assert marker.exists()  # Even a failing process filter runs during normal status.
+    assert marker.exists()
     marker.unlink()
     os.utime(tracked, (stat.st_atime, stat.st_mtime + 120))
     index = (repo / ".git/index").read_bytes()
@@ -138,8 +138,6 @@ def _workspace_module():
 
 
 def _metadata_paths():
-    # More than pipe capacity in each direction, including undecodable bytes,
-    # line and field separators that must remain inside each NUL-framed path.
     return [f"metadata-{index:05d}-" + "p" * 96 + "-\udcff\n\t name" for index in range(8192)]
 
 
@@ -166,7 +164,6 @@ def test_large_index_keeps_active_filter_refusal_without_execution(repo, tmp_pat
     hook.write_text(f"#!/bin/sh\ntouch {shlex.quote(str(marker))}\ncat\n")
     git(repo, "config", f"filter.recording.{driver_type}", f"sh {shlex.quote(str(hook))}")
     before = (repo / ".git/index").read_bytes()
-    # The configured driver is unused until its attribute is present.
     module.reject_content_filters(repo)
     (repo / ".git/info/attributes").write_text("* filter=recording\n")
     with pytest.raises(ValueError, match="active content filter requires external execution"):
@@ -182,8 +179,6 @@ def test_empty_metadata_input_delivers_eof_to_real_git(repo):
 
 def test_blocked_git_metadata_query_keeps_its_deadline(repo, monkeypatch):
     module = _workspace_module()
-    # Git itself blocks reading this owned attributes FIFO; there is no shell
-    # or descendant whose inherited output descriptors can hide the timeout.
     os.mkfifo(repo / ".git/info/attributes", 0o600)
     original = subprocess.run
 
@@ -429,7 +424,6 @@ def test_task_audit_budget_allows_slow_queries_and_keeps_timeout_private(monkeyp
 
     def scaled_query(argv, *args, **kwargs):
         if argv[0] == str(taskctl):
-            # Exercise the production budget ratio without waiting 30 seconds.
             kwargs["timeout"] = .5 if expires else kwargs["timeout"] / 100
         return original(argv, *args, **kwargs)
 

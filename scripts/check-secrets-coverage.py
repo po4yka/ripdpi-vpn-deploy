@@ -24,11 +24,8 @@ ROLES_DIR = REPO_ROOT / "ansible" / "roles"
 GROUP_VARS = REPO_ROOT / "ansible" / "group_vars"
 EXAMPLE_FILE = REPO_ROOT / "secrets" / "prod.secrets.example.yaml"
 
-# Top-level variables provided by Ansible facts, group_vars/all.yml, or other
-# roles' defaults. They legitimately appear in templates without being in the
-# secrets file.
 NON_SECRET_TOPLEVEL = {
-    "item",  # Ansible loop item; heartbeat service/timer kind
+    "item",
     "ansible_user",
     "ansible_host",
     "vpn_service_address",
@@ -53,27 +50,18 @@ NON_SECRET_TOPLEVEL = {
     "restic_repo_dir",
     "xray_runtime_user",
     "xray_runtime_group",
-    "xray_runtime_binary",  # verified immutable release fact
+    "xray_runtime_binary",
     "xray_install_dir",
     "xray_etc_dir",
     "xray_log_path",
-    "amneziawg",  # role defaults
-    # `subscription` covers the subscription-host role, including the
-    # opt-in continuous-mirror sub-keys (subscription.mirror.{enabled,
-    # backend,interval,source,ssh_key,ssh_key_path,ssh_known_hosts,restic_repo,
-    # restic_snapshot_path,restic_password,restic_password_file}). The
-    # real secret fields there are mirror.ssh_key and
-    # mirror.restic_password; sub-key schema lives in the example file
-    # (subscription block) and is documentation-only, since the checker
-    # validates only top-level identifiers.
+    "amneziawg",
     "monitoring",
-    "monitoring_node_exporter_endpoint",  # normalized literal endpoint from private-address admission
+    "monitoring_node_exporter_endpoint",
     "subscription",
     "watchdog",
     "geodata",
-    "destination_filter",  # pinned deny sources for the transport-egress normalizer
+    "destination_filter",
     "naive",
-    # Private transport topology is built from admitted secrets and actual UIDs.
     "transport_egress_normalizer_config",
     "transport_egress_input_config",
     "transport_egress_policy_config_data",
@@ -84,14 +72,11 @@ NON_SECRET_TOPLEVEL = {
     "_transport_egress_backend_name",
     "_transport_egress_gateway_unit_list",
     "_transport_egress_forbidden",
-    # Role-internal compute (set_fact)
-    "watchdog_awg_interfaces",  # normalized interface names only, without peer credentials
-    "_inst",  # admitted private per-loop AWG instance; never emitted into environment files
-    # Validated provider address and interface from honeypot secondary-address tasks.
+    "watchdog_awg_interfaces",
+    "_inst",
     "_honeypot_secondary_address",
     "_honeypot_secondary_interface",
     "_honeypot_secondary_unit",
-    # Validated service address and interface from baseline service-address tasks.
     "_baseline_service_address",
     "_baseline_service_interface",
     "xray_arch",
@@ -105,9 +90,7 @@ NON_SECRET_TOPLEVEL = {
     "node_manifest_deployable_digest",
     "observability_agent_expected_source_revision",
     "observability_agent_expected_deployable_digest",
-    # Task-local path to the shared P0 shape renderer.
     "p0_reality_shape_template",
-    # real-vps-awg-nat template context assembled by role tasks/pre_tasks
     "_evidence_awg_toolchain_manifest",
     "_evidence_firewall_description",
     "_evidence_firewall_loader",
@@ -115,14 +98,11 @@ NON_SECRET_TOPLEVEL = {
     "_evidence_firewall_service",
     "_evidence_firewall_table",
     "_firewall_tailnet_initial_fragment",
-    # observability-control-plane immutable generation facts
     "_observability_alert_rules_generation",
     "_observability_rules_generation",
     "_observability_telegram_generation",
     "_observability_kuma_tls_generation",
     "public_listener_contract",
-    # role-local facts and inventory values read only inside statements or
-    # parenthesized expressions
     "_awg_instances",
     "_baseline_bpf_jit_sysctl",
     "_baseline_mptcp_sysctl",
@@ -131,7 +111,6 @@ NON_SECRET_TOPLEVEL = {
     "_observability_agent_self_steal_certificate",
     "_package_updates_effective_enabled",
     "hysteria_masquerade_hosts",
-    # Node-local Traffic Stats API secret generated on the host and set under no_log; never a SOPS key.
     "hysteria_traffic_stats_secret",
     "nginx_aliases",
     "nginx_fallback_hsts",
@@ -152,15 +131,12 @@ NON_SECRET_TOPLEVEL = {
     "structured_data",
     "watchdog_reality_probes",
     "xray_tcp_ports",
-    # Ansible built-ins; hostvars is checked separately (HOSTVARS_NON_SECRET_KEYS)
     "ansible_check_mode",
     "groups",
     "inventory_hostname",
     "lookup",
 }
 
-# Top-level keys that are real secrets and must exist in the example file
-# (sub-keys are not validated — checking schema is best-effort).
 EXPECTED_SECRET_TOPLEVEL = {
     "xray",
     "nginx_xhttp",
@@ -179,34 +155,24 @@ EXPECTED_SECRET_TOPLEVEL = {
     "observability_secrets",
     "observability_kuma_secrets",
     "observability_deadman_secrets",
-    # Operator-side per-device configuration registry (issuance options,
-    # lifecycle state, AWG private-key recovery copies). Not consumed by
-    # Ansible templates but required in every secrets document so
-    # new-client.sh / issue-sub-token.sh can persist issuance parameters.
     "client_registry",
 }
 
-# Non-greedy capture of {{ ... }} with optional whitespace
 class _AnyName(dict):
     """Ansible filters and tests are unknown here; only variable names matter."""
 
     def __contains__(self, name: object) -> bool:
         return True
 
-    def get(self, name, default=None):  # the compiler resolves names with get()
+    def get(self, name, default=None):
         return super().get(name, str)
 
 
-# Parsing only; nothing is rendered. Every filter and test name is accepted so
-# the analysis reaches expressions that use Ansible-only filters.
 JINJA_ENVIRONMENT = Environment(autoescape=True, extensions=["jinja2.ext.do", "jinja2.ext.loopcontrols"])
 JINJA_ENVIRONMENT.filters = _AnyName(JINJA_ENVIRONMENT.filters)
 JINJA_ENVIRONMENT.tests = _AnyName(JINJA_ENVIRONMENT.tests)
 
 
-# hostvars exposes every variable of every host, secrets included, so a template
-# may read through it only these non-secret inventory keys, each as a literal
-# hostvars[<host>]['<key>'] lookup.
 HOSTVARS_NON_SECRET_KEYS = {"vpn_service_address", "vpn_host_address", "vpn_service_addresses", "server_ipv6",
                             "honeypot_listen_addr"}
 
@@ -247,7 +213,6 @@ def main() -> int:
     example = yaml.safe_load(EXAMPLE_FILE.read_text()) or {}
     example_keys = set(example.keys())
 
-    # Pre-flight: every expected secret top-level must be in the example
     missing_expected = EXPECTED_SECRET_TOPLEVEL - example_keys
     if missing_expected:
         print(
@@ -262,20 +227,15 @@ def main() -> int:
         for var in extract_toplevel_vars(tpl.read_text()):
             referenced.setdefault(var, set()).add(tpl.relative_to(REPO_ROOT))
 
-    # group_vars/all.yml additionally provides keys
     all_yml = GROUP_VARS / "all.yml"
     group_keys: set[str] = set()
     if all_yml.exists():
         group_keys = set((yaml.safe_load(all_yml.read_text()) or {}).keys())
 
-    # role defaults
     for defaults in ROLES_DIR.rglob("defaults/main.yml"):
         data = yaml.safe_load(defaults.read_text()) or {}
         group_keys.update(data.keys())
 
-    # shortcut: only top-level names are compared, so a template can read a nested
-    # key (xray.missing) that the example file lacks. Resolve attribute chains
-    # against the example when such a miss reaches a deploy.
     legitimate = NON_SECRET_TOPLEVEL | group_keys | example_keys
 
     unresolved = {

@@ -36,8 +36,6 @@ def portable_ssh_arguments(command):
             name, path = value.split('=', 1)
             if any(c in path for c in '\r\n\x00'):
                 raise InstallError('unsafe-ssh-path')
-            # -o values have OpenSSH configuration quoting in addition to the
-            # outer shell quoting consumed by Ansible's shlex.split.
             value = name + '="' + path.replace('\\', '\\\\').replace('"', '\\"') + '"'
         result.extend((flag, value))
     return shlex.join(result)
@@ -59,13 +57,7 @@ def build_invocation(environment):
     known_hosts = Path(environment.get('SSH_RECOVERY_KNOWN_HOSTS') or Path.home()/'.ssh/known_hosts').expanduser().absolute()
     hosts = inspection.select_hosts(inventory, [target], primary_section=section)
     host = hosts[0]
-    # Reuse the established strict SSH identity boundary, including custom-port
-    # aliases, no agent and no inherited proxy. main() swaps only the three
-    # multiplexing options for one run-owned master.
     ssh = inspection.ssh_command(host, known_hosts)
-    # A disposable node can transiently drop a TCP SYN while Ansible opens its
-    # SSH session. Retry transport establishment only; every attempt still
-    # uses the same pinned identity.
     ssh[ssh.index('ConnectionAttempts=1')] = 'ConnectionAttempts=3'
     generation, manifest = bundle_manifest()
     extra_vars = {
@@ -77,8 +69,6 @@ def build_invocation(environment):
     }
     argv = ['ansible-playbook', '-i', '<private-inventory>', str(ROOT/'ansible/playbooks/install-sshd-recovery.yml'),
             '--limit', target, '--extra-vars', json.dumps(extra_vars, sort_keys=True)]
-    # Do not forward provider credentials, Git routing, plugin overrides, or
-    # tags which can turn an apparently successful installation into a no-op.
     child = {key: environment[key] for key in ('PATH', 'HOME', 'LANG', 'LC_ALL', 'LC_CTYPE') if key in environment}
     child.update(ANSIBLE_CONFIG=str(ROOT/'ansible/ansible.cfg'), ANSIBLE_DEBUG='false',
                  ANSIBLE_HOST_KEY_CHECKING='true', ANSIBLE_SSH_ARGS=portable_ssh_arguments(ssh),
@@ -107,15 +97,12 @@ def shared_master_arguments(arguments, sockets):
 
 
 def close_master(arguments, host, sockets, environment):
-    # Called while another error may propagate: never raise.
     try:
         if any(sockets.iterdir()):
-            # The same PATH as Ansible, so the same ssh resolves the same %C socket.
             subprocess.run(['ssh', *shlex.split(arguments), '-O', 'exit', host], env=environment,
                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                            timeout=10, check=False)
     except (OSError, subprocess.SubprocessError):
-        # Best effort: ControlPersist still ends an unclosed master, and the run removes its socket.
         pass
 
 
@@ -135,11 +122,6 @@ def main():
     try:
         argv, environment, inventory = build_invocation(dict(os.environ))
         _clean_source(environment)
-        # Capture/discard both streams: no_log alone cannot protect values from
-        # Ansible's own debug internals. An uncertain install stays journaled.
-        # Never let Ansible discover unvalidated sibling host_vars/group_vars
-        # beside the operator's original inventory.
-        # Control sockets live under a short 0700 /tmp path: macOS limits socket paths to 104 bytes.
         with tempfile.TemporaryDirectory(prefix='vpn-sshd-install-') as directory, \
                 tempfile.TemporaryDirectory(prefix='vs-ssh-', dir='/tmp') as control:
             path = Path(directory) / 'inventory.ini'

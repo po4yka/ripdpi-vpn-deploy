@@ -40,9 +40,6 @@
       loop:
         - path: /var/lib/vpn-protocol-liveness
           mode: '0700'
-        # Snapshot parent validation deliberately refuses a sticky or writable
-        # ancestor.  Keep this immediate parent production-shaped before the
-        # collector's sticky final directory is created.
         - path: /var/lib/node_exporter
           group: root
           mode: '0755'
@@ -377,7 +374,6 @@
         mode: '0700'
         content: |
           #!/usr/bin/env python3
-          # This endpoint proves HTTPS transport only, never Kuma monitor behavior.
           from http.server import BaseHTTPRequestHandler, HTTPServer
           import json, ssl, time
           from pathlib import Path

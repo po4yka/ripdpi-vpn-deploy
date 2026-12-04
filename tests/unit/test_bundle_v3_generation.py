@@ -16,7 +16,7 @@ from tests.unit.test_emit_bundle_host_selection import (
 )
 from tests.unit.test_field_report_ingest import GOLDEN, _post
 
-ingest = test_field_report_ingest.ingest  # shared fixture; pytest collects it from this module's namespace
+ingest = test_field_report_ingest.ingest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -192,7 +192,6 @@ def test_generator_refuses_a_ttl_above_the_configured_maximum(tmp_path):
     assert "client-payload: health-ttl-exceeds-maximum" in result.stderr
 
 
-# A plaintext JSON stand-in for the SOPS decrypt, set and unset boundary.
 SOPS_STUB = r'''#!/usr/bin/env python3
 import json, re, sys
 args = sys.argv[1:]
@@ -233,7 +232,6 @@ def test_rotation_keeps_one_previous_token_and_the_ingest_honours_the_overlap(tm
     secrets.write_text(json.dumps({"other": "kept"}))
     secrets.chmod(0o600)
     tokens = []
-    # The third rotation replaces a previous token whose overlap is still open, which needs FORCE=1.
     for force in ("", "", "1"):
         result = _rotate(tmp_path, secrets, **({"FORCE": force} if force else {}))
         assert result.returncode == 0, result.stderr
@@ -247,7 +245,6 @@ def test_rotation_keeps_one_previous_token_and_the_ingest_honours_the_overlap(tm
     until = dt.datetime.fromisoformat(field_report["previous_cohort_token_valid_until"].replace("Z", "+00:00"))
     assert dt.timedelta(days=6) < until - dt.datetime.now(dt.timezone.utc) <= dt.timedelta(days=7)
     assert not list(tmp_path.glob("prod.secrets.sops.json.rotate.*"))
-    # The ingest reads the same keys the subscription-host role publishes as its credential.
     _, config = ingest({"current": field_report["cohort_token"], "previous": field_report["previous_cohort_token"],
                         "previous_valid_until": field_report["previous_cohort_token_valid_until"]})
     body = json.dumps(GOLDEN).encode()

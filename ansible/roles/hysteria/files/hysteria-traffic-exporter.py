@@ -33,7 +33,6 @@ def _loopback(listen: str) -> str:
 
 def fetch(base: str, path: str, secret: str, timeout: float) -> dict:
     request = urllib.request.Request(base + path, headers={"Authorization": secret})
-    # No proxy: the request must stay on loopback whatever the environment says.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
     try:
         with opener.open(request, timeout=timeout) as response:

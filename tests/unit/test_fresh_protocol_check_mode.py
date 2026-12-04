@@ -140,7 +140,6 @@ print(json.dumps(consumer.operate('apply',payload)))
     (False, True, True),
 ])
 def test_fresh_split_hop_check_mode_skips_units_that_only_exist_as_a_plan(check, planned, activate):
-    # The package ships the wg-quick@ template and the loader unit is rendered in the same run.
     environment = template_environment(DictLoader({}))
     load = lambda path: yaml.safe_load((ROOT / 'ansible/roles' / path).read_text())
     egress = {task['name']: task for task in load('split-hop-egress/tasks/enable.yml')}

@@ -1,17 +1,3 @@
-# Native Terraform tests for the UpCloud module.
-#
-# The module emits an `upcloud_firewall_rules` block whose contents are
-# dynamic on the input variables. A regression that, say, drops the
-# default-deny rule or opens UDP/443 unconditionally surfaces only at
-# real-vps-deploy time today. These assertions catch it at PR time
-# without contacting UpCloud — `mock_provider` shortcuts every real API
-# call.
-#
-# Run from the module dir:
-#   tofu -chdir=terraform/providers/upcloud test
-#
-# Requires the pinned OpenTofu (native test framework).
-
 mock_provider "upcloud" {}
 
 variables {
@@ -41,9 +27,6 @@ run "firewall_fails_closed_without_listener_contract" {
   expect_failures = [upcloud_firewall_rules.vpn]
 }
 
-# ---------------------------------------------------------------------------
-# REALITY: TCP/443 must always be open on both IPv4 and IPv6.
-# ---------------------------------------------------------------------------
 run "firewall_opens_reality_tcp_443_v4_and_v6" {
   command = plan
 
@@ -56,9 +39,6 @@ run "firewall_opens_reality_tcp_443_v4_and_v6" {
   }
 }
 
-# ---------------------------------------------------------------------------
-# Hysteria UDP/443 is conditional on the toggle.
-# ---------------------------------------------------------------------------
 run "firewall_opens_hysteria_udp_443_when_enabled" {
   command = plan
 
@@ -95,9 +75,6 @@ run "firewall_drops_hysteria_udp_443_when_disabled" {
   }
 }
 
-# ---------------------------------------------------------------------------
-# SSH must be CIDR-scoped, never world-readable.
-# ---------------------------------------------------------------------------
 run "firewall_ssh_count_matches_allowed_cidrs" {
   command = plan
 
@@ -147,9 +124,6 @@ run "firewall_ssh_never_world_readable" {
   }
 }
 
-# ---------------------------------------------------------------------------
-# Public XHTTP port is conditional and never collides with REALITY:443.
-# ---------------------------------------------------------------------------
 run "firewall_emits_xhttp_port_when_distinct_from_443" {
   command = plan
 
@@ -177,8 +151,6 @@ run "firewall_skips_xhttp_port_when_equal_to_443" {
     nginx_xhttp_public_port     = 443
   }
 
-  # REALITY already opens 443; the dynamic block must NOT duplicate it
-  # (would cause UpCloud to reject the rule set at apply time).
   assert {
     condition = length([
       for r in upcloud_firewall_rules.vpn.firewall_rule :
@@ -207,10 +179,6 @@ run "firewall_skips_xhttp_port_when_equal_to_443" {
   }
 }
 
-# ---------------------------------------------------------------------------
-# Default-deny terminates both chains. If a refactor drops it the host
-# becomes accept-any on inbound — silent regression.
-# ---------------------------------------------------------------------------
 run "firewall_default_deny_terminates_both_chains" {
   command = plan
 
@@ -223,11 +191,6 @@ run "firewall_default_deny_terminates_both_chains" {
   }
 }
 
-# ---------------------------------------------------------------------------
-# UpCloud Public & Utility firewall is stateless. Server-initiated flows need
-# their inbound return half before the terminal drops; the guest stateful
-# firewall remains responsible for rejecting unsolicited packets.
-# ---------------------------------------------------------------------------
 run "firewall_allows_dual_stack_tcp_udp_return_path" {
   command = plan
 
@@ -366,9 +329,6 @@ run "rejects_return_port_above_65535" {
   expect_failures = [var.provider_return_ephemeral_ports]
 }
 
-# ---------------------------------------------------------------------------
-# Validation contract: nginx_xhttp_public_port must be a real port.
-# ---------------------------------------------------------------------------
 run "rejects_invalid_xhttp_port_high" {
   command = plan
 

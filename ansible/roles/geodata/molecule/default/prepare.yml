@@ -1,7 +1,4 @@
 ---
-# Keep immutable source fixtures separate from downloaded outputs. The real
-# refresh service must read them through its sandbox and verify their hashes.
-
 - name: Prepare pinned geodata source fixtures
   hosts: all
   become: true

@@ -83,7 +83,6 @@ def test_interrupted_mutation_halts_but_read_only_request_reclaims(ops):
     assert ok(ops, "claim", "--request", "dry-run-node-a", "--run", "22")["decision"] == "run"
     state = json.loads(git(ops, "show", "origin/ops-receipts:state/dry-run-node-a.json"))
     assert (state["run"], state["attempts"]) == ("22", 2)
-    # The superseded run can no longer record an outcome.
     assert "no-matching-claim" in record(ops, "dry-run-node-a", "21").stderr
 
 
@@ -96,7 +95,6 @@ def test_request_id_reuse_with_other_content_is_refused(ops, finish):
     refused = run(ops, "claim", "--request", "dry-run-node-a", "--run", "32")
     assert refused.returncode == 1
     assert "request-id-reused" in refused.stderr
-    # pending names the reused ID instead of dropping it as done.
     listed = {item["request_id"]: item for item in ok(ops, "pending")}
     assert listed["dry-run-node-a"]["refused"] == "request-id-reused"
 
@@ -104,7 +102,6 @@ def test_request_id_reuse_with_other_content_is_refused(ops, finish):
 def test_rerun_of_the_same_run_replaces_its_failure_but_never_a_success(ops):
     ok(ops, "claim", "--request", "dry-run-node-a", "--run", "81")
     assert record(ops, "dry-run-node-a", "81", "failure").returncode == 0
-    # "Re-run failed jobs" repeats the record job under the same run ID after the route claim.
     assert record(ops, "dry-run-node-a", "81", "success").returncode == 0
     state = json.loads(git(ops, "show", "origin/ops-receipts:state/dry-run-node-a.json"))
     assert (state["phase"], state["outcome"]) == ("done", "success")
@@ -143,7 +140,6 @@ def test_concurrent_writer_keeps_the_first_record(ops, tmp_path):
     ok(ops, "claim", "--request", "dry-run-node-a", "--run", "41")
     first = git(ops, "rev-parse", "origin/ops-receipts")
 
-    # A writer that read the branch before the first claim pushes a non-fast-forward and is refused.
     with pytest.raises(ops_execution.Refusal, match="concurrent-update"):
         ops_execution.write(str(other), None, {"state/dry-run-node-a.json": {"run": "42"}}, "stale")
     assert git(ops, "ls-remote", "origin", "refs/heads/ops-receipts").split()[0] == first
@@ -203,9 +199,8 @@ def commit_config(ops: Path, text: str) -> None:
     ("unnamed-base", "target-not-previewed"),
 ])
 def test_mutation_acts_only_on_the_inputs_its_preview_dry_ran(ops, tmp_path, monkeypatch, change, refusal):
-    previewed_base = git(ops, "rev-parse", "HEAD~1")  # the tree the preview dry-ran: before the deploy request
+    previewed_base = git(ops, "rev-parse", "HEAD~1")
     if change == "config-before-merge":
-        # main moved after the preview: an unpreviewed config change lands before the request's own commit
         request_file = (ops / "requests/deploy-node-a.yaml").read_text()
         git(ops, "rm", "-q", "requests/deploy-node-a.yaml")
         commit_config(ops, "merged after the preview\n")
@@ -231,7 +226,6 @@ def test_mutation_failure_is_never_replaced_and_receipt_names_its_preview(ops):
     assert record(ops, "deploy-node-a", "91", "failure").returncode == 0
     receipt = json.loads(git(ops, "show", "origin/ops-receipts:receipts/deploy-node-a/91.json"))
     assert receipt["preview_run"] == "9"
-    # "Re-run failed jobs" keeps the run ID, but a mutation's failure stays until it is reconciled.
     assert "no-matching-claim" in record(ops, "deploy-node-a", "91", "success").stderr
 
 

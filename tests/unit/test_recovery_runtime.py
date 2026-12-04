@@ -343,7 +343,6 @@ def concrete_convergence(manifest, monkeypatch, journal):
             assert Path(extra['SECRETS_FILE']).read_bytes() == b'fixture plaintext'
             sinks = document(extra['DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE'])
             assert set(sinks) == {'vpn-replacement'} and not Path(sinks['vpn-replacement']).exists()
-            # A real command increments the journal sequence before launch.
             with journal.operation(goal, {}):
                 if goal == 'deploy':
                     runtime.deploy_result()
@@ -505,7 +504,6 @@ def test_authenticated_pin_uses_real_ssh_keygen_and_hashed_known_hosts(manifest,
             runtime.management(host)
         assert [goal for goal, _ in calls] == ['install-ssh-recovery', 'bootstrap-tailnet']
         assert calls[0][1]['SSH_RECOVERY_INVENTORY_SECTION'] == 'vpn'
-        # Render/provider boundaries stay synthetic; execute ownership publication.
         monkeypatch.setattr(runtime, 'inventory_render', lambda handoff: host)
         def confirmed_make(goal, *, extra):
             if goal == 'bootstrap-tailnet':

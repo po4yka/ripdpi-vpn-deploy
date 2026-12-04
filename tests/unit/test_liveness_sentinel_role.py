@@ -43,9 +43,8 @@ def test_probe_uses_the_role_prefix_exclusively_when_it_exists(tmp_path, monkeyp
     probe = load("vpn_protocol_liveness", ROOT / "scripts/vpn-protocol-liveness.py")
     assert probe.ENGINE_BIN == Path("/opt/ripdpi-liveness-sentinel/bin")
     monkeypatch.setattr(probe, "ENGINE_BIN", tmp_path / "absent")
-    assert probe.engine("xray") == "xray"  # no role directory: legacy PATH lookup
+    assert probe.engine("xray") == "xray"
     monkeypatch.setattr(probe, "ENGINE_BIN", tmp_path)
-    # The directory exists but holds no engine: never fall back to another PATH binary.
     assert probe.engine("xray") == str(tmp_path / "xray")
     assert probe.command_version([probe.engine("sing-box"), "version"]) == "missing"
     (tmp_path / "xray").write_text("#!/bin/sh\necho Xray 1.2.3\n")
@@ -79,7 +78,6 @@ def test_awg_admission_precedes_every_host_change_and_uses_the_site_predicate():
     preflight = _tasks("awg-preflight.yml")
     describe = preflight[_index(preflight, "describe")]
     assert describe["check_mode"] is False and describe["delegate_to"] == "localhost"
-    # Same enablement predicate as the amneziawg import in site.yml, which defaults to enabled.
     guard = yaml.safe_dump(enable[_index(enable, "family amneziawg")])
     assert "default(true)" in guard and "vpn_subscription_only" in guard
     assert "vpn.enable_amneziawg | default(true)" in (ROOT / "ansible/playbooks/site.yml").read_text()

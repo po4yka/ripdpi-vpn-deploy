@@ -283,7 +283,6 @@ def test_publisher_move_prepares_before_green_exists_copies_all_grants_and_rolls
     instance.prepare(review['approval'])
     assert source_get() == original and instance.io.green is None
     instance.io.green = render_service.__wrapped__(tmp_path / 'green-publisher')
-    # A pre-existing identical unrelated grant remains owned by that publisher.
     instance.io.green._publish_subscription(unrelated, unrelated_document)
     with delivery(instance.io.green) as (_, green_get):
         instance.publish()
@@ -393,7 +392,6 @@ def test_encrypted_journal_and_delivery_validate_at_every_committed_phase(migrat
     def writer(path, transform, **kwargs):
         def validated(document):
             result, value = transform(document)
-            # Validate the complete authority, including the nested candidate.
             errors = list(validator.iter_errors(result))
             assert not errors, [(list(error.path), error.validator) for error in errors]
             if path == instance.source_path:

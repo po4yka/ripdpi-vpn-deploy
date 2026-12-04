@@ -4,9 +4,6 @@ import sys
 
 
 def terminal_line(label):
-    # dialoguer uses Term.stderr() and refuses an unattended stderr stream.
-    # A piped stdin is never confirmation authority: console falls back to
-    # the controlling terminal instead of consuming piped default answers.
     if not sys.stderr.isatty():
         raise OSError("not a terminal")
     if sys.stdin.isatty():

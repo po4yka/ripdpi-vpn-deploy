@@ -157,14 +157,12 @@ def setup(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
         "billing_status": "no-active-owned-resources",
     }
     absence_path = _private(absence_path, _canonical(absence))
-    # Real destroy changes the state bytes after the manifest was registered.
     destroyed = json.loads(state_bytes)
     destroyed["serial"] += 1
     destroyed["outputs"] = {}
     destroyed["resources"] = []
     SERVED["state"] = _canonical(destroyed)
 
-    # Reuse the canonical schema-shaped liveness fixture and strip its epoch.
     fixture_spec = importlib.util.spec_from_file_location(
         "promotion_fixture", ROOT / "tests/unit/test_sshd_promotion_proof.py"
     )
@@ -437,7 +435,6 @@ def test_refused_onboarding_partial_state_refuses_foreign_shapes(
         _refused_onboarding(setup, full)
         _private(Path(outputs["registry"] + ".pending.json"), b"{}\n")
     elif case == "assignment":
-        # The installer assigns the profile before it writes the binding output.
         _refused_onboarding(setup, full)
         _vm, home, fixture = executor_vm
         generation, provenance, target = fixture._identity()
@@ -649,7 +646,7 @@ def test_retirement_removes_exact_issued_client_and_is_idempotent(setup):
     calls = len(setup["runner"].calls)
     second = _run(setup)
     assert second == {**result, "changed": False}
-    assert len(setup["runner"].calls) == calls + 1  # semantic final reread only
+    assert len(setup["runner"].calls) == calls + 1
 
 
 def test_retirement_freezes_destroyed_state_until_publication(setup):

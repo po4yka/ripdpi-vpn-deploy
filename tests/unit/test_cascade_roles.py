@@ -213,9 +213,6 @@ def test_installed_ansible_allows_clean_cascade_preflight_before_later_write(
     tmp_path: Path, check_mode: bool
 ) -> None:
     """A clean host proceeds through the same real task slice, including --check."""
-    # Reuse the parametrized regression's fixture implementation with its
-    # deterministic command stubs; its clean-state assertion is intentionally
-    # separate so both success and every refusal case remain visible.
     executable = shutil.which("ansible-playbook")
     assert executable, "ansible-playbook is required for cascade preflight proof"
 

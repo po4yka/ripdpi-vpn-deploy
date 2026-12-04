@@ -1,6 +1,3 @@
-# Remote state lives in the operator's object storage bucket; the per-root
-# backend file comes from TF_BACKEND_ROOT (scripts/terraform-env.sh).
-# State and saved plans are encrypted on the client before they leave it.
 terraform {
   backend "s3" {}
 

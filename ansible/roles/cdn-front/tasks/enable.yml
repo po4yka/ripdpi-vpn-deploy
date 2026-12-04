@@ -8,7 +8,6 @@
     state: present
     update_cache: true
     cache_valid_time: 3600
-    # Activate only after the packaged default site is removed and nginx -t passes.
     policy_rc_d: 101
 
 - name: Ensure prefix-list directory
@@ -28,8 +27,6 @@
     mode: "0755"
 
 - name: Remove legacy cron.daily scheduling entry
-  # Scheduling moved to cdn-front-prefix-refresh.timer; leaving this file
-  # behind would double-schedule the refresh.
   ansible.builtin.file:
     dest: /etc/cron.daily/cdn-front-refresh-cf-prefixes
     state: absent
@@ -64,10 +61,6 @@
          + ([] if _cdn_nginx_active.rc == 0 else ['--seed-only']) }}
   register: _cf_seed
   changed_when: false
-  # Tolerate transient network failures on first-deploy (rc != 0 and empty
-  # output is expected when the VPS has no internet egress at provision time).
-  # Surface failures that indicate a genuine misconfiguration: a non-zero
-  # exit with non-empty stderr that is NOT a network/curl/wget error.
   failed_when:
     - _cf_seed.rc != 0
     - >-

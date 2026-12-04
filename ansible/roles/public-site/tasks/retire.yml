@@ -1,5 +1,4 @@
 ---
-# Run by the caller after its vhost activation has succeeded.
 - name: Retire live pages that no bundle declares
   ansible.builtin.include_tasks: live-retire.yml
 
@@ -17,7 +16,6 @@
       {{ _public_site_present.files | map(attribute='path')
          | reject('search', '/(' ~ (public_site_published.values() | join('|')) ~ ')$') | sort }}
 
-# A timer run that extracts a bundle while it is removed would create it again.
 - name: Stop the publisher while replaced bundles are removed
   ansible.builtin.systemd_service:
     name: "{{ item }}"

@@ -188,7 +188,6 @@ namespace['_publish_subscription'](sys.argv[2], sys.stdin.buffer.read())
         process.wait(timeout=3)
         path = service.SUBSCRIPTION_DIR / 'sub' / (digest + '.document')
         assert path.read_bytes() == old
-        # A later real publication can proceed after kernel lock release.
         service._publish_subscription(digest, envelope())
         assert path.read_bytes() == envelope()
         assert not list(path.parent.glob(".document-*"))

@@ -44,7 +44,6 @@ def test_node_publishes_only_minimal_acknowledged_signal(inputs):
 @pytest.mark.parametrize('answer', [{'ok': False}, {}, {'ok': 1}, {'ok': True, 'msg': 'anything'}])
 def test_wrong_application_ack_cannot_refresh_state(inputs, answer):
     config, directory = inputs
-    # Boolean identity matters: {ok: 1} is not the upstream JSON contract.
     with pytest.raises(push.Refusal):
         push.run(config, directory, directory / 'state', now=1000, fetcher=lambda *a, **k: answer, runner=runner)
     assert not (directory / 'state').exists()

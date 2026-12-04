@@ -87,7 +87,7 @@ def test_real_success_status_cannot_fake_payload(tmp_path, mode):
         result = run_probe(tmp_path, port)
     assert result["verdict"] == "error"
     assert not any(row["completed"] for row in result["sizes"])
-    assert len(handler.requests) == 3  # redirect never follows another origin/path
+    assert len(handler.requests) == 3
 
 
 def test_real_download_and_upload(tmp_path):
@@ -140,7 +140,7 @@ class Socks(socketserver.BaseRequestHandler):
         assert 0 in receive_exact(client, count)
         client.sendall(b"\x05\x00")
         header = receive_exact(client, 4)
-        assert header == b"\x05\x01\x00\x03"  # DNS is resolved at SOCKS endpoint
+        assert header == b"\x05\x01\x00\x03"
         length = receive_exact(client, 1)[0]
         host = receive_exact(client, length).decode()
         port = int.from_bytes(receive_exact(client, 2), "big")
@@ -188,7 +188,7 @@ def test_real_socks_dns_and_upload_ignore_proxy_environment(tmp_path):
 def test_failed_socks_never_falls_back(tmp_path):
     handler = type("Response", (Fault,), {"requests": []})
     with origin(handler) as port, socket.socket() as unavailable:
-        unavailable.bind(("127.0.0.1", 0))  # owned but deliberately not listening
+        unavailable.bind(("127.0.0.1", 0))
         result = run_probe(tmp_path, port, "--socks-port", str(unavailable.getsockname()[1]))
     assert result["verdict"] == "blocked"
     assert handler.requests == []
@@ -310,7 +310,6 @@ def test_head_completes_while_another_worker_receives_a_real_body():
             assert response.read() == b""
         finally:
             control.close()
-        # The HEAD completed before the remaining upload body was even sent.
         upload.sendall(data[1:])
         response = http.client.HTTPResponse(upload)
         response.begin()
@@ -346,7 +345,7 @@ def test_canary_capacity_refuses_extra_connection_and_recovers_after_deadlines()
                 try:
                     connection.sendall(bytes([value]))
                 except OSError:
-                    pass  # Each real total deadline closes its own connection.
+                    pass
 
     with origin(Waiting, server_type=ObservedServer) as port:
         uploader = None
@@ -361,9 +360,7 @@ def test_canary_capacity_refuses_extra_connection_and_recovers_after_deadlines()
                     overflow.sendall(b"HEAD /__throttle_probe?bytes=1024 HTTP/1.1\r\nHost: localhost\r\n\r\n")
                     assert overflow.recv(1024) == b""
                 except ConnectionResetError:
-                    pass  # Capacity admission closes the unclaimed connection.
-            # Keep reads active so only the total deadline can terminate these
-            # incomplete bodies, rather than the equal-duration idle timeout.
+                    pass
             uploader = threading.Thread(target=trickle_upload)
             uploader.start()
             for connection in connections:
@@ -405,7 +402,6 @@ def test_real_timeout_and_truncated_body_are_not_completed(tmp_path):
 
 
 def test_canary_total_deadline_stops_trickled_upload():
-    # Use a shorter timer solely to make the real socket deadline test quick.
     class ShortDeadline(canary.Handler):
         def setup(self):
             super().setup()
@@ -491,7 +487,6 @@ def test_combined_direction_qualification(rows, verdict):
     (28, "network"), (35, "network"), (56, "network"), (60, "unexpected-response"),
     (63, "unexpected-response"), (0, "payload-mismatch")])
 def test_injected_curl_exit_classification(tmp_path, monkeypatch, exit_code, error_kind):
-    # Controlled subprocess output tests the curl adapter, not live HTTP/2 reachability.
     output = b"wrong body\n200 0.01" if exit_code == 0 else b"\n000 0.01"
     real_popen = subprocess.Popen
 
@@ -513,7 +508,6 @@ def test_injected_curl_exit_classification(tmp_path, monkeypatch, exit_code, err
         assert cliff["verdict"] == "throttled"
         assert cliff["threshold_bytes"] == 32768
     else:
-        # Security/content errors outrank both total failure and a proven cliff.
         assert blocked["verdict"] == "error"
         cliff = probe.classify([row(1024), row(65536, completed=False), failure])
         assert cliff["verdict"] == "error"
@@ -619,7 +613,7 @@ def test_reused_connection_stalls_at_cumulative_byte_while_fresh_connections_pas
     assert not rows["reuse"]["completed"] and rows["reuse"]["direction"] == "download"
     assert rows["reuse"]["end"] == end
     assert 0 < rows["reuse"]["requests"] < 12
-    if end != "rst":  # a reset may discard bytes still queued at the client
+    if end != "rst":
         assert rows["reuse"]["stall_bytes"] == 20000
 
 
@@ -644,7 +638,7 @@ def test_idle_then_resume_reports_the_resume_phase(tmp_path):
     assert rows["reuse"]["completed"] and rows["fresh"]["completed"]
     row = rows["idle-resume"]
     assert not row["completed"] and row["phase"] == "resume" and row["end"] == "silence"
-    assert row["stall_bytes"] > 8192  # the first chunk plus its headers arrived before the pause
+    assert row["stall_bytes"] > 8192
 
 
 def test_keepalive_refusal_is_not_reported_as_a_cut(tmp_path):
@@ -665,7 +659,7 @@ def test_local_proxy_failure_is_not_a_path_reset(tmp_path):
     unused = socket.socket()
     unused.bind(("127.0.0.1", 0))
     proxy = unused.getsockname()[1]
-    unused.close()  # nothing listens there, so the proxy connect is refused
+    unused.close()
     with origin(canary.Handler) as port:
         result = run_probe(tmp_path, port, "--sizes", "1024", "--connection-checks", "--idle", "1", "--timeout", "1",
                            "--socks-port", str(proxy), "--asn", "AS64496")

@@ -64,7 +64,6 @@ def test_executor_closes_earlier_input_when_a_later_open_fails(tmp_path, monkeyp
         try:
             os.close(read_fd)
         except OSError:
-            # The exercised Executor path already owns and closes this descriptor.
             pass
         os.close(write_fd)
 
@@ -100,7 +99,6 @@ def test_controller_closes_earlier_input_when_a_later_open_fails(tmp_path, monke
         try:
             os.close(read_fd)
         except OSError:
-            # The exercised controller path already owns and closes this descriptor.
             pass
         os.close(write_fd)
 
@@ -256,7 +254,6 @@ def test_saved_plan_is_private_unlinked_and_uses_native_fd_path(tmp_path):
             try:
                 os.close(fd)
             except OSError:
-                # SavedPlan closes an invalid descriptor before rejecting it.
                 pass
 
 
@@ -395,7 +392,6 @@ def test_terraform_snapshot_has_no_local_state_and_refuses_old_manifest(tmp_path
     assert list(destination.rglob("*.tfstate*")) == [snapshot.data_dir / "terraform.tfstate"]
     manifest = json.loads((destination / "manifest.json").read_text())
     assert "state_path" not in manifest["payload"]
-    # A pre-backend manifest binds a local state path and must be refused.
     manifest["payload"]["state_path"] = str(tmp_path / "terraform.tfstate")
     manifest["sha256"] = hashlib.sha256(
         m.TerraformConfigSnapshot._canonical(manifest["payload"])
@@ -1364,9 +1360,6 @@ def test_adapter_command_uses_reviewed_terraform_fd_and_snapshot(tmp_path, monke
     assert terraform is not None, "native runtime lane requires OpenTofu"
     m = mod()
     raw = Path(terraform).read_bytes()
-    # The adapter requires a binary owned by its effective user. CI installs
-    # Terraform as runner, while this isolated lane also exercises root UID/GID
-    # transitions. Stage the real pinned bytes under the test user's ownership.
     reviewed_binary = tmp_path / "reviewed-terraform"
     reviewed_binary.write_bytes(raw)
     reviewed_binary.chmod(0o700)
@@ -1401,7 +1394,6 @@ def test_adapter_command_uses_reviewed_terraform_fd_and_snapshot(tmp_path, monke
 def test_actual_builtin_terraform_data_plan_can_be_saved_if_terraform_exists(tmp_path):
     terraform = __import__("shutil").which("tofu")
     assert terraform is not None, "native runtime lane requires OpenTofu"
-    # The fixture is local-only and uses Terraform's builtin provider.
     (tmp_path / "main.tf").write_text('resource "terraform_data" "x" { input = "x" }\n')
     env = {
         "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
@@ -1466,7 +1458,6 @@ def test_actual_builtin_terraform_data_plan_can_be_saved_if_terraform_exists(tmp
             try:
                 os.close(fd)
             except OSError:
-                # SavedPlan closes an invalid descriptor before rejecting it.
                 pass
 
 

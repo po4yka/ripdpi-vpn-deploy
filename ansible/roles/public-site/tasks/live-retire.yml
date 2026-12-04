@@ -1,7 +1,4 @@
 ---
-# Run after the vhost activation, with the live pages of this deploy in
-# public_site_live. absent.yml runs it when no bundle is published, and then
-# the fact is empty.
 - name: List the enabled live page refresh timers
   ansible.builtin.find:
     paths: /etc/systemd/system/timers.target.wants

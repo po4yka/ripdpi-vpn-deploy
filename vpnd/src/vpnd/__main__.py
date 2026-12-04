@@ -47,8 +47,6 @@ async def dispatch(args):
             try:
                 await task
             except asyncio.CancelledError:
-                # The signal handler requested cancellation; group cleanup
-                # finishes before the task acknowledges this exception.
                 pass
             return interrupted.result()
         result = await task
@@ -61,7 +59,6 @@ async def dispatch(args):
 
 
 def _terminal_loop():
-    # Darwin kqueue cannot watch /dev/tty; poll supports the controlling terminal.
     loop = asyncio.SelectorEventLoop(selectors.PollSelector())
     asyncio.set_event_loop(loop)
     return loop
@@ -69,8 +66,6 @@ def _terminal_loop():
 
 def main(argv=None):
     args = parse_args(argv)
-    # Interactive dispatch keeps the kernel's terminal signal behavior,
-    # including while synchronous token reads and confirmations block.
     previous = {}
     if args.command not in {"doctor", "probe-matrix"}:
         for sig in (signal.SIGINT, signal.SIGTERM):

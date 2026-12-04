@@ -236,8 +236,6 @@ def test_status_reader_loss_at_command_exit_reclaims_quiet_descendants(tmp_path)
         pids = json.loads(marker.read_text())
         os.close(status_read)
         status_read = None
-        # Keep control open and the quiet descendant running; only the command
-        # exits, forcing its status report into the disappeared reader.
         marker.with_suffix(".release").touch()
         supervisor.wait(timeout=5)
         until = time.monotonic() + 5

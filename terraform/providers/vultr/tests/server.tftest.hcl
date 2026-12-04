@@ -1,5 +1,3 @@
-# Asserts on the Vultr server resources and inventory-facing outputs.
-
 mock_provider "vultr" {}
 
 variables {
@@ -53,8 +51,6 @@ run "server_defaults_to_ipv6_enabled_backups_disabled" {
       vultr_instance.vpn.enable_ipv6 == true
       && vultr_instance.vpn.backups == "disabled"
     )
-    # Backups are disabled by default: Vultr snapshots are unencrypted.
-    # Backup ownership belongs to the restic+age backup role.
     error_message = "Default Vultr deploy must have IPv6 enabled and provider backups disabled (unencrypted snapshots)"
   }
 }

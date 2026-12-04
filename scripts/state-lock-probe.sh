@@ -1,17 +1,4 @@
 #!/usr/bin/env bash
-# Prove the OpenTofu backend lock on a state bucket before any migration.
-#
-# Runs a disposable encrypted root under state/_probe/ with three identities:
-#   writer        creates state, then holds the lock during a slow apply
-#   other-writer  operator: contend, re-acquire the lock, and inspect retained versions
-#   reader        must plan with -lock=false and must fail to take the lock
-# Each identity and the state passphrase come from SOPS documents and reach
-# tofu only through `sops exec-env`; nothing secret is printed.
-#
-# Usage:
-#   scripts/state-lock-probe.sh --backend-config <file.s3.tfbackend> \
-#     --writer <doc> --other-writer <doc> --reader <doc> --passphrase <doc> [--hold <seconds>]
-# Exit 0 when every check passes, 1 when a check fails, 2 on usage errors.
 set -euo pipefail
 umask 077
 
@@ -29,7 +16,6 @@ while [[ $# -gt 0 ]]; do
       exec sops exec-env "$2" "$(printf '%q ' "$(dirname "$0")/restore-tf-state.py" --inspect-probe "$3" "$4" "$5")"
       ;;
     __with-passphrase)
-      # Inner hop: identity variables are set; add the passphrase and run tofu.
       shift
       pass_doc=$1 dir=$2
       shift 2
@@ -88,7 +74,6 @@ resource "terraform_data" "probe" {
 }
 EOF
 
-# client <identity-doc> <client-name> <tofu args...>
 client() {
   local doc=$1 name=$2
   shift 2
@@ -100,7 +85,7 @@ client() {
 lock_refused() { grep -q "Error acquiring the state lock" "$1"; }
 
 failures=0
-check() { # check <label> <pass|fail>
+check() {
   printf '%s: %s\n' "$1" "$2"
   [[ "$2" == pass ]] || failures=$((failures + 1))
 }

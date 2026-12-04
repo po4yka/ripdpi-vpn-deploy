@@ -105,7 +105,6 @@ class Storage(StorageAuthority):
                 or not url.hostname or not re.fullmatch(r'pod-[0-9-]+\.(?:backblaze\.com|backblazeb2\.com)', url.hostname)
                 or not re.fullmatch(r'/b2api/v[1-4]/b2_upload_file(?:/[A-Za-z0-9_/-]+)?', url.path)):
             raise ValueError('upload-origin')
-        # SHA-1 is the provider's wire checksum; recovery uses SHA-256 and age.
         wire = hashlib.sha1(usedforsecurity=False)
         with archive.open('rb') as stream:
             for data in iter(lambda: stream.read(1024 * 1024), b''):
@@ -208,7 +207,6 @@ def verify(config, credentials, storage):
     database = target / 'kuma.db'
     if database.is_symlink() or not database.is_file():
         raise ValueError('restored-database-required')
-    # A writable isolated copy lets SQLite include and validate any WAL pages.
     connection = sqlite3.connect('file:' + parse.quote(str(database), safe='/') + '?mode=rw', uri=True, timeout=5)
     try:
         connection.execute('PRAGMA trusted_schema=OFF')

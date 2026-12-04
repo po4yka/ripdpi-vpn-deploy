@@ -19,15 +19,12 @@ from test_awg_device_binding_native import native_config
 from test_transport_semantics_native import command, exact_awg_sources
 from transport_destination_policy import IPV4_DENY, IPV6_DENY
 
-# The lab's public stand-in is ULA fd88::/64, so only fc00::/7 stays forwardable.
 LAB_AWG_DESTINATION_DENY_V6 = [prefix for prefix in IPV6_DENY if prefix != "fc00::/7"]
-# Its IPv4 stand-in is the benchmarking range 198.18.0.0/15, which production denies.
 LAB_AWG_DESTINATION_DENY_V4 = [prefix for prefix in IPV4_DENY if prefix != "198.18.0.0/15"]
 
 pytestmark = pytest.mark.native_runtime
 ROOT = Path(__file__).resolve().parents[2]
 
-# Independent actual sockets terminate only inside the owned uplink namespace.
 ECHO = r'''
 import socket, struct, sys, threading
 family = socket.AF_INET6 if ':' in sys.argv[1] else socket.AF_INET
@@ -123,7 +120,6 @@ def path_evidence(spaces, peers, tools, address):
                 ['ip', 'netns', 'exec', space, str(tools), 'show', interface, field],
                 capture_output=True, text=True, timeout=4,
             )
-            # First column is a public key; retain only numeric evidence.
             numbers = [line.split()[1:] for line in observed.stdout.splitlines()]
             result[space][interface + '-' + field] = [
                 [int(value) for value in row] for row in numbers
@@ -217,8 +213,6 @@ def test_owned_uplink_nat_mtu_dns_reconnect_revocation_and_no_native_bypass(tmp_
             assert measured['udp_sent']==measured['udp_received'] and measured['dns_types']==[1,28]
             print(json.dumps({'members':members,'client':i,'family':6 if ':' in address else 4,'mtu':1280,**measured}))
     def retained_udp(address):
-        # Earlier spoof tests deliberately add aliases; bind the admitted identity
-        # rather than allowing IPv6 source selection to choose the spoof alias.
         source=client_addresses[clients[0]][1 if ':' in address else 0].split('/')[0]
         process=subprocess.Popen(['ip','netns','exec',clients[0],sys.executable,'-c',RETAINED_UDP,address,source],
                                  stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True)
@@ -244,14 +238,12 @@ def test_owned_uplink_nat_mtu_dns_reconnect_revocation_and_no_native_bypass(tmp_
             for address in addresses: link(ns,iface,address)
         for name,value in (('net.ipv4.ip_forward','1'),('net.ipv6.conf.all.forwarding','1')):
             run(server,['sysctl','-qw',name+'='+value])
-        # Preserve a foreign table through both canonical publication and revocation.
         run(server,['nft','-f','-'],'table inet foreign_owned {\n chain retained {\n counter comment "foreign-retained";\n }\n}\n')
         for i,ns in enumerate(clients):
             left,right='us'+str(i),'uc'+str(i)
             veth(server,ns,left,right)
             endpoint=f'192.0.2.{4*i+1}'
             link(server,left,endpoint+'/30'); link(ns,right,f'192.0.2.{4*i+2}/30')
-            # Native fallback routes exist so the kill-switch is exercised after tunnel failure.
             command(['ip','-n',ns,'route','add','default','via',endpoint,'dev',right,'metric','200'])
             link(server,left,f'fd90:{i+1}::1/64'); link(ns,right,f'fd90:{i+1}::2/64')
             command(['ip','-n',ns,'-6','route','add','default','via',f'fd90:{i+1}::1','dev',right,'metric','200'])
@@ -278,7 +270,6 @@ def test_owned_uplink_nat_mtu_dns_reconnect_revocation_and_no_native_bypass(tmp_
               counter drop comment "native-bypass-denied"
             }}\n }}\n''')
         values=merge_render_vars()
-        # The lab uplink stands in for the public internet with ULA fd88::/64.
         values.update(amneziawg_secrets=doc['amneziawg_secrets'],firewall_awg_uplink_interface='up0',
                       firewall_awg_destination_deny_v4=LAB_AWG_DESTINATION_DENY_V4,
                       firewall_awg_destination_deny_v6=LAB_AWG_DESTINATION_DENY_V6,
@@ -296,15 +287,12 @@ def test_owned_uplink_nat_mtu_dns_reconnect_revocation_and_no_native_bypass(tmp_
         publish()
         for address in ('198.18.1.2','fd88::2'): start(uplink,[sys.executable,'-c',ECHO,address])
         time.sleep(.2)
-        # Initial connection plus three complete reconnects in both families.
         for cycle in range(4):
             for i,ns in enumerate(clients):
                 ci='c'+token+str(i)
                 if cycle:
                     command(['ip','-n',ns,'link','set',ci,'down'])
                     command(['ip','-n',ns,'link','set',ci,'up'])
-                    # Linux removes IPv6 addresses and tunnel defaults on down.
-                    # Reconnect republishes the same identities and both routes.
                     for address in client_addresses[ns]:
                         command(['ip','-n',ns,'address','replace',address,'dev',ci,
                                  *(['nodad'] if ':' in address else [])])
@@ -319,7 +307,6 @@ def test_owned_uplink_nat_mtu_dns_reconnect_revocation_and_no_native_bypass(tmp_
             rules=[entry['rule'] for entry in counters['nftables'] if entry.get('rule',{}).get('comment')=='awg-nat-'+iface]
             assert len(rules)==1
             assert sum(expression.get('counter',{}).get('packets',0) for expression in rules[0]['expr'])>0
-        # Spoofed family identities must not be admitted by the server's peer key.
         for address in ('10.70.0.6/32','fd42:10::6/128'): link(clients[0],'c'+token+'0',address)
         probe(0,'198.18.1.2',source='10.70.0.6',accepted=False)
         probe(0,'fd88::2',source='fd42:10::6',accepted=False)
@@ -331,8 +318,6 @@ def test_owned_uplink_nat_mtu_dns_reconnect_revocation_and_no_native_bypass(tmp_
                 probe(1,address)
                 probe(0,address,accepted=False)
             for address in ('198.18.1.2','fd88::2'): probe(1,address)
-        # Keep both UDP sockets and their established conntrack tuples across
-        # claim removal and key revocation; a fresh socket cannot prove this.
         retained=[retained_udp(address) for address in ('198.18.1.2','fd88::2')]
         ports=[retained_probe(process) for process in retained]
         revoked_key=doc['amneziawg_secrets']['instances'][0]['peers'][0]['public_key']
@@ -345,7 +330,6 @@ def test_owned_uplink_nat_mtu_dns_reconnect_revocation_and_no_native_bypass(tmp_
         for address in ('198.18.1.2','fd88::2'): probe(0,address,accepted=False)
         if members==2:
             for address in ('198.18.1.2','fd88::2'): probe(1,address)
-        # A missing TUN cannot fall through to either pre-existing native default route.
         command(['ip','-n',clients[0],'link','delete','c'+token+'0'])
         for address in ('198.18.1.2','fd88::2'): probe(0,address,accepted=False)
         lockdown=json.loads(run(clients[0],['nft','-j','list','table','inet','lockdown']))

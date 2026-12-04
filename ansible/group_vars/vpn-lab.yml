@@ -1,10 +1,4 @@
 ---
-# Profile: lab/pilot host.
-# Starts from a family-safe device-full surface, but this file is deliberately
-# not listed in role-tiers.yml family_profiles. Research roles may be enabled
-# here only by also adding their role names to allow_research_roles in the same
-# file or host_vars entry.
-
 allow_research_roles: []
 
 vpn:

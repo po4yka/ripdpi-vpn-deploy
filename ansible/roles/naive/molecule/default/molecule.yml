@@ -33,7 +33,6 @@ provisioner:
 verifier:
   name: ansible
 
-# Requires the exact controller-built composite via NAIVE_NATIVE_BINARY.
 scenario:
   test_sequence:
     - dependency

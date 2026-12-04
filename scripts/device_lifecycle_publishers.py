@@ -23,7 +23,6 @@ def _worker(
            "vpn-subscription-maintenance.timer", "vpn-sub-mirror.service", "vpn-sub-mirror.timer"),
     systemctl="/usr/bin/systemctl",
 ):
-    # Arguments are internal test seams, never accepted from the remote stdin.
     import os
     import signal
     import subprocess
@@ -57,12 +56,10 @@ def _worker(
             if process.returncode not in (0, 1) or len(raw) > 16384 or errors.read(1):
                 raise ValueError("publisher-discovery-unconfirmed")
         finally:
-            # Reclaim the owned group even if the command leader already exited.
             if process is not None:
                 try:
                     os.killpg(process.pid, signal.SIGKILL)
                 except ProcessLookupError:
-                    # The owned process group already exited before the signal.
                     pass
                 process.wait(timeout=2)
     records = {}

@@ -82,7 +82,6 @@ def component(name: str, version: str, purl: str, hashes: list[dict],
     }
     real_hashes = [h for h in hashes if h]
     if real_hashes:
-        # CycloneDX hash entries don't carry our extra "label" — drop it
         c["hashes"] = [{"alg": h["alg"], "content": h["content"]} for h in real_hashes]
     return c
 

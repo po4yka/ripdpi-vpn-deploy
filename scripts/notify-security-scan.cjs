@@ -87,7 +87,6 @@ module.exports = async function notify({github, context, core}) {
   if (problem && !issue) {
     await github.rest.issues.create({...context.repo, title, body, assignees: [context.repo.owner]});
   } else if (issue && !issue.body.includes(signature)) {
-    // Comments notify subscribers; a body edit alone does not reliably do so.
     await github.rest.issues.createComment({...context.repo, issue_number: issue.number, body});
     await github.rest.issues.update({
       ...context.repo, issue_number: issue.number, body,

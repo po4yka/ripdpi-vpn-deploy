@@ -55,7 +55,6 @@ def validate_overrides(path):
         module.validate(Path(path))
     except (OSError, UnicodeError, yaml.YAMLError, ValueError):
         raise ValueError('invalid-device-overrides') from None
-    # The lifecycle owns the frozen transport and the revocation intent.
     if set(yaml.safe_load(private_bytes(path))) & RESERVED_OVERRIDES:
         raise ValueError('reserved-device-override')
 
@@ -86,7 +85,6 @@ def load_manifest(path):
         node['secrets_file'] = safe_path(node['secrets_file'])
         if 'overrides' in node:
             node['overrides'] = safe_path(node['overrides'])
-            # The manifest digest carries this into the approval and the journal.
             node['overrides_sha256'] = sha(private_bytes(node['overrides']))
             validate_overrides(node['overrides'])
         info = os.stat(node['secrets_file'], follow_symlinks=False)
@@ -178,7 +176,6 @@ class LocalIO:
     def __init__(self, manifest, manifest_path):
         self.manifest, self.manifest_path = manifest, str(manifest_path)
         self.nodes = {node['host']: node for node in manifest['nodes']}
-        # Admit the complete vpn inventory, including nodes without this device.
         names, section = [], ''
         for line in Path(manifest['inventory']).read_text().splitlines():
             if line.strip().startswith('['):
@@ -191,7 +188,6 @@ class LocalIO:
         self.hosts, self.commands = {}, {}
         for host, node in ((host, node) for host in selected for node in self.nodes.values() if host['name'] == node['alias']):
             expected = select_hosts(manifest['inventory'], [node['host']], selection_kind='provider-env', include_variables=True, include_cohorts=True)[0]
-            # The monitoring control group is a role membership, not a transport cohort.
             if expected != host or [name for name in host['cohorts'] if name != 'observability-control'] != [node['cohort']]:
                 raise ValueError('device-inventory-identity-mismatch')
             allowed = {'ansible_host', 'ansible_user', 'ansible_port', 'ansible_ssh_private_key_file',
@@ -290,7 +286,6 @@ class LocalIO:
             frozen['key'] = str(deploy.private_file(directory / 'identity', private_bytes(frozen['key'])))
             pins = deploy.private_file(directory / 'known_hosts', private_bytes(self.manifest['known_hosts']))
             transport = deploy.transport_variables(frozen, ssh_command(frozen, pins))
-            # Keep every declared cohort and host variable, replace only connection authority.
             variables = dict(frozen['variables'], **transport)
             line = node['alias'] + ' ' + ' '.join(key + '=' + shlex.quote(str(value)) for key, value in variables.items())
             inventory = deploy.private_file(directory / 'inventory.ini', (f'[vpn]\n{line}\n[vpn-{node["cohort"]}]\n{node["alias"]}\n').encode())
@@ -307,7 +302,6 @@ class LocalIO:
                 'PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR', 'SOPS_AGE_KEY_FILE'}}
             environment.update(ANSIBLE_INVENTORY=str(inventory), VPN_SECRETS_FILE=str(secret_file), ANSIBLE_HOST_KEY_CHECKING='true',
                                ANSIBLE_SSH_ARGS=transport['ansible_ssh_args'], ANSIBLE_SSH_COMMON_ARGS='', ANSIBLE_SSH_EXTRA_ARGS='',
-                       # check-certs cannot resolve the frozen inventory's connection options.
                        VPN_CERT_VARS_FILES=json.dumps([str(ROOT / 'ansible/group_vars' / (group + '.yml')) for group in ('all', 'vpn', 'vpn-' + node['cohort'])]
                                                       + [str(metadata), str(secret_file)] + ([extra_vars] if extra_vars else [])))
             provider, env = node['host'].split(':')
@@ -321,7 +315,6 @@ class LocalIO:
                         'ANSIBLE_INVENTORY=' + str(inventory), 'ANSIBLE_EXTRA_VARS_FILE=' + extra_vars, 'SKIP_PRECHECK=0',
                         'ANSIBLE_LIMIT=' + node['alias'], 'COHORTS=' + node['cohort']],
                         environment=environment, timeout=3600, capture=True, output_limit=1_048_576)
-                    # Inside the silence: a failed rotation must drop it without a tail.
                     if status:
                         raise ValueError('device-runtime-adoption-unconfirmed')
                 self.revalidate()
@@ -347,7 +340,6 @@ class LocalIO:
         request = {'schema_version': 1, 'mode': mode, 'profiles': profiles, 'control': control,
                    'timeout_seconds': self.manifest['probe']['timeout_seconds']}
         source = (ROOT / 'scripts/device_lifecycle_probe_worker.py').read_text()
-        # The worker program and private request share stdin; neither enters argv.
         encoded_source = base64.b64encode(source.encode()).decode()
         encoded_request = base64.b64encode(encoded(request)).decode()
         program = ('import base64,io,sys\n'

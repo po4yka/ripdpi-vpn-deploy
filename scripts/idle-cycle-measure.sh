@@ -25,12 +25,8 @@
 
 set -euo pipefail
 
-# Epoch milliseconds without GNU date extensions.
 now_ms() { python3 -c 'import time; print(time.time_ns() // 1_000_000)'; }
 
-# Portable bounded-run wrapper. macOS lacks `timeout` (coreutils ships it as
-# `gtimeout`); use that, or run without a limit if neither is present. On Linux
-# this resolves to `timeout`, so behaviour there is unchanged.
 run_timeout() {
   local secs="$1"; shift
   if command -v timeout >/dev/null 2>&1; then
@@ -72,10 +68,6 @@ for tool in openssl jq python3; do
   command -v "$tool" >/dev/null 2>&1 || { echo "missing: $tool" >&2; exit 1; }
 done
 
-# Reject vantage labels that smuggle in carrier / ISP / operator /
-# geographic identifiers. See root AGENTS.md hard rules — pilot reports
-# get cross-linked into the repo, and the vantage label propagates
-# verbatim through the JSON output and the report template.
 case "$(echo "$VANTAGE" | tr '[:upper:]' '[:lower:]')" in
   *carrier*|*operator*|*region*|*geography*)
     echo "vantage label '$VANTAGE' contains a carrier/operator identifier — describe by technical signature instead (see CLAUDE.md hard rules)" >&2
@@ -89,10 +81,6 @@ if [[ -z "$OUTPUT" ]]; then
   OUTPUT="./idle-cycle-${ts}.json"
 fi
 
-# ---------------------------------------------------------------------------
-# Duration parser — same NN{s,m,h,d} grammar as vpnd probe-matrix so
-# operators can copy/paste schedules between the two tools.
-# ---------------------------------------------------------------------------
 parse_seconds() {
   local s="$1"
   local n="${s%[a-zA-Z]*}"
@@ -106,11 +94,6 @@ parse_seconds() {
   esac
 }
 
-# ---------------------------------------------------------------------------
-# Single-handshake probe. Records pre-connect timestamp + handshake
-# elapsed ms. Exits non-zero only on a hard parse error; failed
-# handshakes are recorded as `verdict: "failed"`.
-# ---------------------------------------------------------------------------
 probe() {
   local target="$1"
   local sni="$2"
@@ -137,13 +120,6 @@ probe() {
     '{sni: $sni, verdict: $verdict, pre_ms: $pre_ms, post_ms: $post_ms, elapsed_ms: $elapsed_ms, error: $err}'
 }
 
-# ---------------------------------------------------------------------------
-# Schedule walker. For each idle duration in the schedule:
-#   1. Sleep for the duration.
-#   2. Do one cold probe (the "first attempt after idle").
-#   3. Do N follow-up probes immediately after.
-# Records each as one record with `cycle_idx` + `attempt_idx`.
-# ---------------------------------------------------------------------------
 RESULTS='[]'
 IFS=',' read -r -a schedule_arr <<< "$SCHEDULE"
 START_TS="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
@@ -216,8 +192,6 @@ REPORT="$(jq -n \
 printf '%s\n' "$REPORT" > "$OUTPUT"
 echo "wrote $OUTPUT" >&2
 
-# Print the per-cycle summary on stdout so an operator running this
-# from a tmux pane sees the pattern emerge in real time.
 jq -r '
   "idle-cycle measurement summary (\(.vantage) -> \(.target)):" ,
   (

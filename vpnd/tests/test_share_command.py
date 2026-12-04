@@ -61,7 +61,6 @@ def test_share_generates_a_bundle_for_a_canonical_xray_client(tmp_path, monkeypa
     target = parse_qs(urlsplit(unescape(link.group(1))).query)["url"][0]
     assert target == "https://sub.example.com:8444/sub/test-token_123"
     assert qr_targets["qr.svg"] == (target if qr_type == "uri" else unescape(link.group(1)))
-    # An --out directory that share did not create keeps its mode.
     assert out.stat().st_mode & 0o777 == 0o755
     for name in ["config.singbox.json", "index.html", "qr.svg", "qr-ripdpi.svg"]:
         assert (out / name).stat().st_mode & 0o777 == 0o600

@@ -83,13 +83,11 @@ def new_file(path):
                 if (opened.st_dev, opened.st_ino) == (named.st_dev, named.st_ino):
                     os.unlink(path.name, dir_fd=parent_fd)
             except FileNotFoundError:
-                # A failed writer can have removed its own incomplete output.
                 pass
         os.close(parent_fd)
 
 
 def metadata_bytes(value):
-    # SOPS authenticates data order; its encrypted output must remain opaque.
     if isinstance(value, dict) and 'sops' in value:
         raise MaintenanceError('encrypted-document-requires-byte-preserving-publication')
     return canonical(value)
@@ -182,7 +180,6 @@ def encrypted_command(command, destination, recipient, *, environment, cwd, time
                 code, _ = run_command(command, timeout=timeout, environment=environment, cwd=cwd,
                                       output_fd=age.stdin.fileno(), defer_cancellation=defer_cancellation)
             except (Exception, KeyboardInterrupt, SystemExit) as caught:
-                # Defer cancellation until the authenticated diagnostic is published.
                 error = caught
             finally:
                 age.stdin.close()

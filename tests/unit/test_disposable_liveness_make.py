@@ -103,8 +103,6 @@ with open(os.environ["DISPOSABLE_MAKE_LOG"], "a", encoding="utf-8") as stream:
     gate.chmod(0o755)
 
     env = os.environ.copy()
-    # The synthetic child must reveal only the Make target's own gate decision,
-    # not the outer machine gate used to run the repository test suite.
     env.pop("BUILD_GATE_HELD", None)
     for field in (
         "EXECUTOR_PROFILE",
@@ -409,7 +407,6 @@ def test_deonboard_passes_optional_cleanup_manifests_as_data(tmp_path: Path, ori
     marker = tmp_path / "expanded"
     manifests = {
         "BOUND_CLEANUP_MANIFEST": str(tmp_path / "private/bound.json"),
-        # Inside the old double-quoted recipe text a backtick ran as a command.
         "REISSUED_CLEANUP_MANIFEST": f"{tmp_path}/private/re`touch {marker}`.json",
     }
     if origin == "environment":

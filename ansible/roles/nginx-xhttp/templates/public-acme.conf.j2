@@ -1,5 +1,4 @@
 {% if nginx_xhttp.acme is defined %}
-# The public TLS owner keeps HTTP-01 independent of application publication.
 server {
     listen 80;
     listen [::]:80;
@@ -19,7 +18,6 @@ server {
 {% if (nginx_xhttp_public_port | int) == 443 %}
     location / { return 301 {{ public_site_canonical_url }}$request_uri; }
 {% else %}
-    # Port 80 never redirects to a port other than 443; it serves the site itself.
     index index.html;
 {% if (nginx_xhttp_public_site_dir | default('')) in (public_site_live | default({})) %}
     location = /{{ public_site_live[nginx_xhttp_public_site_dir].page }} {

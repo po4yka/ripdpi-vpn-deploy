@@ -142,7 +142,6 @@
         fail_msg: Observer TLS and backup recipient are required.
       no_log: true
 
-    # age before 1.3.0 cannot encrypt to a hybrid recipient; the backup would fail without a visible cause.
     - name: Require the host age to encrypt to a hybrid backup recipient
       ansible.builtin.command:
         argv: [/usr/bin/age, -r, "{{ observability_kuma_secrets.backup.age_recipient }}", -o, /dev/null]

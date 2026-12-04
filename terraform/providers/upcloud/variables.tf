@@ -182,9 +182,6 @@ variable "nginx_xhttp_public_port" {
   }
 }
 
-# Canonical provider-edge listener contract. Keep it aligned with the
-# effective Ansible listener manifest; render-inventory passes the resolved
-# value to Ansible, which fails before deployment if the two diverge.
 variable "public_listeners" {
   type = list(object({
     name       = string
@@ -224,8 +221,6 @@ variable "public_listeners" {
     error_message = "public_listeners family must be ipv4, ipv6 or dual; an absent family means dual."
   }
 
-  # Stateless return rules admit provider_return_ephemeral_ports on both
-  # families, so a single-family listener there would stay open on the other.
   validation {
     condition = alltrue([
       for listener in var.public_listeners :

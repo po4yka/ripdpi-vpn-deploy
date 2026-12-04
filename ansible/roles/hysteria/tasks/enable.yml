@@ -1,8 +1,4 @@
 ---
-# P2 transport: Hysteria2 over QUIC/HTTP3 on UDP/443. Pinned release activation
-# is delegated to runtime-release so current/public/previous links and receipts
-# share one serialized transaction.
-
 - name: Preflight hysteria input semantics
   ansible.builtin.import_tasks: "{{ role_path }}/../../playbooks/tasks/transport-input-preflight.yml"
   vars:
@@ -62,7 +58,6 @@
       - hysteria.masquerade_url == public_site_canonical_url
     fail_msg: Set hysteria.masquerade_url to public_site_canonical_url so probes see the owned public site.
 
-# The public-site role published this bundle earlier in the play; this role only reads its tree.
 - name: Pre-flight — a node-local masquerade site must be a published bundle
   ansible.builtin.assert:
     that: hysteria_public_site_dir in (public_site_published | default({}))
@@ -75,9 +70,6 @@
       {{ '/var/lib/public-site/' ~ public_site_published[hysteria_public_site_dir] ~ '/current'
          if hysteria_public_site_dir | default('') | length > 0 else '' }}
 
-# Hysteria follows every link below the tree and serves what the hysteria user can read, so only
-# the publisher may write the tree and the directories that name it.
-# The last path ends in '.', so it names the served generation behind the current link.
 - name: Inspect the directories that hold the published masquerade tree
   ansible.builtin.stat:
     path: "{{ item }}"
@@ -119,7 +111,6 @@
       regular files and directories that only the public-site user can write; read the public-site-publish.service journal.
   when: hysteria_masquerade_dir | length > 0 and not ansible_check_mode
 
-# The TCP listeners serve the same proxy handler, so an origin on this listener requests itself.
 - name: Pre-flight — the TCP masquerade listener must not proxy to its own name
   ansible.builtin.assert:
     that:
@@ -272,7 +263,6 @@
     - not ansible_check_mode
 
 - name: Validate Hysteria candidate before quiescing the accepted route
-  # Private candidates are removed below; accepted publication reports runtime changes.
   when: not ansible_check_mode
   block:
     - name: Allocate an owned private Hysteria validation candidate

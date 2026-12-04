@@ -292,7 +292,6 @@ def test_probe_complete_nginx_candidate_contains_tls_vhost_and_exact_link():
         "name": "nginx-xhttp",
         "tasks_from": "transaction",
     }
-    # The file list, which holds the TLS key, is staged by a no_log fact and passed by reference.
     assert enabled["vars"]["nginx_transaction_files"] == "{{ _probe_matrix_nginx_files }}"
     staged = next(
         task

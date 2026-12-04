@@ -23,8 +23,6 @@ pytestmark = pytest.mark.native_runtime
 
 
 def execute(directory, *arguments, backend_scope="test-workspace"):
-    # Only copied configurations, generated mock state and synthetic inputs enter
-    # this process. Do not inherit provider credentials or OpenTofu CLI switches.
     environment = {
         key: value for key, value in os.environ.items()
         if key in {"PATH", "HOME", "TMPDIR", "TF_PLUGIN_CACHE_DIR"}
@@ -45,8 +43,6 @@ def configuration(request, tmp_path_factory):
     temporary = tmp_path_factory.mktemp(f"bootstrap-{provider}")
     directory = temporary / "terraform" / "providers" / provider
     directory.mkdir(parents=True)
-    # No checkout-wide copy: private state, auto.tfvars, .terraform, and operator
-    # configuration must never enter the harness.
     tracked = subprocess.check_output(
         ["git", "ls-files", f"terraform/providers/{provider}"], cwd=ROOT, text=True,
     ).splitlines()
@@ -63,9 +59,6 @@ def configuration(request, tmp_path_factory):
     tests.mkdir()
     setup = (ROOT / "terraform" / "providers" / provider / "tests" / "lifecycle.tftest.hcl").read_text()
     (tests / "lifecycle.tftest.hcl").write_text(setup)
-    # make tf-test has already installed the pinned provider. Reuse only those
-    # dependency binaries, with copied lock hashes still enforced, rather than
-    # downloading them again. Never load ambient CLI credentials/configuration.
     mirror = ROOT / "terraform" / "providers" / provider / ".terraform-env" / ".validation" / "providers"
     if mirror.is_dir():
         configuration_text = f'''provider_installation {{
@@ -125,7 +118,6 @@ def test_identity_edits_are_blocked_by_exact_server_lifecycle(configuration):
         assert result.returncode != 0, input_name
         diagnostics = [event["diagnostic"] for event in events(result) if "diagnostic" in event]
         if provider == "hetzner" and input_name == "admin_ssh_public_keys":
-            # The registered key text is kept, so its postcondition refuses the new body.
             assert any(
                 diagnostic["summary"] == "Resource postcondition failed"
                 and diagnostic["detail"].startswith("The first administrator key differs from the registered bootstrap key")
@@ -145,7 +137,6 @@ def test_public_key_newline_respects_provider_identity_contract(configuration):
     provider, directory, setup = configuration
     public_key = json.dumps(["ssh-ed25519 AAAATESTKEY test@harness\n"])
     initial = setup[:setup.index('run "unchanged_identity"')]
-    # file() retains the final newline in a conventional public-key file.
     fresh = initial.replace(
         'run "create_node" {\n  command = apply',
         f'run "create_node" {{\n  command = apply\n  variables {{ admin_ssh_public_keys = {public_key} }}',
@@ -225,7 +216,6 @@ def recover_snapshot(configuration, tmp_path, old_digest):
     assert execute(root, "init", "-input=false", "-lockfile=readonly").returncode == 0
     seed = execute(root, "test", "-json", "-filter=legacy.tftest.hcl")
     assert seed.returncode == 0 and any(e.get("test_run", {}).get("status") == "pass" for e in events(seed))
-    # The legacy server's prevent_destroy retains the mock deployment at test teardown.
     assert (root / "errored_test.tfstate").is_file()
     for path in source.glob("*.tf"):
         shutil.copy2(path, root / path.name)
@@ -247,7 +237,6 @@ def recover_snapshot(configuration, tmp_path, old_digest):
     with HTTPServer(("127.0.0.1", 0), VolumeRead) as api:
         server = Thread(target=api.serve_forever, daemon=True)
         server.start()
-        # Only synthetic credentials and this loopback endpoint are available to the real plugins.
         environment = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "CHECKPOINT_DISABLE": "1",
                        "TF_CLI_CONFIG_FILE": str(root / "test-provider-installation.tfrc"),
                        "TF_VAR_state_passphrase": "tf-test-passphrase-not-a-secret",
@@ -287,8 +276,6 @@ def recover_snapshot(configuration, tmp_path, old_digest):
             assert verify("guard.plan").returncode == 0
             tofu("apply", "-input=false", "guard.plan")
 
-            # A full plan on the recovered copy must retain every managed server. The historical
-            # Scaleway resource had no explicit root volume and its volume transition is refused.
             full = tofu(*plan, "-var=build_env=next", "-out=qualified.plan", check=False)
             if provider == "scaleway" and not old_digest:
                 assert full.returncode != 0

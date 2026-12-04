@@ -1,6 +1,4 @@
 ---
-# Shared with nginx-xhttp. Inputs: decoy_site_files (controller `find` results
-# with sha256 checksums) and decoy_site_variable (the variable to name).
 - name: Enumerate the repository-bundled decoy files on the controller
   ansible.builtin.find:
     paths:
@@ -15,9 +13,6 @@
   delegate_to: localhost
   become: false
 
-# Every checkout of this repository holds these bytes, so a tree that repeats one
-# of them is found on every node by a content-hash search. No environment label
-# switches this off.
 - name: Refuse an operator-owned site that repeats repository-bundled bytes
   vars:
     _decoy_repeated: >-

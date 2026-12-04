@@ -37,8 +37,6 @@ def _field(number: int, value: bytes) -> bytes:
 
 
 def _write_payload(samples: list[tuple[str, int, float]]) -> bytes:
-    # Remote Write v1: WriteRequest.timeseries, TimeSeries.labels/samples,
-    # Label.name/value and Sample.value/timestamp. Each message has one sample.
     payload = b""
     for metric, timestamp, value in samples:
         series = b"".join(
@@ -47,7 +45,6 @@ def _write_payload(samples: list[tuple[str, int, float]]) -> bytes:
         )
         sample = b"\x09" + struct.pack("<d", value) + b"\x10" + _varint(timestamp)
         payload += _field(1, series + _field(2, sample))
-    # A single literal is valid unframed Snappy; no compression library is needed.
     length = len(payload) - 1
     if length < 60:
         literal = bytes([length << 2])
@@ -124,8 +121,6 @@ def _receiver(tmp_path: Path, configuration: dict):
                 error.close()
                 if error.code != 503:
                     raise
-                # TSDB startup/replay can return 503 until ready; retry only
-                # within the same 15-second deadline checked below.
             except (
                 urllib.error.URLError,
                 ConnectionRefusedError,
@@ -136,8 +131,6 @@ def _receiver(tmp_path: Path, configuration: dict):
                 )
                 if not isinstance(reason, (ConnectionRefusedError, TimeoutError)):
                     raise
-                # The loopback listener can refuse or time out during startup;
-                # the deadline below bounds these expected connection retries.
             assert time.monotonic() < deadline, "Receiver readiness timed out."
             time.sleep(0.05)
         yield origin
@@ -170,8 +163,6 @@ def test_pinned_receiver_recovers_exact_reordered_batch_within_retention(
     nonce = 123456789.0
     with _receiver(tmp_path, configuration) as origin:
         assert _write(origin, [("node_load1", now, 0.5)]) == 204
-        # The pinned sender can return its unsent worker block to the queue tail
-        # on stop, after later blocks. Preserve the batch and its sample times.
         status = _write(
             origin,
             [("node_load1", historical, 0.4), (metric, historical, nonce)],
@@ -281,8 +272,6 @@ def test_receiver_readiness_bounds_expected_retries_and_cleans_up(
         sleeps.append(seconds)
         elapsed[0] += 16
 
-    # Replace this test module's clock facade; subprocess cleanup retains its
-    # real clock and the receiver remains a real pinned process.
     monkeypatch.setattr(
         sys.modules[__name__],
         "time",

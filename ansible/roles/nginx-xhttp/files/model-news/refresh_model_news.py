@@ -37,18 +37,14 @@ TIMEOUT = 20
 ITEMS_MARKER = "<!-- model-news:items -->"
 UPDATED_MARKER = "<!-- model-news:updated -->"
 ATOM = "{http://www.w3.org/2005/Atom}"
-# An honest feed-reader identity without the site name, so third-party logs
-# do not tie nodes to the site.
 USER_AGENT = "model-news-refresh/1"
 HUB_LISTING = "https://huggingface.co/api/models?author={org}&sort=createdAt&direction=-1&limit=10"
-# The bundled page's markup. A site bundle supplies its own, so two sites do not share one structure.
 DEFAULT_MARKUP = {
     "section": '<section class="news-section">\n<h2>{name}</h2>\n<ol class="news-list">\n{items}\n</ol>\n</section>',
     "item": '<li><a href="{link}">{title}</a><span class="meta">{source} · '
             '<time datetime="{date}">{date_text}</time></span></li>',
     "updated": 'Last refreshed <time datetime="{date}T{time}Z">{date_text}, {time} UTC</time>.',
 }
-# The public site carries no transport vocabulary; drop any upstream entry that does.
 FORBIDDEN = ("vpn", "proxy", "xray", "hysteria", "amnezia", "/admin", "/metrics", "/health")
 
 
@@ -57,7 +53,6 @@ class HttpsOnlyRedirects(urllib.request.HTTPRedirectHandler):
         target = urllib.parse.urlsplit(newurl)
         if target.scheme != "https":
             raise ValueError("redirect leaves https")
-        # A source must not steer this host to loopback, private or tailnet services.
         for *_rest, address in socket.getaddrinfo(target.hostname, target.port or 443, type=socket.SOCK_STREAM):
             if not ipaddress.ip_address(address[0]).is_global:
                 raise ValueError("redirect leaves the public internet")
@@ -70,8 +65,6 @@ urllib.request.install_opener(urllib.request.build_opener(HttpsOnlyRedirects))
 def fetch(url: str) -> bytes:
     if urllib.parse.urlsplit(url).scheme != "https":
         raise ValueError("source must use https")
-    # A wall-clock alarm bounds name resolution, connection and a trickled body
-    # together; the socket timeout alone only bounds inactivity.
     def expire(*_args):
         raise TimeoutError("source response is too slow")
 
@@ -109,7 +102,6 @@ def parse_date(value: str | None) -> datetime | None:
 
 
 def feed_entries(body: bytes) -> list[dict]:
-    # Feeds need no DTD. Expat reports one in any encoding before the tree parse.
     def refuse(*_args):
         raise ValueError("feed declares a DTD")
 
@@ -165,7 +157,7 @@ def acceptable(entry: dict) -> bool:
     try:
         if urllib.parse.urlsplit(link).scheme != "https":
             return False
-    except ValueError:  # a malformed upstream link drops only its own entry
+    except ValueError:
         return False
     text = unicodedata.normalize("NFKC", title + " " + link).casefold()
     return not any(term in text for term in FORBIDDEN)
@@ -181,7 +173,6 @@ def collect(sources: list[dict]) -> dict[str, list[dict]]:
                 url = source["url"]
             body = fetch(url)
             parsed = hub_entries(body) if source["kind"] == "hub" else feed_entries(body)
-        # One broken upstream must not hide the others.
         except (
             OSError,
             ValueError,
@@ -231,11 +222,9 @@ def render(shell: str, sections: dict[str, list[dict]], now: datetime, markup: d
 def write_atomic(path: str, text: str) -> None:
     directory = os.path.dirname(path) or "."
     for leftover in glob.glob(os.path.join(directory, ".news-*")):
-        os.unlink(leftover)  # left by a killed run; only this unit writes here
+        os.unlink(leftover)
     temporary = os.path.join(directory, f".news-{os.getpid()}")
     try:
-        # The unit's UMask=0027 gives 0640, and the setgid state directory gives
-        # nginx's group, so nginx reads the page without any world access.
         with open(temporary, "x", encoding="utf-8") as handle:
             handle.write(text)
             handle.flush()

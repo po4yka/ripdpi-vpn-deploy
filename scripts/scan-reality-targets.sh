@@ -42,10 +42,8 @@ REALI_LINUX_SHA256="3127c612c98ded9b07612ab8500a110a379cc0ab4342174ee026d913961f
 REALI_LINUX_URL="https://github.com/XTLS/RealiTLScanner/releases/download/${REALI_VERSION}/RealiTLScanner-linux-64"
 REALI_BIN="${TOOL_CACHE}/RealiTLScanner-${REALI_VERSION}"
 
-# Discovery-only popularity heuristic; independent of TLS/HTTP hygiene.
 OVERUSED_RE='^(([a-zA-Z0-9_-]+\.)+)?(cloudflare\.com|microsoft\.com|apple\.com|google\.com|discord\.com|icloud\.com)$'
 
-# ASN tier blocklist from contract/hoster-asn-tiers.json; fails closed if unreadable.
 AVOID_ASNS_LIST="$("${REPO_ROOT}/scripts/hoster-avoid-asns.py")"
 read -r -a AVOID_ASNS <<<"$AVOID_ASNS_LIST"
 
@@ -54,9 +52,6 @@ usage() {
   exit 1
 }
 
-# ---------------------------------------------------------------------------
-# Arg parse
-# ---------------------------------------------------------------------------
 SEEDS=""; CIDR=""; CRAWL=""; THREADS=10; TIMEOUT=5; TOP=5; VALIDATE=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -77,9 +72,6 @@ if [[ -z "$SEEDS" && -z "$CIDR" && -z "$CRAWL" ]]; then
   usage
 fi
 
-# ---------------------------------------------------------------------------
-# Ensure binary
-# ---------------------------------------------------------------------------
 install_reali() {
   if [[ -x "$REALI_BIN" ]] && "$REALI_BIN" -h >/dev/null 2>&1; then
     return
@@ -141,9 +133,6 @@ install_reali() {
 
 install_reali
 
-# ---------------------------------------------------------------------------
-# Run scan
-# ---------------------------------------------------------------------------
 WORK="$(mktemp -d -t vpn-reali.XXXXXX)"
 trap 'rm -rf "$WORK"' EXIT
 OUT_CSV="${WORK}/scan.csv"
@@ -166,9 +155,6 @@ if [[ ! -s "$OUT_CSV" ]]; then
   exit 1
 fi
 
-# ---------------------------------------------------------------------------
-# Post-filter — CSV header is IP,ORIGIN,CERT_DOMAIN,CERT_ISSUER,GEO_CODE
-# ---------------------------------------------------------------------------
 filtered="${WORK}/filtered.csv"
 {
   head -1 "$OUT_CSV"
@@ -184,9 +170,6 @@ filtered="${WORK}/filtered.csv"
 candidates_n=$(($(wc -l < "$filtered") - 1))
 echo "candidates after over-template filter: $candidates_n / $(($(wc -l < "$OUT_CSV") - 1))" >&2
 
-# ---------------------------------------------------------------------------
-# ASN annotate + AVOID-tier demote (top N only — whois is slow)
-# ---------------------------------------------------------------------------
 echo
 printf '%-18s %-30s %-30s %-8s %-7s %s\n' \
   IP CERT_DOMAIN CERT_ISSUER GEO ASN STATUS
@@ -221,9 +204,6 @@ while IFS=, read -r ip origin cert issuer geo && (( i < TOP )); do
   i=$((i+1))
 done < <(tail -n +2 "$filtered")
 
-# ---------------------------------------------------------------------------
-# Optional: bounded TLS/HTTP hygiene on the top candidate
-# ---------------------------------------------------------------------------
 if [[ "$VALIDATE" == 1 && -n "${top_host_clean:-}" ]]; then
   echo
   echo ">>> validating top candidate via validate-reality-target.sh: $top_host_clean"

@@ -57,7 +57,6 @@ def tls_site(tmp_path, request):
     context.set_alpn_protocols(['http/1.1'] if variant == 'no-h2' else ['h2', 'http/1.1'])
     if variant == 'no-x25519':
         context.set_ecdh_curve('prime256v1')
-    # UDP connect selects a local ingress address without sending a packet.
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as route:
         route.connect(('192.0.2.1', 9))
         ingress = os.environ.get('REALITY_TEST_PUBLIC_IP', route.getsockname()[0])
@@ -83,7 +82,6 @@ def tls_site(tmp_path, request):
                     data = conn.recv(4096)
                     if data:
                         if conn.selected_alpn_protocol() == 'h2':
-                            # SETTINGS, then HPACK indexed :status=200 with END_HEADERS/END_STREAM.
                             conn.sendall(bytes.fromhex('00000004000000000000000101050000000188'))
                             conn.recv(4096)
                         else:
@@ -125,7 +123,7 @@ def test_real_trusted_exact_wildcard_and_normalization(tls_site):
     assert report['hygiene'] == 'passed'
     assert report['client_compatibility'] == 'unavailable'
     assert report['filtered_survival'] == 'unverified'
-    assert len(tls_site[2]) == 4  # actual TLS + HTTPS for each normalized name
+    assert len(tls_site[2]) == 4
 
 
 @pytest.mark.parametrize('name', ['a.b.wild.example', 'wild.example', 'wrong.example', 'cn-only.example'])
@@ -170,14 +168,12 @@ def test_stalled_stage_reclaims_real_child_group(stage, tmp_path, monkeypatch):
         validator.Budget().run(stage, command)
     assert time.monotonic() - start < 4
     pid = int(child.read_text())
-    # Killed descendants can briefly remain zombies until their platform reaper runs.
     for _ in range(30):
         status = subprocess.run(['ps', '-o', 'stat=', '-p', str(pid)], capture_output=True, text=True)
         if not status.stdout.strip() or status.stdout.strip().startswith('Z'):
             break
         time.sleep(.05)
     else:
-        # A recorded child PID may already have been reused; assert without signalling it.
         pytest.fail('owned child survived timeout')
 
 
@@ -266,7 +262,6 @@ def test_real_monitor_collects_shared_tls_and_preserves_private_source(tls_site,
     assert report['observations'][0]['checks'] == 1
     assert fixture.read_bytes() == before
     assert 'exact.example' not in result.stdout + result.stderr
-    # A real failed observation cannot replace accepted health with a new pass.
     listener_port = port + 1
     data = json.loads(fixture.read_text()); data['xray']['target'] = f'{ingress}:{listener_port}'
     fixture.write_text(json.dumps(data))
@@ -336,7 +331,7 @@ def test_actual_target_without_x25519_key_share_refuses(tls_site):
     result, report = run_site(tls_site)
     assert result.returncode != 0
     assert report['reason_codes'] == ['x25519_unavailable']
-    assert [seen[0] for seen in tls_site[2]].count('TLSv1.3') >= 1  # the unrestricted retry proves the target itself is up
+    assert [seen[0] for seen in tls_site[2]].count('TLSv1.3') >= 1
 
 
 @pytest.mark.parametrize('owned, resolution', [
@@ -379,7 +374,6 @@ def test_borrowed_names_are_not_resolved(monkeypatch):
 
 @pytest.mark.parametrize('tls_site', ['large-certificate'], indirect=True)
 def test_large_certificate_retains_healthy_transport_classification(tls_site):
-    # Exceeds ordinary pipe buffers; TLS evidence must not depend on shell readers.
     assert tls_site[1].stat().st_size > 64 * 1024
     result, report = run_site(tls_site)
     assert result.returncode == 0, (report, result.stderr)
@@ -487,7 +481,6 @@ def test_real_report_carries_the_target_network_category_only(tls_site, node_ori
         records.update(cymru('192.0.2.10', node_origin))
     with doh_server(records) as doh_url:
         result, report = run_site(tls_site, NODE_ADDRESS='192.0.2.10', DOH_URL=doh_url)
-    # A failed lookup is not a target defect: the validator still passes.
     assert result.returncode == 0, (report, result.stderr)
     assert report['target_network'] == expected
     for private in ('192.0.2.10', tls_site[3], '64500', '64511'):

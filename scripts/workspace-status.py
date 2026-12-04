@@ -11,7 +11,6 @@ import tempfile
 
 
 def environment() -> dict[str, str]:
-    # Inherited Git overrides can redirect -C to a different checkout or index.
     return {**{key: value for key, value in os.environ.items() if not key.startswith("GIT_")},
             "GIT_OPTIONAL_LOCKS": "0", "GIT_NO_LAZY_FETCH": "1", "OPENSPEC_TELEMETRY": "0"}
 
@@ -22,8 +21,6 @@ def git(cwd: Path, *args: str, check: bool = True, input: str | None = None) -> 
                "env": environment(), "check": check, "timeout": 30}
     if input is None:
         return subprocess.run(command, **options)
-    # Metadata can exceed both pipe capacities. A private seekable input avoids
-    # a blocked stdin write while Git waits for its captured output to drain.
     with tempfile.TemporaryFile(mode="w+b") as metadata:
         metadata.write(input.encode("utf-8", "surrogateescape"))
         metadata.seek(0)
@@ -31,8 +28,6 @@ def git(cwd: Path, *args: str, check: bool = True, input: str | None = None) -> 
 
 
 def reject_content_filters(root: Path) -> None:
-    # Disabling active filters would compare raw files with normalized index
-    # blobs and could invent dirty changes. Refuse before any filter can run.
     entries = git(root, "ls-files", "--stage", "-z").stdout.split("\0")
     if any(entry.startswith("160000 ") for entry in entries):
         raise ValueError("submodule status can execute child content filters")
@@ -77,10 +72,9 @@ def summary(task_id: str | None) -> dict:
             changes["staged"] += status[0] != " "
             changes["unstaged"] += status[1] != " "
             if "R" in status or "C" in status:
-                next(entries)  # Porcelain -z adds the rename/copy source path.
+                next(entries)
     task = None
     if task_id:
-        # Committed closure-history audits take longer than individual Git queries.
         result = subprocess.run(
             [str(root / "taskctl"), "show", "--json", task_id], cwd=root,
             capture_output=True, text=True, check=True, timeout=300,

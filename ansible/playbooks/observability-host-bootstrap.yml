@@ -104,7 +104,6 @@
       ansible.builtin.assert:
         that:
           - public_listener_contract | length == 1
-          # An absent or null family is the dual default; state written before the family field lacks the key.
           - public_listener_contract[0].family | default(none) is none
           - >-
             (public_listener_contract[0] | dict2items | rejectattr('key', 'equalto', 'family') | items2dict)

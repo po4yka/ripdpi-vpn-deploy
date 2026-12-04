@@ -23,7 +23,6 @@ REQUIRED = {
 
 def evaluate(plan: Path | bytes, *, environment=None) -> int:
     try:
-        # Recovery reads an encrypted saved plan. Keep its decrypted view in pipes.
         stdin_plan = isinstance(plan, bytes)
         source = ["--parser", "json", "-"] if stdin_plan else [str(plan)]
         result = subprocess.run(
@@ -72,7 +71,6 @@ def evaluate(plan: Path | bytes, *, environment=None) -> int:
         print(f"Terraform policy check: {checks} evaluations passed across {len(evaluated)} namespaces")
         return 0
     except (OSError, subprocess.TimeoutExpired, ValueError, TypeError):
-        # Conftest parser errors can include input text. Keep plan data private.
         print("Terraform policy check: invalid or missing Conftest evaluation report", file=sys.stderr)
         return 1
 
@@ -83,8 +81,6 @@ def check_green_management_key(plan: bytes, key_file: str, reserved_keys: str) -
         document = json.loads(plan)
         actions = [row["change"]["actions"] for row in document["resource_changes"]
                    if row["address"] == "hcloud_server.vpn"]
-        # A retry can retain an existing server. Its pinned SSH wait still runs
-        # after apply because its retained user_data does not prove current access.
         if len(actions) != 1 or actions[0] not in (["create"], ["no-op"], ["update"]):
             print("Green plan must identify exactly one new or retained Hetzner server.", file=sys.stderr)
             return False
@@ -97,7 +93,6 @@ def check_green_management_key(plan: bytes, key_file: str, reserved_keys: str) -
                 or hashlib.sha256(first.encode()).hexdigest() in reserved_keys.split(":")):
             print("Green must have a first SSH key distinct from Blue's configured and registered keys.", file=sys.stderr)
             return False
-        # Deployment uses BatchMode with IdentityAgent=none. Never prompt for a passphrase.
         public = subprocess.run(
             ["ssh-keygen", "-y", "-P", "", "-f", key_file], stdin=subprocess.DEVNULL,
             capture_output=True, env={"PATH": os.defpath, "LC_ALL": "C"}, timeout=10, check=True,
@@ -105,7 +100,6 @@ def check_green_management_key(plan: bytes, key_file: str, reserved_keys: str) -
         if len(public) == 2 and any(key.split()[:2] == public for key in keys):
             return True
     except (KeyError, OSError, TypeError, ValueError, subprocess.SubprocessError):
-        # Parser and subprocess errors can contain plan data or the private key path.
         print("Cannot verify the Green plan or read the selected SSH identity.", file=sys.stderr)
         return False
     print("Green must authorize the selected inventory SSH identity. Keep its distinct "

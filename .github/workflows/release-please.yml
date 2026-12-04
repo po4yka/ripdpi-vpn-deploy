@@ -16,7 +16,6 @@ jobs:
   release:
     name: release-please
     runs-on: ubuntu-24.04
-    # Enabled by default; an explicit false remains the operator pause switch.
     if: ${{ github.ref == 'refs/heads/main' && vars.RELEASE_PLEASE_ENABLED != 'false' }}
     permissions:
       contents: write
@@ -69,6 +68,4 @@ jobs:
           set -euo pipefail
           [[ "$RELEASE_SHA" =~ ^[0-9a-f]{40}$ ]]
           bash scripts/validate-vpnd-release-tag.sh "$TAG" "$RELEASE_SHA"
-          # GITHUB_TOKEN tag pushes do not trigger workflows; dispatch does.
-          # Run on the tag so every build, attestation and SBOM uses its SHA.
           gh workflow run release-vpnd.yml --ref "$TAG" -f "tag=$TAG"

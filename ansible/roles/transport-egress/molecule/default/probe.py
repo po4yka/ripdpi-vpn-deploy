@@ -22,7 +22,6 @@ def control(command):
     port=struct.unpack('!H',exact(conn,2))[0]
     return conn,address,port
 
-# The peer accepts on 192.0.2.81 too, so missing echo through the frontend proves the deny range.
 with socket.create_connection(('192.0.2.81',9000),timeout=5) as conn:
     conn.sendall(b'x');assert exact(conn,1)==b'x'
 for target in (bytes([1])+socket.inet_aton('192.0.2.81'),bytes([3,19])+b'denied-name.invalid'):
@@ -36,7 +35,7 @@ for target in (bytes([1])+socket.inet_aton('192.0.2.81'),bytes([3,19])+b'denied-
                 if not part:break
                 received+=part
         except OSError:
-            pass  # A reset or timeout is the expected denial; the next line checks that no echo arrived.
+            pass
         assert b'payload' not in received
 with control(1)[0] as conn:
     conn.sendall(b'genuine-tcp-echo');assert exact(conn,16)==b'genuine-tcp-echo'

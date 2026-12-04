@@ -22,7 +22,6 @@ def _stored(root, provider, environment):
 
 @pytest.fixture(autouse=True)
 def remote_state(monkeypatch):
-    # The fixture file stands in for the encrypted backend that `state pull` reads.
     def pull(provider, environment):
         path = _stored(scope.ROOT, provider, environment)
         return path.read_bytes() if path.exists() else None

@@ -153,7 +153,6 @@ def test_queued_handler_cannot_restart_a_retired_runtime(
     handler = copy.deepcopy(
         next(row for row in original if row["name"] == handler_name)
     )
-    # Only the real unit name is isolated; original handler conditions/actions remain.
     handler["ansible.builtin.systemd_service"]["name"] = unit
     variable = role.replace("-", "_") + "_role_enabled"
     play = tmp_path / "queued.yml"
@@ -274,7 +273,6 @@ def test_declared_producer_metric_retires_after_real_service_write(tmp_path, rol
         assert metric.stat().st_uid == account.pw_uid
         tasks = yaml.safe_load((ROOT / f"ansible/roles/{role}/tasks/disable.yml").read_text())
         retirement = next(task for task in tasks if task.get("ansible.builtin.include_role", {}).get("name") == "runtime-release")
-        # Isolate exact runtime paths and use the actual service account UID.
         retirement["vars"].update({"runtime_retire_units": [unit.name],
                                    "runtime_retire_paths": [str(metric), str(unit)],
                                    "runtime_retire_file_owners": {str(metric): "nobody"}})

@@ -274,7 +274,6 @@
         executable: /bin/bash
       changed_when: false
 
-    # State-level
     - name: nginx.service is active
       ansible.builtin.command:
         cmd: systemctl is-active nginx.service

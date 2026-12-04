@@ -50,7 +50,6 @@ def test_engine_pins_match_the_ci_pins_of_the_same_releases(module):
     xray_env = action["runs"]["steps"][0]["env"]
     assert "v" + module.ENGINES["xray"]["version"] == xray_env["XRAY_VERSION"]
     assert module.ENGINES["xray"]["archives"]["amd64"][1] == xray_env["XRAY_SHA256"]
-    # The local parser pins of the liveness installer must name the same versions.
     make = (ROOT / "Makefile").read_text()
     assert f"--sing-box-version {sing_box['version']} --xray-version {module.ENGINES['xray']['version']}" in make
 
@@ -148,7 +147,6 @@ def _certificate(tmp_path: Path, name: str, *, ca: bool | None = True, valid=(-1
 
 
 def _der_sha256(path: Path) -> str:
-    # Independent of the implementation: the openssl CLI re-encodes the certificate.
     import subprocess
 
     der = subprocess.run(["openssl", "x509", "-in", str(path), "-outform", "DER"], check=True,
@@ -240,7 +238,7 @@ def test_provision_installs_the_anchor_into_the_executor_store_only_when_given(m
         return "aarch64\n" if command == "uname -m" else ""
 
     def stop(*_args):
-        raise _Stop  # the AWG build is outside this boundary
+        raise _Stop
 
     monkeypatch.setattr(module, "load_live_executor", lambda *a, **k: {"profile": "vpn-liveness-fixture"})
     monkeypatch.setattr(module, "role_inputs", lambda: (["curl"], {}))

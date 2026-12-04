@@ -71,11 +71,7 @@ MAX_DOCUMENT_BYTES = 6 * 1024 * 1024
 PATH_RE = re.compile(r"^/(bootstrap|sub)/([A-Za-z0-9_-]{16,64})$")
 
 _lock = threading.Lock()
-# The key lives only in this process: records of one service run group by
-# source, and a copied disk cannot link a grant to a client address.
 _SOURCE_KEY = os.urandom(32)
-# The tombstone directory is immutable for this service process. A replacement
-# after startup is unsafe because it could hide a previously consumed token.
 _consumption_directory_identity: tuple[int, int] | None = None
 
 logging.basicConfig(
@@ -104,7 +100,6 @@ def _open_revocation():
 
 def _is_revoked(token_hash: str) -> bool | None:
     try:
-        # Re-open safely on every request so replacement cannot bypass authority.
         with _open_revocation() as fh:
             for line in fh:
                 entry = line.strip().lower()
@@ -197,7 +192,6 @@ def _state_authority():
             raise ValueError("unsafe subscription authority")
         lock = _private_file(root, STATE_LOCK_NAME, os.O_RDWR)
         fcntl.flock(lock, fcntl.LOCK_EX)
-        # Retained directory and lock must still be the named authority.
         named = SUBSCRIPTION_DIR.lstat()
         lock_named = os.stat(STATE_LOCK_NAME, dir_fd=root, follow_symlinks=False)
         if (named.st_dev, named.st_ino) != (metadata.st_dev, metadata.st_ino) or (lock_named.st_dev, lock_named.st_ino) != (os.fstat(lock).st_dev, os.fstat(lock).st_ino):
@@ -249,7 +243,6 @@ def _document(content):
             or base64.b64encode(payload).decode("ascii") != value["payload_b64"]
             or not isinstance(json.loads(payload, object_pairs_hook=_unique_authority_object), dict)):
         raise ValueError("invalid subscription payload")
-    # An empty string deliberately clears expiry on refresh.
     expires = value["expires"]
     if expires:
         parsed = _dt.datetime.fromisoformat(expires.replace("Z", "+00:00"))
@@ -269,8 +262,6 @@ def _publication_route(root):
 
 
 def _retire_interrupted_documents(directory):
-    # The same kernel lock excludes every live publisher. Only this reserved
-    # private staging footprint can be retired after process death.
     names = [name for name in os.listdir(directory)
              if re.fullmatch(r"\.document-[0-9a-f]{32}", name)]
     if len(names) > 128:
@@ -342,7 +333,6 @@ def _migration_names(directory, maximum):
 
 
 def _migration_revocations():
-    # Read the whole authority: a matching early entry cannot hide later damage.
     revoked = set()
     with _open_revocation() as stream:
         if os.fstat(stream.fileno()).st_size > MIGRATION_MAX_BYTES:
@@ -376,8 +366,6 @@ def _migration_bootstrap_count(root, revoked):
             consumed = _bootstrap_consumed(token_hash)
             if consumed is None:
                 raise ValueError("bootstrap consumption authority unavailable")
-            # Hashes cannot recover intrinsic token issuance. Missing/invalid
-            # expiry is conservatively active; consumed grants are never copied.
             _, expired = _delivery(SUBSCRIPTION_DIR / "bootstrap", token_hash, document=False)
             if not consumed and token_hash not in revoked and expired is not True:
                 count += 1
@@ -459,7 +447,6 @@ def _migration_publish(token_hash, request):
             except FileNotFoundError:
                 current = None
             if legacy_names and (current is None or desired is None):
-                # Creation cannot adopt a legacy grant; deletion cannot reveal it.
                 raise ValueError("migration legacy publication exists")
             for name in legacy_names:
                 _read_bounded(directory, name, MAX_PAYLOAD_BYTES, private=False)
@@ -543,7 +530,6 @@ def _read_fence(root):
 
 
 def _commit_fence(root, value):
-    # Confirm existing provisioned authority before replacing it.
     if value <= _read_fence(root):
         return
     temporary = FENCE_NAME + "." + uuid.uuid4().hex
@@ -576,7 +562,6 @@ def _marker_records(directory):
             raise ValueError("oversized consumption marker")
         with os.fdopen(descriptor, "r", encoding="ascii") as stream:
             raw = stream.read(1025)
-        # Legacy empty markers are consumed authority, never guessed/deleted.
         if raw == "":
             records.append((name, None))
             continue
@@ -598,7 +583,7 @@ def _maintain_locked(root, now):
     try:
         records = _marker_records(directory)
         retired = max(fence, max(0, now - BOOTSTRAP_REPLAY_HORIZON))
-        _commit_fence(root, retired)  # acknowledged durability BEFORE any deletion
+        _commit_fence(root, retired)
         for name, record in records:
             if record is not None and record["issued"] <= retired:
                 os.unlink(name, dir_fd=directory)
@@ -628,8 +613,6 @@ def _audit_append(data=None):
             raise ValueError("unsafe audit directory")
         lock = _private_file(directory, ".reads.lock", os.O_RDWR, create=True)
         fcntl.flock(lock, fcntl.LOCK_EX)
-        # Inspect the full supported archive namespace before changing metadata
-        # or deleting excess history after a retention-policy contraction.
         names = [READS_LOG.name] + [READS_LOG.name + "." + str(i) for i in range(1, 15)]
         for name in names:
             try:
@@ -842,8 +825,6 @@ def _record_bootstrap_consumption(token_hash: str, issued: int) -> bool | None:
                 dir_fd=directory,
             )
         except FileExistsError:
-            # A second service process won the durable consume race. Do not
-            # deliver the bytes this process already read.
             os.close(directory)
             directory = None
             consumed = _bootstrap_consumed(token_hash)
@@ -873,15 +854,11 @@ def _record_bootstrap_consumption(token_hash: str, issued: int) -> bool | None:
     try:
         os.fsync(directory)
     except OSError as exc:
-        # The macOS fixture filesystem rejects directory fsync; production
-        # Linux must acknowledge the durability boundary.
         if not (sys.platform != "linux" and exc.errno == errno.EINVAL):
             logging.error("bootstrap consumption directory sync failed: %s", exc)
             return None
     finally:
         os.close(directory)
-    # Reopen through the named namespace. This catches a directory swap after
-    # the marker write; the process identity also blocks later resurrection.
     if _bootstrap_consumed(token_hash) is not True:
         logging.error("bootstrap consumption marker readback failed")
         return None
@@ -922,7 +899,7 @@ def _expiry_due(expires):
 
 
 class Handler(BaseHTTPRequestHandler):
-    def log_message(self, fmt, *args):  # silence default per-request log
+    def log_message(self, fmt, *args):
         return
 
     def _src_ip(self) -> str:
@@ -988,9 +965,6 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 if expired:
                     _audit(route, token_hash, "expired", src_ip, 0)
-                    # On /bootstrap/, purge the payload so the next read for
-                    # the same token also returns 410 fast. On /sub/, retain
-                    # delivery authority for an atomic issuer refresh.
                     if single_use:
                         try: path.unlink()
                         except FileNotFoundError: pass
@@ -1008,8 +982,6 @@ class Handler(BaseHTTPRequestHandler):
                         _audit(route, token_hash, "consumption-capacity", src_ip, 0)
                         self.send_error(503, "Service Unavailable")
                         return
-                    # Record the external no-follow tombstone before delivery.
-                    # Mirror generations may restore this payload on a later pull.
                     consumed = _record_bootstrap_consumption(token_hash, issued)
                     if consumed is None:
                         _audit(route, token_hash, "consumption-unavailable", src_ip, 0)
@@ -1073,8 +1045,6 @@ def main(arguments=()):
         raise ValueError("unsupported service arguments")
     with _state_authority() as authority:
         _read_fence(authority)
-    # Only convergence may provision revocation authority. Restart cannot
-    # invent an empty deny list after loss of durable state.
     if _is_revoked("") is None:
         raise RuntimeError("revocation authority is not safely provisioned")
     for sub in ("bootstrap", "sub"):

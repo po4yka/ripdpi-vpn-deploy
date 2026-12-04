@@ -34,7 +34,6 @@ def test_protected_preflight_fails_before_tools(tmp_path, fork, missing, success
 
 
 def test_optional_ubuntu_is_selected_before_jobs_start():
-    # Repository variables are available during matrix expansion; secrets are not.
     assert _job()["strategy"]["matrix"] == {
         "distro": "${{ fromJSON(vars.CI_REAL_DEPLOY_UBUNTU24 == 'true' && "
                   "'[\"debian13\",\"ubuntu2404\"]' || '[\"debian13\"]') }}",

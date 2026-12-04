@@ -1,16 +1,4 @@
 #!/usr/bin/env bash
-# Split the operator's age private key into k-of-n Shamir shares using ssss.
-# Without this, losing the age key means full credential rotation
-# (docs/how-to/incident.md § "Lost age key").
-#
-# Usage:
-#   scripts/age-recovery-split.sh <threshold> <total_shares>
-# Example: 2-of-3 (any 2 shares can reconstruct the key):
-#   scripts/age-recovery-split.sh 2 3
-#
-# Output: shares printed to stdout. Each share goes to a different
-# storage location (1Password vault, Bitwarden Send, sealed envelope in a
-# safe, etc.). NEVER store all shares together — that defeats the point.
 set -euo pipefail
 
 T="${1:-}"
@@ -39,8 +27,6 @@ if [[ ! -f "$AGE_KEY" ]]; then
   exit 1
 fi
 
-# ssss-split limit: 128 chars per secret. age private key is short enough
-# (AGE-SECRET-KEY-1… ~74 chars). Strip the comment lines first.
 SECRET="$(grep -v '^#' "$AGE_KEY" | grep AGE-SECRET-KEY | head -1 | tr -d '\n')"
 if [[ -z "$SECRET" ]]; then
   echo "could not extract AGE-SECRET-KEY from $AGE_KEY" >&2

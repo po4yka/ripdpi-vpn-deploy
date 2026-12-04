@@ -62,7 +62,7 @@ def socks_peer(mode):
                         stream.sendall({'ready': b'\x05\x00', 'wrong-version': b'\x04\x00',
                                         'wrong-method': b'\x05\xff'}[mode])
             except (BrokenPipeError, ConnectionResetError):
-                pass  # A refused client can close before the peer's last write.
+                pass
 
         def accept():
             while not stop.is_set():

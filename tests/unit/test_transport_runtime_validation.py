@@ -501,7 +501,6 @@ def cache_recovery(acme_cache, tmp_path, monkeypatch):
     monkeypatch.setattr(validation, 'recovery_runtime', lambda tx, binary, product: None)
     calls = []
     def native(binary, raw, certificate, key, unit, timeout, client_name, **kwargs):
-        # The external Linux/systemd boundary is covered by native acceptance.
         assert yaml.safe_load(raw) == document
         assert kwargs['cache'] == files and certificate is None and key is None
         calls.append('native')

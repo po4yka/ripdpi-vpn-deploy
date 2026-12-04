@@ -332,8 +332,6 @@ def converged_on_resume(plan, journal, node, action):
             raise
         return False
     except (ReadinessError, fleet_inspection.InspectionError):
-        # The node could not be observed: converge again through the complete sequence.
-        # Local input errors propagate, because a second deploy cannot repair them.
         return False
     return True
 
@@ -367,7 +365,6 @@ def cleanup_node(plan, journal, node, environment, secret, runtime, state, logs)
                 cleanup_retained(plan, journal)
                 state['cleanup'] = 'absent-after-canonical-clean-failure'
             except (OSError, RecoveryError):
-                # Retain foreign or changed material and report failed cleanup.
                 pass
             state['status'] = 'failed'
             journal.observe('maintenance', state)
@@ -392,7 +389,6 @@ def execute(plan, action, approval, *, ready_fd=None):
         state = journal.state['observed']['maintenance']
         if state['status'] in {'complete', 'checked'}:
             raise MaintenanceError('operation-already-complete')
-        # Check is terminal; it must never close a previewed or interrupted deployment.
         if action == 'check' and state['status'] != 'prepared':
             raise MaintenanceError('check-requires-fresh-plan')
         if action not in {'preview', 'check'}:
@@ -407,7 +403,6 @@ def execute(plan, action, approval, *, ready_fd=None):
         cleanup_retained(plan, journal)
         recheck(plan)
         if action != 'check':
-            # A conflict found only after deploy could never be published by this plan.
             maintenance_catalog.require_baseline(
                 plan, [node for node in plan['nodes'] if node['host'] not in state['accepted_nodes']])
         if ready_fd is not None:
@@ -436,7 +431,6 @@ def execute(plan, action, approval, *, ready_fd=None):
                     goals = STAGES[STAGES.index('deploy') + 1:]
                     journal.observe('resumed_at_acceptance', {'host': node['host'], 'source': plan['source']})
                 elif action not in {'preview', 'check'}:
-                    # A new deploy can stop after the node manifest is written; never trust an older record.
                     journal.observe('converged', None)
                 for goal in goals:
                     logs.append(stage(plan, journal, node, goal, environment))
@@ -486,7 +480,6 @@ def read_status(plan):
         descriptor = os.open('journal.json', os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=parent)
         with os.fdopen(descriptor, 'rb') as stream:
             info = os.fstat(stream.fileno())
-            # A writer can replace this complete immutable inode after open.
             if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
                     or info.st_nlink not in (0, 1) or stat.S_IMODE(info.st_mode) != 0o600):
                 raise MaintenanceError('unsafe-status-journal')

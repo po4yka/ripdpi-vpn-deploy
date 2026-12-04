@@ -22,7 +22,6 @@ from typing import Callable, NamedTuple
 COMMAND_TIMEOUT_SECONDS = 30
 TAILNET_V4 = ipaddress.ip_network("100.64.0.0/10")
 TAILNET_V6 = ipaddress.ip_network("fd7a:115c:a1e0::/48")
-# Equal to IPV4_DENY in transport_destination_policy.py, which is not installed on nodes (unit-tested).
 ROUTE_DENY_V4 = tuple(ipaddress.IPv4Network(value) for value in (
     "0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16",
     "172.16.0.0/12", "192.168.0.0/16", "198.18.0.0/15", "224.0.0.0/4", "240.0.0.0/4"))
@@ -253,8 +252,6 @@ def _publish_record(paths, value, *, name):
     nonce = value["nonce"]
     payload = _canonical_bytes(value)
     recovery_payload = _canonical_bytes({**value, "phase": "firewall_restored"})
-    # Reserve the largest permitted confirmed identity before access changes.
-    # Confirmation must always fit the same durable journal size limit.
     largest_node = {
         "id": "x" * 128, "hostname": "vpn-enroll-" + nonce,
         "ipv4": "100.127.255.255",
@@ -285,8 +282,6 @@ def _publish_record(paths, value, *, name):
         try:
             temporary.unlink(missing_ok=True)
         except OSError:
-            # Preserve the original write failure; the unpublished random-name
-            # file is never considered recovery state or safe to reuse.
             pass
         raise Refusal("tailnet-recovery-state-write-failed") from error
 
@@ -443,7 +438,6 @@ def _transition(paths, phase, *, allowed, node=None):
     if value["phase"] == phase:
         if phase == "confirmed" and value["node"] != node:
             raise Refusal("tailnet-recovery-transition-invalid")
-        # A prior directory fsync may have failed after the rename.
         _fsync_directory(paths.state_directory)
         return
     if value["phase"] not in allowed:
@@ -477,8 +471,6 @@ def _transition(paths, phase, *, allowed, node=None):
         try:
             temporary.unlink(missing_ok=True)
         except OSError:
-            # Preserve the confirmation failure. The canonical receipt is
-            # re-read below and remains the only authority for commit status.
             pass
         raise Refusal("tailnet-recovery-confirm-uncertain") from error
 
@@ -501,8 +493,6 @@ def _remove_transaction(paths: CommandPaths, *, phase: str) -> None:
         try:
             _fsync_directory(paths.state_directory)
         except OSError:
-            # Confirmation was committed before cleanup. A possible reappearing
-            # confirmed receipt is cleanup debt and never authorizes rollback.
             if phase != "confirmed" or path.exists():
                 raise
     except OSError as error:
@@ -601,7 +591,6 @@ def validate_observer_firewall(value) -> dict:
         if not isinstance(network, str):
             raise ValueError
         parsed = ipaddress.IPv4Network(network, strict=True)
-        # Container HTTPS egress: one provider network, never a broad range.
         if str(parsed) != network or parsed.prefixlen < 16 or not parsed.is_global:
             raise ValueError
     except (Refusal, ValueError, TypeError):
@@ -744,14 +733,9 @@ def _canonical_default_routes(paths: CommandPaths, runner: Runner) -> bytes:
 
 
 def _sshd_policy(paths: CommandPaths, runner: Runner) -> bytes:
-    # Boot recovery precedes ssh.service, which owns /run/sshd. Dump and
-    # validate configuration without -T's additional daemon runtime checks.
     output = runner([paths.sshd, "-G"], timeout=COMMAND_TIMEOUT_SECONDS).stdout.encode()
     if not output or len(output) > 262_144:
         raise Refusal("tailnet-sshd-policy-invalid")
-    # getaddrinfo can enumerate the same listening endpoints differently in
-    # the recovery unit's address-family sandbox. Canonicalize only those
-    # lines, preserving every endpoint, duplicate and other policy byte.
     lines = output.splitlines(keepends=True)
     positions = [index for index, line in enumerate(lines) if line.startswith(b"listenaddress ")]
     listeners = sorted(lines[index] for index in positions)
@@ -857,7 +841,6 @@ def _validate_auth_key(auth_key: str) -> None:
     if (
         not isinstance(auth_key, str)
         or not auth_key
-        # The optional suffix is the standard-base64 Tailnet Lock wrapping.
         or re.fullmatch(
             r"tskey-auth-[A-Za-z0-9_-]{8,480}(?:--TL[A-Za-z0-9+/]{1,1024}-[A-Za-z0-9+/]{1,1024})?",
             auth_key,
@@ -899,7 +882,7 @@ def _write_auth_file(directory: Path, auth_key: str, *, name: str) -> Path:
         try:
             path.unlink(missing_ok=True)
         except OSError:
-            pass  # The typed refusal remains authoritative; the role runs in /run.
+            pass
         raise Refusal("tailnet-auth-file-failed") from error
     return path
 
@@ -1122,14 +1105,10 @@ def _recover_locked(*, paths, runner, firewall, clock, force=False):
     if transaction["phase"] == "armed":
         _transition(paths, "rolling_back", allowed={"armed"})
         transaction, before = _read_transaction(paths)
-    # Vendor service readiness precedes backend initialization on a cold boot.
-    # Share one budget across startup and the transient state after owned logout.
     deadline = time.monotonic() + COMMAND_TIMEOUT_SECONDS
     state = _status(paths, runner, deadline=deadline)
     changed = False
     if state == "Running":
-        # A random transaction hostname survives a crash immediately after login,
-        # before the controller can record Self.ID. Never log out a foreign identity.
         _owned_identity(paths, runner, transaction, deadline=deadline)
         runner([paths.tailscale, "logout"], timeout=_command_timeout(deadline))
         changed = True
@@ -1170,8 +1149,6 @@ def recover_firewall(*, paths: CommandPaths, firewall):
             _transition(paths, "rolling_back", allowed={"armed"})
         else:
             _fsync_directory(paths.state_directory)
-        # Replay restoration even after firewall_restored: this might be a
-        # second reboot, with an empty kernel ruleset and a persisted journal.
         firewall.restore(transaction["firewall"], transaction["binding"], early_boot=True)
         _transition(paths, "firewall_restored", allowed={"rolling_back"})
         return {"status": "firewall_restored", "changed": True}
@@ -1273,8 +1250,6 @@ def confirm(*, paths, firewall, capability, contexts, runner=_run, clock=_lease_
         if _expired(transaction, clock):
             raise Refusal("tailnet-transaction-expired")
         _mark_transaction_confirmed(paths, node)
-        # Confirmed publication is the commit point. A later archive or output
-        # failure reports uncertainty but must never authorize an enrollment logout.
         outcome = _recover_locked(paths=paths, runner=runner, firewall=firewall, clock=clock)
         if outcome["status"] != "confirmed":
             raise Refusal("tailnet-recovery-confirm-uncertain")

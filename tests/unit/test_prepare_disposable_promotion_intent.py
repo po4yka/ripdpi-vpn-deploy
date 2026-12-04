@@ -48,7 +48,6 @@ def setup(tmp_path, intent):
 def test_publishes_valid_private_intent_and_exact_alias_mapping_without_key_reads(setup, cohort):
     helper, values, config = setup
     values["PROMOTION_COHORT_LITERAL"] = cohort
-    # Referenced credentials deliberately do not exist; preparation must not open them.
     for name in helper.INPUT_ENV.values():
         assert not Path(values[name + "_LITERAL"]).exists()
     original = config.read_bytes()
@@ -130,7 +129,6 @@ def test_refusal_preserves_inputs_and_existing_destination(setup, case):
     elif case == "foreign-cohort":
         values["PROMOTION_COHORT_LITERAL"] = "device-full"
     elif case == "duplicate":
-        # The repeated key carries the same value, so only the duplicate-key guard can refuse it.
         text = config.read_text()
         config.write_text(text[:-1] + ', "sentinels": ' + json.dumps(json.loads(text)["sentinels"]) + "}")
     elif case == "nan":
@@ -226,7 +224,6 @@ def run_make(setup, *arguments, extra=None):
 
 
 def test_real_make_publishes_the_same_contract_without_operator_configuration(setup, tmp_path):
-    # MAKE variable expansion would execute this poison value if configuration were parsed.
     poison = tmp_path / "operator-config-read"
     result = run_make(setup, "prepare-disposable-promotion-intent",
                       extra={"PROVIDER": "$(shell touch " + str(poison) + ")"})

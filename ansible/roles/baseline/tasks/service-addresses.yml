@@ -1,7 +1,4 @@
 ---
-# Terraform attaches movable client-traffic IPv4s (service_ipv4_generations) at
-# the provider edge; the guest must own each /32 before clients can reach it.
-# Every listener binds the wildcard address, so no service restart is needed.
 - name: Resolve guest service address ownership
   ansible.builtin.set_fact:
     _baseline_service_addresses: "{{ vpn_service_addresses | default([]) }}"
@@ -104,7 +101,6 @@
   loop: "{{ _baseline_service_addresses }}"
   loop_control:
     index_var: index
-  # Check mode writes no new unit, so systemd cannot know it yet.
   when: not (ansible_check_mode and _baseline_service_unit_files.results[index] is changed)
 
 - name: Inspect the actual guest service addresses

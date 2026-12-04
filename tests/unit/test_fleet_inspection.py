@@ -98,7 +98,6 @@ def test_generated_inventory_fixture_is_supported(tmp_path):
 
 def test_service_address_and_tailnet_transport_remain_distinct(tmp_path):
     m = module()
-    # A rotated client address never replaces the host's SSH identity.
     path = inventory(tmp_path, "vpn_host_address=192.0.2.1 vpn_service_address=198.51.100.7")
     path.write_text(path.read_text().replace(
         "node-a ansible_host=192.0.2.1", "node-a ansible_host=100.64.0.2"))
@@ -173,7 +172,6 @@ def test_private_file_read_is_bounded_and_rejects_links_and_fifo(tmp_path):
     root.mkdir(mode=0o700)
     regular = root / "value"
     regular.write_text("safe")
-    # A supplied root descriptor is a test fixture boundary, not a CLI override.
     fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
     try:
         assert m.read_beneath(fd, "value", owner=os.getuid()) == b"safe"
@@ -207,7 +205,6 @@ def test_restore_evidence_distinguishes_snapshot_and_drill_freshness():
     m = module()
     raw = {"version": 1, "repository_source": "local", "snapshot_id": "private-id",
            "snapshot_time": "2026-01-01T00:00:00Z", "verified_at": "2026-01-02T00:00:00Z"}
-    # A weekly drill that is 14 days old missed one run and is still inside the window.
     result = m.restore_evidence(raw, m.parse_time("2026-01-16T00:00:00Z"))
     assert result["status"] == "observed"
     assert result["snapshot_freshness"] == "observed"
@@ -230,7 +227,6 @@ def test_latest_backup_evidence_needs_fresh_local_and_integrity_success():
     expected = {"result": "success", "succeeded_at": "2026-01-02T03:30:00Z"}
     result = m.latest_backup_evidence(raw, now)
     assert result == {"status": "observed", "version": 1, "local_backup": expected, "integrity": expected}
-    # The controller re-derives the same evidence from the emitted report.
     assert m.latest_backup_evidence(result, now) == result
     assert m.latest_backup_evidence(raw, m.parse_time("2026-01-04T00:00:00Z"))["status"] == "stale"
     failed = {**raw, "integrity": {"result": "failed", "failed_at": "2026-01-02T03:30:00Z"}}

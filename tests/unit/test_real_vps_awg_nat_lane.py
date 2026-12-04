@@ -896,13 +896,10 @@ def test_local_launcher_budgets_handoff_wait_inside_service_deadline() -> None:
     )
     assert "handoff_deadline=$((SECONDS + handoff_budget))" in launcher
     assert "(( SECONDS >= handoff_deadline ))" in launcher
-    # A budget that cannot fit the deadline fails closed as prerequisite
-    # evidence instead of waiting into the systemd kill window.
     assert "(( handoff_budget <= 0 ))" in launcher
     assert launcher.index("unit_start_deadline=1800") < launcher.index(
         "handoff_deadline=$((SECONDS + handoff_budget))"
     )
-    # The request validity still covers the longest possible wait.
     assert "--valid-seconds 300" in launcher
 
 

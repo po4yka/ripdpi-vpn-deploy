@@ -1,7 +1,4 @@
 ---
-# Genuine pinned Xray, guarded private adapters and accepted lifecycle run in
-# a disposable systemd container; no synthetic executable substitutes.
-
 dependency:
   name: galaxy
   options:

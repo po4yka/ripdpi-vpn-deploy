@@ -1,9 +1,4 @@
 ---
-# Active-probing rate-limiter daemon. Requires the firewall role's
-# `policy_offenders` set to exist (firewall template gates it on
-# vpn.enable_policy_ratelimit). The site.yml ordering ensures firewall
-# runs first.
-
 - name: Require bounded policy detector settings
   ansible.builtin.assert:
     that:

@@ -44,9 +44,6 @@ def test_recorded_two_to_one_rename_and_repeated_disable_preserve_foreign_unit(
         for task in selections
         if task["name"] == "Select obsolete recorded AmneziaWG instances"
     )
-    # This fixture exercises ownership retirement independently of runtime
-    # acquisition. Publish its exact synthetic membership through the same
-    # private ownership contract; full consumer activation has its own native lane.
     publish = {
         "ansible.builtin.copy": {
             "dest": str(record),
@@ -193,7 +190,6 @@ def test_recorded_two_to_one_rename_and_repeated_disable_preserve_foreign_unit(
         assert ctl("is-active", units[3]).stdout.strip() == "active"
         assert ctl("is-active", target.name).stdout.strip() == "active"
         assert target.exists() and record.exists()
-        # The fixture owner removes its unrelated coupling explicitly; retirement never does.
         foreign_path.write_bytes(foreign_before)
         ctl("daemon-reload")
         for attempt in range(2):

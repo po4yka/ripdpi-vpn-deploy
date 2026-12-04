@@ -1,4 +1,3 @@
-// Based on the upstream health probe. Normal TLS verification remains enabled.
 package main
 
 import (
@@ -14,8 +13,6 @@ import (
 func main() {
 	isFreeBSD := runtime.GOOS == "freebsd"
 
-	// Is K8S + uptime-kuma as the container name
-	// See #2083
 	isK8s := strings.HasPrefix(os.Getenv("UPTIME_KUMA_PORT"), "tcp://")
 
 	client := http.Client{
@@ -41,7 +38,6 @@ func main() {
 	}
 
 	port := ""
-	// UPTIME_KUMA_PORT is override by K8S unexpectedly,
 	if !isK8s {
 		port = os.Getenv("UPTIME_KUMA_PORT")
 	}

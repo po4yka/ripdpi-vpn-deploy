@@ -92,7 +92,6 @@ def main() -> int:
                 print(f"  {rel}")
         else:
             print("no goldens needed updating.")
-        # Detect goldens left over for templates that no longer exist.
         stale = []
         if GOLDEN_DIR.exists():
             for fp in GOLDEN_DIR.rglob("*"):

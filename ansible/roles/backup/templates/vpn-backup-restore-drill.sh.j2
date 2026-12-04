@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Managed by Ansible role `backup`. Restores into private runtime storage only.
 set -euo pipefail
 umask 077
 
@@ -21,8 +20,6 @@ snapshot_metadata=""
 marker="${STATE_DIRECTORY}/restore-drill-last-success.json"
 marker_tmp=""
 
-# Claim the target atomically. A prior directory, file, or dangling symlink is
-# not ours, and must fail before any cleanup is armed.
 mkdir -- "$restore_target"
 restore_owned=true
 
@@ -74,7 +71,6 @@ snapshot_time="${snapshot[1]:?snapshot time missing}"
 restic -r "$REPO" --no-cache restore "$snapshot_id" --target "$restore_target"
 
 restored_path() {
-  # Absolute links belong to the archived filesystem, never the live host.
   python3 - "$restore_target" "$1" <<'PY'
 import os
 import stat
@@ -275,7 +271,6 @@ require_file "etc/nginx/conf.d/vpn-sub-ratelimit.conf"
 require_file "etc/nginx/tls/subscription-host/server.key"
 require_file "etc/nginx/tls/subscription-host/server.fullchain.pem"
 require_directory "{{ (subscription | default({})).subscription_dir | default('/var/lib/vpn-subscription') | regex_replace('^/', '') }}"
-# An empty revocation set is valid authority; absence is not.
 require_regular_file "{{ (subscription | default({})).revoked_file | default('/var/lib/vpn-subscription/revoked') | regex_replace('^/', '') }}"
 {% endif %}
 {% if vpn.enable_watchdog | default(true) %}

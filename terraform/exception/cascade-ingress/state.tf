@@ -1,5 +1,3 @@
-# The inert exception root keeps its local backend (versions.tf) and has no
-# state; its state and plans are still encrypted like every other root's.
 terraform {
   encryption {
     key_provider "pbkdf2" "state" {

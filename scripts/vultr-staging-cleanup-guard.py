@@ -131,8 +131,6 @@ def _private_parent(path: Path, label: str, *, exact: bool = True) -> tuple[int,
         try:
             os.close(fd)
         except UnboundLocalError:
-            # Opening the filesystem anchor itself failed, so no descriptor
-            # exists to close on this expected cleanup path.
             pass
         raise GuardError(f"{label} parent is unavailable or unsafe") from exc
     info = os.fstat(fd)
@@ -210,7 +208,6 @@ def _publish_transition_journal(
             if os.stat(name, dir_fd=parent, follow_symlinks=False):
                 raise GuardError(f"{label} already exists")
         except FileNotFoundError:
-            # Expected first-publication state: the final journal name is absent.
             pass
         current = os.stat(pending_name, dir_fd=parent, follow_symlinks=False)
         if (current.st_dev, current.st_ino) != pending_identity:
@@ -225,8 +222,6 @@ def _publish_transition_journal(
         try:
             _tombstone_unlink(pending_path, pending_identity, label)
         except GuardError:
-            # A process crash can leave a complete, unreferenced pending file.
-            # Recovery discards only that exact private inode before any mutation.
             pass
         raise
     finally:
@@ -917,7 +912,6 @@ def _extract_identity(state: dict[str, Any], hostname: str) -> dict[str, Any]:
         raise GuardError("state must bind exact ICMP v4 and v6 rules")
     if (
         ssh_rules == 0
-        # A single-family public listener binds a rule in one family only.
         or not (public_listeners["v4"] or public_listeners["v6"])
     ):
         raise GuardError("state must bind every firewall rule class")
@@ -1134,10 +1128,6 @@ def reserve_evidence(
             "evidence reservation",
         )
     except BaseException:
-        # The reservation file is the durable ownership proof.  If it cannot
-        # be published, remove only the inode this call created; do not leave
-        # an unrecoverable evidence file that would turn the next reservation
-        # into a permanent EEXIST refusal.
         _tombstone_unlink(evidence_path, evidence_identity, "evidence")
         raise
     return evidence
@@ -1270,9 +1260,6 @@ def recover_reserved_evidence(
             candidate = _json(raw, "evidence")
         except GuardError:
             candidate = None
-        # Only an initial reserved publication can be recovered from a prefix.
-        # Later lifecycle receipts remain authoritative even though Terraform
-        # apply has legitimately replaced or removed the originally bound state.
         if candidate is None or candidate.get("status") == "reserved":
             expected = canonical_json(
                 {
@@ -1604,8 +1591,6 @@ def mark_apply_started(
         or evidence_identity != evidence_identity_after
     ):
         raise GuardError("authorization inputs changed during pre-apply authorization")
-    # This is the final binary-plan identity check immediately before the
-    # state transition that an operator surrounds with Terraform apply.
     _read_bound_plan(
         plan_fd,
         PlanBinding(tuple(plan_value["identity"]), plan_value["sha256"]),
@@ -1668,8 +1653,6 @@ def verify_vultr_absence(
         status, _ = request_json(endpoint)
         if status != 404:
             raise GuardError(f"provider absence for {address} is ambiguous")
-    # Absence is timestamped only after every provider response. ``now`` is an
-    # initial validation instant; deterministic callers inject ``clock`` too.
     observed = _time(read_clock(), "current time")
     if observed < started_at:
         raise GuardError("apply start receipt is invalid")

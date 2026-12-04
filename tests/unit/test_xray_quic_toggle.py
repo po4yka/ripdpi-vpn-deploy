@@ -26,7 +26,7 @@ def _render(toggle: bool | None) -> dict:
     if toggle is not None:
         vars_ = {**vars_, "xray_block_quic_outbound": toggle}
     text = ctr.render_template(TEMPLATE, vars_)
-    return json.loads(text)  # also asserts the render is valid JSON
+    return json.loads(text)
 
 
 def _quic_block_rules(cfg: dict) -> list[dict]:
@@ -48,15 +48,12 @@ def test_quic_rule_absent_when_toggle_off():
 
 
 def test_quic_rule_on_by_default():
-    # No explicit override -> role default (true) -> rule present.
     assert len(_quic_block_rules(_render(None))) == 1
 
 
 def test_config_is_valid_json_in_both_states():
-    # _render() json.loads() already raises on invalid JSON; assert the rest of
-    # the routing block is intact (the always-present default rule survives).
     for toggle in (True, False):
         cfg = _render(toggle)
         outbound_tags = {r.get("outboundTag") for r in cfg["routing"]["rules"]}
-        assert "direct" in outbound_tags  # default freedom rule still there
-        assert "block" in outbound_tags   # bittorrent/RFC1918 blackhole rules remain
+        assert "direct" in outbound_tags
+        assert "block" in outbound_tags

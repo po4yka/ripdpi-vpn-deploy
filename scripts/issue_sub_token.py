@@ -72,7 +72,6 @@ def issue(args):
                 raise ValueError('token does not belong to requested client')
             if not existing.get('formats') or not existing.get('hosts') or not isinstance(existing.get('awg_delivery_host'), str):
                 raise ValueError('registry lacks AWG delivery selection or delivery options; re-issue')
-            # Old records can be explicitly redelivered, never compared as current.
             saved = existing.get('delivery_options')
             o = dict(saved) if saved is not None else options(existing['formats'][-1], hosts=existing['hosts'], cohorts=existing['cohorts'], awg_host=existing['awg_delivery_host'], expires=existing['token_expires'], utls='')
             o.update(hosts=existing['hosts'], cohorts=existing['cohorts'], awg_host=existing['awg_delivery_host'], expires=existing['token_expires'])
@@ -87,7 +86,6 @@ def issue(args):
         source_paths = existing.get('delivery_sources') if args.refresh_token else None
         source_paths = source_paths or [str(Path(p).absolute()) for p in paths(o['hosts'])]
         payload, bindings = materialize(args.client, o, private_only=True, source_paths=source_paths, documents={str(path.absolute()): doc}, extended=o['format'] == 'ripdpi')
-        # These exact bytes are retained only in memory until the publication hook.
         publication['payload'] = json.dumps(payload, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()
         publication['expires'] = o['expires']
         publication['options'] = o
@@ -103,7 +101,6 @@ def issue(args):
         server_ip = command([str(ROOT / 'scripts/terraform-env.sh'), 'output', '-raw', 'server_ipv4']).decode().strip()
         admin = command([str(ROOT / 'scripts/terraform-env.sh'), 'output', '-raw', 'admin_user']).decode().strip()
         hostname = command([str(ROOT / 'scripts/terraform-env.sh'), 'output', '-raw', 'server_hostname']).decode().strip()
-        # Only fixed, validated endpoint/user syntax enters the SSH destination.
         ssh_port = command([str(ROOT / 'scripts/terraform-env.sh'), 'output', '-raw', 'ssh_port']).decode().strip()
         if (not re.fullmatch(r'[A-Za-z0-9_.:-]+', server_ip) or not re.fullmatch(r'[a-z_][a-z0-9_-]*', admin)
                 or not ssh_port.isascii() or not ssh_port.isdigit() or not 1 <= int(ssh_port) <= 65535):
@@ -120,8 +117,6 @@ def issue(args):
             raise ValueError('invalid-delivery-endpoint')
         ssh = payload_ssh(admin + '@' + ssh_host, ssh_port)
         publisher = "sudo -u vpn-bootstrap /usr/local/bin/vpn-bootstrap.py"
-        # The installed runtime owns its configured namespace and publication lock.
-        # An old service has no readiness protocol and refuses before mutation.
         try:
             ready = command([*ssh, publisher + " --publication-ready '" + directory + "'"]).decode().strip()
         except ValueError:
@@ -130,7 +125,6 @@ def issue(args):
             raise ValueError('subscription publisher unavailable, mirror mode is active, or the pinned SSH connection was refused')
         document = dict(schema_version=1, payload_b64=base64.b64encode(publication['payload']).decode('ascii'),
                         client=args.client, expires=publication['expires'])
-        # A failed SSH reply cannot prove that its one atomic remote write was absent.
         mark_external_started()
         receipt = command([*ssh, publisher + " --publish-sub " + token_hash + " '" + directory + "'"],
                           data=json.dumps(document, separators=(',', ':')).encode()).decode().strip()
@@ -138,7 +132,6 @@ def issue(args):
             raise ValueError('subscription publisher acknowledgement unavailable')
 
     operate(path, transform, before_publish=publish)
-    # Only categorical audit fields; payload, authority and keyed digest stay private.
     try:
         subprocess.run([str(ROOT / 'scripts/audit-log.sh'), 'append-best-effort', '--action', 'issue-sub-token', '--client', args.client,
                     '--note', 'format=' + publication['options']['format'] + ' refresh=' + str(bool(args.refresh_token)).lower()
@@ -159,7 +152,6 @@ def issue(args):
         if shutil.which('qrencode') is None:
             print('qrencode not installed; skip --qr', file=sys.stderr)
             return 0
-        # Recipient QR output remains private and never receives the URL in argv.
         import tempfile
         descriptor, temporary = tempfile.mkstemp(prefix='.' + args.client + '.qr.', dir=Path.cwd())
         os.close(descriptor)
@@ -196,7 +188,6 @@ def main():
         print(error, file=sys.stderr)
         return 2
     except ValueError as error:
-        # Only our fixed categories are exposed; downstream parsers may echo input.
         allowed = {'no client_registry entry; re-issue the token', 'ambiguous client_registry entries; re-issue', 'token does not belong to requested client',
                    'registry lacks AWG delivery selection or delivery options; re-issue', 'subscription mirror mode is active or delivery unavailable', 'subscription publisher unavailable, mirror mode is active, or the pinned SSH connection was refused'}
         print('subscription-delivery: ' + (str(error) if str(error) in allowed else 'private transaction refused'), file=sys.stderr)

@@ -15,7 +15,6 @@ def test_two_native_tuns_authenticated_gateway_and_no_underlay_fallback():
     assert sys.platform=='linux' and os.geteuid()==0
     assert os.environ.get('TRANSPORT_NATIVE_ISOLATED')=='1', 'owned disconnected native runner required'
     source=ROOT/'tests/integration/transport_warp_tun/fixture.py'
-    # Private mount namespace ensures the canonical adapter name cannot collide.
     runner='import os,subprocess,sys;subprocess.run(["mount","-t","tmpfs","tmpfs","/run/netns"],check=True);os.execv(sys.executable,[sys.executable,sys.argv[1],sys.argv[2]])'
     result=subprocess.run(['unshare','--net','--mount','--propagation','private',sys.executable,'-c',runner,str(source),str(ROOT)],text=True,capture_output=True,timeout=90)
     assert result.returncode==0,result.stdout+result.stderr

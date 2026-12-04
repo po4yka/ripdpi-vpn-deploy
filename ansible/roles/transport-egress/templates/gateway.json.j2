@@ -1,5 +1,4 @@
 {%- set _forwarder = _transport_egress_backend_name == 'direct' and '127.0.0.2' in transport_egress_normalizer_config.resolver.nameservers -%}
-{#- The split-hop tunnel carries IPv4 only; family scope must never select an IPv6 address. -#}
 {%- set _vpn = vpn | default({}) -%}
 {%- set _ipv4_only = _transport_egress_backend_name == 'direct' and (_vpn.enable_split_hop_ingress | default(false) | bool) and (_vpn.split_hop_family_egress | default(false) | bool) -%}
 {%- set _unexpected = _transport_egress_forbidden.ipv4 + _transport_egress_forbidden.ipv6 -%}

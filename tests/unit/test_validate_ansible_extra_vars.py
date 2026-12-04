@@ -371,7 +371,6 @@ def test_retained_publisher_override_requires_revocation(tmp_path):
     ("eth1", True), ("ens4", True), ("", False), ("eth1; flush", False), ("a" * 16, False), (["eth1"], False),
 ])
 def test_awg_ipv6_uplink_override_is_one_safe_interface_name(tmp_path, value, accepted):
-    # Providers that attach IPv6 to a separate NIC name it per host, e.g. UpCloud eth1.
     path = write_yaml(tmp_path, {"firewall_awg_uplink6_interface": value})
     if accepted:
         validator.validate(path)

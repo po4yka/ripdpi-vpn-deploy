@@ -55,7 +55,6 @@ def test_actual_share_copy_repairs_modes_preserves_bytes_and_converges(tmp_path)
            'ANSIBLE_STDOUT_CALLBACK': 'default', 'ANSIBLE_NOCOLOR': '1'}
     for iteration in range(3):
         if iteration == 2:
-            # Retained tokens must stay private when there are no new uploads.
             for directory in [public, public / 'share', target, target / 'nested']:
                 directory.chmod(0o755)
             for name in expected:

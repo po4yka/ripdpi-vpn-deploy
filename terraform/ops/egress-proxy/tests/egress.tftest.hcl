@@ -1,5 +1,3 @@
-# The primary IP's ip_address has no mock default, so a recreated primary IP
-# would get a new random value; an unchanged value proves the address survived.
 mock_provider "hcloud" {
   mock_resource "hcloud_server" {
     defaults = { id = "1001" }
@@ -47,8 +45,6 @@ run "create" {
   }
 }
 
-# Changing ssh_port replaces the server. A primary IP planned for replacement
-# would have an unknown address and fail this evaluation; a known one survives.
 run "server_replacement_keeps_address" {
   command = plan
 
@@ -77,7 +73,6 @@ run "rejects_a_broad_ssh_source" {
   expect_failures = [var.allowed_ssh_cidrs]
 }
 
-# The comment and the trailing newline are metadata: the registered key keeps its text.
 run "edited_comment_keeps_identity" {
   command = plan
 

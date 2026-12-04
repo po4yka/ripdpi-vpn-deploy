@@ -20,7 +20,6 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = REPO_ROOT / "tests/fixtures/public-site-identity"
 PUBLISHER = REPO_ROOT / "ansible/roles/public-site/files/public_site_publish.py"
 PAST, FUTURE = 1_700_000_000, 4_000_000_000
-# The fixture publishes two articles at once, then one for each later generation.
 ARTICLES = ["freeing-a-stuck-carriage", "reading-a-drawband", "aligning-typebars", "platen-hardness", "cleaning-type-slugs"]
 
 
@@ -65,7 +64,6 @@ def test_publisher_serves_the_scheduled_generation_and_advances_with_the_clock(t
     assert {name for name in pages if name.startswith("bench/")} == {f"bench/{slug}.html" for slug in ARTICLES[:3]}
     assert pages["feed.xml"][0].count(b"<entry>") == 3
     assert os.readlink(state / digest / "current") == "generations/1"
-    # An article of a later generation has no path below the served root or beside it.
     assert not list((state / digest).rglob("platen-hardness.html"))
 
     schedule(bundles / digest, [PAST, PAST + 1, PAST + 2, FUTURE])
@@ -200,7 +198,6 @@ def test_publisher_unit_has_no_network_or_privilege_and_writes_only_its_state() 
 def test_live_refresh_unit_has_the_network_but_cannot_write_the_publisher_state() -> None:
     templates = REPO_ROOT / "ansible/roles/public-site/templates"
     unit = (templates / "public-site-live@.service.j2").read_text().splitlines()
-    # One instance for each bundle, named by its digest; the declaration names the page.
     assert [line for line in unit if line.startswith("ExecStart=")] == [
         ("ExecStart=/usr/bin/python3 /usr/local/libexec/public-site-live-refresh /etc/public-site/%i/live.json "
          "/var/lib/public-site/%i/current /var/lib/public-site-live/%i")]
@@ -210,5 +207,4 @@ def test_live_refresh_unit_has_the_network_but_cannot_write_the_publisher_state(
     assert [line for line in unit if line.startswith("ReadWritePaths=")] == ["ReadWritePaths=/var/lib/public-site-live"]
     assert "PrivateNetwork=true" not in unit
     assert "Unit=public-site-live@%i.service" in (templates / "public-site-live@.timer.j2").read_text().splitlines()
-    # No unit text comes from a bundle: a page name cannot add a directive.
     assert "{{" not in "\n".join(unit) and "{%" not in "\n".join(unit)

@@ -31,7 +31,6 @@ def test_retirement_refuses_uncertain_discovery(state, code, refuse):
 def test_exact_timer_stops_before_service_and_only_loaded_units_are_disabled():
     assert TASKS[0]['loop'] == ['vpn-sub-mirror.timer', 'vpn-sub-mirror.service', 'vpn-sub-mirror-fetch.service']
     loaded, masked = TASKS[1:]
-    # The pull unit is static: `enabled: false` reports a change for it on every run.
     assert '[Install]' not in (ROLE / 'templates/vpn-sub-mirror-fetch.service.j2').read_text()
     for unit in TASKS[0]['loop']:
         static = unit == 'vpn-sub-mirror-fetch.service'
@@ -52,7 +51,6 @@ def test_retirement_precedes_payload_mutation_and_queued_handler_cannot_restart(
     assert all('ansible.builtin.assert' in task for task in enabled[:enabled.index(retirement)])
     handler = next(task for task in yaml.safe_load((ROLE / 'handlers/main.yml').read_text())
                    if task['name'] == 'Restart vpn-sub-mirror timer')
-    # Default-false behavior is also retained for fresh hosts with no mirror map.
     assert 'default(false)' in retirement['when']
     assert 'default(false)' in handler['when']
     for selected in (False, True):

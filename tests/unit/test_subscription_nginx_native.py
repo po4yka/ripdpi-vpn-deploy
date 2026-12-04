@@ -160,8 +160,6 @@ def test_bearer_rate_and_upstream_failures_keep_only_categorical_diagnostics(rou
                 with pytest.raises(urllib.error.HTTPError) as failed:
                     urllib.request.urlopen(f"{origin}/{prefix}/{token}", context=tls, timeout=2)
                 statuses.append(failed.value.code)
-        # A limited request must not mark the route: it is the same answer as
-        # an unmatched path, in status, headers and body.
         assert set(statuses) == {502, 404}
         with pytest.raises(urllib.error.HTTPError) as limited:
             urllib.request.urlopen(f"{origin}/sub/{token}", context=tls, timeout=2)
@@ -204,8 +202,6 @@ def test_rate_limit_counts_an_ipv6_network_and_a_whole_ipv4_address():
                 urllib.request.urlopen(request, context=tls, timeout=2)
             return failed.value.code
 
-        # 502 is the closed upstream, so the request passed the limit; 404 is a refusal.
-        # One request and one burst request pass for each key.
         assert [status("2001:db8:1:2::1"), status("2001:db8:1:2:ffff:a:b:c")] == [502, 502]
         assert status("2001:db8:1:2:1::9") == 404, "addresses in one /64 must share the limit"
         assert status("2001:db8:1:3::1") == 502
@@ -214,7 +210,6 @@ def test_rate_limit_counts_an_ipv6_network_and_a_whole_ipv4_address():
         assert status("198.51.100.10") == 404
 
 
-# routes_enabled=False renders an empty upload list: bundles retained on disk must still be served.
 @pytest.mark.parametrize("routes_enabled", [True, False])
 def test_share_bundle_files_are_served_only_from_their_own_token_directory(routes_enabled):
     token = "SyntheticShareBoundary00000001"
@@ -260,7 +255,6 @@ def test_generated_import_and_qr_targets_cross_real_nginx_and_backend(service):
         with pytest.raises(urllib.error.HTTPError) as expired:
             urllib.request.urlopen(imported, context=tls, timeout=3)
         assert expired.value.code == 410
-        # nginx owns the error body: the backend's page would name its software.
         gone = expired.value.read()
         assert b"410 Gone" in gone and b"Error response" not in gone and b"Error code" not in gone
         meta.write_text("{}")
@@ -275,7 +269,6 @@ def test_generated_import_and_qr_targets_cross_real_nginx_and_backend(service):
 
 
 def test_other_methods_on_bearer_routes_answer_as_an_unmatched_path(service):
-    # The backend answers an unsupported method, HEAD included, with a 501 page that names http.server.
     token, _, _, _ = prepare_subscription(service)
     with (
         delivery_server(service) as backend,

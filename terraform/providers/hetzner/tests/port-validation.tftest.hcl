@@ -1,4 +1,3 @@
-# Credential-free singleton and legacy listener integer boundaries.
 mock_provider "hcloud" {
   mock_resource "hcloud_server" {
     defaults = { id = "1001", ipv4_address = "203.0.113.10", ipv6_address = "2001:db8::10" }
@@ -94,7 +93,6 @@ run "accept_integer_listener_boundaries" {
   }
 }
 
-# Alternate REALITY is opt-in even when the legacy listener set is selected.
 run "legacy_listener_surface_has_no_reality_alternate" {
   command = plan
 

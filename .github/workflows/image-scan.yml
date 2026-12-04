@@ -60,7 +60,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # Each architecture retains a stable category when its digest changes.
       - name: Run Trivy vulnerability scanner
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.31.0
         with:
@@ -71,10 +70,6 @@ jobs:
           format: sarif
           output: trivy-results.sarif
           trivyignores: .trivyignore
-          # Without this, trivy-action `unset`s the severity filter for SARIF
-          # output ("Building SARIF report with all severities"), so exit-code
-          # fires on MEDIUM/LOW findings too — defeating the HIGH,CRITICAL gate.
-          # Keep the SARIF (and the exit-code) limited to the severities above.
           limit-severities-for-sarif: true
 
       - name: Retain the image scan report

@@ -87,7 +87,6 @@ test_nonoverlapping_public_range_is_allowed {
   count(sources) == 0
 }
 
-# Conservative matching must not raise parser errors under strict verification.
 test_unknown_or_malformed_selectors_cover_management {
   selectors := [null, "", "invalid", 0, "0", 22.5, "2300-2200", "2200:bad", "1-65536"]
   matches := [selector |

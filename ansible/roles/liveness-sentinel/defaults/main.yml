@@ -1,11 +1,8 @@
 ---
-# Default-on for direct calls; site.yml passes vpn.enable_liveness_sentinel. Disabling never uninstalls: nodes are disposable.
 liveness_sentinel_role_enabled: true
 
-# Role-owned prefix. Nothing here is on PATH; the native probe reads ENGINE_BIN in scripts/vpn-protocol-liveness.py.
 liveness_sentinel_prefix: /opt/ripdpi-liveness-sentinel
 
-# One canonical pin file shared with scripts/provision-disposable-liveness-runtime.py.
 liveness_sentinel_pins_file: "{{ role_path }}/files/runtime-pins.json"
 liveness_sentinel_pins: "{{ lookup('ansible.builtin.file', liveness_sentinel_pins_file) | from_json }}"
 liveness_sentinel_engines: "{{ liveness_sentinel_pins.engines }}"
@@ -21,8 +18,6 @@ liveness_sentinel_packages:
   - python3
   - unzip
 
-# AWG client toolchain, built offline by the shared installer from controller-side inputs
-# (same variables and build prerequisites as real-vps-awg-nat's sentinel mode).
 liveness_sentinel_install_awg: true
 liveness_sentinel_awg_build_packages:
   - build-essential

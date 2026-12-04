@@ -1,5 +1,3 @@
-# Native Terraform tests for the Scaleway provider-edge security group.
-
 mock_provider "scaleway" {}
 
 variables {
@@ -113,8 +111,6 @@ run "firewall_ssh_count_matches_allowed_cidrs" {
     error_message = "SSH rule count must equal allowed_ssh_cidrs length"
   }
 
-  # Existing environments passed the provider's canonical-network check, so
-  # their rules must keep the exact stored ip_range values.
   assert {
     condition = toset([
       for rule in scaleway_instance_security_group.vpn.inbound_rule : rule.ip_range
@@ -124,8 +120,6 @@ run "firewall_ssh_count_matches_allowed_cidrs" {
   }
 }
 
-# The root admits host bits and any IPv6 spelling, as the other roots do, but
-# the provider rejects an ip_range that is not its canonical network form.
 run "firewall_ssh_cidrs_are_canonical_networks" {
   command = plan
 

@@ -122,7 +122,6 @@ def sentinel_ssh_config(intent: dict, provisioning: dict, args: argparse.Namespa
         raise InputError("the sentinel is not an inventory host") from None
     blocks = []
     for sentinel in intent.get("liveness", {}).get("sentinels", []):
-        # The target is "[user@]alias"; a user in the target wins over the inventory user, as in ssh.
         match = re.fullmatch(r"(?:([a-z_][a-z0-9_-]{0,31})@)?([A-Za-z0-9][A-Za-z0-9_.-]{0,127})",
                              str(sentinel.get("ssh_target", "")))
         if not match:
@@ -146,7 +145,6 @@ def main(argv: list[str]) -> int:
     try:
         written = prepare(args)
     except (KeyError, TypeError, AttributeError):
-        # A malformed template names its file, never a value.
         print(f"ops_deploy_promotion: config/deploy/{args.alias}/promotion.json: malformed template", file=sys.stderr)
         return 1
     except InputError as error:

@@ -203,8 +203,6 @@ def test_pipeline_receipt_requires_fresh_evaluation_and_rejects_replay(tmp_path)
     payload["alerts"][0]["annotations"]["evaluated_at"] = "100000"
     receipts.pipeline(payload, 100020)
     assert receipts.snapshot()["rule_to_relay_at"] == 100000
-    # Regression: an Alertmanager repeat before Prometheus resends the alert
-    # carries the same evaluation; it is accepted without refreshing the receipt.
     receipts.pipeline(payload, 100080)
     assert receipts.snapshot()["rule_to_relay_at"] == 100000
     payload["alerts"][0]["annotations"]["evaluated_at"] = "99990"
@@ -220,8 +218,6 @@ def test_pipeline_receipt_requires_fresh_evaluation_and_rejects_replay(tmp_path)
 def test_pipeline_receipt_does_not_wait_for_slow_canary_delivery(
     tmp_path, monkeypatch
 ):
-    # Regression: a canary holding the state lock across slow Telegram calls
-    # made the canary webhook outlast Alertmanager's 5s timeout.
     relay = _relay()
     receipts = relay.Receipts(tmp_path / "receipts.json")
     receipts.value.update(message_id=42, send_at=100000)
@@ -424,7 +420,6 @@ def test_drill_receipt_requires_authentication_and_a_successful_send(
         source_generation="a" * 40,
         delivered_at=100000,
     )
-    # Ordinary alerts and drill resolutions cannot replace the firing receipt.
     for ignored in (_payload(), _drill_payload("resolved")):
         _drill_request(origin, authorization, ignored)
         assert _drill_request(origin, authorization) == receipt
@@ -567,9 +562,6 @@ def _seconds(value: str) -> int:
 
 
 def test_pipeline_canary_refreshes_faster_than_its_consumer() -> None:
-    # The relay accepts each canary evaluation once and the pipeline producer
-    # consumes each receipt once, so a new receipt must reach the relay between
-    # any two producer runs or the Kuma pipeline monitor misses heartbeats.
     contract = complete_contract()
     rules = yaml.safe_load(
         render_alert_rules(
@@ -591,12 +583,9 @@ def test_pipeline_canary_refreshes_faster_than_its_consumer() -> None:
     )
     producer = int(re.search(r"OnUnitActiveSec=([0-9]+)s", timer)[1])
 
-    # Worst case: Prometheus forwards a new evaluation after max(eval, resend),
-    # then Alertmanager delivers it at its next repeat tick.
     refresh = max(_seconds(group["interval"]), _seconds(resend[1])) + _seconds(route["repeat_interval"])
     assert _seconds(route["group_interval"]) <= _seconds(route["repeat_interval"])
     assert 2 * refresh <= producer
-    # The producer also requires a receipt at most 150 seconds old.
     assert refresh + _seconds(group["interval"]) < 150
 
 
@@ -711,7 +700,6 @@ def test_relay_role_boundary_preserves_message_omission_and_redaction() -> None:
     assert len(message) <= 4096
     assert "must never be rendered" not in message
     assert "<" * 160 in _telegram_html(message)
-    # Alerts without this optional label show only the node identity.
     unrelated = relay.render_message(relay.parse_payload(json.dumps(_payload()).encode()))
     assert "<code>stage0/node0</code> \u00b7 control0" in unrelated
 
@@ -956,7 +944,6 @@ def test_relay_accepts_actual_long_expression_urls_without_rendering(
 ) -> None:
     relay = _relay()
     payload = _payload(status)
-    # Prometheus serializes the complete expression into its graph link.
     rules = yaml.safe_load(
         render_alert_rules(
             ROLE / "templates/observability-alert-rules.yml.j2",
@@ -1138,8 +1125,6 @@ def flood_http_relay(tmp_path, monkeypatch):
     def transport(outbound, *, timeout):
         assert outbound.full_url.startswith("https://api.telegram.org/bot")
         assert timeout == 5
-        # Inject only transport to a real synthetic HTTP upstream. Production
-        # still validates and builds the fixed Telegram origin and request.
         local = request.Request(
             f"http://127.0.0.1:{upstream.server_port}/"
             + outbound.full_url.rsplit("/", 1)[-1],
@@ -1224,7 +1209,6 @@ def test_canary_send_and_edit_share_alert_flood_deadline(
     assert post(first_path) == 502
     assert post("/alert") == 502
     assert post("/v1/delivery-canary") == 502
-    # The journal names why each 502 happened, never the token or chat.
     logged = capsys.readouterr().err
     assert "telegram-relay: delivery-failed upstream-flood-wait" in logged
     assert "telegram-relay: canary-failed upstream-flood-wait" in logged
@@ -1755,7 +1739,6 @@ def test_alertmanager_v0281_enforces_the_webhook_request_timeout(
             {"observability_control_plane": contract},
         )
     )
-    # Admit both alert batches before testing truncation and the webhook deadline.
     config["route"]["group_wait"] = "1s"
     config_path = tmp_path / "alertmanager.yml"
     config_path.write_text(yaml.safe_dump(config, sort_keys=False))

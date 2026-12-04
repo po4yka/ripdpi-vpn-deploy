@@ -6,8 +6,6 @@ runs:
   steps:
     - name: Verify and install Xray
       shell: bash
-      # Update version and archive digest together after upstream release review.
-      # This is the single CI pin for template and sentinel validation.
       env:
         XRAY_VERSION: "v26.10.31"
         XRAY_SHA256: e4bd9119f50ae7c41658b1abd0679ae06f98bd864a2907ff33f2f2cf7081b214

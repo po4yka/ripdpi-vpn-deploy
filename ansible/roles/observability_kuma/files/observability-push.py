@@ -138,8 +138,6 @@ def conditions(config, credentials, previous, clock, fetcher=fetch, runner=subpr
             if not isinstance(sequence, int) or isinstance(sequence, bool) or sequence <= previous.get("sequence", 0) or not fresh(receipt.get("edit_at"), clock(), 330) or not fresh(receipt.get("send_at"), clock(), 26 * 3600):
                 raise Refusal("delivery-receipt")
             return sequence
-        # The canary timestamp is consumed once: a cached acknowledgement cannot
-        # repeatedly prove a functioning rule -> Alertmanager -> relay pipeline.
         stamp = receipt.get("rule_to_relay_at")
         if not fresh(stamp, clock(), 150) or stamp <= previous.get("sequence", 0):
             raise Refusal("pipeline-receipt")
@@ -194,7 +192,6 @@ def run(config, credentials, state_path, now=None, fetcher=fetch, runner=subproc
     started = time.monotonic()
 
     def clock():
-        # Include request and CPU-quota delays without following wall-clock jumps.
         return now + time.monotonic() - started
 
     validate_config(config)
@@ -213,7 +210,6 @@ def run(config, credentials, state_path, now=None, fetcher=fetch, runner=subproc
 
 
 def main():
-    # Only a non-secret kind appears on argv. systemd serializes each unit.
     kind = sys.argv[1] if len(sys.argv) == 2 else ""
     if kind not in {"node", "pipeline", "delivery"}:
         return 1
@@ -228,7 +224,6 @@ def main():
         run(config, credentials, state_path)
         success = True
     except Exception:
-        # urllib exceptions and parse errors can contain the entire bearer URL.
         print("observability-push: condition or transport failed", file=sys.stderr)
     try:
         if config is not None:

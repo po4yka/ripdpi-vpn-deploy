@@ -1,9 +1,4 @@
 ---
-# Profile: full device transports with ordinary OpenSSH over Tailnet.
-# Public listeners: family-standard plus AmneziaWG UDP. This preserves the
-# historical all.yml / vpn-fullstack surface where AmneziaWG is part of the
-# default device-VPN contract.
-
 vpn:
   enable_tailnet_management: true
   enable_xray_reality: true

@@ -162,11 +162,8 @@ def test_early_controller_preflight_precedes_every_mutation_boundary(tmp_path):
     assert task["check_mode"] is False and task["no_log"] is True
     assert "always" in task["tags"] and "stdin" in task["ansible.builtin.command"]
     site = yaml.safe_load((ROOT / "ansible/playbooks/site.yml").read_text())[0]
-    # Read-only assertions (the VPN_SECRETS_FILE guard) may precede the preflight.
     first_import = next(task for task in site["pre_tasks"] if "ansible.builtin.assert" not in task)
     assert first_import["ansible.builtin.import_tasks"] == "tasks/transport-input-preflight.yml"
-    # Rotation binds its one exact node and environment with read-only assertions only, then validates inputs
-    # before any other task. Roles run between pre_tasks and tasks, so the play has none.
     rotation = yaml.safe_load((ROOT / "ansible/playbooks/rotate-credentials.yml").read_text())[0]
     assert rotation["pre_tasks"][0]["ansible.builtin.import_tasks"] == "tasks/exact-node.yml"
     assert all(task.get("ansible.builtin.import_tasks") == "tasks/exact-node.yml" or "ansible.builtin.assert" in task
@@ -177,8 +174,6 @@ def test_early_controller_preflight_precedes_every_mutation_boundary(tmp_path):
         tasks = yaml.safe_load((ROOT / "ansible/roles" / role / "tasks/enable.yml").read_text())
         position = next(index for index, task in enumerate(tasks)
                         if "transport-input-preflight.yml" in task.get("ansible.builtin.import_tasks", ""))
-        # Read-only assertions may reject unsafe role inputs before the shared
-        # preflight; no other task may precede this mutation boundary.
         assert all("ansible.builtin.assert" in task for task in tasks[:position])
 
 
@@ -357,7 +352,6 @@ def test_generated_awg_shapes_are_bounded_admitted_and_distinct():
 
 
 def test_generator_draws_again_after_equal_sizes_and_after_the_published_set(monkeypatch):
-    # Offsets in draw order jmin, jc, jmax - jmin, s1, s2: equal sizes (207 bytes), the published set, then minima.
     offsets = iter([0, 0, 0, 44, 100, 20, 1, 10, 35, 85, 0, 0, 0, 0, 0, 0])
     monkeypatch.setattr("transport_semantics.secrets.randbelow", lambda _bound: next(offsets))
     assert generate_awg_shape() == {"listen_port": 20000, "jc": 3, "jmin": 20, "jmax": 40, "s1": 15, "s2": 15}
@@ -387,7 +381,6 @@ def test_production_refuses_the_published_port_and_value_set(change, refused):
     assert not transport_errors({"amneziawg_secrets": {"instances": [raw]}}, {"env": "staging"})
     errors = transport_errors({"amneziawg_secrets": {"instances": [raw]}}, {"env": "prod"})
     assert [path for path, _ in errors] == refused
-    # A permanent workspace has its own name as env; inventory marks it with the build environment.
     named = {"env": "p2-workspace", "build_environment": "prod"}
     assert transport_errors({"amneziawg_secrets": {"instances": [raw]}}, named) == errors
     assert all("then redeliver every device configuration" in message for _, message in errors)

@@ -75,8 +75,6 @@
   no_log: true
   diff: false
   when: not ansible_check_mode or (_self_steal_tls_validator.stat.executable | default(false))
-# The shared validator accepts a policy of seven days at most, so the role's own
-# floor is a second check. The certificate is public; the output names no key.
 - name: Require the minimum remaining certificate lifetime
   ansible.builtin.command:
     argv:
@@ -165,7 +163,6 @@
   when: _self_steal_operator_files | length == 0
   no_log: true
   diff: false
-# The file lookup cannot carry binary assets, so the controller encodes each file.
 - name: Add the operator-owned site to the same publication
   ansible.builtin.set_fact:
     nginx_transaction_files: >-
@@ -203,9 +200,6 @@
     nginx_transaction_unit: nginx.service
     nginx_transaction_activation: reload
     nginx_transaction_desired_enabled: true
-# `worker_connections` is valid only in the packaged file's `events` block, so no
-# drop-in can raise it. The file is shared with every nginx publisher and is not a
-# transaction path: an owner without a receipt would refuse a file that exists.
 - name: Inspect the packaged nginx main configuration
   ansible.builtin.stat:
     path: /etc/nginx/nginx.conf
@@ -218,7 +212,6 @@
     validate: /usr/sbin/nginx -t -c %s
   notify: Reload self-steal nginx
   when: _self_steal_nginx_main.stat.exists
-# One client socket and one file for each connection.
 - name: Raise the worker file limit in the main configuration
   ansible.builtin.lineinfile:
     path: /etc/nginx/nginx.conf

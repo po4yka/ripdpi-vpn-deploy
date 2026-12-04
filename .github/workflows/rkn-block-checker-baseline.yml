@@ -1,16 +1,6 @@
 ---
 name: rkn-block-checker-baseline
 
-# Operator-triggered regression baseline. Runs the four-layer
-# diagnostic from the GitHub runner itself and uploads the JSON report
-# + diff as a workflow artifact. Not run on push or PR — the upstream
-# tool issues real network probes that are out of place in CI lanes.
-#
-# The lane takes no exit IP or proxy input: dispatch inputs, logs and
-# artifacts of this public repository are world-readable, and a node
-# address published there is burned. Probe through a node only with the
-# local wrapper (docs/how-to/regression-baseline.md).
-
 on:
   workflow_dispatch:
 permissions:
@@ -42,10 +32,7 @@ jobs:
         run: |
           set -euo pipefail
           args=(local)
-          # State dir inside the runner workspace so the upload step picks it up.
           args+=(--state-dir "${GITHUB_WORKSPACE}/.rkn-baseline")
-          # Wrapper exits non-zero when verdicts shift; capture but do not fail
-          # the job — the diff itself is the deliverable.
           ./scripts/run-rkn-block-checker.sh "${args[@]}" || true
 
       - name: Upload baseline report

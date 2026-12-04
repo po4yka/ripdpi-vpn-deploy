@@ -15,11 +15,9 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-# Contract bounds for health.ttl_seconds (contract/ripdpi-bundle.schema.json).
 TTL_FLOOR, TTL_CEILING = 60, 86400
 DEFAULT_TTL = 900
 DEFAULT_MAX_AGE = 1800
-# Outbound tag prefix -> sentinel profile; AWG entries use p2-amneziawg.
 PROFILES = (("p0-reality-", "p0-reality"), ("p1-xhttp-", "p1-xhttp"), ("p2-hysteria2-", "p2-hysteria2"))
 ALIVE = {"ok"}
 DEGRADED = {"throttled"}
@@ -115,7 +113,6 @@ def profile_status(evidence: list, policy: str, profile: str, tag: str, quorum: 
         return "down", newest
     if all(verdict in ALIVE for verdict in verdicts):
         return "healthy", newest
-    # Below the blocked quorum, any failed, throttled or indeterminate vantage beside a working one is degraded.
     if any(verdict in ALIVE | DEGRADED for verdict in verdicts) or "blocked" in verdicts:
         return "degraded", newest
     return "unknown", newest
@@ -146,7 +143,6 @@ def endpoint_health(endpoints: dict[str, tuple[str, str | None]], config: dict |
             status, observed = profile_status(evidence, policy, profile, tag, config.get("min_failed_vantages", 2), now,
                                               config.get("max_age_seconds", DEFAULT_MAX_AGE))
         if legs[host] is False and status != "down":
-            # A cascade leg that is not proven healthy cannot certify the endpoint behind it.
             status = "unknown"
         result[tag] = {"health": {"status": status, "observed_at": _instant(observed or now), "ttl_seconds": ttl}}
     return result

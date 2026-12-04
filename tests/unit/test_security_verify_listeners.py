@@ -1249,7 +1249,6 @@ def test_private_collector_contract_rejects_public_socket(tmp_path, address):
     {'address': '100.64.0.2', 'sources': [f'100.64.0.{n}' for n in range(3, 14)]},
 ])
 def test_malformed_collector_contract_fails_closed(tmp_path, policy):
-    # None uses an explicit invalid scalar; the fixture default means disabled.
     result = _verify_listeners(tmp_path, [], '', collector_ingress=False if policy is None else policy)
     assert result.returncode == 2 and 'collector ingress contract' in result.stderr
 

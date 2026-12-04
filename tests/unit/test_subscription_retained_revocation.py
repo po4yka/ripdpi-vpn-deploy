@@ -22,7 +22,6 @@ PUBLICATION = yaml.safe_load((ROLE / 'tasks/revoked-hashes.yml').read_text())[0]
 
 def admit(service, tokens, **overrides):
     source = ADMISSION['ansible.builtin.command']['argv'][-1]
-    # Test the shipped admission program against the rendered installed helper.
     source = source.replace("'/usr/local/bin/vpn-bootstrap.py'", repr(service.__file__))
     request = {'directory': str(service.SUBSCRIPTION_DIR), 'revoked_file': str(service.REVOKED_FILE),
                'revoked_tokens': tokens} | overrides

@@ -1,6 +1,4 @@
 ---
-# The real role builds these synthetic local sources and runs no-TUN tools.
-# This exercises role ownership, not an upstream build or an AWG tunnel.
 - name: Converge the real AmneziaWG role against local source fixtures
   hosts: all
   become: true

@@ -1,13 +1,6 @@
 #!/usr/bin/env bash
-# Refresh Cloudflare prefix lists used by nginx (real-IP restoration)
-# and nftables (origin firewall, when enabled). Runs daily from
-# cdn-front-prefix-refresh.timer.
-#
-# Downloads, validation, and firewall preflight complete before cache files are published, so malformed input or an nftables error keeps the previous good state.
 set -Eeuo pipefail
 
-# Ansible may seed a stopped service before installing its desired vhost.
-# Scheduled refreshes never use this mode and must still reload successfully.
 SEED_ONLY=0
 if [[ "$#" != "0" ]]; then
   if [[ "$#" != "1" || "$1" != "--seed-only" ]]; then
@@ -136,9 +129,6 @@ PY
 validate_prefix_file "$WORK/v4" 4 5
 validate_prefix_file "$WORK/v6" 6 3
 
-# nginx real_ip_header form:
-#   set_real_ip_from <CIDR>;
-#   real_ip_header CF-Connecting-IP;
 {
   awk '{print "set_real_ip_from " $0 ";"}' "$WORK/v4"
   awk '{print "set_real_ip_from " $0 ";"}' "$WORK/v6"
@@ -166,7 +156,6 @@ http {
 EOF
 nginx -t -q -c "$WORK/nginx-candidate.conf"
 
-# Back up current cache files and stage every replacement before any live mutation.
 for name in cloudflare.v4 cloudflare.v6 cloudflare.real_ip; do
   if [[ -f "$PREFIX_DIR/$name" ]]; then
     cp -p "$PREFIX_DIR/$name" "$WORK/old.$name"
@@ -179,7 +168,6 @@ install -m 0644 "$WORK/v4" "$STAGED_V4"
 install -m 0644 "$WORK/v6" "$STAGED_V6"
 install -m 0644 "$WORK/cloudflare.real_ip.new" "$STAGED_REAL_IP"
 
-# Validate the candidate inside the deployed nginx configuration, then restore the previous include before touching live firewall state.
 INTEGRATED_PROBE=1
 mv -f "$STAGED_REAL_IP" "$PREFIX_DIR/cloudflare.real_ip"
 if nginx -t -q; then
@@ -210,7 +198,6 @@ write_nft_batch() {
   } > "$output"
 }
 
-# Origin firewall: validate both forward and rollback batches before applying one atomic replacement transaction.
 ORIGIN_FIREWALL="{{ cdn_front.origin_firewall | string | lower }}"
 if [[ "$ORIGIN_FIREWALL" == "true" ]]; then
   write_nft_batch "$WORK/v4" "$WORK/v6" "$WORK/nft.batch"
@@ -221,7 +208,6 @@ if [[ "$ORIGIN_FIREWALL" == "true" ]]; then
   nft -f "$WORK/nft.batch"
 fi
 
-# Publish the staged caches. Any rename, validation, or reload failure triggers cache and nftables rollback.
 CACHE_MUTATED=1
 mv -f "$STAGED_V4" "$PREFIX_DIR/cloudflare.v4"
 mv -f "$STAGED_V6" "$PREFIX_DIR/cloudflare.v6"

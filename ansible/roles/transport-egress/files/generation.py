@@ -51,7 +51,6 @@ def runtime_admission():
 
 
 def hysteria_outbound(raw):
-    # Installed by the Hysteria role for this same system Python interpreter.
     import yaml
 
     class AuthorityLoader(yaml.SafeLoader):
@@ -175,8 +174,6 @@ class Controller:
         runtime_admission()
         self.deadline = time.monotonic() + 3 * self.timeout
         try:
-            # Only the requested frontend may change; paired UDP mapping
-            # processes and healthy frontend PIDs retain their authority.
             def retain_others():
                 for unit, pid in generation.items():
                     if unit not in targets:
@@ -274,7 +271,6 @@ class Controller:
         return fields
 
     def stop(self, unit):
-        # Invalid runtime identity must never prevent stopping the owned unit.
         before = self.state(unit, check_identity=False)
         self.command(["systemctl", "stop", unit], self.timeout)
         state = self.state(unit, check_identity=False)
@@ -287,12 +283,7 @@ class Controller:
                 raise Refusal("generation-stop-unconfirmed")
 
     def start(self, unit):
-        # Startup metadata may describe systemd's privileged executor before
-        # the configured UID and executable are installed. Admission follows
-        # the synchronous Type=exec start, not this reset-state inspection.
         state = self.state(unit, check_identity=False)
-        # An inactive, unreferenced unit may be garbage-collected after show;
-        # reset-failed does not load it. Only clear actual failed state.
         if state.get('ActiveState') == 'failed':
             self.command(["systemctl", "reset-failed", unit], self.timeout)
         self.command(["systemctl", "start", unit], self.timeout)
@@ -311,13 +302,10 @@ class Controller:
 
     def prepare(self):
         runtime_admission()
-        # Do not stop NORMALIZER: this path runs inside its ExecStartPre.
         self.stop_frontends()
         self.stop_gateways()
         if 'warp' in self.normalizer['backends']:
             self.command(['/usr/bin/python3', '-Es', '/usr/local/libexec/ripdpi-warp/namespace.py', 'refresh'], self.timeout)
-        # Reboot loses owned nft state. Restore only after definitive consumer stop;
-        # apply retains the loader's foreign-hook and kernel-authority admission.
         self.command([LOADER, "apply", "--config", POLICY], self.timeout)
         self.command([LOADER, "verify", "--config", POLICY], self.timeout)
         for unit in self.config["gateway_units"]:
@@ -333,8 +321,6 @@ class Controller:
         return result
 
     def ready(self):
-        # Probe only authentication and UDP control, not a recipient or public target.
-        # Child UID admission is the same kernel path used by the actual frontend.
         probes = [(listener["frontend_uid"], {**listener, "probe_kind": "auth"}) for listener in self.normalizer["listeners"]]
         probes.extend((self.normalizer["runtime_uid"], {**backend, "name": name, "probe_kind": "udp-control"})
                       for name, backend in self.normalizer["backends"].items())
@@ -386,8 +372,6 @@ class Controller:
                 time.sleep(0.1)
 
     def frontend_credentials(self):
-        # The frontend roles have already performed genuine syntax/topology validation.
-        # Check their actual published private authority against this generation as well.
         by_name = {value['name']: value for value in self.normalizer['listeners']}
         for unit in self.config['frontend_units']:
             path = frontend_config_path(unit)
@@ -425,7 +409,7 @@ class Controller:
                 runtime_admission()
                 self.stop_frontends()
                 self.stop(NORMALIZER)
-                self.start(NORMALIZER)  # ExecStartPre resets both old gateways first.
+                self.start(NORMALIZER)
                 self.ready()
                 tunnel_index = private_json(POLICY).get("warp", {}).get("tunnel_ifindex")
                 next_tunnel_check = time.monotonic()
@@ -511,8 +495,6 @@ def probe(listener):
             raise Refusal("readiness-auth-refused")
         if listener.get("probe_kind") == "auth":
             return
-        # Hysteria's control convention encodes a destination, rather than a source.
-        # Use an admissible numeric public resolver; no datagram is sent by this probe.
         target = socket.inet_aton("1.1.1.1") if listener["name"] == "direct_hysteria" else bytes(4)
         port = 53 if listener["name"] == "direct_hysteria" else 0
         conn.sendall(b"\x05\x03\x00\x01" + target + port.to_bytes(2, "big"))

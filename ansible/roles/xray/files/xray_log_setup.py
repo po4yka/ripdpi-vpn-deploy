@@ -90,13 +90,11 @@ def provision(directory: str, uid: int, gid: int, *, check: bool = False) -> boo
         ):
             changed = True
             if not check:
-                # Revoke runtime directory-entry authority before inspecting children.
                 os.fchown(parent, os.geteuid(), gid)
                 os.fchmod(parent, 0o750)
         with log_entry(parent, "access.log", check) as (access, access_changed):
             with log_entry(parent, "error.log", check) as (error, error_changed):
                 changed = changed or access_changed or error_changed
-                # Validate the fixed complete write set before any file grant.
                 for fd in (access, error):
                     if fd is not None:
                         info = os.fstat(fd)

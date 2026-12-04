@@ -101,7 +101,6 @@ def test_first_check_defers_only_exact_planned_units(tmp_path, check, service, t
         if 'ansible.builtin.command' in task:
             task['ansible.builtin.command'] = {'argv': [str(binary), *task['ansible.builtin.command']['argv'][1:]]}
         if 'ansible.builtin.systemd_service' in task:
-            # Replace only the privileged manager boundary; evaluate real admission and when conditions.
             unit = task.pop('ansible.builtin.systemd_service')['name']
             task['ansible.builtin.command'] = {'argv': [sys.executable, '-c', f'with open({str(trace)!r},"a") as f:f.write({unit!r}+"\\n")']}
             task['check_mode'] = False;task['changed_when'] = False
@@ -128,7 +127,6 @@ def test_hybrid_backup_recipient_requires_a_host_age_that_encrypts_to_it(tmp_pat
     recipient = subprocess.check_output(['age-keygen', '-y', str(identity)], text=True).strip()
     binary = tmp_path / 'age'
     if host_age == 'old':
-        # age before 1.3.0 reads age1pq1 as a plugin recipient and fails.
         binary.write_text('#!/bin/sh\necho "age-plugin-pq not found" >&2\nexit 1\n')
         binary.chmod(0o755)
     else:
@@ -692,8 +690,6 @@ def test_backup_ancestry_is_private_and_root_controlled(tmp_path, monkeypatch, u
     def inspect(path):
         info = original(path)
         mode = info.st_mode
-        # Ancestors outside this fixture are represented as safe root dirs;
-        # actual target type and unsafe fixture ancestry remain unchanged.
         if path not in (target, ancestor, tmp_path / 'link'):
             mode = (mode & ~0o777) | 0o755
         return SimpleNamespace(st_mode=mode, st_uid=1234 if path == ancestor and unsafe == 'foreign-owner' else 0)

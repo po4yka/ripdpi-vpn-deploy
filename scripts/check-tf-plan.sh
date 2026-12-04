@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Credential-free policy evaluation of an already-rendered Terraform plan.
 set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 if [[ $# -ne 1 || ( "$1" != - && ! -f "$1" ) ]]; then

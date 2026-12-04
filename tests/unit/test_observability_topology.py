@@ -399,7 +399,6 @@ def test_render_inventory_publishes_validated_deterministic_topology(tmp_path: P
     assert topology["observer"]["kind"] == "uptime-kuma"
     assert topology["source_revision"] == "1" * 40
     assert "198.51.100.10" not in json.dumps(topology)
-    # The vendored topology schema has no family; the firewall contract keeps it.
     assert topology["nodes"][2]["public_listeners"] == [{"name": "xray", "protocol": "tcp", "port": 443}]
     parsed = subprocess.run(
         [

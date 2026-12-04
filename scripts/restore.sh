@@ -89,9 +89,6 @@ if [ "$PATH_A" -eq 1 ] && [ "$PATH_B" -eq 1 ]; then
   exit 1
 fi
 
-# ---------------------------------------------------------------------------
-# Path A — full rebuild from scratch (docs/how-to/restore.md § Path A)
-# ---------------------------------------------------------------------------
 print_prerequisites() {
   printf '  Follow docs/how-to/restore.md Fresh-node prerequisites and docs/how-to/deploy.md.\n'
   printf '  Select reviewed operator SSH key, provider, environment and exact deploy_alias.\n'
@@ -148,9 +145,6 @@ print_path_b() {
   printf '\n[restore dry-run] Path B complete — no state modified\n'
 }
 
-# ---------------------------------------------------------------------------
-# Dry-run: print steps and exit.
-# ---------------------------------------------------------------------------
 if [ "$DRY_RUN" -eq 1 ]; then
   if [ "$PATH_A" -eq 1 ]; then
     print_path_a
@@ -160,9 +154,6 @@ if [ "$DRY_RUN" -eq 1 ]; then
   exit 0
 fi
 
-# ---------------------------------------------------------------------------
-# Executable recovery requires a complete immutable private selection.
-# ---------------------------------------------------------------------------
 printf 'Executable Path A requires --manifest <private.json>.\n' >&2
 printf 'Path B root-restic restoration requires the separately reviewed runbook.\n' >&2
 exit 2

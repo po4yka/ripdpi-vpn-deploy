@@ -1,15 +1,3 @@
-# Native Terraform tests for the Hetzner provider root.
-#
-# DEFAULT-DENY MODEL (implicit):
-# Hetzner Cloud firewalls are allowlist-only. Any inbound traffic that does not
-# match an explicit rule is implicitly dropped at the Hetzner edge — there is no
-# separate "drop all" rule required in the emitted HCL. The safety net is built
-# in to the hcloud_firewall resource model.
-#
-# The assertion firewall_ssh_carries_cidr_constraint below documents and
-# machine-verifies this property: it checks that no SSH rule lists 0.0.0.0/0
-# or ::/0 as a source, which would defeat the implicit default-deny for port 22.
-
 mock_provider "hcloud" {
   mock_resource "hcloud_server" {
     defaults = { id = "1001", ipv4_address = "203.0.113.10", ipv6_address = "2001:db8::10" }
@@ -247,9 +235,6 @@ run "rejects_listener_with_empty_name" {
   expect_failures = [var.public_listeners]
 }
 
-# Implicit default-deny contract: SSH must never accept from world-readable CIDRs.
-# Public ports (443, xhttp, UDP/443) intentionally list 0.0.0.0/0 and ::/0 as
-# sources; SSH must always be CIDR-scoped to preserve the implicit default-deny.
 run "firewall_ssh_carries_cidr_constraint" {
   command = plan
 

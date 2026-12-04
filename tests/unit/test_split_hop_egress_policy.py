@@ -128,8 +128,6 @@ def test_existing_wrong_table_is_reconciled_once_then_becomes_idempotent(
     selected[0]["ansible.builtin.template"]["src"] = str(
         ROLE / "templates/split-hop-egress.nft.j2"
     )
-    # The live task owns the destination as root. The localhost fixture runs
-    # unprivileged, so remove only ownership metadata from its copied task.
     selected[0]["ansible.builtin.template"].pop("owner")
     selected[0]["ansible.builtin.template"].pop("group")
 
@@ -190,8 +188,6 @@ def test_existing_wrong_table_is_reconciled_once_then_becomes_idempotent(
             {"rule": correct_rule},
         ]
     }
-    # The desired NAT rule is present, but an extra counter/accept rule is
-    # drift and must force one validated reload.
     state.write_text(
         json.dumps(
             expected_policy
@@ -299,7 +295,6 @@ def test_provider_nat_range_changes_split_hop_translation_and_drift_authority():
 def test_retirement_leaves_the_shared_tunnel_to_an_enabled_paired_role(
     tmp_path, role, paired_toggle, policy_unit, paired, subscription_only
 ) -> None:
-    # Regression: Node B's disabled ingress role stopped and deleted the egress role's shop0 tunnel.
     tasks = yaml.safe_load((ROOT / f"ansible/roles/{role}/tasks/disable.yml").read_text())
     retire = next(task for task in tasks
                   if task.get("ansible.builtin.include_role", {}).get("name") == "runtime-release")

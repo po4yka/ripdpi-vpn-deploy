@@ -1,7 +1,4 @@
 ---
-# The global listener manifest guard in site.yml owns every protocol/port
-# collision, including naive versus nginx-xhttp.
-
 - name: Require explicit per-device Naive clients before mutation
   ansible.builtin.assert:
     that:

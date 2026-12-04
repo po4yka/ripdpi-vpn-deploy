@@ -1,23 +1,4 @@
 #!/usr/bin/env bash
-# Detect ASN drift on the deployed VPS public IP. Designed to run from
-# the operator workstation on a cron / launchd cadence (weekly is
-# enough — providers don't reshuffle prefixes faster than that).
-#
-# Flow:
-#   1. Read the current public IP from terraform output (or $IP).
-#   2. Look up its ASN via scripts/probe-asn.sh.
-#   3. Compare against the last known value stored at $STATE_FILE.
-#   4. On change, push an alert through the operator notification service, the channel the
-#      VPS-side watchdog uses, so on-call doesn't have to learn a new
-#      pager surface.
-#
-# Why this exists: an "Avoid" tier ASN can become someone's neighbour
-# overnight (provider IP reassignment). docs/reference/provider-notes.md lists
-# the bucket; this script makes the drift observable.
-#
-# Usage:
-#   PROVIDER=upcloud ENV=prod scripts/asn-drift.sh
-#   IP=1.2.3.4 NTFY_TOPIC=… scripts/asn-drift.sh
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -28,7 +9,6 @@ PROVIDER="${PROVIDER:-upcloud}"
 ENV="${ENV:-prod}"
 STATE_FILE="${STATE_DIR}/asn-${PROVIDER}-${ENV}.state"
 if [[ -n "${IP:-}" ]]; then
-  # Explicit host diagnostics must not replace the primary host's baseline.
   python3 - "$IP" <<'PY'
 import ipaddress, sys
 ipaddress.IPv4Address(sys.argv[1])
@@ -45,7 +25,6 @@ if [[ -z "${IP:-}" ]]; then
 fi
 
 new_line="$("${REPO_ROOT}/scripts/probe-asn.sh" "$IP")"
-# format: IP \t ASN \t PREFIX \t COUNTRY \t ORG
 new_asn="$(printf '%s' "$new_line" | awk -F'\t' '{print $2}')"
 new_org="$(printf '%s' "$new_line" | awk -F'\t' '{print $5}')"
 
@@ -54,7 +33,6 @@ if [[ -f "$STATE_FILE" ]]; then
   old_asn="$(awk -F'\t' '{print $2}' "$STATE_FILE")"
 fi
 
-# ASN tier blocklist from contract/hoster-asn-tiers.json; fails closed if unreadable.
 AVOID_ASNS_LIST="$("${REPO_ROOT}/scripts/hoster-avoid-asns.py")"
 read -r -a AVOID_ASNS <<<"$AVOID_ASNS_LIST"
 

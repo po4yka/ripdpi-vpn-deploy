@@ -1,7 +1,4 @@
 ---
-# Local watchdog: probes every enabled transport on a 5-minute timer and
-# pushes an alert via ntfy.sh / Pushover after N consecutive failures.
-
 - name: Install the shared Xray validation entry point for watchdog probes
   ansible.builtin.include_role:
     name: xray

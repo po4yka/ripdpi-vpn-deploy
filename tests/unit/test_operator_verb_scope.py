@@ -18,10 +18,8 @@ PLAYBOOKS = ROOT / "ansible/playbooks"
 VERBS = ("rotate-credentials", "rollback-xray", "rollback-config")
 GUARD_MESSAGE = "One exact inventory alias required"
 ENVIRONMENT_MESSAGE = "inventory environment must equal ENV"
-# Spellings around the alias grammar, on both sides of each boundary.
 ALIAS_SPELLINGS = ["node-a", "A", "9.x_y-z", "n" * 128, "n" * 129, "", "-node", ".node", "_node", "node a",
                    "node-a,node-b", "node:b", "node/b", "node*", "node-a\n", "n\u00e9ud"]
-# Spellings that become shell or Make syntax when interpolated into a recipe.
 HOSTILE_LIMITS = [
     "$(shell touch {marker})",
     "node-a$(shell touch {marker})",
@@ -126,7 +124,6 @@ def test_rotation_refuses_a_host_outside_the_selected_environment(tmp_path, host
     assert not marker.exists()
 
 
-# Verification plays load one environment's secrets for every selected host.
 ENV_BOUND_PLAYS = ("smoke-test", "verify", "security-verify")
 
 
@@ -210,7 +207,6 @@ def test_make_accepts_a_named_limit():
 @pytest.mark.parametrize("limit", [alias for alias in ALIAS_SPELLINGS if alias])
 def test_make_alias_grammar_matches_the_play_guard(limit):
     """Make repeats the play's alias grammar; a drift would refuse a valid node or admit one the play then refuses."""
-    # The play's `$` also matches before a trailing newline, which Make refuses.
     play_accepts = re.match(play_alias_pattern(), limit) is not None
     assert (make("require-exact-node", f"ANSIBLE_LIMIT={limit}").returncode == 0) == (play_accepts and not limit.endswith("\n"))
 
@@ -229,7 +225,6 @@ def test_vpnd_rotation_builder_alias_grammar_matches_the_play_guard(alias):
         builder_accepts = True
     except ValueError:
         builder_accepts = False
-    # The play's `$` also matches before a trailing newline, which the builder refuses.
     assert builder_accepts == (re.match(play_alias_pattern(), alias) is not None and not alias.endswith("\n"))
 
 
@@ -339,7 +334,6 @@ def test_make_runs_ansible_with_the_exact_alias_and_without_inherited_tag_select
                   env={"PATH": f"{tools}{os.pathsep}{os.environ['PATH']}", "ANSIBLE_SKIP_TAGS": "always",
                        "ANSIBLE_RUN_TAGS": "never", **({"ANSIBLE_LIMIT": "node-a"} if source == "environment" else {})})
     assert result.returncode == 0, result.stdout + result.stderr
-    # The recipes bind the alias through EXACT_NODE_ALIAS; ANSIBLE_LIMIT, now an unexpanded reference, is not exported.
     assert calls.read_text().splitlines() == [
         "inventory --list --limit node-a",
         f"playbook {ansible_dir}/playbooks/{verb}.yml --limit node-a skip=unset run=unset limit=unset",
@@ -374,8 +368,6 @@ def test_make_rollbacks_stay_usable_without_clean_source_or_decrypted_secrets(ve
     assert "clean git checkout" not in text and "validate-secrets.py" not in text
 
 
-# Every guarded sequence the runbooks print: its runbook, the heading of its section and the step that faults it midway,
-# the last `make` call before cleanup. The revocation sequences rotate and verify every node; the others deploy once.
 GUARDED_SEQUENCES = {
     "rotate-revocation": ("how-to/rotate.md", "## 1. Single client leak", "rotate-credentials:node-a"),
     "deploy-add-client": ("how-to/deploy.md", "## Add a new client device", "rotate-credentials:node-a"),
@@ -384,8 +376,6 @@ GUARDED_SEQUENCES = {
 }
 REVOCATION_SEQUENCES = ("rotate-revocation", "deploy-add-client")
 DEPLOY_SEQUENCES = ("reality-keypair", "restic-password")
-# The exit statuses of the `make` stand-in at the step it is told to fail and when it runs `make clean`; the file it
-# creates once `make clean` has completed.
 STAND_IN_FAILURE = 7
 CLEAN_FAILURE = 9
 SHREDDED = "shredded"
@@ -400,7 +390,6 @@ def guarded_sequence(sequence: str) -> str:
     return block.group(0)
 
 
-# The signals an operator can send from the terminal or the system, with their numbers.
 SIGNALS = (("INT", signal.SIGINT), ("QUIT", signal.SIGQUIT), ("TERM", signal.SIGTERM), ("HUP", signal.SIGHUP))
 
 
@@ -445,8 +434,6 @@ fi
 exit 0
 """)
     (tools / "make").chmod(0o755)
-    # The outer shell stands for the operator's interactive one, which survives the terminal's signal and reports the
-    # status of the sequence; it needs its own session so that a group-wide signal reaches nothing else.
     commands = commands.replace("<alias-1> <alias-2>", "node-a node-b").replace("  e=prod\n", f"  e={environment}\n")
     result = subprocess.run(["bash", "-c", f"trap : INT QUIT TERM HUP\n{commands}\nexit $?"], capture_output=True,
                             text=True, timeout=10, preexec_fn=reset_signal_dispositions, start_new_session=True, cwd=tmp_path,
@@ -465,8 +452,6 @@ def pair(node: str) -> list[tuple[str, str]]:
     return [("rotate-credentials", node), ("verify", node)]
 
 
-# A faulted step as `target:node`, the signal delivered there (None: the step fails), the (target, node) steps that must
-# run between decrypt and clean, the stop message, and the exit status of the whole sequence.
 REVOCATION_CASES = [
     pytest.param(None, None, pair("node-a") + pair("node-b"), None, 0, id="every-node-is-rotated-and-verified"),
     pytest.param("decrypt:", None, [], "decrypt failed; nothing rotated", STAND_IN_FAILURE,
@@ -485,7 +470,6 @@ REVOCATION_CASES = [
 
 
 def assert_revocation_sequence(steps, stderr, environment, rotated, message):
-    # The decrypted file is created first and shredded last, even when decrypt, the loop or the operator interrupts it.
     assert steps[0][0] == "decrypt" and steps[0][1]["ENV"] == environment
     assert steps[-1] == ("clean", {"ENV": environment})
     assert [(target, assignments["ANSIBLE_LIMIT"]) for target, assignments in steps[1:-1]] == rotated
@@ -502,7 +486,6 @@ def test_runbook_revocation_sequence_cleans_up_on_every_exit_and_keeps_the_faili
         tmp_path, sequence, fault, signal_name, rotated, message, status):
     steps, stderr, returncode = run_guarded_sequence(guarded_sequence(sequence), tmp_path, fault, signal_name)
     assert_revocation_sequence(steps, stderr, "prod", rotated, message)
-    # Cleanup succeeds in every case, so a failed or interrupted sequence keeps its own status instead of clean's zero.
     assert returncode == status, stderr
 
 
@@ -525,8 +508,6 @@ def test_runbook_revocation_sequence_takes_its_environment_from_one_variable(tmp
     assert returncode == 0, stderr
 
 
-# A faulted step as `target:`, the signal delivered there (None: the step fails), the make targets that must run before
-# clean, and the exit status of the whole sequence.
 DEPLOY_CASES = [
     pytest.param(None, None, ["decrypt", "deploy", "verify"], 0, id="every-step-runs-in-order"),
     pytest.param("decrypt:", None, ["decrypt"], STAND_IN_FAILURE, id="a-failed-decrypt-never-reaches-deploy"),
@@ -543,7 +524,6 @@ DEPLOY_CASES = [
 def test_runbook_deploy_sequences_clean_up_last_and_keep_the_failing_status(tmp_path, sequence, fault, signal_name, ran,
                                                                           status):
     steps, stderr, returncode = run_guarded_sequence(guarded_sequence(sequence), tmp_path, fault, signal_name)
-    # Nothing selects an environment here, so every call runs with the Makefile's own default.
     assert steps == [(target, {}) for target in [*ran, "clean"]], stderr
     assert returncode == status, stderr
 
@@ -578,8 +558,6 @@ def redeploy_blocks() -> list[str]:
     return blocks
 
 
-# A block index, a faulted step as `target:node`, the signal delivered there (None: the step fails), the make targets
-# that must run, and the exit status of the block.
 REDEPLOY_CASES = [
     pytest.param(0, None, None, ["decrypt", "validate", "dry-run"], 0, id="preflight-success-keeps-plaintext-for-review"),
     pytest.param(0, "decrypt:", None, ["decrypt", "clean"], STAND_IN_FAILURE, id="preflight-decrypt-fails"),

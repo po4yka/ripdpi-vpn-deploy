@@ -33,7 +33,6 @@ def test_absent_host_web_roles_check_and_repeated_retirement_preserve_shared_ngi
         assert (
             result.stdout.strip() == "not-found"
         ), "requires no preexisting canonical owned runtime"
-    # A distro wg-quick template can exist without any owned instance.
     wireguard = subprocess.run(
         ["systemctl", "show", "wg-quick@shop0.service", "--property=ActiveState", "--value"],
         capture_output=True, text=True,

@@ -1,10 +1,6 @@
 ---
 name: ci-cancel-closed
 
-# Closing or merging a PR does not cancel its ci run. Joining the same
-# repository-wide concurrency group as ci.yml cancels that run and its
-# queued jobs, so they stop holding runner slots. Key by PR number: a merged
-# PR's closed event reports the base branch as github.ref.
 on:
   pull_request:
     types: [closed]

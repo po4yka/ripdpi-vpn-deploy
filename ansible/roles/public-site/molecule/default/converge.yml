@@ -14,14 +14,12 @@
           - "{{ playbook_dir }}/../../../../../tests/fixtures/public-site-identity"
           - --out
           - "{{ lookup('ansible.builtin.env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/bundle"
-      # The build is reproducible, so a second converge writes the same bytes.
       changed_when: false
 
 - name: Converge the public site publisher
   hosts: all
   become: true
   pre_tasks:
-    # The published tree belongs to nginx's group; the scenario has no nginx role.
     - name: Create the web server group
       ansible.builtin.group:
         name: www-data

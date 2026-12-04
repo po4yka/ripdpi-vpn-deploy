@@ -395,7 +395,6 @@ def test_cron_backs_up_state_only_through_both_sops_documents(tmp_path):
     assert enabled.returncode == 0, enabled.stderr
     [line] = [entry for entry in enabled.stdout.splitlines() if entry.startswith("47 3 * * *")]
     assert "synthetic" not in line
-    # Run the scheduled command with stand-ins: sops exec-env merges the document into the child.
     tools = tmp_path / "cron-bin"
     tools.mkdir()
     (tools / "sops").write_text("#!/usr/bin/env python3\nimport json, os, subprocess, sys\n"
@@ -415,7 +414,6 @@ def test_cron_backs_up_state_only_through_both_sops_documents(tmp_path):
     assert json.loads(record.read_text()) == {"argv": ["backup-state"], "env": {
         "AWS_SECRET_ACCESS_KEY": "synthetic-key", "TF_VAR_state_passphrase": "synthetic-passphrase",
         "PROVIDER": "upcloud", "ENV": "prod"}}
-    # A scheduled monitor can read the public address. Only tofu gets the credentials.
     monitors = cron(MONITOR_STATE_IDENTITY_SOPS_FILE=str(identity), STATE_PASSPHRASE_SOPS_FILE=str(passphrase))
     assert monitors.returncode == 0, monitors.stderr
     for goal in ("burn-check", "asn-drift", "check-ip-reputation", "probing-summary"):

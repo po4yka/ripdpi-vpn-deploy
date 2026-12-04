@@ -1,25 +1,4 @@
 ---
-# Sibling of `full-stack` that publishes the production listeners to host
-# ports so an external client (e.g. the RIPDPI Android app running on a
-# Mac-host emulator) can reach the in-container stack.
-#
-# Same role set as `full-stack`, with the explicit inventory below and
-# host exposure through `published_ports`. The converge playbook is
-# imported from the same `playbooks/site.yml` via `converge.yml`.
-#
-# CI keeps using `full-stack` — that scenario stays portless to match
-# the original "single shared docker bridge, no host exposure" semantics.
-#
-# Host port map:
-#   12222/tcp  -> container 22/tcp    (sshd; debugging only)
-#   31443/tcp  -> container 443/tcp   (xray VLESS+REALITY+Vision, P0)
-#   31443/udp  -> container 443/udp   (hysteria2, P2)
-#   31844/tcp  -> container 8443/tcp  (nginx XHTTP front, P1)
-#
-# Designed to run via:
-#   cd ansible && molecule -c molecule/full-stack-published/molecule.yml converge
-# or via the RIPDPI-side wrapper at test-lab/vpn-deploy/ in the sibling repo.
-
 dependency:
   name: galaxy
   options:
@@ -50,16 +29,9 @@ provisioner:
   name: ansible
   env:
     ANSIBLE_ROLES_PATH: ../../roles
-    # This Docker-connection fixture cannot prove the out-of-container SSH
-    # transaction.  It exercises the controller-owned convergence phase only.
     ANSIBLE_SKIP_TAGS: ssh-transaction
-    # Reuse the sibling scenario's test-secrets file so the two scenarios
-    # share a single source of truth for synthetic keys/certs/shas.
     VPN_SECRETS_FILE: ${MOLECULE_SCENARIO_DIRECTORY}/../full-stack/test-secrets.yaml
   inventory:
-    # See the sibling full-stack/molecule.yml header comment for the
-    # rationale (host must be in the `vpn` group, group_vars/all.yml must
-    # be mirrored because molecule's temp inventory dir won't load it).
     group_vars:
       all:
         xray_port: 443
@@ -86,12 +58,8 @@ provisioner:
         hysteria_log_dir: /var/log/hysteria
         amneziawg_config_dir: /etc/amnezia/amneziawg
         restic_repo_dir: /var/backups/vpn-restic
-        # render-inventory.sh injects this from the provider tfvars list.
         admin_ssh_public_keys:
           - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIACuqbmHay9Ja1UTyK6Xs0ld57/VDX6uINKx2394i/LI operator@fixture
-        # Explicit provider snapshot for this scenario's preflight inputs.
-        # xray_fallback_port is explicitly disabled above, so five listeners
-        # are enabled and match this contract.
         terraform_public_listeners_b64_chunks:
           - "W3sibmFtZSI6InhyYXkiLCJwcm90b2NvbCI6InRjcCIsInBvcnQiOjQ0MywicG9ydF9yYW5nZSI6bnVsbH0seyJuYW1lIjoicHVibGljLXNpdGUtaHR0cCIsInByb3RvY29sIjoidGNw"
           - "IiwicG9ydCI6ODAsInBvcnRfcmFuZ2UiOm51bGx9LHsibmFtZSI6Im5naW54LXhodHRwIiwicHJvdG9jb2wiOiJ0Y3AiLCJwb3J0Ijo4NDQzLCJwb3J0X3JhbmdlIjpudWxsfSx7Im5h"
@@ -101,7 +69,6 @@ provisioner:
           {{ terraform_public_listeners_b64_chunks | join('') }}
       vpn:
         ansible_user: root
-        # Synthetic provider-assigned public IPv4 used by enabled role preflights.
         vpn_service_address: 203.0.113.10
         allowed_ssh_cidrs: ["198.51.100.0/24"]
         vpn:
@@ -124,8 +91,6 @@ provisioner:
       vpn:
         hosts:
           vpn-fullstack-debian13-published:
-            # Host vars outrank the repository-wide all-group default that
-            # Ansible discovers from this checkout during the real Molecule run.
             xray_fallback_port: 0
   config_options:
     defaults:
@@ -134,9 +99,6 @@ provisioner:
 verifier:
   name: ansible
 
-# Explicit tests repeat the same converge and require Molecule's changed=0
-# idempotence assertion. Direct `converge` still leaves the container up for
-# the external client harness until an explicit destroy.
 scenario:
   test_sequence:
     - dependency

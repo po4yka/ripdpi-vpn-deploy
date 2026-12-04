@@ -125,7 +125,6 @@ def test_bundle_uses_feature_host_and_emits_ingress_topology(
     secrets.chmod(0o600)
     fake_bin = tmp_path / "bin"
     fake_bin.mkdir()
-    # Consume /dev/stdin when requested, as real SOPS does.
     (fake_bin / "sops").write_text(
         '#!/bin/sh\nfor input in "$@"; do :; done\nexec cat -- "$input"\n'
     )
@@ -156,7 +155,6 @@ def test_bundle_uses_feature_host_and_emits_ingress_topology(
     assert bundle["ripdpi"]["amneziawg"][0]["peer"]["endpoint"] == (
         "198.51.100.20:51820"
     )
-    # The research responder routes only probe runtimes through Node B.
     assert bundle["ripdpi"]["topology"] == {
         "split_hop_egress": False,
         "hysteria_realm": None,
@@ -178,8 +176,6 @@ def test_actual_consumed_top_level_awg_view_cannot_hide_behind_valid_instance(tm
     instance.update(name="awg-selected", listen_port=52999)
     source["instances"] = [instance]
     source["jmin"] = instance["jmax"] + 1
-    # The runtime-effective declaration remains valid; the existing consumer
-    # actually reads the now-invalid top-level values and must check that view.
     assert transport_errors(payload, sections=["awg"])
     secrets_path.write_text(json.dumps(payload))
     before = secrets_path.read_bytes()
@@ -207,7 +203,6 @@ def test_actual_consumed_top_level_awg_view_cannot_hide_behind_valid_instance(tm
 ))
 def test_refused_node_address_never_appears_in_a_bundle(tmp_path, failed_seeds, message):
     test_bundle_uses_feature_host_and_emits_ingress_topology(tmp_path, "upcloud:p0,vultr:p2", "p0,p2", 0)
-    # The p2 node passed; the p0 node at 192.0.2.10 failed from each listed vantage, with a /24 neighbour.
     records = [attestation("198.51.100.20")]
     records += [attestation("192.0.2.11" if index else "192.0.2.10", tcp="fail", tls="not_run", seed=seed)
                 for index, seed in enumerate(failed_seeds)]

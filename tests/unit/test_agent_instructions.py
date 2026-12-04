@@ -17,12 +17,10 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 CANONICAL_SKILLS = ROOT / ".agents/skills"
 CLAUDE_SKILLS = ROOT / ".claude/skills"
-# Agent Skills specification fields; tool-specific keys stay out of shared skills.
 PORTABLE_FRONTMATTER = {"name", "description", "license", "compatibility", "metadata", "allowed-tools"}
 SKILL_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 BACKTICK = re.compile(r"`([^`\s]+)`")
 FILE_NAME = re.compile(r"/[^/]*\.[a-z][a-z0-9]*$")
-# The leading ./ or ../ path of any span, so commands with arguments are checked too.
 RELATIVE = re.compile(r"`(\.\.?/[^`\s]+)")
 MAX_NOTE_LINES = 300
 
@@ -66,7 +64,6 @@ def test_every_nested_agents_md_points_at_a_tracked_claude_md() -> None:
 
 
 def test_folder_notes_stay_within_the_always_loaded_budget() -> None:
-    # Agents load every CLAUDE.md on the path they read; long history belongs in DESIGN-NOTES.md.
     oversized = [path for path in _tracked("*CLAUDE.md") if len((ROOT / path).read_text().splitlines()) > MAX_NOTE_LINES]
     assert not oversized, f"move detail to a sibling DESIGN-NOTES.md (limit {MAX_NOTE_LINES} lines): {oversized}"
 
@@ -96,9 +93,6 @@ def _ignored(path: str) -> bool:
 
 
 def test_agent_instructions_reference_existing_paths() -> None:
-    # Judge against the index, not the local disk: an untracked local file must not
-    # hide a stale reference that fails in a clean checkout. Paths the repo
-    # deliberately ignores (operator-local runtime state) are valid citations.
     tracked = set(_tracked())
     tracked_dirs = {str(parent) for path in tracked for parent in PurePosixPath(path).parents if str(parent) != "."}
     top_level = {path.split("/")[0] for path in tracked if "/" in path}
@@ -111,27 +105,19 @@ def test_agent_instructions_reference_existing_paths() -> None:
             reference = re.sub(r":\d+(?:-\d+)?$|::\w+$", "", raw.rstrip(".,:;)"))
             if "/" not in reference or reference.startswith(("/", "http")):
                 continue
-            # Placeholders, globs, and shell or systemd expansions are patterns, not paths.
             if re.search(r"[<>*{}$\[\]|~=@%]|\.\.\.|…", reference):
                 continue
             reference = reference.rstrip("/")
             if reference.startswith(("./", "../")):
-                # Explicit relative paths resolve against the note's folder or, for
-                # commands run from the checkout root such as ./taskctl, the repo root.
                 candidates = [posixpath.normpath(str(base / reference)) for base in (folder, PurePosixPath("."))]
                 if not any(c in tracked or c in tracked_dirs or _ignored(c) for c in candidates):
                     stale.append(f"{document}: {reference}")
                 continue
             first = reference.split("/")[0]
-            # Nested notes cite paths relative to either the repo or their folder.
             candidates = [reference] if first in top_level else []
             if str(folder / first) in tracked_dirs:
                 candidates.append(str(folder / reference))
             if not candidates and FILE_NAME.search(reference):
-                # An unanchored file name may be relative to a parent folder (sibling roles,
-                # ansible/group_vars) or a crate's src/; resolving nowhere means stale, which
-                # catches a misspelled first directory. Unanchored non-file text (MIME types,
-                # CIDRs, owner/repo) stays unchecked.
                 candidates = [str(base / reference) for base in (folder, *folder.parents, folder / "src")]
             if candidates and not any(
                 candidate in tracked or candidate in tracked_dirs or _ignored(candidate) for candidate in candidates

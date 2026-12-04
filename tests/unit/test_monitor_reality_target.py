@@ -130,8 +130,6 @@ printf '204'""",
     ):
         _make_stub(bin_dir, forbidden, f'echo {forbidden} >> "$FORBIDDEN_LOG"; exit 99')
 
-    # State/alert orchestration fixture. Native TLS/deadline evidence lives in
-    # test_validate_reality_target.py, independently of these categorical inputs.
     scripts = tmp_path / "repo" / "scripts"
     scripts.mkdir(parents=True)
     for name in ("monitor-reality-target.sh", "reality-target-monitor-probe.sh", "reality_target_monitor.py", "bootstrap_readiness.py", "ntfy-curl-config.sh"):
@@ -332,7 +330,6 @@ def test_two_strikes_alert_daily_then_recovery(monitor_env):
     assert len(_alerts(monitor_env)) == 1
     alert_blob = "\n".join(_alerts(monitor_env))
     assert TARGET not in alert_blob
-    # The stub records the curl argument list: the destination and token are not in it.
     assert "private-alert-topic" not in alert_blob and "private-alert-token" not in alert_blob
     assert "ntfy.fixture.invalid" not in alert_blob
     assert all(server_name not in alert_blob for server_name in SERVER_NAMES)
@@ -577,8 +574,6 @@ def test_aggregate_monitor_deadline_reclaims_children_and_retains_budget(monitor
                                env={**monitor_env, "REALITY_MONITOR_BUDGET": "10"},
                                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
-        # Admit the intended descendant before measuring its forced cleanup.
-        # The whole run still has one deadline, including decryption/setup.
         while not pid_file.is_file():
             assert process.poll() is None, "monitor expired before descendant admission"
             assert time.monotonic() < start + 8, "descendant startup exceeded admission margin"

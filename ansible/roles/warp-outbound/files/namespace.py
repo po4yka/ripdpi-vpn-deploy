@@ -88,8 +88,6 @@ def remove_host_link_after_namespace():
     try:
         command(['ip', 'link', 'delete', HOST])
     except Refusal:
-        # Kernel namespace teardown can remove the pair after our link query.
-        # Accept only proven absence; aliases and unreadable probes still refuse.
         try:
             NSFILE.lstat()
         except FileNotFoundError:
@@ -121,7 +119,6 @@ def prepare():
     state = inspect()
     if state['present']:
         return False
-    # A missing namespace may be recreated after reboot only from bounded ownership.
     record = {'schema': 2, 'unit': 'warp-svc.service', 'namespace_inode': None, 'host_ifindex': None, 'peer_ifindex': None}
     if not STATE.parent.exists():
         STATE.parent.mkdir(mode=0o700, parents=True)
@@ -215,8 +212,6 @@ def retire():
                     if (process/'ns/net').stat().st_ino == inode:
                         raise Refusal('namespace-process-still-active')
                 except OSError as error:
-                    # A vanished or zombie process owns no inspectable namespace.
-                    # Permission, I/O and all other errors still refuse deletion.
                     if error.errno in {errno.ENOENT, errno.ESRCH}:
                         continue
                     raise
@@ -225,7 +220,6 @@ def retire():
             raise Refusal('namespace-foreign-link')
         command(['ip', 'netns', 'delete', NAMESPACE])
         remove_host_link_after_namespace()
-    # Preserve bounded ownership for readmission and whole-route rollback.
     retired = {'schema': 2, 'unit': 'warp-svc.service', 'namespace_inode': None,
                'host_ifindex': None, 'peer_ifindex': None}
     if not state['present'] and state['record'] == retired:

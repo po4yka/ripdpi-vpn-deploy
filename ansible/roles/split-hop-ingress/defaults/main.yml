@@ -9,9 +9,6 @@ split_hop_ingress:
   routing_table: 200
   fwmark: 1
 
-# Family scope routes every recipient flow through Node B: the transport
-# normalizer and direct gateway users (Xray and Hysteria egress) and forwarded
-# AmneziaWG originals. UIDs are resolved from the host before rendering.
 split_hop_ingress_family_users:
   - transport-normalizer
   - transport-gateway

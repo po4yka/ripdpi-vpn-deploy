@@ -52,8 +52,6 @@ def test_snell_server_smoke_and_recipient_preserve_exact_credentials(tmp_path, m
         "audit-device", client_payload.options("singbox", hosts=["upcloud:fixture"], cohorts=["lab"]),
         documents={source: {"snell_secrets": authority}}, source_paths=[source],
     )
-    # Consume the JSON output too: successful parsing alone must not conceal a
-    # credential change shared by both role-rendered smoke and server paths.
     outbounds = json.loads(json.dumps(recipient))["outbounds"]
     for index, variant in enumerate(snell["variants"]):
         expected = authority["variants"][index]
@@ -70,8 +68,6 @@ def test_snell_server_smoke_and_recipient_preserve_exact_credentials(tmp_path, m
 
 
 def test_snell_and_naive_refuse_canonical_private_destinations():
-    # Neither transport egresses through the guarded normalizer, so each must
-    # enforce the recipient boundary itself (loopback admin APIs, metadata, Tailnet).
     from scripts.transport_destination_policy import IPV4_DENY, IPV6_DENY
     deny = list(IPV4_DENY) + list(IPV6_DENY)
     snell = yaml.safe_load((ROOT / "ansible/roles/snell/defaults/main.yml").read_text())["snell"]
@@ -113,7 +109,6 @@ def test_trojan_target_and_actual_probe_driver_preserve_exact_passwords(credenti
         client = json.loads(json.dumps(driver.xray_outbound(protocol, "192.0.2.90", settings)))
         assert server["inbounds"][index]["settings"]["clients"][0]["password"] == authority[field]
         assert client["settings"]["servers"][0]["password"] == authority[field]
-    # Probe credentials must not reach the node's loopback, metadata or private networks.
     from scripts.transport_destination_policy import IPV4_DENY, IPV6_DENY
     assert server["outbounds"][0]["settings"]["finalRules"] == [
         {"action": "block", "ip": list(IPV4_DENY) + list(IPV6_DENY)}, {"action": "allow"}]

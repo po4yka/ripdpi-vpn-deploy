@@ -99,7 +99,6 @@ jobs:
 
 @pytest.mark.parametrize(("environment", "secret"), [
     ("tofu-apply", "VULTR_API_KEY"),
-    # The pre-signed Tailnet auth key is the runner's Tailnet join in every tofu and deploy environment.
     ("tofu-apply", "TS_AUTHKEY"), ("deploy", "TS_AUTHKEY"),
 ])
 def test_matrix_accepts_secrets_in_their_own_environments(ops, environment, secret):
@@ -129,8 +128,6 @@ jobs:
 """
 
 
-# tailscale/github-action v4 always passes --accept-routes; a second copy failed `tailscale up`
-# ("flag provided multiple times") in the first CI SSH probe run.
 @pytest.mark.parametrize(("tags", "args", "accepted"), [
     ("tag:ci-deploy", None, True), ("tag:ci-deploy", "--accept-dns=false", True), ("tag:ci-tofu", None, True),
     ("tag:ci-deploy", "--accept-routes", False), ("tag:ci-deploy", "--accept-dns=false --accept-routes", False),
@@ -148,7 +145,6 @@ def test_runner_tailnet_join_leaves_accept_routes_to_the_action(ops, tags, args,
 @pytest.mark.parametrize(("environment", "command", "secret"), [
     ("deploy", "make deploy", "VULTR_API_KEY"),
     ("tofu-apply", "make apply", "TS_CI_TOFU_OAUTH_SECRET"),
-    # The Tailnet join key never reaches the offline preparation environment.
     ("ops-secrets", "make plan", "TS_AUTHKEY"),
 ])
 def test_matrix_rejects_a_secret_outside_its_environment(ops, environment, command, secret):
@@ -267,7 +263,6 @@ REQUEST = "schema_version: 1\nrequest_id: plan-p0\noperation: plan\ntargets: [up
      [{"path": "config/tfvars/upcloud/p0-upcloud.tfvars", "field": "enable_hysteria", "from": "false", "to": "true"}]),
 ], ids=["request-only", "request-and-toggle"])
 def test_untrusted_input_previews_a_new_request(ops, files, toggles):
-    # validate-ops-request.py --pr checks the request itself before this classifier runs.
     base = git(ops, "rev-parse", "HEAD")
     head = commit(ops, files)
     code, verdict = classify(ops, base, head)
@@ -369,7 +364,6 @@ def test_merge_template_keeps_the_receipts_key_in_its_own_environment(ops):
     workflow(ops, MERGE_TEMPLATE, catalog)
     result = run(ops)
     assert result.returncode == 0, result.stderr
-    # The dry-run job must not see the key that writes execution state.
     leaked = MERGE_TEMPLATE.replace("          TARGET: ${{ matrix.item.target }}\n",
                                     "          TARGET: ${{ matrix.item.target }}\n"
                                     "          KEY: ${{ secrets.OPS_RECEIPTS_DEPLOY_KEY }}\n")
@@ -384,7 +378,6 @@ def test_preview_template_keeps_plan_secrets_behind_classification(ops):
              + [entry("deploy-check", name) for name in DRY_RUN_SECRETS])
     result = run(ops)
     assert result.returncode == 0, result.stderr
-    # Without the classification step, the Tailnet key would be the first secret a pull request reaches.
     stripped = PREVIEW_TEMPLATE.replace("validate-ops-environments.py --root ops --pr", "true --root ops --pr")
     workflow(ops, stripped)
     result = run(ops)

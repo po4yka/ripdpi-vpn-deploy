@@ -29,7 +29,7 @@ def run_share_tasks(tmp_path, name, variables, *, expected=0):
         action = next((task[key] for key in ('ansible.builtin.file', 'ansible.builtin.copy', 'ansible.builtin.find')
                        if key in task), None)
         if action is None or 'revoked_file' in json.dumps(action):
-            continue   # the deny-list file itself belongs to another test
+            continue
         field = next(key for key in ('path', 'dest', 'paths') if key in action)
         action[field] = action[field].replace('/var/www/subscription-host', str(tmp_path / 'public'))
         if 'owner' in action:
@@ -88,7 +88,6 @@ def test_revocation_alone_removes_only_the_revoked_bundle(tmp_path):
     for token in (kept, revoked):
         (share / token).mkdir(parents=True)
         (share / token / 'config.singbox.json').write_text('{}')
-    # Bundles that are not revoked stay, declared in this run or not.
     output = run_share_tasks(tmp_path, 'revoked-hashes.yml',
                              {'subscription': {'revoked_tokens': [hashlib.sha256(revoked.encode()).hexdigest()]}})
     assert sorted(entry.name for entry in share.iterdir()) == [kept]

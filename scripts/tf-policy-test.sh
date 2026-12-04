@@ -1,9 +1,4 @@
 #!/usr/bin/env bash
-# Evaluate the terraform/policy Rego rules against the rendered plan of one
-# provider environment. Fail-closed: a missing plan or a deny rule fails the
-# run. Uses scripts/terraform-env.sh so workspace selection stays canonical.
-#
-# Requires the same provider credentials as `make plan` for PROVIDER/ENV.
 set -euo pipefail
 IFS=$'\n\t'
 umask 077

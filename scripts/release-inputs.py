@@ -123,7 +123,6 @@ def role_variables(component, release, binary_hashes, config):
         return {'observability_control_plane': {'alerting': {'alertmanager': release}}}
     hashes = {f'linux_{arch}_sha256': value for arch, value in release['sha256'].items()}
     if component == 'vmagent':
-        # The collector relay pins the same verified vmutils archives as the sender.
         return {'observability_agent': {'version': release['version'], 'release_urls': release['urls'], **hashes},
                 'observability_control_plane': {'relay': release}}
     if component == 'rclone':

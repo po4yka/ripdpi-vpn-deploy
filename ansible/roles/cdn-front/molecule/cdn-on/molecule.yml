@@ -1,14 +1,4 @@
 ---
-# cdn-on scenario — exercises the cdn-front role with vpn.enable_cdn_front: true.
-# This variant asserts:
-#   * real-IP restoration block present in nginx vhost
-#   * AOP cert path consumed (stubbed — cert generation needs network)
-#   * Origin CA cert generation step is idempotent
-#   * Cloudflare prefix refresh cron / nftables sets are in place
-#
-# Distinct from the default scenario which uses enable_cdn_front: true already;
-# this scenario adds AOP cert stubbing and deeper vhost assertions.
-
 dependency:
   name: galaxy
   options:

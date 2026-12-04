@@ -29,7 +29,7 @@ class CollectionError(RuntimeError):
 def classify(tokens: list[str], ports: dict[int, str], stall_ms: int) -> tuple[str, str] | None:
     """Return (listener, kind) for a stalled socket on a listener port, else None."""
     if tokens and not tokens[0].isdigit():
-        tokens = tokens[1:]  # State column when ss does not drop it
+        tokens = tokens[1:]
     if len(tokens) < 4:
         raise CollectionError("unexpected ss line")
     try:
@@ -46,7 +46,6 @@ def classify(tokens: list[str], ports: dict[int, str], stall_ms: int) -> tuple[s
         last = {k: int(info.get(k, 0)) for k in ("lastsnd", "lastrcv", "lastack")}
     except ValueError as exc:
         raise CollectionError("unexpected ss field") from exc
-    # lastsnd too: an idle tunnel that just sent has unacked data and an old lastack for about one RTT.
     if unacked > 0 and last["lastack"] >= stall_ms and last["lastsnd"] >= stall_ms:
         return listener, "unacked"
     if send_q > 0 and unacked == 0 and last["lastsnd"] >= stall_ms:
@@ -133,7 +132,6 @@ def main(argv: list[str] | None = None) -> int:
 
     collected_at = int(time.time())
     try:
-        # One port may serve one protocol only; a conflict publishes the failure metric instead of a guess.
         if len({(name, port) for name, port in args.listener}) != len(ports):
             raise CollectionError("listener port assigned to two protocols")
         try:

@@ -97,7 +97,6 @@ def test_green_apply_requires_selected_management_identity(tmp_path, case):
     subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "fixture",
                     "-f", str(private)], check=True)
     public = private.with_suffix(".pub").read_text().strip()
-    # The generated public sidecar does not authorize access by itself.
     keys = ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIACuqbmHay9Ja1UTyK6Xs0ld57/VDX6uINKx2394i/LI bootstrap"]
     if case != "unrelated":
         keys.append(public.replace("fixture", "inventory"))

@@ -44,7 +44,6 @@ def test_pair_render_preserves_dedicated_publisher_and_alternate_exactly(plan, m
     assert select_hosts(path, ['node-b'])[0]['transport'] == '100.64.0.2'
     assert path.stat().st_mode & 0o777 == 0o600
     assert not list(path.parent.glob('.migration-inventory.*'))
-    # The second ownership render preserves the same unrelated authority.
     inventory.render(document)
     assert select_hosts(path, ['publisher', 'alternate'], include_variables=True, include_cohorts=True) == before
 

@@ -71,7 +71,6 @@ def test_queue_capacity_adds_remaining_collector_budget(tmp_path, monkeypatch):
         module.capacity(queue)
     fs.f_bavail = 13 * 1024**3
     module.capacity(queue)
-    # A binary/candidate publication can consume the previously admitted margin.
     fs.f_bavail = 11 * 1024**3
     with pytest.raises(ValueError, match="queue_filesystem_reserve"):
         module.capacity(queue)

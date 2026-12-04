@@ -134,7 +134,6 @@ def test_shared_and_unknown_paths_force_every_check(path):
 
 @pytest.fixture(autouse=True)
 def isolated_git_configuration(monkeypatch):
-    # Only synthetic repositories in this module create commits or tags.
     for name in tuple(os.environ):
         if name.startswith("GIT_CONFIG_"):
             monkeypatch.delenv(name)
@@ -168,12 +167,10 @@ def test_portable_unit_test_changes_skip_native_lanes_only_when_unreachable(tmp_
         if name != "test_portable.py":
             assert checks["native-runtime"] and checks["transport-runtime-acceptance"], name
         assert checks["unit-tests"]
-    # The live repository keeps Make-named and imported helpers native-reachable.
     live = selection.portable_unit_tests(ROOT)
-    # Naming a module here would make it reachable through this file, so count instead.
     assert len(live) >= 100
     assert all("native_runtime" not in (ROOT / path).read_text() for path in live)
-    assert "tests/unit/test_ci_dependency_selection.py" not in live  # It names the marker.
+    assert "tests/unit/test_ci_dependency_selection.py" not in live
     assert "tests/unit/test_watchdog_templates.py" not in live
     assert "tests/unit/test_awg_device_binding.py" not in live
 
@@ -260,24 +257,24 @@ def script_repo(repo):
 
 
 @pytest.mark.parametrize("script,expected", [
-    ("unused.sh", (set(), set())),  # prose, comments and root configuration are not consumers
-    ("tested.sh", (set(), set())),  # the always-run pytest groups cover it
-    ("role.sh", ({"ansible"}, set())),  # named through a loop item, without its path
-    ("library.py", ({"terraform"}, set())),  # imported by a script that Terraform runs
+    ("unused.sh", (set(), set())),
+    ("tested.sh", (set(), set())),
+    ("role.sh", ({"ansible"}, set())),
+    ("library.py", ({"terraform"}, set())),
     ("engine.sh", ({"native"}, set())),
-    ("made.sh", ({"python-vpnd"}, {"bats-test"})),  # build is a prerequisite of the target a job runs
+    ("made.sh", ({"python-vpnd"}, {"bats-test"})),
     ("variable.sh", ({"python-vpnd"}, {"bats-test"})),
-    ("prereq.sh", ({"python-vpnd"}, {"bats-test"})),  # named only as a prerequisite
-    ("tsv.sh", ({"python-vpnd"}, {"bats-test"})),  # named only in a target-specific variable
-    ("inline.sh", ({"python-vpnd"}, {"bats-test"})),  # recipe on the rule line
-    ("alias.sh", ({"python-vpnd"}, {"bats-test"})),  # a later rule also names its target
-    ("continued.sh", None),  # a continued variable value is not the previous rule's recipe
-    ("pkg/__init__.py", ({"terraform"}, set())),  # imported by its directory name
-    ("rel/mod.py", ({"terraform"}, set())),  # imported relatively
-    ("audited.sh", ({"python-vpnd", "native"}, set())),  # a native test runs the target
+    ("prereq.sh", ({"python-vpnd"}, {"bats-test"})),
+    ("tsv.sh", ({"python-vpnd"}, {"bats-test"})),
+    ("inline.sh", ({"python-vpnd"}, {"bats-test"})),
+    ("alias.sh", ({"python-vpnd"}, {"bats-test"})),
+    ("continued.sh", None),
+    ("pkg/__init__.py", ({"terraform"}, set())),
+    ("rel/mod.py", ({"terraform"}, set())),
+    ("audited.sh", ({"python-vpnd", "native"}, set())),
     ("action.sh", (set(), {"tf-test"})),
-    ("gate.py", None),  # the selection job is not a selectable check
-    ("global.sh", None),  # evaluated by every make invocation
+    ("gate.py", None),
+    ("global.sh", None),
     ("unknown.sh", None),
     ("deleted.sh", (set(), set())),
 ])
@@ -518,7 +515,6 @@ def merged_history(repo, shape="same", path="pr.txt"):
     git(repo, "checkout", "-q", "--detach", base)
     parent = base
     if shape == "stale":
-        # Main advanced without the PR containing it: the run tested another tree.
         (repo / "main.txt").write_text("later main change\n")
         git(repo, "add", "main.txt")
         git(repo, "commit", "-qm", "advance main")
@@ -575,11 +571,10 @@ VPND = ("vpnd-test", "vpnd-lint", "vpnd-package", "vpnd-dependency", "vpnd-sbom"
 
 @pytest.mark.parametrize("path,ran,repeated", [
     ("docs/page.md", VPND, set()),
-    ("docs/page.md", VPND[:-1], {"vpnd-sbom"}),  # the push needs a check that the PR run skipped
-    # A script needs every check on main, whatever the PR's graph selected.
+    ("docs/page.md", VPND[:-1], {"vpnd-sbom"}),
     ("scripts/tool.sh", VPND, selection.ALL_CHECKS - selection.ALWAYS - set(VPND)),
     ("ansible/role.yml", ("ansible", "molecule", "molecule-full-stack", "molecule-failure-scenarios", "image-scan"),
-     NATIVE),  # the lanes a pull request leaves to main
+     NATIVE),
 ])
 def test_main_push_repeats_only_what_the_selective_run_did_not_cover(repo, path, ran, repeated):
     sha, head = merged_history(repo, path=path)
@@ -593,7 +588,6 @@ def test_reuse_job_names_match_the_workflow():
     for name, prefix in selection.JOB_NAMES.items():
         job = JOBS[name]
         expected = job.get("name", name)
-        # Actions appends " (<matrix values>)" to a matrix job with a static name.
         expected = (expected.split("${{")[0] if "${{" in expected else
                     expected + (" / " if "uses" in job else " (" if "strategy" in job else ""))
         assert prefix == expected, name
@@ -632,7 +626,6 @@ def test_main_push_keeps_full_ci_when_reuse_is_uncertain(repo, case):
         def api(path):
             raise error
     elif case == "unknown-head":
-        # The PR head is neither local nor fetchable: this fixture has no origin remote.
         api = fake_api(sha, "f" * 40, pulls=[{**merged, "head": {"sha": "f" * 40}}])
     elif case == "bad-sha":
         sha = "HEAD"

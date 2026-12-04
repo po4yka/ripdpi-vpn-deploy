@@ -1,18 +1,4 @@
 ---
-# Converge one exact payload origin: nginx with a public certificate in front of the
-# loopback canary scripts/serve-payload-probe.py, for protocol-liveness probe_url, the
-# watchdog bulk canary and make probe-payload-throttle. No VPN role runs here, so every
-# vpn.enable_* toggle is false except tailnet management, which the Tailnet role and the
-# strict firewall's tailscaled allowance both key on.
-#
-# Public inbound is exactly TCP 443 and TCP 80 (ACME HTTP-01 and the HTTPS redirect) from
-# the fixed listener contract below; the Terraform environment's public_listeners must
-# carry the same two entries. SSH and management stay on the Tailnet.
-#
-# Inputs: inventory group `payload-origin` (one host, --limit equal to it), allowed_ssh_cidrs,
-# tailnet_management.approved_sources, vpn_host_address, payload_origin_server_name and the
-# optional payload_origin_acme_email. The node must already be enrolled (bootstrap-tailnet)
-# with exactly tag:payload-origin. Runbook: docs/how-to/payload-origin.md.
 - name: Converge one exact payload origin node
   hosts: payload-origin
   serial: 1
@@ -139,7 +125,6 @@
         quiet: true
       tags: [always]
 
-    # The tag is fixed at enrollment and the roles take no tag input, so verify it before any role runs.
     - name: Read the node Tailnet identity
       ansible.builtin.command:
         argv: [tailscale, status, --json, --self=true, --peers=false]

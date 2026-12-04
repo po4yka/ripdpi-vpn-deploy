@@ -239,7 +239,6 @@ def test_installer_has_exact_host_guard_without_importing_baseline_or_site(adapt
     assert 'sshd_config.d/20-' not in writes and 'site.yml' not in writes
 
 
-# Reuse the real OpenSSH fixture; only service/reboot callbacks are simulated.
 from test_sshd_ownership import config, baseline_config, CONTEXTS, BASELINE_HARDENING
 
 
@@ -430,7 +429,7 @@ def test_fresh_proof_survives_only_its_later_periodic_self_contention(adapter, m
     assert runtime.activation_fence(proof, acquired)
     assert calls.count(['start', 'vpn-sshd-recover.service']) == 1
     monkeypatch.setattr(adapter.time, 'sleep', lambda seconds: now.update(us=now['us'] + 30000000))
-    assert not runtime.recovery_ready()  # No fresh-call proof on this interface.
+    assert not runtime.recovery_ready()
 
 
 @pytest.mark.parametrize('outcome', ['success', 'failure', 'busy', 'signal', 'new-invocation',
@@ -595,7 +594,6 @@ def test_real_planner_apply_survives_periodic_race_after_second_flock(adapter, c
         engine = adapter.transaction.Transaction(config, Path(state), runtime)
         receipt = engine.prepare(intent='sshd-ownership', contexts=CONTEXTS, timeout=120)
         def raced_fence(proof, acquired):
-            # Prove this is the real second flock, not an invented lock timestamp.
             with pytest.raises(adapter.TransactionError, match='busy'):
                 engine.recover()
             worker_execution(values, started=acquired+100, exited=acquired+200, inflight=inflight)
@@ -707,8 +705,6 @@ def test_prior_periodic_failure_cannot_be_hidden_by_successful_restart(adapter, 
     }[fault]
     for name, value in changes.items():
         values[('show', worker, '--property='+name, '--value')] = value
-    # activation_fixture deliberately resets every failed process field to a
-    # successful fresh execution on start. Refusal after start would be too late.
     assert runtime.activation_recovery() is None
     assert ['start', worker] not in calls
 

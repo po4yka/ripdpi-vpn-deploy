@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# Generate or rotate the shared field-report cohort token in the SOPS file.
-# The old token stays accepted by the ingest as previous_cohort_token until
-# previous_cohort_token_valid_until (now + OVERLAP_DAYS). A second rotation
-# while that overlap is still open would cut off devices that hold the older
-# token, so it is refused unless FORCE=1. No token value is printed or
-# logged. Afterwards deploy the subscription host and export fresh bundles.
 set -euo pipefail
 umask 077
 
@@ -29,7 +23,6 @@ if [[ ! -f "$SOPS_FILE" ]]; then
   exit 1
 fi
 
-# The project-wide writer lock shared with rotate-secrets, new-client and token issuance.
 SOPS_LOCK="${SOPS_FILE}.new-client.lock"
 [[ ! -L "$SOPS_LOCK" ]] || { echo 'unsafe secrets writer lock' >&2; exit 1; }
 exec 9<> "$SOPS_LOCK"
@@ -38,8 +31,6 @@ if ! python3 "$REPO_ROOT/scripts/private-operator-lock.py" "$SOPS_LOCK" 9; then
   exit 1
 fi
 
-# Same backup contract as rotate-secrets.sh: the individual SOPS edits change the
-# file, and any failure or interrupt restores the copy taken here.
 for stale in "${SOPS_FILE}".rotate.*; do
   [[ ! -e "$stale" ]] || {
     echo "error: a killed rotation left ${stale}; it holds the file from before that run. Compare it with ${SOPS_FILE}, keep the right one, remove the copy and run again" >&2
@@ -55,13 +46,11 @@ trap restore EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-# Values travel through pipes only, never argv, the environment or output.
 rotation="$(sops --decrypt --output-type json "$SOPS_FILE" | FORCE="$FORCE" python3 -c '
 import datetime, json, os, re, sys
 field_report = json.load(sys.stdin).get("field_report") or {}
 placeholder = re.compile(r"REPLACE_WITH_", re.IGNORECASE | re.ASCII)
 token = field_report.get("cohort_token", "")
-# A copied example placeholder is public text: issue a first token instead of keeping it in the overlap.
 if isinstance(token, str) and placeholder.match(token):
     token = ""
 if not isinstance(token, str) or (token and not re.fullmatch(r"[A-Za-z0-9_-]{22,64}", token)):

@@ -38,7 +38,6 @@ def test_actual_supported_lynis_scan_produces_fresh_completed_machine_receipt(tm
     )
     assert "finish=true" in raw
     assert (report / "command-output.txt").stat().st_mode & 0o777 == 0o600
-    # Reusing a prior report directory never manufactures a new clean receipt.
     with pytest.raises(ValueError, match="fresh"):
         collector.collect(str(report))
 
@@ -320,7 +319,6 @@ def test_actual_retained_runtime_missing_payload_refuses_before_host_mutation(tm
     assert (
         not installed.exists()
     ), "fixture must not overwrite unrelated bootstrap runtime"
-    # Its retained presence is the authority boundary; it is never executed.
     installed.write_bytes(
         (
             ROOT / "ansible/roles/subscription-host/files/retention_authority.py"

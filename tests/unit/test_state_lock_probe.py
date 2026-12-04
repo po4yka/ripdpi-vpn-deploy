@@ -13,7 +13,6 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/state-lock-probe.sh"
 
-# `sops exec-env DOC CMD`: export the plain fixture document, then run CMD in a shell.
 SOPS = """#!/usr/bin/env python3
 import json, os, subprocess, sys
 assert sys.argv[1] == "exec-env"
@@ -21,8 +20,6 @@ env = dict(os.environ, **json.load(open(sys.argv[2])))
 sys.exit(subprocess.call(["sh", "-c", sys.argv[3]], env=env))
 """
 
-# A backend with one lock file in STUB_BACKEND. STUB_MODE=nolock never refuses;
-# STUB_MODE=reader-can-lock lets the reader identity lock.
 TOFU = """#!/usr/bin/env python3
 import json, os, sys, time
 args = [a for a in sys.argv[1:] if not a.startswith("-chdir=")]

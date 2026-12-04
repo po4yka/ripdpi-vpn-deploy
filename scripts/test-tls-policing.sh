@@ -24,9 +24,6 @@
 # Reports a table: N → completed / dropped / median handshake ms.
 set -euo pipefail
 
-# Portable bounded-run wrapper. macOS lacks `timeout` (coreutils ships it as
-# `gtimeout`); use that, or run without a limit if neither is present. On Linux
-# this resolves to `timeout`, so behaviour there is unchanged.
 run_timeout() {
   local secs="$1"; shift
   if command -v timeout >/dev/null 2>&1; then
@@ -40,10 +37,6 @@ run_timeout() {
 
 HOST=""
 PORT=443
-# Default step list includes low-N values (2, 3) to detect hosting-AS cohorts
-# that trip at ~3 parallel connections within ~120 s, well before the N≈12
-# threshold characteristic of mobile/residential cohorts. Override with
-# --steps if you only care about one regime.
 STEPS="1,2,3,4,8,12,16,24"
 TIMEOUT=10
 COOLDOWN=120
@@ -86,8 +79,6 @@ one_handshake() {
   printf '%s\n' "$id,$ok,$ms" > "${WORK}/r-${id}"
 }
 
-# Sequential ramp through STEPS values, with cooldown between bursts so a
-# previous burst's block window doesn't pollute the next measurement.
 echo
 printf '%-6s %-10s %-10s %-12s\n' N COMPLETED DROPPED P50_MS
 printf '%-6s %-10s %-10s %-12s\n' --- --------- ------- ------

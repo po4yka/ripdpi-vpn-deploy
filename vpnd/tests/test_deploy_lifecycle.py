@@ -24,7 +24,6 @@ from vpnd.state import Registry, Host
 
 ROOT = Path(__file__).resolve().parents[2]
 LAUNCHER = ROOT / "scripts/vpnd-cli.py"
-# Private mappings the deploy controller reads; `make dry-run` reads only the first.
 DEPLOY_INPUTS = (
     "DEPLOY_SSH_CONTEXTS_FILE",
     "DEPLOY_PROMOTION_CONFIG_FILE",
@@ -179,7 +178,6 @@ exit "${PLAYBOOK_EXIT:-0}"
                 os.kill(child.pid, answer)
             else:
                 os.write(master, answer)
-            # Keep draining: a full terminal buffer would block the child.
             while True:
                 assert time.monotonic() < deadline + 15, transcript
                 if select.select([master], [], [], 0.05)[0]:
@@ -207,7 +205,6 @@ exit "${PLAYBOOK_EXIT:-0}"
             stderr=subprocess.PIPE,
             env=self.environment({"SLOW_TARGET": slow, **(extra or {})}),
             start_new_session=True,
-            # nohup leaves SIGHUP ignored for vpnd and every child it starts.
             preexec_fn=(lambda: signal.signal(signal.SIGHUP, signal.SIG_IGN)) if ignore_hup else None,
         )
         try:
@@ -325,7 +322,6 @@ def test_pipeline_matches_makefile_order_before_unconditional_cleanup(tmp_path):
         "smoke-test",
     ]
     assert len(rendered) == len(expected)
-    # The Makefile refuses any command-line variable for check-prereqs.
     assert rendered[0].endswith("&& make check-prereqs)")
     assert all(f"make {name} " in value for value, name in zip(rendered[1:], expected[1:]))
 
@@ -378,8 +374,6 @@ def test_reconverge_dry_run_cleans_plaintext_and_uses_scoped_inventory_name(tmp_
         (["reconverge", "--dry-run"], ["reconverge", "--dry-run", "--host", "alias"])
     ):
         f = Fixture(tmp_path / str(i))
-        # `make dry-run` reads no deploy-only mapping, so vpnd must not ask for one.
-        # Make resolves a relative path from the checkout root, not from vpnd's directory.
         successful(
             f.command(args, {DEPLOY_INPUTS[0]: "deploy-input.json"}, remove=DEPLOY_INPUTS[1:])
         )
@@ -431,7 +425,6 @@ def test_doctor_redacts_both_ai_and_every_bundle_entry(tmp_path):
             "#!/bin/sh\nprintf 'diagnostic %s//runtime/vpn-test.secrets.yaml\\n' \"$FIXTURE_ROOT\"\n",
         )
     bundle = tmp_path / "report.tar.gz"
-    # The value reaches vpnd in two pipe reads; redaction sees the whole capture.
     client_id = "123e4567-e89b-42d3-a456-426614174000"
     output = f.command(
         ["doctor", "--ai", "--bundle", str(bundle)],
@@ -476,10 +469,8 @@ def test_share_without_xdg_decrypts_once_through_the_canonical_script(tmp_path):
         )
 
     share()
-    # The plaintext that share decrypted is removed with it.
     assert f.calls() == "make decrypt\nmake emit-singbox\nmake clean\n"
     assert not plaintext.exists()
-    # Plaintext that the operator decrypted earlier is used and left as it was.
     plaintext.write_text(source.read_text())
     plaintext.chmod(0o600)
     share()
@@ -489,7 +480,6 @@ def test_share_without_xdg_decrypts_once_through_the_canonical_script(tmp_path):
     assert (tmp_path / "share/phone/index.html").is_file()
 
 
-# The decrypted plaintext is removed after an error and after a signal too.
 @pytest.mark.parametrize("stop", ["error", "signal"])
 def test_share_removes_the_plaintext_it_decrypted_when_it_stops(tmp_path, stop):
     f = Fixture(tmp_path)
@@ -540,9 +530,7 @@ def test_every_decrypting_caller_propagates_a_real_fd_chmod_failure(tmp_path):
                 if f.secrets().exists():
                     subprocess.run(["/usr/bin/chflags", "nouchg", str(f.secrets())], check=True)
         else:
-            # Linux procfs is a genuine owner-regular descriptor rejecting chmod.
             f.executable("make", '#!/bin/sh\nprintf \'make %s\\n\' "$1" >> "$FIXTURE_ROOT/calls"\n')
-            # Supply the same failure through Context rather than making a symlink.
             ctx = replace(fake_ctx(f.root), secrets_file=Path("/proc/self/cmdline"))
             with pytest.raises(ValueError, match="set 0600 on protected file descriptor"):
                 ctx.secure_secrets_file()
@@ -560,7 +548,6 @@ def test_piped_default_confirmation_cannot_start_deployment(tmp_path):
         assert output.returncode != 0 and "not a terminal" in output.stderr
         assert "make " not in fixture.calls()
         assert not fixture.secrets().exists()
-        # An explained run executes nothing, so it needs no controller input.
         explained = fixture.command(
             ["--explain", name], yes=False, input="\n", remove=DEPLOY_INPUTS
         )
@@ -580,7 +567,6 @@ def test_missing_controller_input_refuses_before_the_first_step(tmp_path, args, 
     values = {
         "empty": "",
         "absent-file": fixture.root / "absent.json",
-        # stat fails with an error other than "not found"; its text would carry the path.
         "overlong-name": fixture.root / ("n" * 300),
     }
     if state == "unset":
@@ -590,13 +576,10 @@ def test_missing_controller_input_refuses_before_the_first_step(tmp_path, args, 
     assert output.returncode != 0
     assert [name for name in DEPLOY_INPUTS if name in output.stderr] == [variable]
     assert str(fixture.root) not in output.stderr
-    # No Make step and no inventory lookup ran: no server exists, no plaintext was written.
     assert not fixture.calls() and not fixture.secrets().exists()
 
 
-# Each command, the last target before its review, and the mutation it gates.
 REVIEW_GATES = (("deploy", "plan", "apply"), ("reconverge", "dry-run", "deploy"))
-# The executed order of a reviewed run with every controller input present.
 REVIEWED_RUNS = {
     "deploy": "make check-prereqs\nmake validate\nmake decrypt\nmake init\nmake plan\nmake apply\n"
     "make inventory\nmake wait\nmake deploy\nmake verify\nmake smoke-test\nmake clean\n",
@@ -639,12 +622,10 @@ def test_signal_during_a_step_still_cleans_plaintext(tmp_path, name, reviewed, g
     calls = fixture.calls()
     assert returncode == 128 + number, stderr
     assert f"make {step}\n" in calls and f"make {gated}\n" not in calls
-    # A signal to vpnd alone lets the step finish; no later step starts.
     assert calls.split(f"make {step}\n", 1)[1] == "make clean\n", calls
     assert not fixture.secrets().exists()
 
 
-# Success path (no review in dry-run reconverge) and failure path (deploy stops at the review).
 @pytest.mark.parametrize("args", (["reconverge", "--dry-run"], ["deploy"]), ids=("success", "failure"))
 @pytest.mark.parametrize("number", (signal.SIGINT, signal.SIGTERM))
 @pytest.mark.parametrize("group", (False, True), ids=("vpnd", "group"))
@@ -918,7 +899,6 @@ def test_launcher_uses_controlling_terminal_for_both_confirmations(tmp_path, nam
                 try:
                     transcript += os.read(terminal, 8192)
                 except OSError as error:
-                    # A closed PTY slave reports EOF as EIO on this read path.
                     if error.errno != errno.EIO:
                         raise
             found, status = os.waitpid(pid, os.WNOHANG)
@@ -941,13 +921,8 @@ def test_launcher_uses_controlling_terminal_for_both_confirmations(tmp_path, nam
 def test_initial_prompt_signals_leave_inherited_terminal_flags_unchanged(tmp_path, name, number):
     fixture = Fixture(tmp_path)
     master, slave = pty.openpty()
-    # A separate stderr description keeps Darwin's write bookkeeping out of
-    # the inherited stdin flags that the parent must retain unchanged.
     error_fd = os.open(os.ttyname(slave), os.O_WRONLY | os.O_NOCTTY)
     before = fcntl.fcntl(slave, fcntl.F_GETFL)
-    # Do not make the exit deadline depend on a host crash collector. Linux
-    # ignores RLIMIT_CORE for pipe handlers and resets dumpability on exec, so
-    # disable and check it after Python starts, before running the real launcher.
     bootstrap = """import ctypes, os, resource, runpy, sys
 resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
 if sys.platform == "linux":

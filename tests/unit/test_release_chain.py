@@ -15,7 +15,6 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @pytest.fixture(autouse=True)
 def isolated_git_configuration(monkeypatch):
-    # Only synthetic repositories in this module create commits or tags.
     for name in tuple(os.environ):
         if name.startswith("GIT_CONFIG_"):
             monkeypatch.delenv(name)
@@ -165,6 +164,5 @@ def test_every_published_release_asset_carries_build_provenance():
     assert attest["with"]["subject-path"].split() == ["dist/sbom.json", "dist/SHA256SUMS"]
     assert names.index("Generate SHA256SUMS") < names.index("Attest SBOM and checksum provenance") < names.index("Publish GitHub release")
     assert {"id-token": "write", "attestations": "write"}.items() <= workflow["jobs"]["release"]["permissions"].items()
-    # merge-multiple would let one runner's package silently replace another's.
     download = next(step for step in steps if step.get("uses", "").startswith("actions/download-artifact@"))
     assert "merge-multiple" not in download["with"]

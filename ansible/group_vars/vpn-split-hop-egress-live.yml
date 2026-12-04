@@ -1,7 +1,4 @@
 ---
-# Long-lived split-hop Node B for a live research pair: WireGuard initiator and NAT egress, no client listener.
-# Same map as the staging Node B; every listener toggle is explicitly false for the no-public-listener SSH promotion kind.
-# Complete map because the deployment controller replaces canonical vpn maps.
 allow_research_roles: [split-hop-egress, liveness-sentinel]
 
 vpn:

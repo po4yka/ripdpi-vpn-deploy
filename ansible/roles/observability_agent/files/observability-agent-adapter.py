@@ -180,7 +180,6 @@ def _atomic_write(path: Path, content: str) -> None:
             try:
                 os.unlink(temporary, dir_fd=parent_fd)
             except FileNotFoundError:
-                # A concurrent cleanup may remove the unpublished temporary name.
                 pass
         os.close(parent_fd)
 
@@ -319,8 +318,6 @@ def main(argv: list[str] | None = None) -> int:
         try:
             _atomic_write(args.output, _render_failure(int(time.time())))
         except (AdapterError, OSError):
-            # A hostile or missing output directory can make even the bounded
-            # failure marker impossible; preserve the original generic error.
             pass
         print(f"observability-agent-adapter: {exc}", file=sys.stderr)
         return 2

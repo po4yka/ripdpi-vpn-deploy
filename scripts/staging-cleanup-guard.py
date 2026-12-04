@@ -1026,8 +1026,6 @@ def recover_reserved_evidence(
         bound = canonical_json(
             _reservation_with_identity(_reserved_evidence(manifest), identity)
         )
-        # Only a write from this journaled initial reservation is releasable.
-        # Never interpret a torn later apply/absence receipt as pre-apply state.
         initial_write = initial.startswith(raw)
         binding_write = any(
             raw == bound[:cut] + initial[cut:] for cut in range(len(bound) + 1)

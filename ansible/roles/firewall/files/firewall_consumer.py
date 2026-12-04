@@ -110,7 +110,7 @@ class Firewall:
         pass
 
     def stop(self):
-        pass  # Never stop nftables: the distro stop action flushes the ruleset.
+        pass
 
     def start(self):
         command(['nft', '-f', str(CONFIG)])
@@ -137,8 +137,6 @@ def policy(value):
             if set(result) == {'set'} and isinstance(result['set'], list):
                 result['set'].sort(key=lambda item: json.dumps(item, sort_keys=True))
             if 'val' in result and type(result.get('expires')) is int:
-                # Elapsed lifetime changes between reads; the native patch
-                # never recreates the set or resets an element's timeout.
                 del result['expires']
             return result
         return value
@@ -439,9 +437,6 @@ def operate(action, payload):
                     command(['nft', '-c', '-f', '-'], data=prior)
                     tx.record('accepted.json', {'schema': 1, 'nodes': {str(CONFIG): old}, 'previous': None, 'units': {}})
                 else:
-                    # Never adopt the provider-image global-flush starter as
-                    # recovery authority. Only the reviewed AWG-off baseline
-                    # may replace it before the first retained transaction.
                     baseline = base64.b64decode(payload['baseline'], validate=True)
                     if not baseline.startswith(HEADER) or re.search(rb'(?m)^\s*flush\s+ruleset(?:;|\s|$)', baseline):
                         raise Refusal('firewall-bootstrap-invalid')

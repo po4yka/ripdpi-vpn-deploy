@@ -414,7 +414,6 @@ def test_deploy_prepares_recovery_before_validation_or_remote_write(prepared, mo
         path.write_bytes(canonical(data))
         path.chmod(0o600)
         monkeypatch.setenv(variable, str(path))
-    # The target hash is the public endpoint, independently of its SSH transport.
     original['target_identity']['public_service_address_sha256'] = hashlib.sha256(host['address'].encode()).hexdigest()
     original['liveness']['sentinels'][0]['target'] = copy.deepcopy(original['target_identity'])
     (directory / 'promotions.json').write_bytes(canonical({host['name']: original}))

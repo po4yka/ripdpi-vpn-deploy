@@ -33,7 +33,6 @@ import sys
 
 ORDER = ["wire_profile", "jc", "jmin", "jmax", "s1", "s2", "h1", "h2", "h3", "h4",
          "i1", "i2", "i3", "i4", "i5"]
-# The contract fixes this preimage prefix; only i1..i5 may be absent.
 WIRE_PROFILE = "awg-3.1-ranges-v1"
 REQUIRED = ORDER[1:10]
 

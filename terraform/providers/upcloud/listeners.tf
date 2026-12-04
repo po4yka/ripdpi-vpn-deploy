@@ -1,7 +1,4 @@
 locals {
-  # Compatibility fallback for existing tfvars. New environments must set
-  # public_listeners explicitly; its resolved value is always exported to
-  # Ansible and checked against the runtime manifest before deployment.
   legacy_public_listeners = concat([
     { name = "xray", protocol = "tcp", port = 443, port_range = null, family = null },
     { name = "public-site-http", protocol = "tcp", port = 80, port_range = null, family = null },

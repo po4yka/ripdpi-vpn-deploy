@@ -2120,7 +2120,6 @@ def test_transition_recovery_refuses_mismatched_successor_fields_without_mutatio
             **old,
             "status": "apply_started",
             "plan_binding": {
-                # Offset the bound plan inode itself; the evidence inode + 1 can be the plan inode.
                 "identity": [
                     old["plan_binding"]["identity"][0],
                     old["plan_binding"]["identity"][1] + 1,

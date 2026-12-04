@@ -1,6 +1,4 @@
 ---
-# The configuration-only intent supplies a fixed private staging prefix.
-# No unit, notification, repository initialization or execution belongs here.
 - name: Ensure rclone configuration directory
   ansible.builtin.file:
     path: "{{ _backup_configuration_prefix | default('') }}/etc/rclone"
@@ -21,7 +19,6 @@
   check_mode: false
   when: backup.remote.enabled | default(false)
 
-# A credential that can delete would let a compromised node erase its offsite copy.
 - name: Refuse an offsite credential beyond the append-only node grant
   ansible.builtin.command:
     argv:

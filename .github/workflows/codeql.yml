@@ -6,11 +6,8 @@ on:
   pull_request:
     branches: [main]
   schedule:
-    # Weekly Sunday 06:00 UTC, off-peak for the runner pool
     - cron: '0 6 * * 0'
 
-# Top-level read-only — Scorecard's Token-Permissions check rewards
-# this. Write scopes elevate at job level.
 permissions:
   contents: read
   actions: read

@@ -93,7 +93,6 @@ def _evidence(*args: str) -> subprocess.CompletedProcess:
 
 @pytest.mark.parametrize(("server_ref", "at", "code"), [
     ("p2-hysteria2-upcloud-prod", "2026-11-19T11:05:00Z", 0),
-    # Health observed at 11:00 with a 600-second TTL is unknown from 11:10.
     ("p2-hysteria2-upcloud-prod", "2026-11-19T11:10:00Z", 1),
     ("p0-reality-upcloud-prod", "2026-11-19T11:05:00Z", 1),
     ("missing-endpoint", "2026-11-19T11:05:00Z", 1),
@@ -118,7 +117,6 @@ SERIES = {"__name__": "vpn_field_report_failures_total", "environment": "staging
     (_vector(SERIES, value="0"), 1),
     (_vector({**SERIES, "failure_stage": "tls_handshake"}), 1),
     (_vector({**SERIES, "node": ""}), 1),
-    # An address in any label, or a label outside the contract, fails the privacy claim.
     (_vector(SERIES, {**SERIES, "failure_stage": "tls_handshake", "network": "198.51.100.23"}), 1),
     (_vector({**SERIES, "device": "phone-1"}), 1),
     ({"data": []}, 2),

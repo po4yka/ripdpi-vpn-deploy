@@ -23,8 +23,6 @@ def observation_source():
         if isinstance(node, ast.Assign)
         and any(isinstance(target, ast.Name) and target.id == "RECEIVER"
                 for target in node.targets)))
-    # Keep the exact observation protocol after Linux-only bind and group setup.
-    # The child gets a real, already-bound IPv6 loopback UDP descriptor instead.
     multicast = next(node for node in ast.parse(source).body
                      if isinstance(node, ast.If)
                      and isinstance(node.test, ast.Compare)
@@ -57,7 +55,6 @@ def receiver():
 @pytest.mark.parametrize("deliver", [False, True])
 def test_delayed_sender_cannot_expire_positive_or_negative_observation(deliver):
     with receiver() as (process, address):
-        # Deliberately exceed the complete historical 0.7-second observation.
         time.sleep(1.0)
         if deliver:
             with socket.socket(socket.AF_INET6, socket.SOCK_DGRAM) as sender:

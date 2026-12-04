@@ -119,8 +119,6 @@ def test_synthetic_awg_default_route_cannot_move_fixture_dhcpv6_on_second_gather
     before = {"default_ipv4": {"interface": "eth0"}, "default_ipv6": {}}
     after = {"default_ipv4": {"interface": "eth0"},
              "default_ipv6": {"interface": "awg-test-up"}}
-    # The real preparation adds a default route after the first gather. New
-    # gathered facts must change auto selection, but not this explicit fixture.
     assert render(facts=before) != render(facts=after)
     uplink = scenario["vars"]["firewall_dhcpv6_uplink_interface"]
     assert uplink == "eth0"

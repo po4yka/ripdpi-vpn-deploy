@@ -24,7 +24,6 @@ def config_lines(artifact):
            for _, conf in sorted(artifact.get('amneziawg_configs', {}).items())]
     lines = []
     for index, link in enumerate([*links, *awg]):
-        # Recipients see these names; outbound tags name the infrastructure.
         name = f'Запасной {index}' if index else 'Основной'
         name += {'hysteria2': ' (UDP)', 'amneziawg': ' (AWG)'}.get(urlsplit(link).scheme, '')
         lines.append(link.partition('#')[0] + '#' + quote(name))

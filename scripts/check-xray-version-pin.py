@@ -26,9 +26,6 @@ RELEASE_LINE_DOC = REPO_ROOT / "docs/reference/xray-release-line.md"
 EXAMPLE_PIN_FILE = REPO_ROOT / "secrets" / "prod.secrets.example.yaml"
 PRODUCTION_ALLOWLIST_FILE = REPO_ROOT / "ansible/roles/xray-runtime/defaults/main.yml"
 
-# Matches a version heading that is marked as the repository pin, e.g.:
-#   ## v26.3.27 — ~2026-03-27 (repository pin)
-# The version token is the first group.
 _CURRENT_HEADING_RE = re.compile(
     r"^##\s+(v[\d.]+)[^\n]*\(repository pin\)",
     re.MULTILINE,

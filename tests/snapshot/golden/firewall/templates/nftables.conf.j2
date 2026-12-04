@@ -1,17 +1,9 @@
 #!/usr/sbin/nft -f
 # Managed by Ansible role `firewall`. Hand edits will be overwritten.
 
-# Replace only tables owned by this role. Other components (for example the
-# split-hop egress NAT table) install independent nftables tables that must
-# survive a firewall reload. `destroy` is idempotent on a fresh host.
-# Flush rules in one native transaction while retaining named timed sets.
-# This preserves both current membership and the kernel's remaining expiry.
 add table inet filter
 flush table inet filter
-# A successful load ends the failsafe state that a failed boot load started.
 destroy table inet vpn_failsafe
-# Tailnet set elements are declared by the transaction-owned include below;
-# replace those declarations so removed approved sources cannot survive.
 destroy set inet filter vpn_tailnet_ssh_v4
 destroy set inet filter vpn_tailnet_ssh_v6
 destroy set inet filter f2b_sshd4
@@ -22,12 +14,9 @@ destroy set inet filter cdn_front_origins
 destroy set inet filter cdn_front_origins_v6
 destroy table inet nat
 table inet filter {
-  # This transaction-owned fragment may declare only the two typed SSH source
-  # sets below.  It is validated before this complete candidate is installed.
   include "/etc/nftables.d/vpn-tailnet-ssh-sets.nft"
 
 
-  # Keep IPv4 TCP IP options out of the kernel handshake path (CVE-2026-98432).
   chain ipv4_tcp_options_guard {
     type filter hook input priority -310; policy accept;
     ip protocol tcp ip hdrlength > 5 counter drop comment "ipv4-tcp-ip-options"
@@ -38,29 +27,17 @@ table inet filter {
     policy drop;
 
     iif "lo" accept
-    # Echo requests remain tracked after the first reply. Drop excess
-    # requests before conntrack can accept an established echo stream.
     ip protocol icmp icmp type echo-request limit rate over 10/second burst 20 packets drop
     meta l4proto ipv6-icmp icmpv6 type echo-request limit rate over 10/second burst 20 packets drop
     ct state invalid drop
 
-    # Conntrack tuples do not retain the interface. Keep this client scope
-    # before generic established acceptance, including unicast renewals.
     iifname "eth0" ip6 saddr fe80::/10 fib daddr type local udp sport 547 udp dport 546 counter accept comment "dhcpv6-client-reply"
     meta nfproto ipv6 udp sport 547 udp dport 546 counter drop comment "dhcpv6-client-reply-denied"
-    # A rebinding client broadcasts its request, so the server reply matches no conntrack entry.
     iifname "eth0" meta nfproto ipv4 udp sport 67 udp dport 68 counter accept comment "dhcpv4-client-reply"
     ct state established,related accept
 
-    # A stale or unmanaged overlay interface never inherits the public SSH
-    # allowlist. Exact managed Tailnet sources were accepted above.
     iifname "tailscale0" tcp dport 22 drop
 
-    # ICMP follows the shaping floor: stateless error reports pass so
-    # PMTUD and traceroute semantics stay intact. Echo is shaped above;
-    # NDP requires a link-local sender only for router advertisements.
-    # Neighbor discovery also uses global addresses and :: during DAD;
-    # hop-limit 255 confines these messages to the local link.
     ip protocol icmp icmp type { destination-unreachable, time-exceeded, parameter-problem } accept
     ip protocol icmp icmp type echo-request accept
     meta l4proto ipv6-icmp icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem } accept
@@ -95,12 +72,10 @@ table inet filter {
     oifname "awg0" meta nfproto ipv4 ip daddr != { 10.66.66.2/32 } counter drop
     iifname "awg0" meta nfproto ipv6 ip6 saddr != { fd42:42:42::2/128 } counter drop
     oifname "awg0" meta nfproto ipv6 ip6 daddr != { fd42:42:42::2/128 } counter drop
-    # A device may keep a larger configured MTU than this instance; fit both directions of forwarded TCP.
     iifname "awg0" meta nfproto ipv4 tcp flags syn tcp option maxseg size set 1240 comment "awg-mss-awg0"
     iifname "awg0" meta nfproto ipv6 tcp flags syn tcp option maxseg size set 1220 comment "awg-mss-v6-awg0"
     oifname "awg0" tcp flags syn tcp option maxseg size set rt mtu comment "awg-mss-reply-awg0"
     ct state established,related accept
-    # New client traffic may leave only via the configured uplink; replies use conntrack above.
     ct state new iifname "awg0" oifname "eth0" accept
   }
 

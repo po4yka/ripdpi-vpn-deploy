@@ -65,8 +65,6 @@ def test_procps_optional_congestion_keys_do_not_hide_mandatory_failure():
     optional = (
         "\n".join(line for line in template.splitlines() if line.startswith("-")) + "\n"
     )
-    # All kernel writes stay within a disposable network namespace. Use the
-    # actual role's optional statements alongside a real mandatory setting.
     code = r"""
 import json,pathlib,subprocess,sys,tempfile
 source,optional=sys.argv[1:]

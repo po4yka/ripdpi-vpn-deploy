@@ -1,27 +1,4 @@
 #!/usr/bin/env bash
-# Drift report: compare the deployed state against the last
-# vpn-deploy-known-good-* tag.
-#
-# Workflow:
-#   1. `make verify` records a receipt per node; `make tag-known-good` tags
-#      HEAD once every node passed at that revision.
-#   2. Operator runs `make drift-since-tag` weekly. The script:
-#        a. finds the latest vpn-deploy-known-good-* tag
-#        b. lists commits since the tag that change deployable paths (the
-#           intentional drift); documentation and task commits do not count
-#        c. shows terraform plan against current tfvars
-#        d. shows ansible-playbook --check --diff against the inventory
-#      → output is a "what would change if I re-deployed today" report.
-#
-# Closes the failure class "somebody ssh'd in and edited xray config by
-# hand; the next deploy will silently revert it".
-#
-# Flags:
-#   --repo-only   Only run section [1/3] (git log). Skips terraform plan and
-#                 ansible --check. Used by the scheduled CI job, which cannot
-#                 decrypt SOPS secrets or reach live provider APIs (secrets
-#                 outside the repo invariant). Operator-side cron uses the
-#                 full mode via the install-operator-crons path.
 set -euo pipefail
 
 REPO_ONLY=false
@@ -49,7 +26,6 @@ echo "=================================================================="
 
 echo
 echo "[1/3] Intentional drift (deployable commits since the tag):"
-# The paths of scripts/deploy-source-identity.sh plus Terraform.
 commits="$(git -C "$REPO_ROOT" --no-pager log --oneline "${TAG}..HEAD" -- \
   ansible scripts requirements.yml terraform)"
 echo "${commits:-  (none)}"

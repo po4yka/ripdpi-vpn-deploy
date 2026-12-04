@@ -57,7 +57,6 @@ def fields(unit):
     values = dict(line.split('=', 1) for line in result.stdout.decode().splitlines() if '=' in line)
     if values.get('LoadState') == 'not-found':
         values['UnitFileState'] = ''
-    # Target units have no service process and do not expose MainPID.
     if unit == 'awg-quick.target' and 'MainPID' not in values:
         values['MainPID'] = '0'
     if set(values) != {'LoadState', 'ActiveState', 'UnitFileState', 'MainPID'} or (result.returncode and values.get('LoadState') != 'not-found'):
@@ -100,7 +99,6 @@ class Adapter:
             if item['path'] in BINARIES and ('source' not in item or item['mode'] != 0o755):
                 raise Refusal('awg-candidate-runtime-invalid')
         if self.firewall_candidate is not None:
-            # The firewall helper admits syntax before recording its consumer intent.
             from firewall_consumer import Firewall
             Firewall([{'data': self.firewall_candidate}]).validate()
 
@@ -184,8 +182,6 @@ class Adapter:
                     firewall('restore', {'owner': 'awg'})
                 raise
         if any(fields(unit(name))['ActiveState'] != 'active' for name in current):
-            # A committed retry has already published its firewall. It must not
-            # create a second firewall intent while repairing an accepted unit.
             saved, self.firewall_candidate = self.firewall_candidate, None
             try:
                 self.start()
@@ -240,8 +236,6 @@ def adopt(tx, *, retiring=False):
         return
     prior = record()
     paths = (set() if retiring else BINARIES) | SHARED | {str(RECORD)} | {str(Path(prior['config_dir']) / (name + '.conf')) for name in names(prior)}
-    # Membership alone is not executable authority. A legacy source-build receipt
-    # must bind every installed executable before it may become a rollback target.
     if not retiring:
         import runtime_build_receipt as build
         directory = build._open_directory(Path('/var/lib/ripdpi/runtime-build-receipts'), tx.uid)
@@ -302,8 +296,6 @@ def prune_retired(tx, *, check=False):
         validate_receipt(intent[key], root=tx.root, uid=tx.uid, node_limit=tx.node_limit)
     absent = [raw for raw, claim in intent['before']['nodes'].items() if claim is None]
     dynamic_absence = [raw for raw in absent if raw not in SHARED | {str(RECORD)}]
-    # Resume the exact older all-absence cleanup journal as well as the bounded
-    # form. A caller cannot choose an arbitrary subset or change retained claims.
     if (intent['retired'] not in (absent, dynamic_absence)
             or intent['after']['nodes'] != {raw: claim for raw, claim in intent['before']['nodes'].items()
                                            if raw not in intent['retired']}):
@@ -408,8 +400,6 @@ def operate(action, payload):
                     if pending is not None:
                         adapter.validate_units(pending['units'])
                         adapter.validate_units(pending['after_receipt']['units'])
-                    # Check admits only this operation's retained recovery. The
-                    # later apply(check=True) verifies the newly rendered plan.
                     from firewall_consumer import STATE as firewall_state, marker
                     with Transaction(firewall_state, uid=tx.uid, check=True, revocation=tx.revocation) as policy:
                         if policy.state_fd is not None:
@@ -443,8 +433,6 @@ def operate(action, payload):
         try:
             result = tx.apply(payload['candidates'], adapter, check=check)
         except BaseException:
-            # Only a fully compensated runtime may authorize old firewall
-            # restoration. An unresolved runtime journal keeps both owners.
             if not check and tx.journal() is None and tx.compensation() is None and tx.revocation is None:
                 firewall_decision(tx)
             raise

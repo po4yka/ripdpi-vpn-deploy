@@ -1,5 +1,4 @@
 ---
-# Ordinary deployment can verify access, but never enroll or install Tailnet.
 - name: Reject enrollment capabilities on ordinary deployment
   ansible.builtin.assert:
     that:
@@ -7,7 +6,6 @@
     fail_msg: First enrollment must use the explicit bootstrap-tailnet command.
   no_log: true
 
-# Bootstrap installs these once; refresh them so the check below runs the current source.
 - name: Refresh the Tailnet guest scripts
   ansible.builtin.import_tasks: guest-scripts.yml
 
@@ -16,7 +14,6 @@
     argv:
       - /usr/bin/python3
       - /usr/local/lib/vpn-tailnet/tailnet-check.py
-    # Only the egress node (group egress, tag:egress) may advertise routes: its SSH relay /32s.
     stdin: >-
       {{ ({'inventory_alias': inventory_hostname,
           'public_address': vpn_host_address,
@@ -35,8 +32,6 @@
     (_tailnet_verified.stdout | from_json).status != 'configured'
   no_log: true
 
-# The node updates Tailscale itself. An exact apt pin from an earlier bootstrap
-# would make apt propose a downgrade of the running daemon.
 - name: Remove the Tailscale apt version pin
   ansible.builtin.file:
     path: /etc/apt/preferences.d/tailscale

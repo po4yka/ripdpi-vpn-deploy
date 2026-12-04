@@ -18,7 +18,6 @@ def policy(context=None):
     )
     if result.returncode:
         raise ValueError("sshd unavailable")
-    # OpenSSH 10 prints keywords in their documented case; earlier releases print lowercase.
     return {
         key.lower(): value
         for key, value in (
@@ -45,8 +44,6 @@ def verify(value):
         )
         if user not in actual.get("allowusers", "").split():
             raise ValueError("not admitted")
-        # Future account/group membership does not exist yet. The supported
-        # canonical admission contract cannot infer group or denial matches.
         if any(
             actual.get(key, "").strip()
             for key in ("denyusers", "allowgroups", "denygroups")

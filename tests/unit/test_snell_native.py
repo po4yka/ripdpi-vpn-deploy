@@ -36,8 +36,6 @@ def snell_binary(pytestconfig):
         defaults["version"] == "v" + pin["version"]
     ), "Snell runtime and native qualification pins differ"
     if selected := os.environ.get("SNELL_NATIVE_BINARY"):
-        # Required CI supplies the binary only after setup-disposable-ci admits
-        # the exact release archive checksum. Protocol tests still execute it.
         binary = Path(selected).resolve()
         assert binary.is_file(), "admitted Snell binary is missing"
         require_version(binary, pin["version"])
@@ -141,16 +139,12 @@ def engine(binary, path, document, reservations):
     log_path = path.with_suffix(".log")
     with log_path.open("xb") as log:
         os.fchmod(log.fileno(), 0o600)
-        # The runtime cannot adopt these sockets. Release only its own listeners
-        # immediately before launch; a foreign bind in this gap must still fail.
         for reservation in reservations:
             reservation.close()
         process = subprocess.Popen(
             [str(binary), "run", "-c", str(path)], stdout=log, stderr=log
         )
         try:
-            # Read a bounded private log; public errors contain fixed categories.
-            # Do not probe-connect: extra connections would corrupt reuse counts.
             deadline = time.monotonic() + 5
             while True:
                 code = process.poll()
@@ -246,8 +240,6 @@ def socks_echo(port, destination, payload, *, allowed):
         assert reply[:2] == b"\x05\x00", "authenticated Snell SOCKS request refused"
         assert reply[3] in (1, 4), "unexpected SOCKS reply address"
         assert len(receive_exact(client, (4 if reply[3] == 1 else 16) + 2)) > 2
-        # The mixed inbound can acknowledge SOCKS before upstream authentication.
-        # Only returned application bytes establish a successful Snell tunnel.
         client.sendall(payload)
         if not allowed:
             client.shutdown(socket.SHUT_WR)
@@ -303,8 +295,6 @@ def test_real_snell_variants_authentication_and_connection_reuse(
             assert inbound["psk"] == secret["psk"], "server PSK changed during rendering"
             assert inbound["users"] == secret["users"], "server userkeys changed during rendering"
         server["log"] = {"level": "info"}
-        # This fixture needs a loopback echo; test_real_snell_refuses_loopback_recipients
-        # keeps the role's recipient policy.
         route = server.pop("route")
         assert route["rules"][-1]["action"] == "reject"
         stack.enter_context(engine(snell_binary, tmp_path / "server.json", server, reservations[:-2]))
@@ -313,8 +303,6 @@ def test_real_snell_variants_authentication_and_connection_reuse(
         counted = stack.enter_context(service(CountedTransport))
         counted.destination, counted.connections = selected["listen_port"], 0
         counted.counter_lock = threading.Lock()
-        # Render the actual role's client contract, then select only the variant
-        # under test and point its encrypted TCP transport at the counting relay.
         client = json.loads(
             render_template(
                 ROOT / "ansible/roles/snell/templates/smoke-client.json.j2", values
@@ -371,8 +359,6 @@ def test_real_snell_variants_authentication_and_connection_reuse(
 
 
 def test_real_snell_refuses_loopback_recipients(tmp_path, snell_binary):
-    # Snell egresses directly, so an authenticated device must not reach the
-    # node's loopback services (for example the unauthenticated Xray stats API).
     defaults = yaml.safe_load(
         (ROOT / "ansible/roles/snell/defaults/main.yml").read_text()
     )["snell"]

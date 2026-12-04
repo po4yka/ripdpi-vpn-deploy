@@ -1,4 +1,3 @@
-# Credential-free management boundary tests.
 mock_provider "scaleway" {}
 
 variables {

@@ -25,7 +25,6 @@ def _run(args: list[str], tmp_path: Path | None = None, **kwargs) -> subprocess.
     env = os.environ.copy()
     path_prefix = str(STUBS_BIN)
     if tmp_path is not None:
-        # Redirect TOOL_CACHE so the script never writes to the real cache.
         env["TOOL_CACHE"] = str(tmp_path / "tool-cache")
         test_bin = tmp_path / "test-bin"
         test_bin.mkdir()
@@ -42,10 +41,6 @@ def _run(args: list[str], tmp_path: Path | None = None, **kwargs) -> subprocess.
         cwd=str(REPO_ROOT),
     )
 
-
-# ---------------------------------------------------------------------------
-# Argument validation (no binary needed)
-# ---------------------------------------------------------------------------
 
 def test_no_args_exits_nonzero(tmp_path):
     """Script must exit non-zero and print usage when no seed source is given."""
@@ -84,9 +79,6 @@ def test_seeds_file_not_found_implies_install_attempt(tmp_path):
     seeds_file = tmp_path / "seeds.txt"
     seeds_file.write_text("198.51.100.1\n")
     result = _run(["--seeds", str(seeds_file)], tmp_path=tmp_path)
-    # The script will fail trying to install/find the binary — that's expected.
-    # What matters is it does NOT fail on argument parsing (which exits 1 with
-    # "pick one of" message).
     pick_error = "pick one of" in (result.stdout + result.stderr)
     assert not pick_error, (
         "script failed at argument validation rather than binary install phase"
@@ -271,7 +263,6 @@ def test_avoid_tier_lists_post_handshake_cut_hosters_and_not_unmeasured_ones():
         "{}",
         '{"entries": [{"asn": "x", "family": "f", "tier": "avoid"}]}',
         '{"entries": [{"asn": 1, "family": "f", "tier": "acceptable"}]}',
-        # JSON true would print as AS "True"; a non-string family names no hoster.
         '{"entries": [{"asn": true, "family": "f", "tier": "avoid"}]}',
         '{"entries": [{"asn": 1, "family": 7, "tier": "avoid"}]}',
     ],

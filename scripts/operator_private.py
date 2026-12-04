@@ -45,7 +45,6 @@ def read_owned(path, *, private=True, limit=MAX_BYTES, with_identity=False):
     path = Path(path).absolute()
     try:
         require(not path.is_symlink(), "unsafe-file")
-        # Check lexical ancestry before resolve() can hide an untrusted alias.
         for parent in path.parents:
             trusted_directory(parent)
         path = path.resolve(strict=True)
@@ -205,8 +204,6 @@ def capture(argv, *, timeout=60, limit=16 * 1024 * 1024, data=b"", env=None):
                                     reason = "output-limit"
                     if reason != "complete":
                         break
-            # A command may close its descriptors before it exits. Do not reap it:
-            # its reserved PID also reserves the process-group identity for cleanup.
             while reason == "complete":
                 if cancelled[0]:
                     reason = "cancelled"
@@ -226,12 +223,8 @@ def capture(argv, *, timeout=60, limit=16 * 1024 * 1024, data=b"", env=None):
                 try:
                     os.killpg(child.pid, signal.SIGKILL)
                 except ProcessLookupError:
-                    # The group can already be empty after command exit. The
-                    # state check below still verifies that no live member remains.
                     pass
                 except PermissionError:
-                    # Darwin refuses signals to a zombie-only group. Confirm that
-                    # state while the unreaped leader still reserves its identity.
                     states = process_states(child.pid)
                     require(states and all(state.startswith(b"Z") for state in states.values()),
                             "process-cleanup-unverified")

@@ -404,7 +404,7 @@ def activate_toolchain(target: Path, binaries: dict[str, str]) -> bool:
     try:
         COMMAND_DIR.mkdir(parents=True, mode=0o755)
     except FileExistsError:
-        pass  # Existing paths must satisfy the strict gate without repair.
+        pass
     else:
         descriptor = os.open(
             COMMAND_DIR, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
@@ -417,7 +417,6 @@ def activate_toolchain(target: Path, binaries: dict[str, str]) -> bool:
                 or info.st_gid != ROOT_GID
             ):
                 raise ValueError("AWG command directory is unsafe")
-            # mkdir applies umask; set the contract only on our new directory.
             os.fchmod(descriptor, 0o755)
         finally:
             os.close(descriptor)
@@ -488,8 +487,6 @@ def build_locked(args: argparse.Namespace) -> dict[str, object]:
             with tarfile.open(args.vendor_archive, mode="r:*") as archive:
                 extract_vendor(archive, go_source)
             run_offline_make(go_source)
-            # The vendor archive has its own immutable digest and strict extractor.
-            # Remove that owned workspace before the shared whole-tree admission.
             vendor = go_source / "vendor"
             if vendor.is_symlink() or not vendor.is_dir():
                 raise ValueError("owned vendor build workspace is unsafe")
@@ -508,8 +505,6 @@ def build_locked(args: argparse.Namespace) -> dict[str, object]:
                 tools_source / "src/wg-quick/linux.bash",
                 binary_dir / "awg-quick",
             )
-            # Checkouts are build workspace, not immutable runtime payload.
-            # Upstream source symlinks must never weaken the final tree gate.
             shutil.rmtree(go_source)
             shutil.rmtree(tools_source)
             for path in binary_dir.iterdir():

@@ -53,16 +53,12 @@ CORRECTION_FILES = ("awg_source_correction.py", "awg-source-correction.json", "a
 INSTALLER = ROOT / "scripts/install-real-vps-awg-client-tools.py"
 BUNDLER = ROOT / "scripts/build-real-vps-awg-nat-source-bundle.sh"
 ARCHITECTURES = {"aarch64": "arm64", "x86_64": "amd64"}
-# Update a version and all of its archive digests together after upstream
-# release review. The liveness-sentinel role reads the same file.
 PINS = json.loads((ROOT / "ansible/roles/liveness-sentinel/files/runtime-pins.json").read_text())
 ENGINES = {
     name: {**engine, "archives": {arch: (item["name"], item["sha256"]) for arch, item in engine["archives"].items()}}
     for name, engine in PINS["engines"].items()
 }
 AWG_REPOSITORIES = PINS["awg_repositories"]
-# Ubuntu 24.04's default golang (1.22.2) is older than amneziawg-go's go.mod
-# floor; the builder runs with GOTOOLCHAIN=local, so it needs this package.
 GO_PACKAGE = PINS["go_package"]
 GO_BIN = PINS["go_bin"]
 VM_INPUTS = "/var/tmp/ripdpi-liveness-runtime"
@@ -188,7 +184,7 @@ def trust_anchor(path: Path) -> tuple[bytes, str]:
         raise ProvisionError("trust-anchor: exactly one PEM certificate required")
     try:
         cert = x509.load_pem_x509_certificate(text)
-        cert.verify_directly_issued_by(cert)  # issuer equals subject and its own key signed it
+        cert.verify_directly_issued_by(cert)
     except (ValueError, TypeError, InvalidSignature) as exc:
         raise ProvisionError("trust-anchor: not a self-signed certificate") from exc
     now = time.time()
@@ -198,7 +194,6 @@ def trust_anchor(path: Path) -> tuple[bytes, str]:
         names = cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
     except x509.ExtensionNotFound:
         names = None
-    # One exact staging host name keeps the trusted scope to the disposable node.
     dns = names.get_values_for_type(x509.DNSName) if names is not None else []
     if names is None or len(list(names)) != 1 or len(dns) != 1 or "*" in dns[0]:
         raise ProvisionError("trust-anchor: exactly one non-wildcard DNS subject alternative name required")
@@ -285,7 +280,6 @@ def provision(manifest_path: Path, work: Path, anchor_path: Path | None = None) 
     toolchain = built.get("toolchainId")
     if not isinstance(toolchain, str) or re.fullmatch(r"[0-9a-f]{64}", toolchain) is None:
         raise ProvisionError("awg-toolchain-result")
-    # The immutable toolchain tree is root-only (0500); the sentinel runner is root.
     runtime["awg"] = version_of(
         executor.run(f"sudo -n /opt/ripdpi-real-vps-awg-nat/toolchains/{toolchain}/bin/awg --version"))
     runtime["awg_toolchain"] = toolchain

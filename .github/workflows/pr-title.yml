@@ -1,8 +1,6 @@
 ---
 name: pr-title
 
-# A title or description edit reruns only this check. In ci.yml the same edit
-# replaced the complete running CI plan for an unchanged head commit.
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited]

@@ -89,7 +89,6 @@ def test_actual_cli_refuses_repository_pin_outside_production_allowlist(tmp_path
     ("variables", "admitted"),
     [
         ({"env": "prod", "xray": {"version": "v26.10.31"}}, True),
-        # Upstream prereleases carry plain tags, so a tag-shape check cannot refuse them.
         ({"env": "prod", "xray": {"version": "v26.10.17"}}, False),
         ({"env": "staging", "xray": {"version": "v26.10.17"}}, True),
         ({"env": "p0-upcloud", "xray": {"version": "v26.10.17"}}, False),

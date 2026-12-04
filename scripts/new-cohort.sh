@@ -1,13 +1,4 @@
 #!/usr/bin/env bash
-# Add a Terraform root for a second VPS in the same provider (cohort
-# pattern from docs/how-to/add-fallback.md). Copies the existing
-# `environments/<env>.tfvars` to a new ENV name, swaps `server_name` and
-# (optionally) `zone`, prints next steps.
-#
-# Usage:
-#   scripts/new-cohort.sh <new_env> [new_zone]
-# Example:
-#   scripts/new-cohort.sh spare de-fra1
 set -euo pipefail
 
 NEW_ENV="${1:-}"
@@ -42,8 +33,6 @@ if [[ -f "$DST" ]]; then
   exit 1
 fi
 
-# Edit a copy: DST appears only after every rewrite succeeded, so a failure
-# leaves no file that a rerun refuses or blue-green.sh adopts with blue's name.
 work="$(mktemp "$(dirname -- "$DST")/.new-cohort.XXXXXX")"
 trap 'rm -f -- "$work"' EXIT
 cp "$SRC" "$work"
@@ -84,7 +73,6 @@ open(path, "w", encoding="utf-8").write(new_text)
 PY
 }
 
-# Make a unique server_name without disturbing the tfvars quotes or comments.
 server_name="$(tfvar_string server_name "$work")"
 set_tfvar_string server_name "${server_name}-${NEW_ENV}" "$work"
 

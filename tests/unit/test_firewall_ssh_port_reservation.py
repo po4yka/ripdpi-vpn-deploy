@@ -53,7 +53,6 @@ def _evaluate(contract: list[dict], ssh_port: int) -> tuple[bool, list[str]]:
         ([_listener("honeypot", "tcp", 2222)], ["honeypot"]),
         ([_listener("probe-hops", "tcp", port_range="2000-3000")], ["probe-hops"]),
         ([_listener("edge", " TCP", 2222), _listener("low", "tcp", port_range="2222-2222")], ["edge", "low"]),
-        # nftables.conf.j2 renders `port` whenever it is set, so it wins here too.
         ([_listener("both", "tcp", 2222, port_range="4000-5000")], ["both"]),
     ],
 )
@@ -98,7 +97,6 @@ def test_check_precedes_firewall_mutation() -> None:
     assert names.index("Require one effective SSH listener port") < check
     assert check < names.index("Disable provider-image UFW firewall")
     assert check < names.index("Render nftables config")
-    # Nothing may skip the check: no condition, tag or check-mode override.
     assert not {"when", "tags", "check_mode"} & _task().keys()
 
 

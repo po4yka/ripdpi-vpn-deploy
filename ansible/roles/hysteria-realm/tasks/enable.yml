@@ -1,7 +1,4 @@
 ---
-# Hysteria Realm rendezvous — see defaults/main.yml for rationale. The global
-# listener manifest guard in site.yml owns every protocol/port collision.
-
 - name: Require supplied PEM authority before any Realm mutation
   ansible.builtin.assert:
     that:

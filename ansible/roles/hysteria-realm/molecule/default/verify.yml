@@ -1,9 +1,4 @@
 ---
-# Verify hysteria-realm rendered-config scenario.
-# The stub sing-box binary cannot speak the realm protocol, so we only
-# assert that every file the role is supposed to render is present with
-# the right ownership / mode / content shape.
-
 - name: Verify hysteria-realm rendering
   hosts: all
   become: true

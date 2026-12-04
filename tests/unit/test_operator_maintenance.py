@@ -236,7 +236,6 @@ def test_kit_refuses_invalid_current_authority(modules, kit, tmp_path, change):
 def test_kit_refuses_any_plaintext_private_key(modules, kit, kind):
     common, _, kits, _ = modules
     source = Path(json.loads(Path(kit['catalog']).read_bytes())['current'])
-    # Split so the secret scanner does not read the fixture as a key.
     data = b'-----BEGIN ' + kind + b'PRIVATE KEY-----\nfixture\n'
     source.write_bytes(data)
     kit['entries'][0]['sha256'] = digest(data)
@@ -349,7 +348,6 @@ def test_release_url_requires_exact_version_token(modules, tmp_path):
 
 def test_ciphertext_stdin_can_exceed_plaintext_bound(modules, tmp_path, keys, monkeypatch):
     common, _, _, _ = modules
-    # Age armor is larger than its plaintext. Scale the byte ceiling, not the crypto.
     monkeypatch.setattr(common, 'MAX_BYTES', 65536)
     plaintext = b'selected material' * 3500
     encrypted = common.checked(['age', '-a', '-r', keys[1]], data=plaintext, limit=131072)

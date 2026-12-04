@@ -355,8 +355,6 @@ def publish(prefix, command, pages):
             for destination, source in staged:
                 backup = snapshot(destination, backups)
                 identity = source.lstat()
-                # Record before replace: interruption can be delivered after the
-                # rename syscall completed but before Python returns from it.
                 changes.append((destination, backup, identity.st_dev, identity.st_ino))
                 os.replace(source, destination)
             sync_directory(manuals)
@@ -468,8 +466,6 @@ def install(artifact, prefix):
                 )
             publish(prefix, command, pages)
         except BaseException:
-            # If an external writer obstructed rollback, retain an active verified
-            # environment instead of deleting a command that is still referenced.
             active = prefix / "bin/vpnd"
             try:
                 published = (

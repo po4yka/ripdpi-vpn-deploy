@@ -1,9 +1,4 @@
 ---
-# Molecule connects through the Docker inventory plugin, so it cannot execute
-# or prove the production two-transport SSH transaction.  This isolated adapter
-# binds the fixture to exactly one Docker target before the canonical site
-# convergence play runs.  The production transaction remains mandatory and is
-# skipped only by the scenario-level ANSIBLE_SKIP_TAGS setting.
 - name: Bind full-stack Molecule to one isolated Docker target
   hosts: vpn
   gather_facts: false

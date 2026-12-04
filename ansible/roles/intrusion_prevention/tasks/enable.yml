@@ -1,7 +1,4 @@
 ---
-# Opt-in sshd intrusion prevention for nftables-first hosts. The firewall role
-# owns chain policy; Fail2Ban only adds/removes elements in dedicated sets.
-
 - name: intrusion_prevention supports Debian-family hosts only
   ansible.builtin.assert:
     that:

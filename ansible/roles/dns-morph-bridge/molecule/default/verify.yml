@@ -1,10 +1,4 @@
 ---
-# Verify dns-morph-bridge rendered-config scenario.
-# We do not assert the live daemon binds — the stub binary cannot speak
-# the DNS-Morph protocol and the molecule container has no UDP/53 path.
-# Instead we check that every file the role is supposed to render is
-# present with the expected ownership + shape.
-
 - name: Verify dns-morph-bridge file rendering
   hosts: all
   become: true

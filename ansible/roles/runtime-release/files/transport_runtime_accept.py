@@ -176,8 +176,6 @@ class Adapter:
         return base64.b64decode(selected[0]['data'], validate=True)
 
     def validate(self):
-        # Xray validates exact staged assets; Hysteria uses an actual owned
-        # namespace/startup fixture rather than an invented server check flag.
         for unit in UNITS:
             path = '/etc/systemd/system/' + unit
             if any(item['path'] == path and item.get('absent') for item in self.candidates):
@@ -235,19 +233,13 @@ class Adapter:
 
     def stop(self):
         for unit in (CONTROLLER, *UNITS):
-            # A rejected candidate can be starting or auto-restarting. Its
-            # durable intent already binds the exact owned unit; stop it first,
-            # then require stable PID-zero state before restoring any inode.
             if fields(unit, quiescing=True)['LoadState'] == 'loaded':
                 run(['/usr/bin/systemctl', 'stop', unit], self.timeout)
                 after = fields(unit)
                 if after.get('MainPID', '0') != '0' or after['ActiveState'] == 'active':
                     raise Refusal('unit-stop-unconfirmed')
                 if unit == CONTROLLER:
-                    # Clear boot links before rollback can remove a new unit.
                     run(['/usr/bin/systemctl', 'disable', unit], self.timeout)
-        # Disable only declared retirement units while their known original
-        # files still exist. Their prior enablement is already journaled.
         for unit in UNITS:
             path = '/etc/systemd/system/' + unit
             if any(item['path'] == path and item.get('absent') for item in self.candidates):
@@ -299,8 +291,6 @@ class Adapter:
             if prior['UnitFileState'] in {'enabled', 'disabled', 'static'}:
                 action = 'enable' if prior['UnitFileState'] == 'enabled' else 'disable'
                 run(['/usr/bin/systemctl', action, unit], self.timeout)
-        # The controller owns normal frontend startup. Restore an independently
-        # active retained frontend only when no active controller was recorded.
         if units[CONTROLLER]['ActiveState'] == 'active':
             run(['/usr/bin/systemctl', 'start', CONTROLLER], self.timeout)
             self.generation_ready(time.monotonic() + self.timeout)
@@ -412,8 +402,6 @@ def main():
     if not isinstance(value, dict) or set(value) != {'candidates', 'probe_url', 'expected_status', 'timeout', 'clients', 'asset_dir'}:
         raise Refusal('input-invalid')
     parameters = validate_parameters({key: item for key, item in value.items() if key != 'candidates'})
-    # Last declaration of the same staged binary/asset wins within one play;
-    # frontend authority is included once by its canonical consumer.
     candidates = list({item['path']: item for item in value['candidates']}.values())
     if not args.recover and not args.bootstrap and revocation is None:
         candidates = restore_points(candidates)
@@ -422,8 +410,6 @@ def main():
         candidates.append(parameter_candidate(parameters))
     adapter = Adapter(candidates, value['probe_url'], value['expected_status'], value['timeout'], value['clients'], value['asset_dir'])
     with Transaction(STATE, check=args.check, revocation=revocation) as tx:
-        # The outer owner retains A until its complete route has committed.
-        # Timers must not replace A's one compensation authority mid-staging.
         if args.refresh_assets:
             from transport_runtime_transaction import read_private
             if read_private(STATE / 'outer.json', tx.uid) is not None:
@@ -455,8 +441,6 @@ def main():
         adapter.candidates = candidates
         if args.bootstrap and not args.check:
             from transport_runtime_transaction import read_private
-            # First-use recovery needs private inputs before any acceptance.
-            # Once published authority exists, bootstrap never rewrites it.
             if (not any((STATE / name).exists() for name in ('pending.json', 'preparation.json', 'compensating.json'))
                     and read_parameters() is None
                     and read_private(STATE / 'accepted.json', 0) is None):
@@ -473,8 +457,6 @@ def main():
                 from snapshot import capture, is_accepted, managed_paths
                 from transport_runtime_transaction import node
                 if is_accepted(capture(managed_paths())):
-                    # A pre-existing guarded receipt is only eligible after fresh
-                    # native frontend traffic and loaded executable identity proof.
                     adapter.ready()
                     paths = [Path(raw) for raw in managed_paths() if Path(raw).name in {
                         'config.json', 'config.yaml', 'server.key', 'ech.key', 'server.fullchain.pem',

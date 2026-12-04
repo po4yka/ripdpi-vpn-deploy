@@ -41,7 +41,6 @@ def render_profiles(document, cohort, client, host, endpoint, *, include_disable
     if include_disabled:
         xray_present = any(row.get("name") == client for row in document.get("xray", {}).get("clients", []))
         frontend = {**settings.get("nginx_xhttp", {}), **document.get("nginx_xhttp", {})}
-        # A retained UUID does not invent an XHTTP endpoint on a P0-only node.
         retained_xhttp = toggles.get("enable_nginx_xhttp", False) or "server_name" in frontend
         toggles.update(enable_xray_reality=xray_present, enable_nginx_xhttp=xray_present and retained_xhttp,
                        enable_hysteria=any(row.get("name") == client for row in document.get("hysteria", {}).get("clients", [])),

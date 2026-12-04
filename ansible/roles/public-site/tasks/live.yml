@@ -1,24 +1,16 @@
 ---
-# A bundle may declare one page that the node fills from the bundle's own
-# public sources. The refresh has network access, so it is a second unit: it
-# reads the page shell from the served generation and writes only its own
-# directory, never the publisher's. Each bundle has its own unit instance, so
-# an outage of one bundle's sources does not stop another bundle's page.
-# Nothing is removed here: retire.yml does that after the vhost activation.
 - name: Create the live page state directories
   ansible.builtin.file:
     path: "{{ item }}"
     state: directory
     owner: public-site
     group: www-data
-    # Setgid, so the refreshed page inherits nginx's group.
     mode: "2750"
   loop: >-
     {{ ['/var/lib/public-site-live']
        + (public_site_live.values() | map(attribute='digest') | unique
           | map('regex_replace', '^', '/var/lib/public-site-live/') | list) }}
 
-# Keyed by digest: two bundle directories with one archive are delivered once.
 - name: Deliver each live page declaration
   ansible.builtin.copy:
     src: "{{ item.value }}/live.json"
@@ -33,7 +25,6 @@
     label: "{{ item.key[:12] }}"
   when: _public_site_can_deliver
 
-# One script serves the bundled news page and the bundle pages.
 - name: Install the live page refresh script
   ansible.builtin.copy:
     src: "{{ role_path }}/../nginx-xhttp/files/model-news/refresh_model_news.py"

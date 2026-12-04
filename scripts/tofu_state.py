@@ -43,8 +43,6 @@ def pull(provider: str, environment: str, *, env=None, timeout: float = 120) -> 
     except OSError:
         raise StateError("state-pull-failed") from None
     def kill():
-        # The wrapper's tofu child keeps the pipe open; stop the whole session.
-        # macOS reports EPERM for a group whose members are already zombies.
         with contextlib.suppress(ProcessLookupError, PermissionError):
             os.killpg(process.pid, signal.SIGKILL)
 

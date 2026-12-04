@@ -32,7 +32,6 @@ FETCH_SCRIPT = (
 FETCH_UNIT = (
     REPO_ROOT / "ansible/roles/subscription-host/templates/vpn-sub-mirror-fetch.service.j2"
 )
-# The one place the fetch unit writes and the publisher reads; tests point it at tmp_path.
 FETCHED = "/var/lib/vpn-sub-mirror/incoming"
 MIRROR_UNIT = (
     REPO_ROOT / "ansible/roles/subscription-host/templates/vpn-sub-mirror.service.j2"
@@ -66,7 +65,6 @@ def _render_helper(tmp_path: Path, dest: Path, **mirror: str) -> Path:
             "mirror": {"backend": "rsync", **mirror},
         }
     )
-    # The publisher copies the tree that the fetch unit pulled; tests hand it a tree directly.
     incoming = mirror.get("source", str(tmp_path / "incoming")).rstrip("/")
     helper = tmp_path / "vpn-sub-mirror.py"
     helper.write_text(renderer.render_template(MIRROR_HELPER, variables).replace(FETCHED, incoming))
@@ -92,7 +90,6 @@ def _render_bootstrap(tmp_path: Path, dest: Path) -> dict[str, object]:
         authority.write_text(data)
         authority.chmod(0o600)
     (tmp_path / "revoked").write_text("", encoding="ascii")
-    # Match the role's explicit vpn-bootstrap-owned 0600 publication.
     (tmp_path / "revoked").chmod(0o600)
     bootstrap = tmp_path / "vpn-bootstrap.py"
     bootstrap.write_text(renderer.render_template(BOOTSTRAP_HELPER, variables))
@@ -439,7 +436,6 @@ def test_restic_layout_is_validated_before_generation_publish(
     environment = os.environ | {"PATH": f"{fake_bin}:{os.environ['PATH']}", "EXPECTED_PASSWORD_FILE": str(password)}
     fetched = subprocess.run(["bash", str(fetch)], capture_output=True, text=True, env=environment)
     assert fetched.returncode == 0, fetched.stderr
-    # The delivery user reads the fetched tree through directory permissions, whatever the snapshot modes were.
     assert (incoming / restored).stat().st_mode & 0o777 == 0o644
 
     result = _run(_render_helper(tmp_path, dest, source=str(incoming)))
@@ -494,7 +490,6 @@ def test_fetch_pins_the_worker_host_key_before_any_operator_option(tmp_path: Pat
     assert remote_shell[:5] == ["ssh", "-F", "/dev/null", "-i", "/etc/vpn-subscription/mirror_ssh_key"]
     strict, extra = remote_shell.index("StrictHostKeyChecking=yes"), remote_shell.index("2222")
     pinned = remote_shell.index("UserKnownHostsFile=/etc/vpn-subscription/mirror_known_hosts")
-    # ssh keeps the first value of an option, so the pinned ones precede the operator's.
     assert strict < extra and pinned < extra
     assert {"ForwardAgent=no", "KnownHostsCommand=none", "GlobalKnownHostsFile=/dev/null", "ConnectTimeout=10"} <= set(remote_shell)
     assert "accept-new" not in " ".join(remote_shell)
@@ -539,7 +534,6 @@ def test_concurrent_publishers_are_serialized_and_keep_current_pointer_valid(
     helper = _render_helper(tmp_path, dest, source=str(source) + "/")
     gate = tmp_path / "gate"
     gate.mkdir()
-    # The first publisher holds the lock inside its copy step until the gate is released.
     driver = tmp_path / "gated-publisher.py"
     driver.write_text(
         "import os, runpy, sys, time\n"
@@ -629,7 +623,6 @@ def test_mirror_credentials_belong_to_the_mirror_user_only() -> None:
     for name in ("Drop rsync ssh key", "Drop restic password file", "Pin the build worker host key"):
         task = tasks[name]
         credential = task["ansible.builtin.copy"]
-        # Owner-only and not the delivery service user, which faces the internet.
         assert (credential["owner"], credential["group"], credential["mode"]) == ("vpn-sub-mirror", "vpn-sub-mirror", "0600")
         assert task["no_log"] is True and task["diff"] is False
     fetched = tasks["Ensure the fetched payload directory"]["ansible.builtin.file"]
@@ -646,7 +639,6 @@ def test_fetch_runs_as_the_mirror_user_and_publication_waits_for_it() -> None:
     assert "User=vpn-bootstrap\n" in publish
     assert "Requires=vpn-sub-mirror-fetch.service\n" in publish
     assert "vpn-sub-mirror-fetch.service" in next(line for line in publish.splitlines() if line.startswith("After="))
-    # The publisher holds no credential and starts no network client.
     helper = renderer.render_template(MIRROR_HELPER, variables)
     assert "import subprocess" not in helper and "mirror_ssh_key" not in helper and "PASSWORD" not in helper
 
@@ -678,7 +670,6 @@ def test_fetch_runs_as_the_mirror_user_and_publication_waits_for_it() -> None:
          "restic-empty-repo", "restic-repo-line-break"],
 )
 def test_mirror_inputs_need_a_pinned_host_key_and_plain_options(tmp_path, mirror, admitted) -> None:
-    # Real Ansible evaluates the role's own task, so its typing of the conditions is what is tested.
     play = [{"hosts": "localhost", "connection": "local", "gather_facts": False,
              "vars": {"subscription": {"mirror": mirror}}, "tasks": [_mirror_tasks()["Validate mirror inputs"]]}]
     playbook = tmp_path / "play.json"
@@ -699,7 +690,6 @@ def test_a_tree_replaced_during_the_copy_is_not_published(tmp_path: Path) -> Non
     original = module_shutil.copyfileobj
 
     def replace_then_copy(reader, writer):
-        # What a second fetch does: a new directory takes the place of the one being copied.
         if source.exists() and not (tmp_path / "old").exists():
             source.rename(tmp_path / "old")
             _write_source(source, "second")

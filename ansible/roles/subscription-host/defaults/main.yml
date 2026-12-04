@@ -7,50 +7,18 @@ subscription:
   revoked_tokens: []   # list of sha256 hex hashes; populated from secrets when revocation happens
   # server_name defaults to nginx_xhttp.server_name when not set
 
-  # One-time bootstrap tokens (docs/reference/subscription-plane.md item 1). When
-  # enabled, /bootstrap/<token> is served by a tiny Python service on
-  # 127.0.0.1:8445; nginx proxies and rate-limits. The Python service
-  # atomically reads and deletes the payload file on first successful
-  # GET, so the token is single-use.
   bootstrap_max_lifetime_seconds: 604800
   bootstrap_max_consumed_markers: 10000
   reads_log_max_bytes: 10485760
   reads_log_backup_count: 4
   enable_bootstrap: false
-  # The local Python service handles BOTH /bootstrap/<token> (single-
-  # use) and /sub/<token> (long-lived). Both routes use hashed-on-disk
-  # storage: the operator hands the client a plaintext token, the
-  # service hashes the inbound URL with sha256 and reads from
-  # subscription_dir/<route>/<hash>[.document]. Disk theft alone never yields a
-  # usable subscription URL.
   subscription_dir: /var/lib/vpn-subscription
   bootstrap_listen_addr: "127.0.0.1"
   bootstrap_listen_port: 8445
-  # Server-side audit log for token reads. JSONL, one record per
-  # successful or rejected fetch. Carries only the first 8 chars of
-  # the SHA256 hash (not the plaintext token), a keyed source hash,
-  # route, and bytes served — enough to detect mass-pull patterns
-  # without leaking secrets or client addresses to disk.
   reads_log: /var/log/vpn-subscription/reads.log
-  # Revocation: one sha256 hash per line. Reloaded on every request,
-  # so updates to the file take effect on next read without needing
-  # a service restart.
   revoked_file: /var/lib/vpn-subscription/revoked
-  # Kept for backward-compat with sites that still set
-  # subscription.bootstrap_dir; the service no longer reads from this
-  # path. New deploys should not set it.
   bootstrap_dir: ""
 
-  # Continuous payload mirror (docs/how-to/subscription-host-separation.md
-  # "continuous-issuance" path). When enabled, a systemd oneshot +
-  # timer periodically PULLs the hashed-on-disk payload tree
-  # (sub/<hash>.document plus legacy payload/.meta pairs) from a
-  # build worker, keeping this delivery host fresh without manual scp.
-  # This is an outbound pull only — it opens no new public surface and
-  # preserves the host's loopback-only serving posture.
-  #
-  # All keys default to safe no-ops so existing deploys (where the
-  # mirror block is unset, hence mirror.enabled=false) are unchanged.
   mirror:
     enabled: false
     # "rsync" (rsync-over-ssh) or "restic" (restore from a restic repo).
@@ -62,13 +30,6 @@ subscription:
     # controls rsync directory semantics — keep it.
     source: ""
     rsync_opts: "-az --delete"
-    # Private key used by rsync-over-ssh (rendered from secrets when set).
-    # MUST live OUTSIDE subscription_dir: the rsync `--delete` reconciles the
-    # destination against the source tree (which only carries sub/ and
-    # bootstrap/), so a credential stored under subscription_dir would be
-    # deleted on the first pull. /etc/vpn-subscription is owned by the
-    # vpn-sub-mirror user and is never an rsync/restic target. The delivery
-    # service user cannot read it.
     ssh_key_path: "/etc/vpn-subscription/mirror_ssh_key"
     # The pinned host key line(s) of the build worker, in known_hosts format
     # (rendered from secrets). Required for a remote rsync source: the mirror
@@ -83,10 +44,8 @@ subscription:
     # restic_password_file). Leave empty for the rsync backend.
     restic_repo: ""
     restic_snapshot_path: ""
-    # Also kept outside subscription_dir — see ssh_key_path rationale above.
     restic_password_file: "/etc/vpn-subscription/mirror_restic_password"
 
-# Direct calls enable the role; site dispatch supplies its exact predicate.
 subscription_host_role_enabled: true
 
 # Anonymous client field-report ingest on this vhost (POST

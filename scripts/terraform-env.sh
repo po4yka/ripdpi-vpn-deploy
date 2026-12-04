@@ -1,20 +1,7 @@
 #!/usr/bin/env bash
-# Run Terraform in the state workspace belonging to PROVIDER + ENV.
-#
-# Existing production deployments used Terraform's default workspace before
-# environments became multi-node. Keep ENV=prod mapped to `default` so that
-# adopting this wrapper does not strand the legacy production state. Every
-# other environment maps to a workspace with the same name.
-#
-# Usage:
-#   PROVIDER=upcloud ENV=green ./scripts/terraform-env.sh init
-#   PROVIDER=upcloud ENV=green ./scripts/terraform-env.sh output -raw server_ipv4
 set -euo pipefail
-# State, its backups and saved plans can hold provider-generated credentials.
 umask 077
 
-# Cron supplies encrypted documents only to these two public output reads.
-# The monitor, its probes and its notification clients never inherit state credentials.
 if [[ -n "${MONITOR_STATE_IDENTITY_SOPS_FILE:-}" && "${1:-}" == output ]]; then
   case "$*" in
     "output -raw server_ipv4"|"output -raw service_ipv4"|"output -raw admin_user") ;;
@@ -33,7 +20,6 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 case "$PROVIDER" in
   upcloud|hetzner|vultr|scaleway) ROOT_KIND=providers ;;
-  # An operations root, not a VPN node provider (terraform/ops).
   egress-proxy|porkbun) ROOT_KIND=ops ;;
   *) echo "unsupported PROVIDER: $PROVIDER" >&2; exit 2 ;;
 esac
@@ -76,7 +62,6 @@ tf() {
 if [[ "$1" == "init" ]]; then
   backend_args=("-backend-config=$snapshot")
   if [[ ! -f "${TF_DIR}/ci_backend_override.tf" ]]; then
-    # The S3 backend must lock even if a backend file contains an HCL override.
     backend_args+=("-backend-config=use_lockfile=true")
   fi
   tf "$@" "${backend_args[@]}"
@@ -91,9 +76,6 @@ if ! tf workspace select "$workspace" >/dev/null 2>&1; then
   exit 1
 fi
 
-# destroy.sh and the observability staging cleanup disable prevent_destroy for
-# the whole provider root, so for every environment of that provider. Only the
-# owner's plan and apply may run meanwhile.
 if [[ "${VPN_DESTROY_OVERRIDE_OWNER:-}" != "1" ]]; then
   for override in "${TF_DIR}/_destroy_override.tf" "${TF_DIR}/_observability_cleanup_override.tf"; do
     [[ -e "$override" ]] || continue

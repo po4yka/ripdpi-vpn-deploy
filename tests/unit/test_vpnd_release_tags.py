@@ -14,7 +14,6 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @pytest.fixture(autouse=True)
 def isolated_git_configuration(monkeypatch):
-    # Only synthetic repositories in this module create commits or tags.
     for name in tuple(os.environ):
         if name.startswith("GIT_CONFIG_"):
             monkeypatch.delenv(name)

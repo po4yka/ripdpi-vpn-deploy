@@ -28,7 +28,6 @@
     allow_downgrade: false
   register: _payload_origin_install
 
-# A first dry run only plans the install, so the package directories and units do not exist yet.
 - name: Note whether this run only plans a first install
   ansible.builtin.set_fact:
     _payload_origin_planned_only: "{{ ansible_check_mode and _payload_origin_install is changed }}"
@@ -97,7 +96,6 @@
     path: "{{ payload_origin_certificate }}"
   register: _payload_origin_cert_before
 
-# Without a certificate only the port-80 site exists, so nginx can start and serve the challenge.
 - name: Publish the origin site
   ansible.builtin.template:
     src: payload-origin.conf.j2
@@ -186,7 +184,6 @@
         state: absent
       when: _payload_origin_site.backup_file is defined
   rescue:
-    # A later reload, restart or certbot renewal hook must not load a site that failed nginx -t.
     - name: Restore the last good site
       ansible.builtin.copy:
         src: "{{ _payload_origin_site.backup_file }}"

@@ -71,7 +71,6 @@ def networkd_ra_owner(state, interface, index, route, accept_ra):
                 and row.get('ConfigState') in configured
                 and type(row.get('LifetimeUSec')) is int and 0 < row['LifetimeUSec'] < 2**64
                 and address_matches(row.get('Gateway'), route['gateway'])]
-    # systemd-networkd 257 installs the RA default through a kernel nexthop object.
     nexthops = [row for row in state.get('NextHops', [])
                 if row['ConfigSource'] == 'NDisc'
                 and type(row.get('Family')) is int and row['Family'] == 10

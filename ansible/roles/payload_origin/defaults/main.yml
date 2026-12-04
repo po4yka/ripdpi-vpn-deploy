@@ -1,7 +1,4 @@
 ---
-# Dedicated HTTPS origin for scripts/serve-payload-probe.py. The host holds no fleet secret.
-# Runs from ansible/playbooks/payload-origin.yml, not site.yml; there is no vpn.enable_* toggle.
-
 # Public DNS name of the origin (A/AAAA point at this host). Required; the role refuses an empty value.
 payload_origin_server_name: ""
 

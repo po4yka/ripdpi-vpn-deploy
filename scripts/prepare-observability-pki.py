@@ -130,8 +130,6 @@ def generate(config, directory):
                 }
             },
         },
-        # Preserve the private CA state in the encrypted artifact for revocation.
-        # This authority section must never be deployed onto an enrolled node.
         "authorities": {
             "receiver": receiver,
             "observer": observer,
@@ -159,7 +157,6 @@ def prepare(config_path, output):
             pass
         else:
             raise ValueError("output exists")
-        # Temporary plaintext is private and removed on all normal/error exits.
         with tempfile.TemporaryDirectory(prefix="observability-pki-") as temporary:
             directory = Path(temporary).resolve()
             directory.chmod(0o700)

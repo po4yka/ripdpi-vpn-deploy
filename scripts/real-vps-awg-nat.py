@@ -1794,8 +1794,6 @@ def _recover_state_temporary(path: Path, *, now: int | None) -> dict[str, Any] |
     try:
         return _read_state_manifest(path, now=now)
     except (OSError, ValueError, json.JSONDecodeError):
-        # The fixed private temporary name is owned exclusively under the lane
-        # lock. A truncated pre-rename write is not evidence and is discarded.
         _unlink_state(path)
         return None
 
@@ -1886,9 +1884,6 @@ def record_recurring_state(
                 validate_recurring_pair(prior, recovered, now=now)
                 os.replace(latest_tmp, latest_path)
                 _fsync_directory(state_dir)
-        # Read retained manifests without a freshness cutoff first so a valid
-        # older generation cannot wedge a newly installed source forever.
-        # Unsafe, malformed, non-PASS and future-dated state still fails closed.
         retained_max_age = 2**63 - 1
         pending = (
             _read_state_manifest(
@@ -1991,12 +1986,6 @@ def prepare_retained_state(
                 now=now,
                 max_age_seconds=RECURRING_PAIR_MAX_AGE_SECONDS,
             )
-        # A crash between the fsync of a state temporary and its rename leaves
-        # the temporary beside its anchor. This upgrade pass must recover or
-        # archive the temporary together with that anchor, or the next lane
-        # run raises an ambiguous-recovery error against an anchor that no
-        # longer exists. Current-generation temporaries stay in place: their
-        # anchor is retained and the canonical record path recovers them.
         for name in (".pending-initial.json.tmp", ".latest.json.tmp"):
             path = state_dir / name
             if not _state_entry_exists(path):

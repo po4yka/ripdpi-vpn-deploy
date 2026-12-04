@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# One isolated transport-profile deployment and its explicitly scoped evidence.
-# CI provisions a fresh node per profile; never toggle profiles on an old guest.
-# Required: ENV, PROVIDER, TAILNET_HANDOFFS and canonical deployment proof inputs.
 set -euo pipefail
 PROFILE=""
 SECRETS=""
@@ -25,7 +22,6 @@ esac
 : "${ENV:?ENV required}"
 : "${TAILNET_HANDOFFS:?TAILNET_HANDOFFS required}"
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-# Existing evidence must never masquerade as this run after a failed probe.
 mkdir -p "$(dirname "$OUTPUT_DIR")"
 mkdir "$OUTPUT_DIR"
 HOST_ALIAS="$(PROVIDER="$PROVIDER" ENV="$ENV" "$REPO_ROOT/scripts/terraform-env.sh" output -raw server_hostname)"
@@ -43,7 +39,6 @@ SECRETS_FILE="$SECRETS" ANSIBLE_LIMIT="$HOST_ALIAS" \
 "$REPO_ROOT/scripts/probe-sni-survival.sh" "$EXIT_IP" \
   --secrets "$SECRETS" --vantage "${VANTAGE:-unfiltered}" \
   --out "$OUTPUT_DIR/sni-survival.json"
-# This is a direct runner baseline, not a proxy or transport-path measurement.
 "$REPO_ROOT/scripts/run-rkn-block-checker.sh" "$EXIT_IP" \
   --state-dir "$OUTPUT_DIR/runner-baseline"
 python3 - "$OUTPUT_DIR" "$PROFILE" "$EXIT_IP" <<'PYREPORT'

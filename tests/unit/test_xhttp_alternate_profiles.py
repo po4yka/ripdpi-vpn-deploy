@@ -30,7 +30,6 @@ def inputs(monkeypatch):
     monkeypatch.setattr(client_payload, 'context', lambda _: copy.deepcopy(context))
     monkeypatch.setattr(client_payload, 'command', lambda *a, **k: b'192.0.2.10')
     options = client_payload.options('ripdpi', hosts=['upcloud:fixture'], cohorts=['fullstack'])
-    # Sources are canonicalized by the materializer.
     def emit(*, extended=False):
         return client_payload.materialize('laptop', options, documents={str(Path('fixture').absolute()): document}, source_paths=['fixture'], extended=extended)
     return document, context, options, emit

@@ -126,7 +126,6 @@ def _atomic(parent: int, name: str, raw: bytes, *, replace: bool) -> tuple[int, 
 
 
 def _registry() -> Path:
-    # HOME is trusted controller configuration, not an operator command field.
     return private_registry(Path.home(), "staging-cleanup")
 
 
@@ -414,8 +413,6 @@ def publish(
                 and current["path"] == proposed["path"]
                 and current["manifest"] == manifest
             ):
-                # A retry after the final commit acknowledges the durable
-                # generation only when it names the same prior generation.
                 history = record["history"]
                 prior = history[-1]["path"] if history else None
                 if prior != proposed["previous"]:

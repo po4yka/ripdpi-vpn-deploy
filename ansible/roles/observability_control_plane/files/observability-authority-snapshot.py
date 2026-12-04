@@ -408,7 +408,7 @@ class Snapshot:
             path = self.root / relative
             self.read(
                 relative, allow_missing=row["kind"] == "absent"
-            )  # Refuse foreign/symlink replacement before any overwrite.
+            )
             if row["kind"] == "absent":
                 if os.path.lexists(path):
                     path.unlink()
@@ -450,7 +450,7 @@ def main():
         PROFILE = "deadman"
         CONFIG = "etc/observability-deadman"
         CREDENTIALS = CONFIG + "/credentials/"
-        PIPELINE_STATE = []  # Replay and incident state must never roll backward.
+        PIPELINE_STATE = []
         SERVICES = ["observability-deadman.service", "observability-deadman-tick.timer"]
         LINKS = {CONFIG + "/deadman-current.json"}
         LINK_PATTERN = r"/deadman-[a-f0-9]{64}\.json"

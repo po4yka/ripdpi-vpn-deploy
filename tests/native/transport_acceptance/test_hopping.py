@@ -128,7 +128,6 @@ def test_native_hopping_no_net_admin_outbound_preserved_and_repeated_removal(fam
             for port in range(46000, 46016)
         )
         run("nft", "-f", "-", data=rendered)
-        # Counters observe ingress before the canonical role-owned NAT chain.
         run("nft", "-f", "-", data=rows)
 
         def counters():
@@ -141,7 +140,6 @@ def test_native_hopping_no_net_admin_outbound_preserved_and_repeated_removal(fam
                 if "counter" in part
             ][:16]
 
-        # Client lives across a veth, so requests traverse PREROUTING, never OUTPUT.
         stack.namespace = client_ns
         port = stack.start_client("hysteria")
         stack.namespace = server_ns
@@ -154,7 +152,6 @@ def test_native_hopping_no_net_admin_outbound_preserved_and_repeated_removal(fam
         fixture.command(["systemctl", "restart", stack.units[-1]])
         wait_client(client_ns, port, unit=stack.units[-1], record_property=record_property,
                     family=family, phase="hopping")
-        # The actual daemon must lack CAP_NET_ADMIN, independently of fixture root.
         unit = stack.token + "-hysteria"
         pid = int(
             fixture.command(["systemctl", "show", unit, "-p", "MainPID", "--value"])
@@ -172,7 +169,6 @@ def test_native_hopping_no_net_admin_outbound_preserved_and_repeated_removal(fam
             if sum(count > 0 for count in counters()) >= 2:
                 break
             assert time.monotonic() < deadline, "two-native-hop-destinations-unobserved"
-        # Outbound UDP to a range port must reach the actual foreign destination.
         echo = """import socket,sys
 s=socket.socket(socket.AF_INET6 if ':' in sys.argv[1] else socket.AF_INET,socket.SOCK_DGRAM)
 s.bind((sys.argv[1],46001));s.settimeout(10)
@@ -193,9 +189,6 @@ for _ in range(2):
             "import socket,sys;s=socket.socket(socket.AF_INET6 if ':' in sys.argv[1] else socket.AF_INET,socket.SOCK_DGRAM);s.settimeout(5);s.sendto(b'foreign-destination',(sys.argv[1],46001));assert s.recv(4096)==b'foreign-destination'",
             address,
         )
-        # A second client enters the same canonical PREROUTING chain on an
-        # admitted public interface, but its destination belongs to the echo
-        # namespace beyond the server. Hopping must preserve transit UDP too.
         fixture.command([
             "ip", "netns", "exec", forward_ns, sys.executable, "-c",
             "import socket,sys;s=socket.socket(socket.AF_INET6 if ':' in sys.argv[1] else socket.AF_INET,socket.SOCK_DGRAM);s.settimeout(5);s.sendto(b'forwarded-destination',(sys.argv[1],46001));assert s.recv(4096)==b'forwarded-destination'",
@@ -223,7 +216,6 @@ for _ in range(2):
             stack.run_driver(port)
             stack.namespace = server_ns
     finally:
-        # Unit stop must precede namespace retirement.
         stack.namespace = stack.token
         stack.close()
         if forward_created:

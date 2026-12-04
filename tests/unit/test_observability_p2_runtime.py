@@ -270,7 +270,6 @@ def test_unchanged_collector_generation_preserves_prior_pointer(tmp_path):
             == "Preserve ready control-plane generation before activation"
         )
     )
-    # Alternate filesystem ownership is test isolation only; the role remains root-owned.
     task["ansible.builtin.file"].update(
         owner=str(os.geteuid()), group=str(os.getegid())
     )
@@ -366,8 +365,6 @@ def test_real_policy_daemon_idle_heartbeat_and_enabled_disabled_idempotence(tmp_
     log.parent.mkdir(parents=True, mode=0o755, exist_ok=True)
     log.write_text("")
     values = yaml.safe_load((ROLES / "policy-ratelimit/defaults/main.yml").read_text())
-    # Direct role invocation enables the daemon; no firewall mutation is needed
-    # for this idle-source publication/lifecycle case.
     values.update(
         ansible_python_interpreter=sys.executable,
         vpn={"enable_policy_ratelimit": False},
@@ -412,8 +409,6 @@ def test_real_policy_daemon_idle_heartbeat_and_enabled_disabled_idempotence(tmp_
             ).group(1)
         )
 
-    # The disposable runner may supply a world-writable executable directory.
-    # Establish the fixture's declared root-only ancestry and restore its mode.
     import stat
 
     parent_before = script.parent.lstat()
@@ -439,7 +434,6 @@ def test_real_policy_daemon_idle_heartbeat_and_enabled_disabled_idempotence(tmp_
         try:
             converge(False)
         except AssertionError as error:
-            # Diagnose fixture ownership without exposing runtime input bytes.
             paths = {unit, script, metrics}
             for path in tuple(paths):
                 paths.update(path.parents)

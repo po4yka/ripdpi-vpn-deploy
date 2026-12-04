@@ -269,7 +269,6 @@ def test_git_admission_has_bounded_deadline_and_clean_environment(correction, mo
 def test_runtime_receipt_rebuilds_when_correction_identity_changes(correction):
     cache = ROOT / ".cache/awg-source-candidate"
     cache.mkdir(parents=True, mode=0o700, exist_ok=True)
-    # The real receipt helper refuses writable system temp ancestry.
     with tempfile.TemporaryDirectory(prefix="receipt-regression-", dir=cache) as temporary:
         tmp_path = Path(temporary)
         helper, _source, commit, assets, manifest = correction

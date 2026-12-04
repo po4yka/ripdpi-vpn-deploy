@@ -12,10 +12,6 @@ auth:
     "runtime-acceptance-hysteria": "REPLACE_WITH_DEDICATED_ACCEPTANCE_PASSWORD"
     "watchdog": "REPLACE_WITH_DEDICATED_HYSTERIA_WATCHDOG_PASSWORD"
 
-# Salamander obfuscation: disabled by default. Enable only if vanilla
-# Hysteria is being classified on the target network — turning it on
-# trades a vanilla-H2 fingerprint for a high-entropy UDP fingerprint,
-# which can itself be a signal.
 
 bandwidth:
   up:   "100 mbps"
@@ -33,7 +29,6 @@ quic:
   initConnReceiveWindow:   20971520
   maxConnReceiveWindow:    20971520
 
-# The single outbound preserves recipient TCP/UDP destinations through admission.
 outbounds:
   - name: guarded-direct
     type: socks5

@@ -74,8 +74,6 @@ def test_actual_parser_adoption_retains_usable_prior_on_refusal(tmp_path, runtim
     source.write_bytes(data)
     downloads = tmp_path / "downloads"
     downloads.mkdir(mode=0o700)
-    # Acquisition is a local byte source; checksum, extraction, version/full
-    # parser execution and atomic publication are the unchanged workflow code.
     script = script.replace("/tmp", str(downloads)).replace("/usr/local/bin", str(destination))
     functions = '''sudo() { "$@"; }
 curl() {
@@ -95,8 +93,6 @@ curl() {
     assert installed.read_bytes() == executable
     assert (installed.stat().st_ino != before) is (candidate == "verified")
     assert not list(destination.glob(".sing-box.*"))
-    # A refused candidate must leave the prior complete parser usable, not
-    # merely leave a file with the expected name or version string.
     lab.command([str(installed), "check", "-c", str(lab.private(tmp_path / "prior.json", '{"outbounds":[{"type":"direct"}]}'))])
 
 
@@ -138,7 +134,6 @@ def test_actual_ech_clients_traffic_privacy_trust_and_resources(
         class UDP(socketserver.BaseRequestHandler):
             def handle(self):
                 packet, sock = self.request
-                # Exercise a real DNS question/answer boundary in addition to arbitrary UDP.
                 response = (
                     packet[:2] + b"\x81\x80" + packet[4:]
                     if len(packet) >= 12 and packet[2:4] == b"\x01\x00"
@@ -294,7 +289,6 @@ def test_actual_ech_clients_traffic_privacy_trust_and_resources(
             ), "negotiated-ech-telemetry-required"
             socks_ports.append(local)
 
-        # Simultaneous bounded transfers measure both clients on the identical netem path.
         def measured(local):
             start = time.monotonic()
             transferred = 0
@@ -311,7 +305,7 @@ def test_actual_ech_clients_traffic_privacy_trust_and_resources(
         for local in socks_ports:
             lab.tcp_transfer(
                 local, payload
-            )  # A new native stream after the concurrent transfer.
+            )
         assert receive_errors() == initial_drops, "UDP-receive-drop-regression"
         assert [int(value) for value in socket_ceilings] == [
             baseline["baseline_udp_receive_buffer_max"],
@@ -327,7 +321,6 @@ def test_actual_ech_clients_traffic_privacy_trust_and_resources(
         )
         assert rss < 262144, "runtime-memory-budget-exceeded"
         assert len(list(Path("/proc", str(server.pid), "fd").iterdir())) < 1024
-        # Parse the actual canonical emitter with the supported official recipient.
         source = _secrets_as_json(tmp_path)
         secret = json.loads(source.read_text())
         secret["hysteria"].update(variables["hysteria"])
@@ -347,7 +340,6 @@ def test_actual_ech_clients_traffic_privacy_trust_and_resources(
         outbound.pop("hop_interval", None)
         outbound["tls"]["certificate"] = [cert.read_text()]
         local = lab.free_port()
-        # Keep complete emitted canonical profile for actual parser validation.
         complete = lab.private(tmp_path / "complete.json", json.dumps(full))
         lab.command([str(runtimes["sing_box"]), "check", "-c", str(complete)])
         official_udp = lab.free_port(socketserver.socket.SOCK_DGRAM)
@@ -421,7 +413,6 @@ def test_actual_ech_clients_traffic_privacy_trust_and_resources(
                 "server-no-ech",
             )
         )
-        # Every bad identity, trust, credential and generation fails actual forwarding.
         for label in (
             "wrong-san",
             "untrusted",
@@ -485,7 +476,6 @@ def test_actual_ech_clients_traffic_privacy_trust_and_resources(
             b"ECH KEYS" not in logs
             and authority.read_text().splitlines()[1].encode() not in logs
         )
-        # Metrics are observed results, never a claim of improvement over the other modes.
         print(
             json.dumps(
                 {

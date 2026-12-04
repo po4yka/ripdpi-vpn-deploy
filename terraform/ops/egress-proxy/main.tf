@@ -29,8 +29,6 @@ resource "hcloud_ssh_key" "admin" {
   labels     = local.base_labels
 
   lifecycle {
-    # The provider replaces the key on any text change, and the server needs the
-    # key. Keep the registered text; the type and body are the identity.
     ignore_changes = [public_key]
     postcondition {
       condition     = regex("^[^ ]+ [^ ]+", trimspace(self.public_key)) == local.bootstrap_key
@@ -39,9 +37,6 @@ resource "hcloud_ssh_key" "admin" {
   }
 }
 
-# Provider API allowlists name this address, so it outlives the server: a lost
-# or replaced server reattaches it, and destroying the root needs an explicit
-# override. auto_delete = false keeps it when the server is deleted.
 resource "hcloud_primary_ip" "egress" {
   name        = "${var.server_name}-egress"
   location    = var.location
@@ -54,8 +49,6 @@ resource "hcloud_primary_ip" "egress" {
   }
 }
 
-# Management SSH only. The proxy listens on the Tailnet address, and Tailscale
-# needs no inbound rule, so nothing else is open at the provider edge.
 resource "hcloud_firewall" "egress" {
   name   = "${var.server_name}-egress"
   labels = local.base_labels
@@ -94,11 +87,9 @@ resource "hcloud_server" "egress" {
   public_net {
     ipv4_enabled = true
     ipv4         = hcloud_primary_ip.egress.id
-    # IPv4 only: provider allowlists name one IPv4 address.
     ipv6_enabled = false
   }
 
-  # The server is disposable; replacing it keeps the primary IP.
   lifecycle {
     replace_triggered_by = [
       terraform_data.ssh_port,

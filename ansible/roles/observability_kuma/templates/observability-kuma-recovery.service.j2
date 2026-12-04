@@ -5,7 +5,6 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-# This job reads only its own private backups and isolated restore workspace.
 User=root
 LoadCredential=storage:/etc/observability-kuma/recovery-storage.json
 LoadCredential=age-identity:/etc/observability-kuma/recovery-age-identity

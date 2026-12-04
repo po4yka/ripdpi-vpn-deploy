@@ -262,8 +262,6 @@ class Bundle:
         _directory(self.root)
         with _lock(self.root / 'publisher.lock', True):
             with _lock(self.root / 'bundle.lock', True):
-                # Bootstrap is a stable trust root. Make it durable before enabling
-                # any unit that would rely on it at the next boot.
                 ast.parse(_read(self.root / 'sshd_bundle.py'))
                 _sync_file(self.root / 'sshd_bundle.py')
                 _sync(self.root)
@@ -304,9 +302,6 @@ class Bundle:
                         self._journal(journal)
                     self._switch(generation)
                     self._links()
-            # Recovery services need the shared bundle lease and transaction
-            # lock. The journal blocks new SSH mutations while these locks are
-            # released; publisher.lock still excludes another installation.
             try:
                 self.runtime.activate(directory)
             except Exception:
@@ -325,7 +320,6 @@ class Bundle:
                         (self.root / 'install.json').unlink()
                         _sync(self.root)
                     except OSError:
-                        # An uncertain deletion must not allow a new migration.
                         self._journal(journal)
                         raise BundleError('installation-incomplete') from None
                     return {'status': 'installed', 'generation': generation}
@@ -351,15 +345,12 @@ class Bundle:
                     self._terminal(directory)
             else:
                 self._check_links()
-            # The same process execs Python below, retaining its shared lease.
             os.set_inheritable(fd, True)
             yield directory
 
 
 class Runtime:
     def status(self, directory):
-        # Publisher already holds transaction.lock. Read using the candidate's
-        # actual schema implementation without recursively taking that lock.
         spec = importlib.util.spec_from_file_location('bundle_transaction', directory / 'sshd_transaction.py')
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
@@ -367,11 +358,6 @@ class Runtime:
         return engine._receipt(engine._load())
 
     def activate(self, directory):
-        # The durable journal excludes new mutations and both schemas have
-        # already proved idle/terminal state. Stop our timer before its worker
-        # so an overdue tick cannot race the boot recovery execution.
-        # Starting the timer then starts its required boot oneshot first and
-        # retains both workers' execution state through loaded dependencies.
         commands = [
             ['/usr/bin/systemctl', 'daemon-reload'],
             ['/usr/bin/systemctl', 'stop', 'vpn-sshd-recover.timer'],
@@ -415,13 +401,10 @@ class Runtime:
                     raise BundleError('activation-failed')
             finally:
                 selector.close()
-                # Do not poll/reap the leader before terminating a timed-out
-                # group: descendants may retain pipes after their leader exits.
                 if process.returncode is None:
                     try:
                         os.killpg(process.pid, signal.SIGKILL)
                     except ProcessLookupError:
-                        # The group already exited; wait below still reaps the leader.
                         pass
                     process.wait()
 

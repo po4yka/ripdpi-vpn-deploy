@@ -1,4 +1,3 @@
-{# `_inst` is the shared admitted effective instance, never an independent legacy peer collection. #}
 {%- set _listen_port = _inst.listen_port %}
 {%- set _addr_v4 = _inst.address_v4 %}
 {%- set _addr_v6 = _inst.address_v6 %}
@@ -8,7 +7,6 @@ Address    = {{ _addr_v4 }}, {{ _addr_v6 }}
 ListenPort = {{ _listen_port }}
 MTU = {{ _inst.mtu }}
 
-# AmneziaWG obfuscation parameters (mandatory; not standard WireGuard).
 Jc = {{ _inst.jc }}
 Jmin = {{ _inst.jmin }}
 Jmax = {{ _inst.jmax }}

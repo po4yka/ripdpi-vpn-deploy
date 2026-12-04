@@ -32,17 +32,11 @@ STATUS_LINE = re.compile(
     r"(?: · \*\*Reviewed:\*\* \d{4}-\d{2}-\d{2})?$"
 )
 KEBAB = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
-# How-to pages whose main procedure changes live infrastructure or credentials carry the
-# runbook template from docs/STYLE.md; the other how-to pages are tracked as follow-ups.
 RUNBOOKS = ("deploy", "rollback", "rotate", "restore", "incident", "add-fallback", "split-hop-pilot", "idle-cycle-measurement")
 RUNBOOK_SECTIONS = ("Purpose and scope", "Preconditions", "Authorization", "Verification", "Rollback", "Evidence to record")
 DECISION = re.compile(r"^\d{4}-[a-z0-9]+(?:-[a-z0-9]+)*\.md$")
 LINK = re.compile(r"\]\(([^)\s]+)\)")
-# Lower-case tokens that name a place, a regulator, a carrier or a censorship
-# apparatus. Names and headings describe behaviour instead (docs/STYLE.md).
 FORBIDDEN_LABEL_TOKENS = ("ru-", "-ru", "russia", "tspu", "rkn", "roskomnadzor")
-# Pages kept at the old top-level path because an immutable closed task record or a
-# contract file vendored byte-identical in another repository links to them.
 REDIRECT_STUBS = {"OBSERVABILITY-OPERATIONS.md", "RIPDPI-BUNDLE.md"}
 
 
@@ -50,7 +44,6 @@ SHELL_FENCE = re.compile(r"^\s*```(\S*)\s*$")
 HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*['\"]?(\w+)")
 QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"")
 TRAILING_COMMENT = re.compile(r"\s#\s")
-# zsh gives read -p and read -a other meanings: coprocess input and a missing option.
 BASH_ONLY_READ = re.compile(r"\bread(?:\s+-\w+)*?\s+-\w*[pa]\b")
 
 
@@ -143,8 +136,6 @@ def test_relative_links_resolve_to_tracked_files() -> None:
     assert not broken, "broken relative links:\n" + "\n".join(broken)
 
 
-# Place, regulator and apparatus names are matched as written (code identifiers such as
-# `tspu-canary` are follow-up work); carrier, ISP and access-network forms in any case.
 LABEL_WORDS = re.compile(
     r"\b(RU|TSPU|RKN|Russia|Russian)\b"
     r"|(?i:\b(ISPs?|home-ISP|mobile network|cellular|oblast|telecoms?)\b)"
@@ -155,7 +146,6 @@ def test_file_names_headings_tables_and_diagrams_carry_no_forbidden_labels() -> 
     """Headings, table cells and Mermaid labels are checked on every page; archive bodies keep
     their historical prose, so only their names and headings are checked."""
     offenders = []
-    # STYLE.md names the forms it forbids, so only its file name and headings are checked.
     for page in [*_pages(), DOCS / "README.md", DOCS / "STYLE.md", ROOT / "README.md"]:
         rel = str(page.relative_to(ROOT))
         if any(token in page.name.lower() for token in FORBIDDEN_LABEL_TOKENS):
@@ -169,7 +159,7 @@ def test_file_names_headings_tables_and_diagrams_carry_no_forbidden_labels() -> 
                 in_mermaid = in_fence and line.strip() == "```mermaid"
                 continue
             if in_fence and not in_mermaid:
-                continue  # shell comments in code blocks are not headings
+                continue
             heading = line.startswith("#")
             table_or_diagram = (line.lstrip().startswith("|") or in_mermaid) and not prose_only
             if (heading or table_or_diagram) and LABEL_WORDS.search(line):
@@ -217,7 +207,6 @@ key: value # not shell
 
 
 def test_shell_blocks_can_be_pasted_into_zsh() -> None:
-    # plans/ keeps finished implementation plans; their blocks show file content.
     pages = [rel for rel in _tracked() if rel.endswith(".md") and not rel.startswith("plans/")]
     bad = [f"{rel}:{entry}" for rel in sorted(pages) for entry in _zsh_breakers((ROOT / rel).read_text())]
     assert not bad, "move the comment to its own line or avoid the Bash-only read option:\n" + "\n".join(bad)

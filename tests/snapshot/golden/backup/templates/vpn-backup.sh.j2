@@ -1,13 +1,9 @@
 #!/usr/bin/env bash
-# Managed by Ansible role `backup`. Runs once daily via vpn-backup.timer.
 set -euo pipefail
 
 REPO="/var/backups/vpn-restic"
 export RESTIC_PASSWORD_FILE=/etc/restic/password
 
-# This producer-owned marker is deliberately independent of the timer and
-# systemd result.  It records only durable stage outcomes, never restic output
-# or snapshot identities; the observability adapter is its consumer.
 : "${STATE_DIRECTORY:?systemd must provide STATE_DIRECTORY}"
 status_marker="${STATE_DIRECTORY}/backup-stage-status.json"
 local_result="pending"
@@ -116,8 +112,6 @@ finally:
 PY
 }
 
-# Status publication must not change the backup command's own success/failure
-# contract.  An unavailable marker remains observable as missing evidence.
 publish_outcome() {
   publish_status || printf '%s\n' 'backup status publication failed' >&2
 }
@@ -157,8 +151,6 @@ INCLUDES=(
   /etc/vpn-watchdog-reality.json
 )
 
-# restic preserves links. Retain every link component and the final file,
-# using resolved parent paths so a symlink is never also archived as a directory.
 append_tls_input() {
   local input="$1" target complete=false
   while IFS= read -r -d '' target; do
@@ -214,8 +206,6 @@ PY
 
 
 
-# restic may tolerate a partially unreadable tree. Required selected inputs
-# must exist before snapshot/retention/integrity can publish success.
 for input in "${INCLUDES[@]}"; do
   if [[ ! -e "$input" ]]; then
     printf '%s\n' 'backup: required enabled input is absent' >&2
@@ -258,9 +248,6 @@ local_succeeded_at="$(timestamp)"
 active_stage=""
 publish_outcome
 
-# Fail the backup run if repository integrity is damaged or the snapshot just
-# written is not listed after retention. Missed runs are visible in the stage
-# marker times, not here: this check always follows a new snapshot.
 integrity_attempted_at="$(timestamp)"
 active_stage="integrity"
 publish_outcome

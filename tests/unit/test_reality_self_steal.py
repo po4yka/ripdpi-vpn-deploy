@@ -47,7 +47,6 @@ def test_self_steal_tls_site_is_loopback_only() -> None:
 
     assert "listen 127.0.0.1:8443 ssl http2;" in rendered
     assert "server_name edge.example.test;" in rendered
-    # An ordinary site accepts TLS 1.2 and the common groups; REALITY needs TLS 1.3 and X25519.
     assert "ssl_protocols TLSv1.2 TLSv1.3;" in rendered
     assert "ssl_ecdh_curve X25519:prime256v1:secp384r1;" in rendered
     assert re.search(r"ssl_ciphers ECDHE-[A-Z0-9:-]+;", rendered)
@@ -596,7 +595,6 @@ def test_operator_tree_publishes_no_dot_path_except_well_known(tmp_path: Path) -
         (site / directory).mkdir(parents=True)
     for name in ("index.html", "404.html", ".git/config", ".well-known/security.txt", ".htpasswd"):
         (site / name).write_text(name)
-    # Unpublished paths are outside the content and file-type checks.
     (site / ".git" / "packed").write_bytes((ANSIBLE / "roles" / "nginx-xhttp" / "files" / "public-site" / "404.html").read_bytes())
     (site / ".git" / "link").symlink_to("config")
     result, staged = _stage_self_steal_site(tmp_path, {"env": "prod", "reality_self_steal_public_site_dir": str(site.parent)})

@@ -49,7 +49,6 @@ def test_failed_recovery_survives_fresh_pulses_restart_and_matching_ack(tmp_path
     assert deadman._reserve_delivery(path, CONFIG, NOW + 59)[1] is None
     _, retry = deadman._reserve_delivery(path, CONFIG, NOW + 60)
     assert retry == ("recovery", first + 1)
-    # An old completion must never acknowledge the new reservation.
     deadman._complete_delivery(path, "recovery", first, True, NOW + 60)
     assert deadman._recovery_intent(path)["phase"] == "queued"
     deadman._complete_delivery(path, *retry, True, NOW + 60)
@@ -93,7 +92,6 @@ def test_inflight_recovery_lease_expires_and_new_incident_remains_authoritative(
     _, original = deadman._reserve_delivery(path, CONFIG, NOW)
     _, retry = deadman._reserve_delivery(path, CONFIG, NOW + 60)
     assert retry[0] == "recovery" and retry[1] > original[1]
-    # Fresh incidents take precedence, without discarding outstanding recovery.
     _, firing = deadman._reserve_delivery(path, CONFIG, NOW + 400)
     assert firing[0] == "firing"
     assert deadman._recovery_intent(path)["phase"] == "queued"
@@ -106,7 +104,6 @@ def test_new_health_transition_fences_old_inflight_recovery_ack(tmp_path):
     config = dict(CONFIG, missed_pulse_limit=1)
     health, _ = deadman._reserve_delivery(path, config, NOW + 5)
     assert health["incident"] is False
-    # Model a new incident without waiting for a still-running old callback.
     health["last_pulse"] = NOW - 60
     deadman._save_state(path, health)
     health, _ = deadman._reserve_delivery(path, config, NOW + 6)
@@ -169,7 +166,6 @@ def test_actual_local_http_failed_recovery_then_restarted_receiver_retries(
         success = deadman._telegram(config, b"synthetic-secondary-token", "recovery")
         assert success is False
         deadman._complete_delivery(path, *reservation, success, NOW)
-        # Reimport actual source to discard all process-local receiver state.
         fresh = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(fresh)
         monkeypatch.setattr(fresh.request, "urlopen", local_api)

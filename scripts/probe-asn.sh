@@ -1,22 +1,9 @@
 #!/usr/bin/env bash
-# Resolve an IP or hostname through Team Cymru's DNS interface over HTTPS and print
-# a single tab-separated line: IP<TAB>ASN<TAB>PREFIX<TAB>COUNTRY<TAB>ORG.
-# Empty fields stay empty; the row always has five columns. Exit 1 if the
-# encrypted lookup did not run or returned an unexpected record.
-#
-# Usage:
-#   scripts/probe-asn.sh mirror.example.com
-#   scripts/probe-asn.sh 1.2.3.4
-#
-# Used by validate-reality-target.sh and scan-reality-targets.sh as their
-# common ASN lookup primitive. Run standalone via `make probe-asn HOST=…`.
 set -euo pipefail
 
 target="${1:-}"
 [[ -n "$target" ]] || { echo "usage: $0 <ip|hostname>" >&2; exit 2; }
 
-# Portable first-IPv4 resolver. `getent` is Linux-only (macOS operator boxes
-# lack it), so fall back through dig / host / python3 — whichever is present.
 resolve_ipv4() {
   local h="$1" out=""
   if command -v getent >/dev/null 2>&1; then
@@ -49,8 +36,6 @@ elif ! [[ "$target" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   fi
 fi
 
-# Team Cymru's DNS interface, queried over HTTPS: the address never crosses the
-# network in cleartext, and a failed lookup has no cleartext fallback.
 lookup() { python3 "$(dirname "$0")/doh-lookup.py" TXT "$1"; }
 field() { printf '%s' "$1" | awk -F'|' -v n="$2" '{gsub(/^ +| +$/,"",$n); print $n}'; }
 
@@ -63,10 +48,6 @@ print(address.reverse_pointer.rsplit(".", 2)[0] + zone + ".asn.cymru.com")
 PY
 )"
 
-# Origin records: "ASN | PREFIX | COUNTRY | REGISTRY | DATE", one for each
-# announced prefix that covers the address, in no fixed order. Take the most
-# specific prefix and the lowest origin, so that repeated runs agree. Any other
-# shape (no data, truncated line, format change) is a lookup failure.
 if ! origins="$(lookup "$origin_name")" || ! line="$(printf '%s\n' "$origins" | python3 -c '
 import ipaddress, sys
 
@@ -84,7 +65,6 @@ asn="$(field "$line" 1)"
 prefix="$(field "$line" 2)"
 country="$(field "$line" 3)"
 
-# AS record: "ASN | COUNTRY | REGISTRY | DATE | ORG".
 if ! as_line="$(lookup "AS${asn}.asn.cymru.com" | head -1)" \
    || [[ "$(printf '%s' "$as_line" | awk -F'|' '{print NF}')" -ne 5 || "$(field "$as_line" 1)" != "$asn" ]]; then
   echo "Team Cymru lookup failed for AS${asn}" >&2

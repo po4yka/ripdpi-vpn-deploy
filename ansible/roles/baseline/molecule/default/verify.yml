@@ -92,7 +92,6 @@
         that:
           - (baseline_keys_revoked.content | b64decode).splitlines() == [fixture_operator_key]
 
-    # Rotation: attach two service generations, retire the older one, then all.
     - name: Converge with two attached service addresses
       ansible.builtin.include_role:
         name: baseline
@@ -208,8 +207,6 @@
       changed_when: false
       failed_when: ts.stdout != "enabled"
 
-    # The role still installs and starts OpenSSH. Policy publication is a
-    # separate controller-owned transaction after full stack convergence.
     - name: sshd.service is active
       ansible.builtin.command:
         cmd: systemctl is-active ssh.service

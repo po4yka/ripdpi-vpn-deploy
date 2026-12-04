@@ -1,8 +1,4 @@
 ---
-# Local-first restic repository, with optional remote sync via rclone.
-# Remote sync is gated by `backup.remote.enabled`; when off, this role
-# only writes a local repository under `restic_repo_dir`.
-
 - name: Install restic
   ansible.builtin.apt:
     name:
@@ -78,9 +74,6 @@
     - Restart backup restore drill timer
 
 - name: Install backup systemd service unit
-  # Template carries the root-oneshot hardening floor (NoNewPrivileges,
-  # ProtectSystem=strict, PrivateTmp and peers) with writes confined to
-  # the restic repo and the unit's own state directory.
   ansible.builtin.template:
     src: vpn-backup.service.j2
     dest: /etc/systemd/system/vpn-backup.service

@@ -96,7 +96,6 @@ def cleanup_process(process):
     try:
         os.killpg(process.pid, signal.SIGKILL)
     except ProcessLookupError:
-        # An already-exited process group needs no signal; still reap the child.
         pass
     process.wait(timeout=5)
     try:
@@ -218,8 +217,6 @@ def hysteria_client(document, port, ca, client_name, *, tls_server_name=None):
         sni = certificate_name(document['tls']['cert'])
     else:
         sni = urlsplit(document['masquerade']['proxy']['url']).hostname
-    # ACME startup can outlast the client's first dial. Keep SOCKS alive while
-    # request() checks real TLS, authentication and traffic under one deadline.
     client = {'server': host + ':' + server_port, 'auth': name + ':' + password, 'lazy': True,
               'tls': {'sni': sni, 'insecure': False},
               'socks5': {'listen': '127.0.0.1:' + str(port)}}
@@ -227,8 +224,6 @@ def hysteria_client(document, port, ca, client_name, *, tls_server_name=None):
         client['tls']['ca'] = str(ca)
     if 'ech' in document:
         import importlib.util
-        # Ansible can execute this source inline without the installed library
-        # on sys.path. Select its prepared companion, not an ambient module.
         shared = Path(__file__).with_name('transport_semantics.py')
         if not shared.is_file():
             shared = Path(__file__).resolve().parents[4] / 'scripts/transport_semantics.py'

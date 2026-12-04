@@ -392,7 +392,6 @@ if goal=='deploy':
         provider = 'upcloud' if index == 1 else 'vultr'
         inventory += f'{name} ansible_host=192.0.2.{index} ansible_port=22 ansible_user=admin ansible_ssh_private_key_file={key} env=prod provider={provider}\n'
     write(root / 'ansible/inventory/generated.ini', inventory)
-    # This inventory is an admitted private input, not source in the synthetic controller.
     write(root / '.gitignore', 'secrets/\n__pycache__/\nansible/inventory/generated.ini\n')
     for name in ('sops', 'extra', 'pins', 'contexts'):
         write(kit / name, '{}')
@@ -582,7 +581,6 @@ def test_resume_after_completed_deploy_reruns_acceptance_only_when_live_source_m
     plan_source = json.loads((kit / 'plan.json').read_text())['source']
     assert journal['observed']['converged'] == {'host': 'node-b', 'source': plan_source}
     if live == 'plan-source':
-        # One preview dry-run plus one start dry-run; resume goes straight to acceptance.
         assert resumed['status'] == 'complete'
         assert calls.count('node-b:dry-run') == 2 and calls.count('node-b:deploy') == 1
         assert calls.count('node-b:decrypt') == 3 and calls.count('node-b:verify') == 2
@@ -590,7 +588,6 @@ def test_resume_after_completed_deploy_reruns_acceptance_only_when_live_source_m
         assert calls[last_decrypt + 1:last_decrypt + 4] == ['node-b:verify', 'node-b:security-verify',
                                                             'node-b:smoke-test']
     else:
-        # No live proof: the node converges again, and the protocol gate still refuses the wrong source.
         assert resumed['status'] == 'failed'
         assert calls.count('node-b:dry-run') == 3 and calls.count('node-b:deploy') == 2
     assert not list((kit / 'runtime').iterdir())
@@ -602,13 +599,11 @@ def test_failed_redeploy_clears_convergence_so_a_later_resume_deploys_again(main
     write(kit / 'fail', 'node-b:verify')
     assert command('start', '--approval', approval).returncode == 0
     finish()
-    # The probe sees another source, so resume converges again, and that deploy fails.
     write(kit / 'wrong-source', 'wrong-source')
     write(kit / 'fail', 'node-b:deploy')
     assert command('resume', '--approval', approval).returncode == 0
     second = finish()
     cleared = json.loads((state / 'journal.json').read_text())['observed']['converged']
-    # The live manifest still reports the plan source from the first deploy.
     (kit / 'wrong-source').unlink()
     (kit / 'fail').unlink()
     assert command('resume', '--approval', approval).returncode == 0
@@ -1030,13 +1025,11 @@ def test_catalog_reconciles_only_accepted_core_and_resumes_publication(maintenan
     catalog = {'unrelated': 'preserve', 'current_actual_configuration': {
         'node-a': {'core_source_revision': 'a' * 40, 'monitoring_source_revision': 'b' * 40}}}
     write(kit / 'catalog.json', json.dumps(catalog))
-    # A core change after preparation refuses before any host mutation.
     assert command('start', '--approval', approval).returncode == 1
     assert finish()['status'] == 'previewed'
     assert not (kit / 'calls').read_text().count(':deploy')
     catalog['current_actual_configuration']['node-a'].pop('core_source_revision')
     write(kit / 'catalog.json', json.dumps(catalog))
-    # A competing writer during deploy is found at publication, after acceptance.
     write(kit / 'catalog-race', '')
     assert command('start', '--approval', approval).returncode == 0
     interrupted = finish()
@@ -1053,7 +1046,6 @@ def test_catalog_reconciles_only_accepted_core_and_resumes_publication(maintenan
     assert record['core_source_revision'] == expected['revision']
     assert record['core_deployable_digest'] == expected['deployable_digest']
     assert record['monitoring_source_revision'] == 'b' * 40
-    # The referenced evidence is inside the kit selection that offsite backups seal.
     assert record['current_operation_receipt'].startswith('receipts/maintenance/test-maintenance-')
     receipt = kit / record['current_operation_receipt']
     assert hashlib.sha256(receipt.read_bytes()).hexdigest() == record['current_operation_receipt_sha256']
@@ -1171,10 +1163,7 @@ def test_scheduled_backup_requires_real_canonical_receipt(authority, monkeypatch
             'inputs': {str(path): {'sha256': private.digest_file(path)} for path in (config, profile, identity)},
             'jobs': {'backup': {'timeout_seconds': 60}}, 'backup_code': scheduler.backup_code()}
     if outcome in {'expiry', 'expired'}:
-        # The expiry window must let a loaded runner start the child and log its marker first.
         plan['expires_at'] = (datetime.now(timezone.utc) + timedelta(seconds=3 if outcome == 'expiry' else -1)).isoformat()
-    # Only the external routine-backup/storage boundary is replaced. Execute a real child,
-    # real encryption and the scheduler's receipt validation and status writes.
     original = scheduler.encrypted_command
     def boundary(command, destination, recipient, **kwargs):
         output = next(value.removeprefix('--output=') for value in command if value.startswith('--output='))
@@ -1203,7 +1192,6 @@ def test_scheduled_backup_requires_real_canonical_receipt(authority, monkeypatch
     status = json.loads((state / 'backup.json').read_bytes())
     assert bool(status['last_success_at']) == (outcome == 'verified')
     if outcome == 'expired':
-        # An expired grant refuses before private inputs are copied or a command starts.
         assert 'run_directory' not in status and not list(state.glob('backup-*'))
         return
     runtime = Path(status['run_directory'])
@@ -1218,11 +1206,9 @@ def test_scheduled_backup_requires_real_canonical_receipt(authority, monkeypatch
 def test_actual_ansible_check_counts_refuse_configuration_drift(authority, changed):
     directory, _, _ = authority
     controller = load('deploy-controller')
-    # An already enabled controller callback keeps running beside the statistics callback.
     environment = controller.callback_environment(ROOT, directory, private.command_environment(
         {'ANSIBLE_CALLBACKS_ENABLED': 'ansible.builtin.junit', 'JUNIT_OUTPUT_DIR': str(directory / 'junit')}),
         statistics=True)
-    # Real check-mode execution, including a change that leaves the live file untouched.
     target = write(directory / 'managed.txt', 'old')
     play = write(directory / 'check.yml', yaml.safe_dump([{'hosts': 'localhost', 'gather_facts': False,
         'tasks': [{'ansible.builtin.copy': {'dest': str(target), 'content': 'new' if changed else 'old'}}]}]))
@@ -1281,8 +1267,6 @@ def test_scheduler_prepare_and_real_drift_child(maintenance):
     assert status['jobs']['drift']['phase'] == 'failed'
     assert status['jobs']['drift']['last_success_at']
     assert not any(':deploy' in line for line in (kit / 'calls').read_text().splitlines())
-    # A stage that outlives the drift budget is cancelled in its own session and the
-    # node plaintext is cleaned before the child exits, not left for the next run.
     (kit / 'fail').unlink()
     write(kit / 'hang', 'dry-run')
     plan['jobs']['drift']['timeout_seconds'] = 3
@@ -1305,7 +1289,6 @@ def test_scheduler_prepare_and_real_drift_child(maintenance):
         time.sleep(.05)
     else:
         raise AssertionError('timed-out stage outlived the drift child')
-    # Backups bind the code they execute, not the controller revision or fleet inputs.
     backup_check = ('import json,sys; sys.path.insert(0, "scripts"); from recovery_io import module; '
                     'module("operator-schedule").recheck_backup(json.load(open(sys.argv[1])))')
     def recheck_backup():

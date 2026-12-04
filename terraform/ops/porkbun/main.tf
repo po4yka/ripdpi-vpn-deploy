@@ -1,5 +1,3 @@
-# DNS records of the managed Porkbun domains. Registration, transfers,
-# nameservers and DNSSEC stay out of this root.
 resource "porkbun_dns_record" "this" {
   for_each = var.records
 

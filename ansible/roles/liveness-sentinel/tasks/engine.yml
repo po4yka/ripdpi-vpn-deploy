@@ -1,7 +1,4 @@
 ---
-# Install one pinned engine (_liveness_engine = {key: name, value: pin}) into the role prefix.
-# Order: verify the archive digest in private staging, verify the staged binary's version,
-# then rename into place. A failure before the copy leaves the previous binary untouched.
 - name: Resolve engine paths and pins
   ansible.builtin.set_fact:
     _le_name: "{{ _liveness_engine.key }}"
@@ -64,7 +61,6 @@
       until: _le_download is succeeded
       changed_when: false
 
-    # Verified after the retried transport step so a deterministic digest mismatch fails at once, not after five retries.
     - name: Hash the downloaded archive
       ansible.builtin.stat:
         path: "{{ _le_staging.path }}/{{ _le_archive.name }}"

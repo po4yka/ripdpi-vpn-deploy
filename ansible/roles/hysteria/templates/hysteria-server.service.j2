@@ -11,13 +11,11 @@ Type=exec
 User=hysteria
 Group=hysteria
 {% if hysteria_masquerade_dir %}
-# The published site tree is group www-data, mode 0640/2750.
 SupplementaryGroups=www-data
 {% endif %}
 CapabilityBoundingSet=CAP_NET_BIND_SERVICE
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 NoNewPrivileges=true
-# Connection records (client address, user name) stay out of journald.
 Environment=HYSTERIA_LOG_LEVEL=warn
 
 {% if hysteria.ech is defined %}
@@ -42,11 +40,9 @@ RestrictNamespaces=yes
 LockPersonality=yes
 RestrictRealtime=yes
 RestrictSUIDSGID=yes
-# Same socket families as xray.service: no packet, raw or exotic sockets.
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 MemoryDenyWriteExecute=yes
 SystemCallArchitectures=native
-# Same filter profile hysteria-realm's sing-box processes run with in production.
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources
 ReadWritePaths={{ hysteria_log_dir }}{% if hysteria.acme is defined %} /var/lib/hysteria/acme{% endif %}

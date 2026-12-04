@@ -53,8 +53,6 @@ def provision(manifest, runtime, journal, approval):
             runtime.import_server(orphan)
             state = runtime.state()
         matching_server(manifest, state, runtime.observe())
-        # A lost apply may have left firewall/outputs unfinished. Re-plan against
-        # imported/current state; only an admitted empty plan proves convergence.
         if (retained.get('state_sha256') != digest(state)
                 or retained['inputs'] != inputs):
             retained = runtime.plan(state)
@@ -90,8 +88,6 @@ def recover(manifest, runtime, journal, approval=None):
     if runtime.pin_binding(server, host) != pins:
         raise RecoveryError('recovery-pin-changed')
     contexts = runtime.management(host)
-    # Reconcile the encrypted migration journal through its canonical prepare.
-    # Retain its original digest: a retry never grants a fresh migration approval.
     migration_approval = journal.state['observed'].get('migration_approval')
     if migration_approval is None:
         review = runtime.migration('plan')
@@ -103,8 +99,6 @@ def recover(manifest, runtime, journal, approval=None):
         runtime.converge(contexts, journal, approval)
         runtime.migration('publish')
     result = runtime.migration('ready')
-    # Acceptance cannot hide a provider replacement or source change while long
-    # guest and per-device gates were running.
     runtime.source()
     matching_server(manifest, runtime.state(), runtime.observe(), server)
     if runtime.pin_binding(server, host) != pins:
@@ -141,7 +135,6 @@ def main():
         print(json.dumps({'status': 'refused', 'reason': str(error), 'resume': 'retain-journal'}, sort_keys=True))
         return 2
     except (Exception, KeyboardInterrupt):  # noqa: BLE001 - private diagnostic boundary
-        # Private child/API exceptions can contain credentials, payloads or paths.
         print('recovery refused or interrupted; retain journal and resume after inspection', file=sys.stderr)
         return 2
 

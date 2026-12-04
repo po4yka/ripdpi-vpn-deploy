@@ -23,7 +23,7 @@ def hysteria_config(*, acme=False, stated=None, **overrides):
     values = merge_render_vars()
     values.update(overrides)
     values["hysteria"] = {**values["hysteria"], "clients": [{"name": "device", "password": "fixture-password"}]}
-    values["hysteria"].pop("resource_profile", None)  # the example secrets document states one
+    values["hysteria"].pop("resource_profile", None)
     if stated:
         values["hysteria"]["resource_profile"] = stated
     if acme:

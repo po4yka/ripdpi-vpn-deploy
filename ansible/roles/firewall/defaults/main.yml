@@ -16,10 +16,6 @@ firewall_tailnet_ssh_relay: {}
 # Never public: no rule outside the Tailnet interface is added.
 firewall_tailnet_extra_tcp_ports: []
 
-# Admit SSH on tailscale0 from the whole Tailnet ranges, not only the reviewed
-# source sets, so ephemeral CI runners (tag:ci-deploy) can reach the node.
-# The Tailnet policy then decides which tags reach the SSH port. Needs
-# vpn.enable_tailnet_management; never adds a public rule.
 firewall_tailnet_ssh_admit_range: false
 
 # Exact AmneziaWG IPv6 uplink when the provider attaches IPv6 to a separate
@@ -34,8 +30,6 @@ firewall_dhcpv4_uplink_interface: ""
 # Exact canonical IPv6 server addresses for legacy unicast; no prefixes.
 firewall_dhcpv6_server_addresses: []
 
-# Split-hop family scope on Node A: AWG forwards through the tunnel and the
-# shared guard covers the recipient users below (equal to transport-egress users).
 split_hop_ingress_family_users:
   - transport-normalizer
   - transport-gateway
@@ -44,8 +38,6 @@ firewall_split_hop_family_uids: []
 # Provider-owned inventory constraint; empty preserves ordinary NAT selection.
 terraform_nat_source_port_range: ""
 
-# Forwarded AWG recipient destinations dropped before the uplink accept.
-# Keep equal to scripts/transport_destination_policy.py (unit-tested).
 firewall_awg_destination_deny_v4:
   - 0.0.0.0/8
   - 10.0.0.0/8

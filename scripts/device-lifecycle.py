@@ -32,7 +32,6 @@ def main():
         print(json.dumps(result, sort_keys=True))
         return 0
     except (Exception, KeyboardInterrupt):  # noqa: BLE001 - private exception boundary
-        # Private subprocess errors may contain credentials or full profiles.
         print('device-lifecycle: refused or interrupted; inspect private intent and resume the same manifest', file=sys.stderr)
         return 2
 

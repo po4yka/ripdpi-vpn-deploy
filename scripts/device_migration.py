@@ -126,8 +126,6 @@ class Migration:
         source, target = self.read()
         if any(v.get('phase') != 'rolled-back' for v in source.get('device_migrations', {}).values()):
             raise MigrationRefused('migration-already-prepared-use-status-or-resume')
-        # Green has not been converged yet. Only source publication authority
-        # exists at preparation; target CAS admission happens after its gates.
         snapshots = self.snapshots(source_only=True)
         source_rows = snapshots[self.publishers[0]]['rows']
         active = {key: row for key, row in source_rows.items() if not row['revoked'] and not row['expired']}
@@ -162,7 +160,6 @@ class Migration:
                 if path not in (self.source_path, self.target_path):
                     additional_sources[path] = fingerprint(self.io.read(path))
         endpoints[self.plan['target']['host']] = self.io.endpoint(self.plan['target']['host'])
-        # Do not hide an unregistered profile still pointing at the retiring node.
         old_ip = self.io.endpoint(self.plan['source']['host'])
         for row in active.values():
             grant, payload = envelope(un64(row['document_b64']))
@@ -185,7 +182,6 @@ class Migration:
             if current != expected:
                 raise MigrationRefused('migration-source-changed')
             current.setdefault('device_migrations', {})[self.plan['id']] = copy.deepcopy(journal)
-            # SOPS per-field overhead is large; bound before cross-document mutation.
             if len(encoded(current)) > MAX_BYTES // 4:
                 raise MigrationRefused('migration-journal-capacity-exceeded')
             return current, None
@@ -318,7 +314,6 @@ class Migration:
 
     def reconcile(self, journal, *, rollback=False, exact=False):
         snapshots = self.snapshots()
-        # Refuse newly issued affected grants instead of quietly missing URLs.
         for alias in self.publishers:
             for token, row in snapshots[alias]['rows'].items():
                 if not row['expired'] and not row['revoked'] and token not in journal['grants']:
@@ -400,7 +395,6 @@ class Migration:
             self.save(source, journal)
         self.reconcile(journal)
         self.reconcile(journal, exact=True)
-        # The encrypted intent fences both halves across a crash between commits.
         desired_target = copy.deepcopy(target)
         desired_target['client_registry'].update(copy.deepcopy(journal['target_delivery']))
         if journal['target_identity'] is not None:
@@ -502,8 +496,6 @@ class Migration:
             self.save(source, journal)
             return self.status(None, journal)
         desired_target = copy.deepcopy(journal['target_candidate'])
-        # Retain the committed target delivery authority key, which is unrelated
-        # to peer removal and may already have been consumed by other tooling.
         if 'client_delivery_identity' in target:
             desired_target['client_delivery_identity'] = target['client_delivery_identity']
         desired_source = copy.deepcopy(source)

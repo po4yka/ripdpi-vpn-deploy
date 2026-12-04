@@ -11,7 +11,6 @@
   delegate_to: localhost
   become: false
   when: reality_self_steal_public_site_dir | length > 0
-# The tree is often a checkout: `.git` and other dot paths are never published.
 - name: Resolve the published self-steal site layout
   ansible.builtin.set_fact:
     _self_steal_operator_files: >-

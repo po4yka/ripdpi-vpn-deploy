@@ -116,7 +116,6 @@ def test_unexpected_errors_never_report_success(monkeypatch, failure):
 
 @pytest.mark.parametrize("tailnet_enabled", [True, False])
 def test_jail_never_bans_loopback_or_approved_tailnet_controllers(tailnet_enabled):
-    # nftables drops a banned source before its Tailnet SSH accept, so a ban locks the controller out.
     from scripts.template_render import merge_render_vars, render_template
 
     variables = merge_render_vars()

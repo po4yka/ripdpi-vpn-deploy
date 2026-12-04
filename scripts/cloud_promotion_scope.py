@@ -15,8 +15,6 @@ import tofu_state
 PROVIDERS = {'upcloud': ('upcloud_server', 'hostname'),
              'scaleway': ('scaleway_instance_server', 'name'),
              'vultr': ('vultr_instance', 'label')}
-# Tailscale node address ranges. 100.64.0.0/10 is shared CGNAT space too; the pinned
-# host-key check, not the range, proves which server answers.
 TAILNET_NETWORKS = (ipaddress.ip_network('100.64.0.0/10'), ipaddress.ip_network('fd7a:115c:a1e0::/48'))
 ROW_FIELDS = {'provider', 'environment', 'inventory_alias', 'server_id', 'state_sha256'}
 FIELDS = {'schema_version', 'source_revision', 'target', 'sentinel', 'state_directory',
@@ -99,7 +97,6 @@ def _sentinel(value, manifest, server, environment):
 
     address = server['public_ipv4'][0]
     transport = sentinel.get('ssh_transport_host')
-    # Management SSH may use the sentinel's Tailnet address. The probe vantage stays external.
     pin_name = address if transport == address else manifest['sentinel']['inventory_alias']
     if transport != address:
         try:
@@ -114,7 +111,6 @@ def _sentinel(value, manifest, server, environment):
     key = Path(manifest['sentinel_identity'])
     host = {'name': manifest['sentinel']['inventory_alias'], 'alias': pin_name, 'transport': transport,
             'address': transport, 'port': port, 'user': server['admin_user'], 'key': str(key)}
-    # Apply the same strict source boundary as ordinary fleet inspection.
     try:
         strict = ssh_command(host, pins)
     except InspectionError:
@@ -141,7 +137,6 @@ def _sentinel(value, manifest, server, environment):
     keys = keys_for(alias)
     if len(keys) != 1 or next(iter(keys))[0] != 'ssh-ed25519':
         raise ValueError
-    # A Tailnet route proves the managed server only through the key pinned for its state address.
     if pin_name != address and keys_for(pinned(address)) != keys:
         raise ValueError
     fingerprint = hashlib.sha256(base64.b64decode(next(iter(keys))[1], validate=True)).hexdigest()

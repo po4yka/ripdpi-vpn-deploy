@@ -51,9 +51,6 @@ def validate(value, minimum_lifetime=0):
         with os.fdopen(os.dup(descriptor), "wb") as output:
             output.write(value["certificate"].encode())
         os.lseek(descriptor, 0, os.SEEK_SET)
-        # Trust the explicitly supplied leaf for the identity/date/EKU check;
-        # external certificate issuance remains operator-owned. Unlike x509
-        # -checkhost (which returns zero on mismatch), verify rejects mismatch.
         path = "/proc/self/fd/" + str(descriptor)
         invoke(
             "verify",

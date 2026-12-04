@@ -23,7 +23,6 @@ BUCKET = "fixture-bucket"
 PROD_KEY = "state/upcloud/terraform.tfstate"
 GREEN_KEY = "state/workspaces/versionId-green/state/upcloud/terraform.tfstate"
 
-# Serves the version listing and objects from STUB_STORE; logs argv and stdin.
 CURL = """#!/usr/bin/env python3
 import base64, hashlib, json, os, sys, urllib.parse
 store = os.environ["STUB_STORE"]
@@ -66,7 +65,6 @@ if not os.path.exists(path):
 sys.stdout.write(open(path).read())
 """
 
-# "Encrypted" state is base64 plaintext under the passphrase recorded in meta.
 TOFU = """#!/usr/bin/env python3
 import base64, json, os, sys
 with open(os.path.join(os.environ["STUB_STORE"], "tofu.log"), "a") as log:
@@ -81,7 +79,6 @@ if stored["meta"] != os.environ.get("TF_VAR_state_passphrase"):
 sys.stdout.buffer.write(base64.b64decode(stored["encrypted_data"]))
 """
 
-# The current remote state lives in STUB_STORE/current.json; pushes are logged.
 WRAPPER = """#!/usr/bin/env python3
 import json, os, sys
 store = os.environ["STUB_STORE"]
@@ -219,7 +216,6 @@ def test_listing_follows_truncated_pages_without_the_passphrase(restore):
         f"<ListVersionsResult><IsTruncated>false</IsTruncated><Version><Key>{PROD_KEY}</Key><VersionId>v-0</VersionId>"
         "<IsLatest>false</IsLatest><LastModified>2026-11-21T10:00:00Z</LastModified><Size>8</Size></Version>"
         "</ListVersionsResult>")
-    # The stand-in serves listing.xml; the marker request swaps in the second page.
     (store / "next-page").write_text(str(second))
     result = run(TF_VAR_state_passphrase="")
     assert result.returncode == 0, result.stderr
@@ -330,8 +326,8 @@ def test_other_lineage_needs_the_explicit_override(restore):
 
 
 @pytest.mark.parametrize("stored", [
-    json.dumps(state(40)),                                  # plaintext object
-    sealed(state(40), passphrase="another-passphrase-000"),  # wrong passphrase
+    json.dumps(state(40)),
+    sealed(state(40), passphrase="another-passphrase-000"),
     sealed({"version": 4, "serial": True, "lineage": "lineage-a", "resources": []}),
     "not-json",
 ], ids=["plaintext", "wrong-passphrase", "invalid-state", "not-json"])

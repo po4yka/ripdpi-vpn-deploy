@@ -33,7 +33,7 @@ def archive(name: str, archive_name: str, version: str) -> bytes:
 def test_pinned_archives_become_versioned_executables(tmp_path, monkeypatch, wrong):
     downloads = []
 
-    def download(url, digest, destination):  # the network boundary
+    def download(url, digest, destination):
         name = next(name for name, engine in provision.ENGINES.items() if engine["archives"]["amd64"][1] == digest)
         archive_name = provision.ENGINES[name]["archives"]["amd64"][0]
         downloads.append((name, url))

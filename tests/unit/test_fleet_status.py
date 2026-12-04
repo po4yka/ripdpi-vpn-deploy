@@ -128,7 +128,6 @@ def test_watchdog_disabled_by_profile_is_not_a_failed_observation(modules):
     assert status.watchdog_expected({"cohorts": []}) is True
     assert status.watchdog_health(observation, now, expected=False) == {
         "status": "not-installed", "reason": "watchdog-not-installed"}
-    # A missing watchdog on a profile that enables it stays a failed observation.
     assert status.watchdog_health(observation, now)["status"] == "unknown"
 
 

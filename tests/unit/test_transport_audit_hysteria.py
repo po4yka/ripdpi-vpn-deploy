@@ -22,7 +22,6 @@ def emit(monkeypatch, *, rates=("100 mbps", "200 mbps"), profile="bandwidth-capp
     context = {"vpn": {"enable_xray_reality": False, "enable_nginx_xhttp": False,
                        "enable_hysteria": True},
                "hysteria_port_range": "46000-46015" if hopping else "", "hysteria_hop_interval": "30s"}
-    # Provider resolution is outside this pure export boundary; no private IO.
     monkeypatch.setattr(client_payload, "command", lambda *args, **kwargs: b"192.0.2.1")
     monkeypatch.setattr(client_payload, "context", lambda cohort: deepcopy(context))
     source = str(Path("/public-export-fixture").absolute())

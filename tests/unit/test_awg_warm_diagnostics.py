@@ -137,8 +137,6 @@ def test_child_output_is_filtered_against_actual_literal_categories(tmp_path, ou
 def test_actual_readonly_transaction_child_censors_faults_without_writes(private_authority_path):
     helpers = install_helpers(private_authority_path / 'helpers')
     state = private_authority_path / 'absent-runtime'
-    # Fault-only adapter canaries test disclosure boundaries. The transaction
-    # class and its check-mode admission remain the actual copied production code.
     (helpers / 'amneziawg_consumer.py').write_text(
         'from pathlib import Path\nfrom transport_runtime_transaction import Transaction, Refusal\n'
         f'STATE = Path({str(state)!r})\n'

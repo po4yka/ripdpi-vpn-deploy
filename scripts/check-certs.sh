@@ -1,21 +1,4 @@
 #!/usr/bin/env bash
-# Cert hygiene check for the public-CA-issued certificates that the
-# stack actually serves: nginx_xhttp, hysteria, naive_secrets, self-steal.
-# Select only the enabled authorities. For each:
-#   * not a placeholder
-#   * openssl can parse it
-#   * issuer != subject (not self-signed)
-#   * SAN covers the configured server_name / SNI
-#   * valid dates, trusted issuer chain, and TLS server purpose
-#   * expiry > 14 days from now
-#   * certificate public key matches its private key (RSA or EC)
-#
-# Reads $VPN_SECRETS_FILE or the path passed as $1.
-# VPN_CERT_VARS_FILES is an ordered JSON list of complete effective vars files.
-# Without it, use canonical all/vpn defaults and the supplied secrets.
-# OpenSSL uses the operator trust store (SSL_CERT_FILE / SSL_CERT_DIR).
-#
-# Wired in via `make check-certs` and as a pre-flight in `make verify`.
 set -euo pipefail
 
 src="${VPN_SECRETS_FILE:-${1:-}}"
@@ -47,8 +30,6 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Keep input precedence equal to the selected deployment. Loading each mapping
-# replaces a top-level variable, as include_vars(hash_behaviour=replace) does.
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 if ! python3 - "$src" "$tmp_dir" "$repo_root" <<'PYSELECT'
 import importlib.util
@@ -226,14 +207,10 @@ check_block() {
     report "configured server name is missing"
   fi
 
-  # Public issuance is separate from hostname matching. Certificates after the
-  # leaf are untrusted intermediates; a supplied root cannot create trust.
   if ! openssl verify -purpose sslserver -untrusted "$cert_file" "$cert_file" >/dev/null 2>&1; then
     report "certificate trust, validity, or TLS server purpose verification failed"
   fi
 
-  # Require DNS SAN authority and complete wildcard labels before the native
-  # matcher. OpenSSL otherwise permits CN fallback and partial wildcards.
   if [[ -n "$host" ]]; then
     if ! python3 - "$cert_file" >/dev/null 2>&1 <<'PY'
 from pathlib import Path
@@ -255,15 +232,12 @@ if not names or any(
 PY
     then
       report "SAN does not cover configured server name"
-    # OpenSSL 3.0 x509 -checkhost can exit zero on mismatch. Trust only this
-    # supplied leaf for the native identity check; issuance is checked above.
     elif ! openssl verify -no-CAfile -no-CApath -no-CAstore -trusted "$cert_file" \
       -partial_chain -verify_hostname "$host" "$cert_file" >/dev/null 2>&1; then
       report "SAN does not cover configured server name"
     fi
   fi
 
-  # Expiry
   local end_iso days
   end_iso="$(openssl x509 -in "$cert_file" -noout -enddate 2>/dev/null | sed 's/notAfter=//')"
   if [[ -n "$end_iso" ]]; then
@@ -278,7 +252,6 @@ print((end - datetime.now(timezone.utc)).days)
     fi
   fi
 
-  # Compare public-key DER digests. Unlike RSA modulus this works for EC too.
   local cert_pub key_pub
   cert_pub="$(openssl x509 -in "$cert_file" -pubkey -noout 2>/dev/null | openssl pkey -pubin -outform DER 2>/dev/null | openssl sha256 2>/dev/null || true)"
   key_pub="$(openssl pkey -in "$key_file" -passin pass: -pubout -outform DER 2>/dev/null | openssl sha256 2>/dev/null || true)"

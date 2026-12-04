@@ -60,7 +60,6 @@ class Context:
         except OSError as error:
             raise ValueError("--root not found") from error
         ansible = root / "ansible"
-        # Both name path components: `..` would resolve to an existing directory outside its root.
         if cli.provider not in {"upcloud", "hetzner", "vultr", "scaleway"}:
             raise ValueError(f"invalid provider {cli.provider!r} (expected upcloud | hetzner | vultr | scaleway)")
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,63}", cli.env):

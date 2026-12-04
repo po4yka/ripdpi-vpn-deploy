@@ -64,8 +64,6 @@ def test_slow_reader_is_bounded_by_total_deadline(tmp_path: Path, monkeypatch) -
     stop = threading.Event()
 
     def dribble() -> None:
-        # One byte well inside any single recv timeout: under the old
-        # per-recv reset this keeps the handler alive until 512 bytes.
         child.settimeout(0.5)
         while not stop.is_set():
             try:
@@ -85,19 +83,16 @@ def test_slow_reader_is_bounded_by_total_deadline(tmp_path: Path, monkeypatch) -
         parent.close()
         child.close()
 
-    # Deadline renders as 1s; allow scheduler slack but far below the
-    # unbounded dribble duration.
     assert elapsed < 4.0, f"slow reader held the slot {elapsed:.2f}s"
 
 
 def test_a_scanner_reset_is_not_an_input_error(tmp_path: Path) -> None:
-    # ObservabilityDetectorError fires on any input error with for: 0m, so one RST must not count.
     honeypot = _render_module(tmp_path)
     listener = socket.create_server(("127.0.0.1", 0))
     client = socket.create_connection(listener.getsockname())
     server, addr = listener.accept()
     client.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
-    client.close()  # linger 0 sends RST
+    client.close()
     time.sleep(0.2)
     try:
         honeypot._handle(server, addr)
@@ -113,7 +108,6 @@ def test_slot_exhaustion_drops_are_counted_and_exported(
 ) -> None:
     honeypot = _render_module(tmp_path)
 
-    # Exhaust every slot before any connection arrives.
     honeypot._workers = type(honeypot._workers)(0)
 
     listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
@@ -144,8 +138,6 @@ def test_slot_exhaustion_drops_are_counted_and_exported(
         try:
             honeypot._accept_loop(StoppableListener())
         except StopAcceptLoop:
-            # The fixture's sentinel ends normal shutdown; unexpected errors
-            # below remain visible to the teardown assertion.
             pass
         except Exception as error:
             loop_errors.append(error)

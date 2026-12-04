@@ -24,8 +24,6 @@ PROMOTION_PATH = ROOT / "scripts" / "tailnet-network-promotion.py"
 EXECUTOR = ROOT / "scripts" / "tailnet-network-executor.py"
 GUEST_HELPER = "/usr/local/lib/vpn-tailnet-network/tailnet-network-guest.py"
 MAX = 65536
-# The canonical JSON request (including base64 and timeout) must fit the
-# guest's 64-KiB bounded stdin frame at this exact raw candidate ceiling.
 MAX_CANDIDATE = 49125
 
 
@@ -66,9 +64,6 @@ def executor_identity(
         "provider_target_sha256": target_digest,
         "terraform_sha256": terraform_digest,
         "terraform_snapshot_sha256": snapshot_digest,
-        # This is an in-memory/0600 daemon capability binding, never a
-        # promotion receipt.  It prevents a later credential from arming an
-        # executor that inherited a prior controller's provider authority.
         "provider_capability_sha256": hashlib.sha256(
             b"tailnet-network-executor-capability-v2\0" + token.encode("utf-8")
         ).hexdigest(),
@@ -132,7 +127,6 @@ def private_directory(path: Path):
         try:
             os.mkdir(path.name, 0o700, dir_fd=parent)
         except FileExistsError:
-            # The final component is validated through its no-follow descriptor.
             pass
         fd = os.open(
             path.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent
@@ -323,8 +317,6 @@ def _wait_for_spawned_executor(process, socket_path: Path, identity: dict):
                 allow_terminal=True,
             ):
                 return
-            # The socket can belong to another controller or a stale daemon;
-            # never continue into arm based on path existence alone.
             if process.poll() is None:
                 process.terminate()
                 try:
@@ -517,8 +509,6 @@ def strict_guest(host, known_hosts, candidate: bytes):
         else:
             raise p.PromotionError("guest-uncertain")
         command = p.fleet_inspection.ssh_command(host, known_hosts)
-        # fleet_inspection owns all strict transport and pinned-host options;
-        # replace only its fixed remote command, never append a second one.
         command[-1] = "sudo -n /usr/bin/python3 -I -B " + GUEST_HELPER + " " + action
         raw = p._bounded(
             command,
@@ -683,7 +673,6 @@ def validate_provider_return_path(state_value, host):
 
 
 def run(config):
-    # Exact one alias is checked before either a daemon or SSH can start.
     aliases = p.fleet_inspection.select_hosts(
         Path(config["inventory_path"]), [config["inventory_name"]]
     )
@@ -697,7 +686,6 @@ def run(config):
     try:
         target_fd = private(target)
         terraform_fd = private(terraform, executable=True)
-        # Validate the opened inodes in this composition root before daemon spawn.
         validated_target = p.ProviderTarget(target_fd)
         target_fd = -1
         validated_tf = p.TrustedTerraform(terraform_fd, config["terraform_sha256"])
@@ -735,7 +723,6 @@ def run(config):
         ROOT, snapshot_path, target_environment
     )
     token = os.environ.get("UPCLOUD_TOKEN")
-    # Plan and state pull read the encrypted backend even in a dry run.
     backend = p.backend_environment()
     process = None
     if config["mode"] == "apply":
@@ -748,8 +735,6 @@ def run(config):
             if not _live_executor(sock, identity):
                 _remove_verified_stale_executor(root, sock, identity)
         elif (root / "daemon.json").exists():
-            # A process can die after durable PID identity write but before
-            # socket bind.  Reuse the same verified stale-artifact cleanup.
             _remove_verified_stale_executor(root, sock, identity, socket_required=False)
         if not sock.exists():
             process = subprocess.Popen(

@@ -324,7 +324,6 @@ def test_native_ci_plans_cover_the_complete_real_collection_once():
     assert weights and all(type(value) in (int, float) and math.isfinite(value) and value > 0
                            for value in weights.values())
     compensation_paths = next(paths for name, paths in runner.SUITES if name == "compensation")
-    # Every split case is weighted: the splitter's mean for an unweighted case hid real imbalance.
     assert set(weights) == {case for case in expected if case.split("::", 1)[0] in compensation_paths}
     largest = set(sorted(weights, key=weights.get, reverse=True)[:4])
     recovery_groups = []
@@ -343,7 +342,6 @@ def test_native_ci_plans_cover_the_complete_real_collection_once():
     assert observed == expected
     assert set.union(*recovery_groups) == {case for case in expected
                                           if case.split("::", 1)[0] in compensation_paths}
-    # Bound estimated imbalance, not native acceptance or a fixed case allocation.
     loads = [sum(weights[case] for case in group) for group in recovery_groups]
     assert max(loads) <= sum(loads) / len(loads) * 1.1
     assert runner.suite_commands("all") == sum(
@@ -672,7 +670,6 @@ def test_real_pytest_junit_preserves_dhcp_receiver_refusal_for_runner(tmp_path, 
 
 @pytest.mark.parametrize('early_pass,full_pass,plan', [
     (True, True, 'core-2'), (True, False, 'core-2'), (False, True, 'core-2'),
-    # core-1 owns no hopping suite, so a failing DHCPv6 preflight never runs there.
     (False, True, 'core-1'),
 ])
 def test_runner_early_regression_never_substitutes_full_suite_or_accepts_failure(
@@ -739,8 +736,6 @@ def test_runner_early_regression_never_substitutes_full_suite_or_accepts_failure
         assert '--native-resource-checks' in argv and '--fail-on-skip' in argv
         observed.append(argv)
         assert 'env' not in kwargs, "runner-injected-obsolete-route-environment"
-        # The owned portable child has no Linux inventory plugin. Keep actual
-        # pytest collection, assertions, exit status, JUnit and every other arg.
         argv = [arg for arg in argv if arg not in {'--native-resource-checks', '--fail-on-skip'}]
         return actual_run(argv, **kwargs)
 

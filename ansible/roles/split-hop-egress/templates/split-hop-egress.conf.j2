@@ -1,30 +1,14 @@
 # Managed by Ansible role `split-hop-egress`. Hand edits will be overwritten.
-#
-# Node B (egress) WireGuard interface. Node B is the WG initiator —
-# the [Peer] block's Endpoint points at Node A and PersistentKeepalive
-# is set so B drives the handshake. Removing the keepalive flips the
-# initiator direction and re-introduces the dual-role signal on
-# Node A; do not delete it.
 
 [Interface]
 PrivateKey = {{ split_hop_egress_secrets.node_b_private_key }}
 Address = {{ split_hop_egress.node_b_address }}
-# No ListenPort — B is the initiator. WG picks an ephemeral source
-# port for the outbound handshake.
-
-# Ansible validates and reconciles the scoped NAT policy independently from
-# interface lifecycle. wg-quick owns only this tunnel configuration.
 
 [Peer]
-# Node A — the single peer Node B trusts. B holds A's public key; A
-# never sees B's private key.
 PublicKey = {{ split_hop_egress_secrets.node_a_public_key }}
 {% if (split_hop_egress_secrets.preshared_key | default('') | length) > 0 %}
 PresharedKey = {{ split_hop_egress_secrets.preshared_key }}
 {% endif %}
 Endpoint = {{ split_hop_egress_secrets.node_a_public_ip }}:{{ split_hop_egress.peer_listen_port | default(split_hop_ingress_listen_port | default(51821), true) }}
-# Route everything the tunnel can reach back to Node A — that's the
-# tunnel subnet itself. Client traffic that Node A wants to push
-# through this tunnel hits the AllowedIPs on A's side, not B's.
 AllowedIPs = {{ split_hop_egress.node_a_address }}
 PersistentKeepalive = {{ split_hop_egress.keepalive_seconds }}

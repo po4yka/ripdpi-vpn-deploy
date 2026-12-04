@@ -46,7 +46,6 @@ SERVICES = {
 
 @pytest.fixture
 def root(tmp_path: Path) -> Path:
-    # The alternate root is a filesystem fixture, not production root authority.
     root = tmp_path / "host"
     root.mkdir(mode=0o700)
     for relative in (
@@ -152,7 +151,6 @@ def first_converge_root(tmp_path: Path) -> Path:
         path = root / relative
         path.mkdir(exist_ok=True)
         if mode == 0o3775:
-            # BSD temporary roots can inherit a group this actor cannot retain SGID for.
             os.chown(path, -1, os.getgid())
         path.chmod(mode)
         if mode == 0o3775:
@@ -523,7 +521,6 @@ def test_aggregate_write_limit_does_not_publish_truncated_recovery(root: Path) -
 
 
 def test_production_root_requires_effective_root_before_filesystem_access() -> None:
-    # UID injection exercises the authorization guard without touching host '/'.
     source = "import os\nos.geteuid = lambda: 12345\n" + HELPER.read_text().replace(
         "from __future__ import annotations", ""
     )

@@ -45,14 +45,6 @@ ROLLBACK_GUARD_RPC_TIMEOUT_SECONDS = (
 CONNECTIVITY_CHECK_TIMEOUT_SECONDS = 30
 PROMOTION_PROOF_TIMEOUT_SECONDS = 615
 DEADLINE_COMPLETION_MARGIN_SECONDS = 60
-# Once the guest creates its deadline, the longest bounded path includes the
-# prepare response plus apply/status/confirm, three provider commands on the
-# success path, four public/Tailnet checks, the proof, six guard RPCs, and two
-# controller return-path stages.  A
-# failure at the last safe point additionally needs one guest rollback, three
-# provider rollback commands, one normal guard RPC, and one long execute RPC.
-# Keep a completion margin
-# for bounded calls that return immediately before their timeout.
 TRANSACTION_LEASE_SECONDS = (
     4 * COMMAND_TIMEOUT_SECONDS
     + 3 * COMMAND_TIMEOUT_SECONDS
@@ -91,8 +83,6 @@ def _write_all(fd, payload):
 def _env(environment: str) -> dict[str, str]:
     if not isinstance(environment, str) or NAME.fullmatch(environment) is None:
         raise PromotionError("provider-target-invalid")
-    # terraform-env.sh is the authority for provider root, workspace and
-    # TF_DATA_DIR.  Keep only locale/PATH plus its literal selector.
     return {
         "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
         "LANG": "C",
@@ -176,8 +166,6 @@ def _bounded(
                                 raise PromotionError("provider-command-failed")
                             sent += written
                         except BrokenPipeError:
-                            # The bounded child closed stdin before consuming
-                            # the request; its exit status remains authoritative.
                             sent = len(data)
                         if sent == len(data):
                             selector.unregister(key.fileobj)
@@ -192,7 +180,6 @@ def _bounded(
             try:
                 os.killpg(process.pid, signal.SIGKILL)
             except ProcessLookupError:
-                # The owned process group exited between poll and cleanup.
                 pass
         process.wait()
         for stream in (process.stdin, process.stdout, process.stderr):
@@ -230,7 +217,6 @@ class SavedPlan:
     def path(self) -> str:
         if self._closed:
             raise PromotionError("provider-plan-closed")
-        # Darwin /dev/fd shares this offset, and OpenTofu reads the plan sequentially.
         os.lseek(self.fd, 0, os.SEEK_SET)
         return (
             "/dev/fd/" if platform.system() == "Darwin" else "/proc/self/fd/"
@@ -463,8 +449,6 @@ class TerraformConfigSnapshot:
                 manifest_files.append(
                     {"path": relative, "sha256": digest.hexdigest(), "mode": mode}
                 )
-            # mkdir(parents=True) applies its requested mode only to the leaf;
-            # normalize every private snapshot directory before publication.
             for directory, _names, _files in os.walk(stage, followlinks=False):
                 os.chmod(directory, 0o700)
             payload = {
@@ -703,7 +687,6 @@ class ProviderTarget:
                 and item.get("name") == "vpn"
             ]
             instances = matches[0]["instances"]
-            # The target identity hashes the client endpoint, as the deploy controller does.
             address = state["outputs"]["service_ipv4"]["value"]
             if (
                 len(matches) != 1
@@ -1113,9 +1096,6 @@ class TerraformAdapter:
         if type(lock) is not int or lock < 0:
             raise PromotionError("rollback-uncertain")
         try:
-            # The provider lock is shared with deadline reconciliation.  Re-read
-            # the exact durable lease after acquiring it, before Terraform can
-            # make the public change.
             if self.external_rollback_guard("inspect", result) != result or result[
                 "expires_at"
             ] <= int(time.time()):
@@ -1382,8 +1362,6 @@ def reconcile_commit_release(adapter, armed_capability, guest_receipt, proof_rec
     """Finish a post-confirm crash without releasing an ordinary armed lease."""
     current = adapter.hydrate_current(armed_capability)
     if dict(current)["state"] == "committed-cleanup-debt":
-        # Revalidate the persisted evidence before releasing an already
-        # committed guard transition whose local response was lost.
         value = dict(current)
         if value.get("guest_phase") == "transactional":
             guest = _receipt(guest_receipt, "committed")
@@ -1519,8 +1497,6 @@ def _execute(
         if not unchanged:
             _same_receipt(guest(host, "apply", identity, False), identity, "applied")
         applied_after = dict(capability)["provider_applied_at"]
-        # Fresh public SFTP must precede the new Tailnet SFTP. ssh_command and
-        # sftp_command preserve the same pinned HostKeyAlias independently.
         public = dict(host, transport=host["address"])
         for transport in (public, host):
             _bounded(
@@ -1587,15 +1563,11 @@ def _execute(
                     guest(host, "rollback", identity, True), identity, "rolled_back"
                 )
             if provider_started:
-                # The provider is already false.  Execute now only terminalizes
-                # the durable lease after any transactional guest rollback.
                 adapter.external_rollback(capability)
         except (Exception, KeyboardInterrupt, SystemExit):
             raise PromotionError("rollback-uncertain") from None
         raise
     finally:
-        # Saved plans are capabilities too; close them before the adapter's
-        # outer ownership boundary closes provider and executable FDs.
         for plan in tuple(adapter._plans):
             plan.close()
         adapter._plans.clear()

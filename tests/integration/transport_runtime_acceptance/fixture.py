@@ -136,8 +136,6 @@ class Lab:
         self.artifacts = artifacts(ROOT / '.cache/transport-runtime-acceptance')
         self.context = merge_render_vars()
         self.context.pop('item', None)
-        # Renderer defaults describe its static pin; convergence must resolve the
-        # current runtime fact on every upgrade rather than retain that asset path.
         for name in list(self.context):
             if name.startswith('_transport_egress_') or name in {
                     'transport_egress_normalizer_config', 'transport_egress_input_config',
@@ -157,8 +155,6 @@ class Lab:
                                     clients=[{'name': 'native-device', 'uuid': str(uuid.uuid4()), 'short_id': secrets.token_hex(4)}])
         self.context['xray_runtime_release_urls'] = {'amd64': 'file://' + str(self.artifacts / 'xray-v26.10.31.zip'),
                                                   'arm64': 'file://' + str(self.artifacts / 'xray-v26.10.31.zip')}
-        # Rotation evidence reads the access log, which production renders as `none`
-        # unless the policy rate-limiter consumes it.
         self.context.update(xray_access_log_enabled=True)
         self.context.update(xray_fallback_port=0, xray_port=443, xray_runtime_user='xray', xray_runtime_group='xray',
                             xray_install_dir='/opt/xray', hysteria_install_root='/opt/hysteria',
@@ -183,7 +179,6 @@ class Lab:
         tables = json.loads(command(['nft', '-j', 'list', 'tables']))
         if any(item.get('table', {}).get('name') == 'ripdpi_transport' for item in tables['nftables']):
             raise RuntimeError('native-fixture-kernel-authority-already-exists')
-        # Explicit claims: no existing live transport authority may be retired.
         for path in ('/etc/xray', '/etc/hysteria', '/opt/xray', '/opt/hysteria',
                      '/etc/ripdpi/transport-egress', '/var/lib/ripdpi/transport-egress', '/var/lib/ripdpi/transport-runtime',
                      '/usr/local/libexec/ripdpi-transport-egress', '/var/lib/xray', '/var/lib/hysteria',
@@ -204,8 +199,6 @@ class Lab:
                 raise RuntimeError('native-fixture-authority-already-exists')
         existing = Path('/usr/local/bin/xray')
         if existing.exists():
-            # CI owns this exact artifact. Preserve its original inode and never
-            # adopt or replace an unknown installer binary.
             with zipfile.ZipFile(self.artifacts / 'xray-v26.10.31.zip') as archive:
                 expected = hashlib.sha256(archive.read('xray')).digest()
             if existing.is_symlink() or hashlib.sha256(existing.read_bytes()).digest() != expected:
@@ -221,9 +214,6 @@ class Lab:
         if self.sshd_runtime_created:
             Path('/run/sshd').mkdir(mode=0o755)
             Path('/run/sshd').chmod(0o755)
-        # /run is already a tmpfs mount in the owned systemd container. Avoid
-        # stacking a new bind mount over systemd's live propagation directory
-        # between protocol cases.
         if subprocess.run(['mountpoint', '-q', '/run']).returncode:
             command(['mount', '--bind', '/run', '/run'])
         command(['mount', '--make-rshared', '/run'])
@@ -338,8 +328,6 @@ server.serve_forever()
                     deadline = time.monotonic() + 180
                     while result.poll() is None and time.monotonic() < deadline:
                         if (state / 'pending.json').exists() and unit.exists() and config.exists():
-                            # Prove the actual publisher belongs to this invocation.
-                            # Its scope also owns module workers in separate sessions.
                             publisher = None
                             for entry in Path('/proc').iterdir():
                                 if not entry.name.isdigit():
@@ -380,8 +368,6 @@ server.serve_forever()
         return result.returncode
 
     def failure_categories(self):
-        # Only fixed task names and result counts survive cleanup. Never retain
-        # Ansible result payloads, stderr, rendered parameters or credential files.
         import re
         lines = self.log.read_text(errors='replace').splitlines() if self.log.exists() else []
         task = 'unavailable'
@@ -399,8 +385,6 @@ server.serve_forever()
 
     def upgrade(self, profile):
         if profile == 'xray':
-            # v26.5.3 is an upstream prerelease. Production refuses unreviewed Xray pins, and
-            # the lab's Make recipes inherit ENV=prod, so the upgrade runs as staging.
             self.context['env'] = 'staging'
             self.context['xray'].update(version='v26.5.3', linux_amd64_sha256=XRAY_PINS['v26.5.3'],
                                         linux_arm64_sha256=XRAY_PINS['v26.5.3'])
@@ -418,8 +402,6 @@ server.serve_forever()
         command(['ip', '-n', self.namespace, 'addr', 'add', '2001:db8:247::2/64', 'dev', self.peer_link, 'nodad'])
         self.context['hysteria'].update(salamander_enabled=True,
             salamander_password='synthetic-' + secrets.token_hex(24))
-        # These clients enter through the owned veth, independently of the
-        # default-route facts that canonical Ansible convergence discovers.
         hopping_context = {**self.context, 'ansible_facts': {
             **self.context['ansible_facts'],
             **{name: {**self.context['ansible_facts'].get(name, {}), 'interface': self.host_link}
@@ -431,7 +413,6 @@ server.serve_forever()
         self.hopping_table = self.token + 'hops'
         command(['nft', 'add', 'table', 'inet', self.hopping_table])
         self.resources.callback(command, ['nft', 'delete', 'table', 'inet', self.hopping_table])
-        # Instrument the exact rendered redirect without adopting the host firewall.
         rules = ('add chain inet ' + self.hopping_table + ' prerouting { type nat hook prerouting priority dstnat; }\n'
                  + ''.join('add rule inet ' + self.hopping_table + ' prerouting udp dport ' + str(port) + ' counter\n'
                            for port in range(46000, 46016))
@@ -480,8 +461,6 @@ with tempfile.TemporaryDirectory(prefix='native-hopped-client-') as temporary:
             raise RuntimeError('actual-port-hop-unobserved')
 """)
         script.chmod(0o600)
-        # Upstream deliberately permits reselecting the same remote port. Observe
-        # two actual destinations, rather than assuming one timer event changes it.
         with child(['ip', 'netns', 'exec', self.namespace, sys.executable, str(script),
                     str(LIBRARY), '/usr/local/bin/hysteria', str(configuration), str(observed)]) as process:
             deadline = time.monotonic() + 40
@@ -496,7 +475,6 @@ with tempfile.TemporaryDirectory(prefix='native-hopped-client-') as temporary:
                 time.sleep(.2)
             else:
                 raise AssertionError('actual-port-hop-unobserved')
-        # A control datagram outside the hop range must remain an ordinary UDP flow.
         import threading
         with socket.socket(family, socket.SOCK_DGRAM) as control:
             control.bind((host, 46016));control.settimeout(5)
@@ -565,9 +543,6 @@ with tempfile.TemporaryDirectory(prefix='native-hopped-client-') as temporary:
             if self.selected_assets.is_symlink() or self.selected_assets.stat().st_uid != 0:
                 raise RuntimeError('native-fixture-asset-authority-changed')
             shutil.rmtree(self.selected_assets)
-        # First-install compensation intentionally retains the final deny guard
-        # even when the previous helper/config state was absent. Its private
-        # receipt, not those restored files, proves this exact lab's ownership.
         self.retire_owned_guard()
         for unit in units:
             if (Path('/etc/systemd/system') / unit).exists():
@@ -578,8 +553,6 @@ with tempfile.TemporaryDirectory(prefix='native-hopped-client-') as temporary:
             command(['ip', 'netns', 'delete', self.namespace])
         if hasattr(self, 'ca_path'):
             self.ca_path.unlink(missing_ok=True);command(['update-ca-certificates'])
-        # These directories were absent before the invocation claimed the lab.
-        # No cleanup runs after a failed claim of pre-existing authority.
         owned = ('/etc/xray', '/etc/hysteria', '/opt/xray', '/opt/hysteria',
                  '/etc/ripdpi/transport-egress', '/var/lib/ripdpi/transport-egress',
                  '/var/lib/ripdpi/transport-runtime', '/usr/local/libexec/ripdpi-transport-egress',

@@ -1,7 +1,5 @@
 ---
 name: transport-reachability-matrix
-# Independent fresh guest per profile. Runner baseline reports remain distinct
-# from the canonical authenticated protocol promotion probes.
 on:
   workflow_dispatch:
     inputs:

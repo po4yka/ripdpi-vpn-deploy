@@ -1,33 +1,4 @@
 #!/usr/bin/env bash
-# Append-only audit log for credential lifecycle events. Each event is
-# an age-encrypted, ASCII-armored envelope appended to the operator's
-# log file. Read side decrypts every envelope and prints JSON one
-# record per line.
-#
-# Storage:
-#   ~/.config/vpn-provision/audit.log.age  (mode 0600)
-#
-# Record schema:
-#   {"ts": <unix>, "iso": "YYYY-MM-DDTHH:MM:SSZ",
-#    "actor": "<whoami>@<host>", "action": "<verb>",
-#    "client": "<name>", "env": "<env>", "provider": "<prov>",
-#    "note": "<free-form>"}
-#
-# Writers:
-#   scripts/audit-log.sh append --action issue-bootstrap \
-#                               --client phone --note "OTP=..."
-#   scripts/audit-log.sh append-best-effort --action new-client \
-#                                           --client phone
-#   make audit-log-append ACTION=… CLIENT=… [NOTE=…]
-#
-# Reader:
-#   scripts/audit-log.sh read           # prints JSONL of every event
-#   make audit-log                      # equivalent
-#
-# Hooks: issue-bootstrap.sh, issue-sub-token.sh, new-client.sh,
-# rotate-secrets.sh, rotate-credentials, fleet-rotate, and the deploy
-# wrapper append best-effort records. These hooks never fail the
-# lifecycle command if local audit logging is unavailable.
 set -euo pipefail
 
 CONFIG_DIR="${HOME}/.config/vpn-provision"
@@ -102,11 +73,6 @@ PY
   echo "audit: ${ACTION} ${CLIENT:-<no-client>} → ${LOG_FILE}"
 }
 
-# Serialize envelope appends: two writers (cron watcher + interactive deploy
-# wrapper) can fire around rotation events, and interleaved ciphertext would
-# be silently dropped by the read path. flock takes a descriptor on Linux;
-# BSD lockf takes a file path plus command on macOS — same fallback pattern
-# as scripts/new-client.sh.
 append_locked() {
   local lock_file="${LOG_FILE}.lock"
   if command -v flock >/dev/null 2>&1; then

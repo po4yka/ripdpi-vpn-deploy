@@ -4,7 +4,6 @@ locals {
     v6 = "::/0"
   }
 
-  # The provider accepts only the canonical network form; canonical input is unchanged.
   ssh_cidrs = toset([for cidr in var.allowed_ssh_cidrs : "${cidrhost(cidr, 0)}/${split("/", cidr)[1]}"])
 
   provider_public_listener_rules = {

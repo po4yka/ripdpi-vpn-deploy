@@ -14,15 +14,11 @@ spec.loader.exec_module(setup)
 
 
 def provision(directory, **kwargs):
-    # Test trees are below the user's writable temporary parents. Start from a
-    # private root fixture, while still exercising all real descriptor syscalls.
     return setup.provision(str(directory.resolve()), os.getuid(), os.getgid(), **kwargs)
 
 
 @pytest.fixture
 def logs(tmp_path, monkeypatch):
-    # Production runs as root with root-owned ancestors. This local subprocess
-    # tests the same ownership rules for the executing account.
     original = setup.os.fstat
     def fstat(fd):
         result = original(fd)

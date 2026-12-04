@@ -29,9 +29,7 @@ def test_redact_masks_secret_values_and_keeps_diagnostics():
         "sha256:" + "ab" * 32 + " fleet_rotation_liveness_probe_window_second\n"
         'vpn_burn_reachable{provider="upcloud",env="prod",node="node-1"} 1\n'
         "Linux node-1 6.8.0-45-generic #45-Ubuntu SMP x86_64 GNU/Linux\n"
-        # A changed host key after a node is recreated on the same address.
         "host key SHA256:" + awg.rstrip("=") + " changed\n"
-        # Another user's runtime directory shares only a prefix.
         "socket /run/user/10001/bus\n"
     )
     assert redact_secrets(diagnostics, "/run/user/1000/vpn-test.secrets.yaml") == diagnostics

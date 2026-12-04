@@ -57,11 +57,8 @@ def prepare(root):
     ssh = Path.home() / '.ssh'
     ssh.mkdir(mode=0o700, exist_ok=True)
     config_path = ssh / 'config'
-    # This helper owns a disposable runner. Do not alter an operator SSH config.
     if os.path.lexists(config_path) or any(root.iterdir()):
         raise SentinelError('fresh-runner-inputs-required')
-    # Hosted images can precreate an owner-controlled .ssh with mode 0755.
-    # Tighten it before writing private configuration, without following links.
     fd = os.open(ssh, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         info = os.fstat(fd)
@@ -122,11 +119,8 @@ Subsystem sftp internal-sftp
 '''.encode()
     manifest = {'schema_version': 1, 'unit': unit, 'ssh_config_sha256': hashlib.sha256(config).hexdigest(),
                 'ssh_config': str(config_path), 'root': str(root)}
-    # Publish exact cleanup ownership before starting the unit.
     write(root / 'owner.json', json.dumps(manifest, sort_keys=True).encode())
     write(config_path, config)
-    # The package can be installed with its ordinary service disabled. OpenSSH
-    # still requires this root-owned privilege-separation directory for -t.
     run(['sudo', '-n', 'install', '-d', '-m', '0755', '/run/sshd'],
         reason='sentinel-runtime-directory-failed')
     run(['sudo', '-n', '/usr/sbin/sshd', '-t', '-f', str(server_config)],
@@ -149,7 +143,6 @@ def stop(root):
     root = private_root(root)
     owner = root / 'owner.json'
     if not os.path.lexists(owner):
-        # Preparation has not acquired a daemon or SSH-config ownership yet.
         return
     fd = os.open(owner, os.O_RDONLY | os.O_NOFOLLOW)
     with os.fdopen(fd, 'rb') as stream:
@@ -167,7 +160,6 @@ def stop(root):
     if os.path.lexists(config) and (config.is_symlink() or not config.is_file()
             or hashlib.sha256(config.read_bytes()).hexdigest() != value['ssh_config_sha256']):
         raise SentinelError('sentinel-config-changed')
-    # Unit name is a private per-run random capability; never stop generic sshd.
     state = run(['sudo', '-n', 'systemctl', 'show', value['unit'], '--property=LoadState', '--value'],
                 reason='sentinel-service-state-failed').strip()
     if state != b'not-found':

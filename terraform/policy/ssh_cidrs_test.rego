@@ -1,7 +1,5 @@
 package terraform.policy.ssh_cidrs
 
-# -- bad input: SSH rule sourced from a CIDR not in allowed list should deny --
-
 test_deny_hcloud_ssh_unlisted_cidr {
   result := deny with input as {
     "variables": {"allowed_ssh_cidrs": {"value": ["203.0.113.42/32"]}, "ssh_port": {"value": 22}},
@@ -56,7 +54,6 @@ test_deny_upcloud_ssh_unlisted_cidr {
   count(result) == 1
 }
 
-# A missing comment must not bypass the gate: evaluation is structural.
 test_deny_upcloud_ssh_unlisted_cidr_no_comment {
   result := deny with input as {
     "variables": {"allowed_ssh_cidrs": {"value": ["203.0.113.42/32"]}, "ssh_port": {"value": 22}},
@@ -76,7 +73,6 @@ test_deny_upcloud_ssh_unlisted_cidr_no_comment {
   count(result) == 1
 }
 
-# A reworded comment naming a different CIDR must not bypass the gate either.
 test_deny_upcloud_ssh_reworded_comment {
   result := deny with input as {
     "variables": {"allowed_ssh_cidrs": {"value": ["203.0.113.42/32"]}, "ssh_port": {"value": 22}},
@@ -140,8 +136,6 @@ test_deny_hcloud_ssh_rule_with_empty_or_omitted_sources {
   count(deny) == 1 with input as hcloud_ssh_rule({"direction": "in", "protocol": "tcp", "port": "22"})
 }
 
-# -- good input: SSH rule matching allowed CIDR should pass --
-
 test_allow_hcloud_ssh_listed_cidr {
   result := deny with input as {
     "variables": {"allowed_ssh_cidrs": {"value": ["203.0.113.42/32"]}, "ssh_port": {"value": 22}},
@@ -196,7 +190,6 @@ test_allow_upcloud_ssh_listed_cidr {
   count(result) == 0
 }
 
-# A listed host without any comment passes on structural evaluation.
 test_allow_upcloud_ssh_listed_cidr_no_comment {
   result := deny with input as {
     "variables": {"allowed_ssh_cidrs": {"value": ["203.0.113.42/32"]}, "ssh_port": {"value": 22}},
@@ -216,7 +209,6 @@ test_allow_upcloud_ssh_listed_cidr_no_comment {
   count(result) == 0
 }
 
-# A host inside a broader allowed network passes via CIDR containment.
 test_allow_upcloud_ssh_host_inside_allowed_network {
   result := deny with input as {
     "variables": {"allowed_ssh_cidrs": {"value": ["203.0.113.0/24"]}, "ssh_port": {"value": 22}},

@@ -71,8 +71,6 @@ class NativeStack:
 
     def unit(self, name, argv, user=None, properties=()):
         unit = self.token + "-" + name
-        # A real unit file expands %d exactly like the deployed unit. The
-        # transient systemd-run command deliberately escapes argument specifiers.
         path = Path("/etc/systemd/system") / (unit + ".service")
         lines = ["[Unit]", "Description=Owned native transport fixture", "[Service]", "Type=simple",
                  "NetworkNamespacePath=/run/netns/" + self.namespace,
@@ -87,13 +85,11 @@ class NativeStack:
         path.chmod(0o644)
         self.unit_files.append(path)
         command(["systemctl", "daemon-reload"])
-        # Retain ownership before a start acknowledgement can fail or time out.
         self.units.append(unit)
         command(["systemctl", "start", unit])
         return unit
 
     def start(self, common=False, peer_source=None):
-        # A fresh disposable host may lack the shared parent; never rely on an earlier suite creating it.
         self.library.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
         self.library.mkdir(mode=0o755)
         self.library.chmod(0o755)
@@ -115,8 +111,6 @@ class NativeStack:
         assets.chmod(0o555)
         self.assets = assets
         if self.hysteria:
-            # The verified fixture cache may have root-private ancestors.
-            # Copy the exact bytes into this owned executable directory.
             target = self.library / "hysteria"
             shutil.copyfile(self.hysteria, target);target.chmod(0o555)
             try:
@@ -213,8 +207,6 @@ class NativeStack:
         self.key.chmod(0o640);os.chown(self.key, 0, self.gids["h"])
         self.values = merge_render_vars()
         self.values["transport_egress_secrets"] = secret_values
-        # The lab reads peer attribution and rotation from the access log, which
-        # production renders as `none` unless the policy rate-limiter consumes it.
         self.values.update(xray_runtime_binary=self.xray, xray_runtime_bundled_asset_dir=str(self.assets),
                            xray_asset_dir=str(self.assets), xray_access_log_enabled=True)
         self.uuid = str(uuid.uuid4())

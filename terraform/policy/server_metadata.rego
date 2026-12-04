@@ -1,13 +1,5 @@
 package terraform.policy.server_metadata
 
-# every_server_has_metadata_enabled
-#
-# Applies to: upcloud_server, hcloud_server, vultr_instance, scaleway_instance_server
-# upcloud_server exposes metadata as a top-level boolean attribute.
-# hcloud_server and vultr_instance do not surface a metadata attribute in
-# the plan JSON (metadata is always enabled on those platforms); the rule
-# therefore only fires when the attribute is explicitly present and false.
-
 server_resource_types := {
   "upcloud_server",
   "hcloud_server",
@@ -43,7 +35,6 @@ deny[msg] {
   server_resource_types[rc.type]
   after := rc.change.after
 
-  # attribute present and explicitly disabled
   after.metadata == false
 
   msg := sprintf(
@@ -52,13 +43,6 @@ deny[msg] {
   )
 }
 
-# server_is_not_deleted_by_an_ordinary_plan
-#
-# prevent_destroy stops Terraform from planning a server deletion. Only
-# scripts/destroy.sh lifts it, with an override file that covers every
-# environment of the provider root, and its destroy plan does not pass through
-# this policy. A plan made while that override exists can replace the server,
-# so a deletion or replacement that reaches this policy is refused.
 deny[msg] {
   rc := input.resource_changes[_]
   server_resource_types[rc.type]
@@ -70,12 +54,6 @@ deny[msg] {
   )
 }
 
-# active_edge_firewall_stays_active
-#
-# A fresh UpCloud node starts with firewall = false (the provider firewall is
-# stateless; see terraform/providers/upcloud/README.md) and promotion turns it
-# on. A later plan built from an unchanged tfvars file would turn it off again
-# in place and expose every port at the edge, so that transition is refused.
 deny[msg] {
   rc := input.resource_changes[_]
   rc.type == "upcloud_server"
@@ -88,15 +66,6 @@ deny[msg] {
   )
 }
 
-# existing_server_gets_its_edge_firewall
-#
-# The rule above matches only the change from on to off, so a node that is
-# never promoted would pass. A plan that changes resources while an existing
-# UpCloud server keeps firewall = false is refused. Three plans stay allowed:
-# the plan that creates or replaces the server, a plan that still creates the
-# server's firewall rules (an interrupted first apply is being finished), and a
-# plan with no resource change (recovery uses an empty plan to prove
-# convergence, and nothing is applied).
 changes_resources {
   action := input.resource_changes[_].change.actions[_]
   not {"no-op", "read"}[action]
@@ -127,12 +96,6 @@ deny[msg] {
   )
 }
 
-# every_server_has_an_edge_firewall
-#
-# hcloud_server, vultr_instance and scaleway_instance_server attach the
-# provider firewall on the server resource. On creation the reference is not
-# known yet: the plan then lists the attribute under after_unknown, which
-# counts as attached.
 firewall_attachment := {
   "hcloud_server": "firewall_ids",
   "vultr_instance": "firewall_group_id",
@@ -191,8 +154,6 @@ deny[msg] {
   )
 }
 
-# UpCloud evaluates inbound rules in order. Each family needs an
-# unconditional final drop, before any separately scoped outbound rules.
 deny[msg] {
   rc := input.resource_changes[_]
   rc.type == "upcloud_firewall_rules"

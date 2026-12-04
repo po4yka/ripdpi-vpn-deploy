@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Reconcile the active Xray service after installing verified geodata.
 set -euo pipefail
 
 if ! systemctl is-active --quiet xray.service; then
@@ -7,8 +6,6 @@ if ! systemctl is-active --quiet xray.service; then
   exit 0
 fi
 
-# The pinned runtime has no supported HUP reload contract. A controlled restart
-# reopens logs/assets and must restore service availability before success.
 systemctl restart xray.service
 systemctl is-active --quiet xray.service
 printf '%s\n' active

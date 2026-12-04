@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Monitor the configured REALITY target from an explicitly filtered vantage; observe target-path health plus ASN/prefix drift, persist only redacted technical state, and alert after repeated unhealthy observations without editing secrets, selecting a replacement, or invoking deployment actions.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -90,8 +89,6 @@ REASONS_FILE="${WORK}/reasons"
 OBS_FILE="${WORK}/observations.tsv"
 : > "$IPS_FILE"; : > "$REASONS_FILE"; : > "$OBS_FILE"
 
-# Shared collector owns bounded DNS/TLS/HTTP/metadata sessions and one run budget.
-# Failed/partial runs still feed the state engine, so stale health cannot survive.
 export TARGET SERVER_NAMES PROBE_TIMEOUT
 if ! python3 "${REPO_ROOT}/scripts/reality_target_validation.py" collect \
     --observations "$OBS_FILE" --reasons "$REASONS_FILE" --names "${WORK}/names"; then
@@ -126,7 +123,6 @@ if [[ "$alert_event" == "alert" || "$alert_event" == "recovery" ]]; then
       alert_title="REALITY target ASN/path recovered ${ENV}"; alert_priority="default"; alert_tags="white_check_mark,vpn,reality-target"
     fi
     alert_body="$(jq -r '"vantage=" + .vantage + " verdict=" + .verdict + " consecutive=" + (.consecutive_unhealthy|tostring) + " asns=" + (.asns|join(",")) + " prefixes=" + (.prefixes|join(",")) + " reasons=" + (.reason_codes|join(","))' "$FINAL_REPORT")"
-    # The private config file keeps the topic and the token out of the argument list.
     if NTFY_URL="$NTFY_URL" NTFY_TOPIC="$NTFY_TOPIC" NTFY_TOKEN="$NTFY_TOKEN" "${REPO_ROOT}/scripts/ntfy-curl-config.sh" > "${WORK}/alert.curl" \
        && python3 "${REPO_ROOT}/scripts/reality_target_validation.py" bounded alert curl -fsS --connect-timeout 5 --max-time 12 -X POST --config "${WORK}/alert.curl" -H "Title: ${alert_title}" -H "Priority: ${alert_priority}" -H "Tags: ${alert_tags}" --data-raw "$alert_body" >/dev/null; then
       alert_delivery="sent"

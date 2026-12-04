@@ -9,10 +9,6 @@ locals {
     bootstrap_ssh_ownership_b64 = filebase64("${path.module}/../../shared/bootstrap-sshd-ownership.py")
   })
 
-  # Tags are intentionally minimal to limit provider-side fingerprinting.
-  # "vpn" and "ansible" are omitted — they identify the workload type to
-  # a cloud provider's analytics pipeline. "terraform" (managed_by) and
-  # build_env are kept for cost-allocation and operational filtering.
   base_tags = distinct(concat(
     ["terraform", var.build_env],
     [for key, value in var.labels : "${key}:${value}"],
@@ -76,8 +72,6 @@ resource "vultr_instance" "vpn" {
       terraform_data.admin_user,
       terraform_data.admin_ssh_public_key,
     ]
-    # The provider reinstalls the OS in place when os_id changes, which
-    # prevent_destroy does not stop. Hold the value and refuse a change below.
     ignore_changes = [
       user_data,
       os_id,
@@ -86,10 +80,6 @@ resource "vultr_instance" "vpn" {
       condition     = self.os_id == var.os_id
       error_message = "os_id differs from the existing node's OS; an in-place change reinstalls the server. Keep the node's os_id or provision a replacement node."
     }
-    # Existing nodes predate the digest guards. Check their retained bootstrap
-    # identity before recording new guard inputs, without comparing helper data.
-    # The admin entry is the last user: nodes created before the stock account
-    # was dropped keep it at index 1 in their retained user_data, newer ones at 0.
     postcondition {
       condition = try(
         yamldecode(self.user_data).users[length(yamldecode(self.user_data).users) - 1].name == var.admin_user
@@ -105,13 +95,9 @@ resource "vultr_instance_ipv4" "honeypot" {
   count = var.additional_public_ip ? 1 : 0
 
   instance_id = vultr_instance.vpn.id
-  # Vultr requires a reboot to converge the added address into the guest
-  # network configuration. Inventory verifies the address before publishing it.
-  reboot = true
+  reboot      = true
 }
 
-# The baseline role owns the guest /32 of each service address and refuses
-# convergence when the address does not reach the guest.
 resource "vultr_reserved_ip" "service_ipv4" {
   for_each = toset(var.service_ipv4_generations)
 

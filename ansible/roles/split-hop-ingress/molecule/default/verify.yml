@@ -37,7 +37,6 @@
         mode: '0600'
       loop: [transport_egress_kernel.py, transport_destination_policy.py]
     - name: Admit each loaded boundary to the transport-egress kernel audit
-      # A refused boundary blocks every transport-egress apply, verify and rollback on the node.
       ansible.builtin.shell: |
         set -euo pipefail
         nft -f {{ item }}

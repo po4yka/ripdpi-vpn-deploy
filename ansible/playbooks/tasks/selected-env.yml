@@ -1,6 +1,4 @@
 ---
-# One decrypted secrets file belongs to one environment. Refuse a selected host
-# from another environment before any task reads or publishes its secrets.
 - name: Require the target inventory environment to match the selected ENV
   ansible.builtin.assert:
     that:

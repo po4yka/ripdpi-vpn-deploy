@@ -1,29 +1,7 @@
 #!/usr/bin/env bash
-# Watch the blue VPS reachability from this workstation; when it fails N
-# consecutive checks, generate a one-time OTP and push an ntfy alert
-# instructing the operator to run `make promote-spare OTP=<value>`.
-#
-# Designed to run from cron every 1-5 minutes:
-#
-#   */2 * * * * cd ~/GitRep/vpn-deploy && make watch-spare 2>&1 | logger -t vpn-spare
-#
-# State directory: ~/.cache/vpn-deploy/spare-state/
-#   blue-failed-streak       integer
-#   blue-last-seen-unixtime  integer
-#   blue-state-read-failed   marker: the alert for the current failed state
-#                            read was delivered; removed by the next good read
-#   pending-otp              the active OTP, deleted after use or after
-#                            $OTP_TTL_SECONDS expiry
-#
-# The OTP gate prevents an attacker who compromised the ntfy topic from
-# silently triggering an unwanted swap — they would need both the topic
-# and the operator's local workstation to consume the OTP.
 set -euo pipefail
 umask 077
 
-# Portable bounded-run wrapper. macOS lacks `timeout` (coreutils ships it as
-# `gtimeout`); use that, or run without a limit if neither is present. On Linux
-# this resolves to `timeout`, so behaviour there is unchanged.
 run_timeout() {
   local secs="$1"; shift
   if command -v timeout >/dev/null 2>&1; then
@@ -49,7 +27,6 @@ chmod 0700 "$STATE_DIR"
 exec 9<> "${STATE_DIR}/promotion.lock"
 lock_status=0
 python3 "$REPO_ROOT/scripts/private-operator-lock.py" "${STATE_DIR}/promotion.lock" 9 || lock_status=$?
-# promote-spare.sh holds the lock through blue-green: pause, do not fail every cron run.
 if (( lock_status == 75 )); then
   echo "warm-spare: promotion in progress; checks resume after it ends"
   exit 0
@@ -160,14 +137,10 @@ fi
 
 echo "warm-spare: WARNING using legacy TCP-only reachability; set LIVENESS_CONFIG for authenticated protocol rotation signals" >&2
 
-# Tunables
 : "${FAIL_THRESHOLD:=3}"
-: "${OTP_TTL_SECONDS:=3600}"     # OTP valid for one hour
+: "${OTP_TTL_SECONDS:=3600}"
 : "${PROBE_TIMEOUT:=5}"
 
-# A failed state read is not a reachability verdict: the streak stays as it is,
-# the run fails, and the operator is told once per episode that blue is not
-# watched. terraform-env.sh also refuses a missing provider root.
 state_read_failed_file="${STATE_DIR}/blue-state-read-failed"
 state_error=""
 if ! blue_ip="$(PROVIDER="$PROVIDER" ENV="$BLUE_ENV" "${REPO_ROOT}/scripts/terraform-env.sh" output -raw service_ipv4)"; then
@@ -209,9 +182,6 @@ if (( streak < FAIL_THRESHOLD )); then
   exit 0
 fi
 
-# ---------------------------------------------------------------------------
-# Failure threshold reached. Issue an OTP (or reuse an unexpired one).
-# ---------------------------------------------------------------------------
 now=$(date +%s)
 existing_otp=""
 existing_mtime=0

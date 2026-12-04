@@ -39,8 +39,6 @@ def admit(values):
                             check=True, env={'PATH': '/usr/bin:/bin', 'LANG': 'C', 'LC_ALL': 'C'})
     if result.stdout.decode().strip() != config['recipient']:
         raise ValueError('kuma-only-recipient-mismatch')
-    # Only this short-lived controller process receives the selected pair.
-    # The remote host receives nothing until the provider confirms the scope.
     os.environ.update(pair)
     StorageAuthority(config)
 

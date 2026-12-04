@@ -87,7 +87,6 @@ def _validate_destination_filter(value):
         raise NormalizerError("invalid-destination-filter")
     try:
         for name in allow:
-            # A bare suffix would exempt a whole top-level domain from denial.
             if "." not in canonical_name(name).rstrip("."):
                 raise NormalizerError("invalid-destination-filter")
     except PolicyError:
@@ -378,7 +377,6 @@ class ResolverPool:
 def _frame(connection, parser, deadline=None):
     data = bytearray()
     deadline = deadline or time.monotonic() + (connection.gettimeout() or 5)
-    # Read only the requested frame: never consume application data ahead of it.
     while len(data) <= MAX_HANDSHAKE:
         try:
             value = parser(data)
@@ -515,7 +513,6 @@ class Normalizer:
         self.pending = threading.BoundedSemaphore(self.limits["max_pending_packets"])
         self.front_pools = {item["name"]: PortPool(item["udp_port_min"], item["udp_port_max"])
                             for item in config["listeners"]}
-        # Source binding chooses the kernel path to the exact fixed backend.
         self.back_pools = {name: PortPool(item["udp_source_port_min"], item["udp_source_port_max"], "0.0.0.0")
                            for name, item in config["backends"].items()}
         self.listeners = []
@@ -566,8 +563,6 @@ class Normalizer:
         for connection, _ in self.listeners:
             connection.close()
         self.listeners.clear()
-        # A process stop loses quarantine; the generation controller MUST stop
-        # both native gateways before allowing a new normalizer generation.
         self.resolver.close()
         with self.lock:
             workers = tuple(self.workers)
@@ -704,8 +699,6 @@ class Normalizer:
                     connection.sendall(b"\x05\xff" if phase == "greeting" else
                                        b"\x01\x01" if phase == "authentication" else FAILURE)
                 except OSError:
-                    # A disconnected or timed-out client may miss the refusal;
-                    # the finally block still releases every owned resource.
                     pass
         finally:
             connection.close()
@@ -774,7 +767,6 @@ class Normalizer:
             while not self.stopped.is_set() and self.clock() - last < self.limits["idle_seconds"]:
                 ready = _wait([control, backend_control, front, upstream])[0]
                 if control in ready or backend_control in ready:
-                    # No control data is part of an established UDP association.
                     break
                 if front in ready:
                     frame, address = front.recvfrom(maximum + 1)
@@ -823,8 +815,6 @@ class Normalizer:
             while sockets and not self.stopped.is_set() and self.clock() - quiet < self.limits["udp_quarantine_seconds"]:
                 ready = _wait(sockets)[0]
                 for connection in ready:
-                    # Drain at most 16 frames per socket per pass. Never release
-                    # a busy tuple to satisfy capacity or an absolute age.
                     for _ in range(16):
                         try:
                             connection.recvfrom(65508)

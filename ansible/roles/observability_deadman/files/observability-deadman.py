@@ -32,8 +32,6 @@ from urllib import error, request
 
 import fcntl
 
-# Keep the retry delay injectable without mutating the process-wide ``time``
-# module.  The receiver itself always gets the standard implementation.
 _sleep = time.sleep
 
 MAX_STATE_BYTES = 4096
@@ -77,7 +75,6 @@ class BoundedPulseServer(ThreadingHTTPServer):
         super().__init__(*args, **kwargs)
 
     def process_request(self, connection: Any, address: Any) -> None:
-        # Admission precedes thread creation, TLS negotiation and HTTP input.
         if not self.requests.acquire(blocking=False):
             self.shutdown_request(connection)
             return
@@ -100,11 +97,8 @@ class BoundedPulseServer(ThreadingHTTPServer):
                 try:
                     connection.shutdown(socket.SHUT_RDWR)
                 except OSError:
-                    # The bounded request may already have closed its socket.
-                    # Expiry is best-effort shutdown; thread cleanup still runs.
                     pass
 
-            # A socket timeout alone is renewed by slow-drip headers/body.
             deadline = threading.Timer(self.request_budget_seconds, expire)
             deadline.daemon = True
             deadline.start()
@@ -112,7 +106,6 @@ class BoundedPulseServer(ThreadingHTTPServer):
                 connection.do_handshake()
             self.finish_request(connection, address)
         except (OSError, ValueError, DeadmanError):
-            # Never log input, credentials or exception request contents.
             pass
         finally:
             if deadline is not None:
@@ -437,7 +430,6 @@ def _save_state(path: Path, data: dict[str, Any]) -> None:
         try:
             os.unlink(temporary)
         except FileNotFoundError:
-            # A successful atomic replacement consumes the temporary pathname.
             pass
 
 
@@ -481,7 +473,6 @@ def accept_pulse(
         raise DeadmanError("invalid pulse")
     issued = _instant(pulse["issued_at"], now, future=config["max_future_seconds"])
     expiry = _instant(pulse["expires_at"], now, future=config["max_future_seconds"])
-    # Expiry remains monotonic across authority changes, including rollback.
     if issued > expiry or expiry <= now or expiry <= state["last_expiry"]:
         raise DeadmanError("invalid pulse")
     health = pulse["health"]
@@ -578,7 +569,6 @@ def _telegram(config: dict[str, Any], credential: bytes, event: str) -> bool:
     if config["telegram"]["topic_id"]:
         payload["message_thread_id"] = config["telegram"]["topic_id"]
     body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
-    # The credential stays in the HTTPS path but is never included in an error.
     endpoint = (
         "https://api.telegram.org/bot" + credential.decode("ascii") + "/sendMessage"
     )
@@ -616,7 +606,6 @@ def _telegram(config: dict[str, Any], credential: bytes, event: str) -> bool:
                 except (AttributeError, OSError, ValueError):
                     retry_body = b""
         except (OSError, ValueError):
-            # A transport failure has no trustworthy response metadata.
             retry_headers = None
             retry_body = b""
         if attempt + 1 < attempts:
@@ -871,14 +860,11 @@ def _reserve_delivery(
                     "attempt_nonce": 0,
                     "next_attempt_at": now,
                 }
-                # Intent precedes the health transition: process death cannot lose it.
                 _save_state(_recovery_path(path), intent)
             state["incident"] = False
             _save_state(path, state)
         if overdue and not state["incident"]:
             state["incident"] = True
-            # Preserve immediate firing eligibility across an in-flight other
-            # event or process death between health and reservation writes.
             state["last_delivery_at"] = 0
             _save_state(path, state)
         if (
@@ -889,7 +875,6 @@ def _reserve_delivery(
                 and intent["attempt_nonce"] == state["pending_nonce"]
             )
         ):
-            # A durable acknowledgement may precede the state update across death.
             state.update(pending_event="none", pending_at=0, last_delivery="recovery")
             _save_state(path, state)
         if (

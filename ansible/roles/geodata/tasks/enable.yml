@@ -1,6 +1,4 @@
 ---
-# Pinned paired geodata refresher with controlled active Xray restart.
-
 - name: Pre-flight - geodata sources are pinned
   ansible.builtin.assert:
     that:
@@ -117,9 +115,6 @@
     mode: "0750"
 
 - name: Install geodata refresh systemd service unit
-  # Template carries the root-oneshot hardening floor (NoNewPrivileges,
-  # ProtectSystem=strict, PrivateTmp and peers) with the only writable
-  # surface being the geodata install directory.
   ansible.builtin.template:
     src: vpn-geodata-refresh.service.j2
     dest: /etc/systemd/system/vpn-geodata-refresh.service

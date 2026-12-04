@@ -48,7 +48,6 @@ def _fixture(tmp_path):
     temporary = tmp_path / "temporary"
     temporary.mkdir(mode=0o700)
     variables = merge_render_vars()
-    # Standalone snapshot rendering supplies item; real Ansible loops own it.
     variables.pop("item", None)
     variables["hysteria_config_dir"] = str(accepted)
     marker = "reporting-fixture-" + secrets.token_hex(24)
@@ -66,7 +65,6 @@ def _fixture(tmp_path):
     helper = accepted / "validate_yaml_mapping.py"
     helper.write_bytes((ROLES / "runtime-release/files/validate_yaml_mapping.py").read_bytes())
     helper.chmod(0o600)
-    # These are retained authority bytes, not certificates used in a TLS handshake.
     for name in ("server.fullchain.pem", "server.key"):
         path = accepted / name
         path.write_text("reporting fixture retained TLS authority\n")
@@ -84,15 +82,12 @@ def _temporary_block(role, temporary):
             task["ansible.builtin.tempfile"]["path"] = str(temporary)
         for module in ("ansible.builtin.template", "ansible.builtin.copy"):
             if module in task:
-                # Host fixture authority only; production remains root-owned.
                 task[module]["owner"] = str(os.getuid())
                 task[module]["group"] = str(os.getgid())
         if "ansible.builtin.template" in task:
             options = task["ansible.builtin.template"]
             options["src"] = str(ROLES / role / "templates" / options["src"])
             if role == "xray":
-                # Genuine semantic admission; this test never substitutes a fake
-                # native binary or claims Xray parser/forwarding acceptance.
                 code = (
                     "import json,runpy,sys;runpy.run_path("
                     + repr(str(ROLES / "xray/files/xray_validate.py"))
@@ -195,14 +190,10 @@ def test_actual_predictive_and_persistent_changes_remain_non_idempotent(tmp_path
     accepted, temporary, variables, marker = _fixture(tmp_path)
     variables["role_path"] = str(ROLES / "hysteria")
     variables["hysteria_config_dir"] = str(accepted)
-    # The production detector executes in real Ansible check mode. Its changed
-    # result must survive, while neither config nor unit is published.
     task = _named("hysteria", "Detect Hysteria frontend authority change before publication")
     task["ansible.builtin.template"].update(owner=str(os.getuid()), group=str(os.getgid()))
     task["loop"] = [{"source": str(ROLES / "hysteria/templates/config.yaml.j2"),
                      "destination": str(accepted / "hysteria.yaml"), "mode": "0640"}]
-    # Seed accepted bytes with the genuine Ansible producer, not the portable
-    # Jinja snapshot polyfills, before observing an unchanged repeat detector.
     seed = copy.deepcopy(task)
     seed["name"] = "Seed owned accepted config with actual Ansible and semantic validation"
     seed.pop("check_mode")

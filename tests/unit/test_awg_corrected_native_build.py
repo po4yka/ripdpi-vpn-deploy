@@ -36,8 +36,6 @@ def native_source(tmp_path):
 
 
 def executable(source):
-    # Real executable bytes exercise content identity only. They are never run
-    # as AWG, and the explicit synthetic-no-tun profile cannot qualify native TUN.
     output = source / "amneziawg-go"
     shutil.copyfile(sys.executable, output)
     output.chmod(0o755)

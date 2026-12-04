@@ -110,7 +110,6 @@ def _stop(process):
     try:
         os.killpg(process.pid, signal.SIGTERM)
     except ProcessLookupError:
-        # The owned process group already exited before the signal.
         pass
     try:
         process.wait(timeout=2)
@@ -118,7 +117,6 @@ def _stop(process):
         try:
             os.killpg(process.pid, signal.SIGKILL)
         except ProcessLookupError:
-            # The owned process group already exited before the signal.
             pass
         process.wait(timeout=2)
     try:
@@ -155,7 +153,6 @@ class Runtime:
         return str(path)
 
     def command(self, args, *, data=None, timeout=5):
-        # Bounded output is kept in private files, never in the result or argv.
         if self.deadline is not None:
             timeout = min(timeout, self.deadline - time.monotonic())
             if timeout <= 0:
@@ -186,7 +183,6 @@ class Runtime:
             self.deadline = previous
 
     def cleanup_command(self, args):
-        # Exhausted traffic time never removes the independent cleanup budget.
         previous, self.deadline = self.deadline, None
         try:
             return self.command(args, timeout=5)
@@ -230,7 +226,6 @@ class Runtime:
             if any(not re.fullmatch(r"[A-Za-z0-9+/]{43}=", peer) for peer in peers):
                 raise ProbeError("runtime-authority-invalid")
             present = identity in peers
-            # amneziawg-go lists peers in random order; compare the set.
             token = hashlib.sha256(b"\n".join(sorted(output.splitlines()))).hexdigest()
         else:
             filename = profile["witness"]["config_path"]
@@ -246,9 +241,6 @@ class Runtime:
                 raise ProbeError("runtime-authority-limit")
             token = hashlib.sha256(content).hexdigest()
             if engine == "hysteria":
-                # The canonical template emits JSON-quoted scalar entries under
-                # this exact YAML mapping. Reject unknown syntax, never infer an
-                # empty map from a parser error or a missing auth block.
                 lines = content.decode().splitlines()
                 start = lines.index("auth:")
                 if lines[start + 1:start + 3] != ["  type: userpass", "  userpass:"]:
@@ -286,8 +278,6 @@ class Runtime:
                         elif isinstance(value, list):
                             for child in value:
                                 yield from credentials(child)
-                    # Require the actual server tree even when the last user's
-                    # forward_proxy handler has been removed by the role.
                     if not isinstance(document["apps"]["http"]["servers"], dict):
                         raise ProbeError("runtime-authority-invalid")
                     present = encoded in credentials(document)
@@ -306,8 +296,6 @@ class Runtime:
         if proxy:
             args += ["--proxy", "socks5h://127.0.0.1:" + str(proxy)]
         if naive:
-            # curl config quoting prevents newline/option injection and keeps
-            # Basic credentials out of the child argv and process listings.
             auth = naive["username"] + ":" + naive["password"]
             if any(ord(char) < 32 for char in auth):
                 raise ProbeError("invalid-profile")
@@ -340,7 +328,6 @@ class Runtime:
         if engine == "xray":
             config["inbounds"] = [{"listen": "127.0.0.1", "port": port, "protocol": "socks", "settings": {"auth": "noauth", "udp": False}}]
             if self.ca_file:
-                # Xray uses bundled roots; the caller's private CA is explicit.
                 for outbound in config.get('outbounds', []):
                     stream = outbound.get('streamSettings', {})
                     if stream.get('security') == 'tls':
@@ -431,8 +418,6 @@ class Runtime:
                     break
                 code, _ = self.command([ip, "link", "show", interface], timeout=min(2, remaining))
                 if code == 0:
-                    # The TUN appears before the userspace control socket.
-                    # Read the fresh daemon before the single configuration write.
                     remaining = deadline - time.monotonic()
                     if remaining <= 0:
                         break
@@ -454,7 +439,6 @@ class Runtime:
             if time.monotonic() >= deadline:
                 raise ProbeError("awg-client-start-timeout")
             checked([awg, "setconf", interface, "/dev/stdin"], "awg-configure-failed", data=stripped)
-            # Record intent before the move; cleanup reconciles both namespaces.
             location = "uncertain"
             checked([ip, "link", "set", interface, "netns", namespace], "awg-namespace-move-failed")
             location = "namespace"
@@ -553,7 +537,6 @@ def run_request(request, *, runtime=None):
                     measured["exit"] == 7
                     or (profile["engine"] == "hysteria" and measured["exit"] == 28
                         and measured["elapsed"] >= timeout)
-                    # A disabled Naive shares TCP/443 with REALITY, whose certificate does not name the Naive host.
                     or (profile["engine"] == "naive" and measured["exit"] == 60)
                 ):
                     state, reason = "denied", "retired-runtime-access-failed"

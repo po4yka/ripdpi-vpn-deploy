@@ -21,10 +21,8 @@
     group: "{{ item.group }}"
     mode: "{{ item.mode }}"
   loop:
-    # A fresh host may lack libexec.
     - {path: /usr/local/libexec, owner: root, group: root, mode: "0755"}
     - {path: /etc/public-site, owner: root, group: public-site, mode: "0750"}
-    # Setgid, so files the publisher writes inherit nginx's group.
     - {path: /var/lib/public-site, owner: public-site, group: www-data, mode: "2750"}
   register: _public_site_directories
 
@@ -40,7 +38,6 @@
     label: "{{ item[:12] }}"
   register: _public_site_bundle_directories
 
-# A check-mode run cannot copy into a directory that it only predicted.
 - name: Record whether check mode predicted a missing directory
   ansible.builtin.set_fact:
     _public_site_can_deliver: >-
@@ -56,7 +53,6 @@
     mode: "0755"
   when: _public_site_can_deliver
 
-# Future generations are unpublished content: only the publisher's group reads them.
 - name: Deliver each bundle archive and schedule
   ansible.builtin.copy:
     src: "{{ item.0.value }}/{{ item.1 }}"
@@ -64,7 +60,6 @@
     owner: root
     group: public-site
     mode: "0640"
-  # Keyed by digest: two bundle directories with one archive are delivered once.
   loop: >-
     {{ dict(public_site_published.values() | zip(public_site_published.keys())) | dict2items
        | product(['backlog.tar.gz', 'schedule.json']) | list }}
@@ -89,11 +84,6 @@
     daemon_reload: true
   when: _public_site_units.changed and not ansible_check_mode
 
-# The run happens inside the unit's sandbox. Its result is a function of the
-# bundle and the clock, not of this deploy, so it is not reported as a change.
-# The unit also fails for a refused bundle that only waits for removal, which
-# must not stop the deploy that removes it; the next two tasks judge the
-# bundles that this deploy serves.
 - name: Publish the scheduled generation before a vhost names it
   ansible.builtin.systemd_service:
     name: public-site-publish.service
@@ -125,6 +115,5 @@
   ansible.builtin.systemd_service:
     name: public-site-publish.timer
     enabled: true
-    # A changed schedule only applies after the timer restarts.
     state: "{{ 'restarted' if _public_site_units.changed else 'started' }}"
   when: not ansible_check_mode or not _public_site_units.changed

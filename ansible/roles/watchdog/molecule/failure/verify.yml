@@ -5,7 +5,6 @@
   tasks:
     - name: Require canonical failed probe and actual notification capture
       block:
-        # Trigger a probe immediately instead of waiting on the 5-min timer.
         - name: Run the failed probe through the credential-bearing unit
           ansible.builtin.command:
             argv: [systemctl, start, vpn-watchdog.service]
@@ -13,7 +12,6 @@
           register: watchdog_run
           failed_when: watchdog_run.rc != 1
 
-        # Give the stub listener a moment to finish writing.
         - name: Wait for the stub to flush the captured alert
           ansible.builtin.wait_for:
             path: /tmp/ntfy-stub.log

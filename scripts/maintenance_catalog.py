@@ -78,7 +78,6 @@ def generate(request_path, output, fleet):
         for key in fleet.PATH_ENV.keys() & node.keys():
             node[key] = path(node[key])
         node['inputs'] = [path(item) for item in node['inputs']]
-        # Verify the same discovered dependencies as prepare without contacting hosts.
         inputs, trees = {}, {}
         fleet.known_dependencies(node, inputs, trees)
         for item in inputs:

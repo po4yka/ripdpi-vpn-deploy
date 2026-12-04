@@ -142,7 +142,7 @@ def test_egress_node_is_admitted_as_production_with_its_router_provider(controll
     _egress_inventory(inputs[1])
     selected = load(controller, inputs, monkeypatch, inventory_section="egress", provider="egress-proxy")
     assert selected.host["name"] == "node-one"
-    assert selected.fences[-1] is not None and len(selected.fences) == 4  # no cleanup fence in production
+    assert selected.fences[-1] is not None and len(selected.fences) == 4
     assert selected.config["observer_firewall"] is None
 
 
@@ -150,7 +150,7 @@ def test_payload_origin_is_admitted_as_production_on_hetzner(controller, inputs,
     inputs[1].write_text(inputs[1].read_text().replace("[vpn]", "[payload-origin]").replace("provider=upcloud", "provider=hetzner"))
     selected = load(controller, inputs, monkeypatch, inventory_section="payload-origin", provider="hetzner")
     assert selected.host["name"] == "node-one"
-    assert len(selected.fences) == 4  # no cleanup fence in production
+    assert len(selected.fences) == 4
 
 
 @pytest.mark.parametrize(("provider", "changes"), [("upcloud", {}), ("egress-proxy", {}),
@@ -199,7 +199,6 @@ def test_egress_refuses_the_observer_firewall_variable(controller, inputs, monke
 
 @pytest.mark.parametrize("variables", ["provider=upcloud", "env=test"])
 def test_egress_host_variables_must_pair_with_the_router_provider(controller, inputs, monkeypatch, variables):
-    # The config says egress-proxy/prod; the inventory host itself says otherwise.
     inventory = inputs[1]
     _egress_inventory(inventory)
     key = variables.partition("=")[0]
@@ -308,7 +307,6 @@ def test_installer_real_ansible_preserves_local_delegation(controller, inputs, m
     (project / "ansible/ansible.cfg").write_text("[defaults]\n")
     expected_ssh = ['ConnectionAttempts=3' if value == 'ConnectionAttempts=1' else value for value in ssh]
     transport = controller.deploy.transport_variables(host, expected_ssh)
-    # Only the three multiplexing options differ (plus the shared master's keepalive); the socket path is random.
     strict_arguments = transport.pop("ansible_ssh_args")
     option = "-o ControlPath=none -o ControlMaster=no -o ControlPersist=no"
     assert strict_arguments.count(option) == 1
@@ -335,8 +333,6 @@ def test_installer_real_ansible_preserves_local_delegation(controller, inputs, m
     bin_dir = inputs[0] / "bin"
     bin_dir.mkdir()
     executable = bin_dir / "ansible-playbook"
-    # Match the existing real-Ansible deploy tests: accidental SSH/sudo must
-    # fail before any network or privilege operation, rather than be mocked OK.
     executable.write_text(f"""#!{sys.executable}
 import runpy
 from ansible.plugins.connection.ssh import Connection
@@ -746,7 +742,6 @@ def test_preinstall_payload_loads_shared_parser_without_guest_install(controller
         payload = zlib.decompress(base64.b64decode(token))
         assert b"package_version='1.104.4'" in payload
         program = ast.parse(payload)
-        # Inspect the source payload without invoking the remote host probe.
         program.body.pop()
         marker_check = program.body.pop()
         assert isinstance(marker_check, ast.Expr)
@@ -867,7 +862,6 @@ def test_cleanup_authority_is_rechecked_before_each_host_write(controller, input
         events.append(action), {"status": "idle"} if action == "status" else pending)[1])
     with pytest.raises(controller.BootstrapError, match="cleanup-ownership-refused"):
         controller.run(selected, "tskey-auth-fixture_key")
-    # An expired manifest after installation stops the run before enrollment.
     assert events == ["cleanup", "cleanup", "install", "cleanup"]
 
 
@@ -1147,6 +1141,5 @@ def test_installer_master_is_closed_before_the_first_strict_login(controller, in
         controller._install(selected)
     directory = events[0][1]
     assert events[:2] == [("playbook", directory), ("close", directory)]
-    # A failed playbook stops before the status call; a passed one proves a fresh login after the socket is gone.
     assert events[2:] == ([] if status else [("strict", False)])
     assert not directory.exists()

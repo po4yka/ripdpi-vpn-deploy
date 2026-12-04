@@ -43,7 +43,6 @@ def controlled(tmp_path, monkeypatch):
         yes=False,
     )
     monkeypatch.setenv("PATH", str(binary))
-    # A mutated host guard must still resolve registry paths inside the fixture.
     monkeypatch.setenv("HOME", str(home))
     monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
     monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path / "runtime"))
@@ -300,12 +299,10 @@ P = "/work/x.txt"
         (f"keep\nload {P} now\ntail", P, f"keep\n{M}\ntail"),
         (f"load {P}", P, M),
         (f"\n{P}\n", P, f"\n{M}\n"),
-        # A lone path at index 0: the scan must start at offset 0, not 1.
         (f"{P}\nnext", P, f"{M}\nnext"),
         (f"{P} and {P}\nnext\n", P, f"{M}\nnext\n"),
         ("".join(f"l{n} {P}\n" for n in range(1, 6)), P, (M + "\n") * 5),
         (f"a {P}\nkeep\nb {P}\n", P, f"{M}\nkeep\n{M}\n"),
-        # The path is a substring of the marker: the scan must move past it.
         ("x secrets file y\nz secrets file\n", "secrets file", (M + "\n") * 2),
         ("/tmp/vpn-1.secrets.yaml\r\nnext\n", None, f"{M}\r\nnext\n"),
         ("/tmp/vpn-1.secrets.yaml\nnext", "", f"{M}\nnext"),
@@ -396,7 +393,6 @@ def test_host_scoped_run_passes_registry_address_to_non_global_steps(
         else:
             assert "global check" not in header and not header.endswith("XXXX")
             assert "IP=192.0.2.7" in header and "ip=192.0.2.7\n" in body
-    # Host lookup is keyed by environment and provider.
     args.host = "beta"
     with pytest.raises(Exception):
         asyncio.run(doctor.run(ctx, args))

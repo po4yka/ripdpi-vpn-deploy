@@ -325,7 +325,6 @@ def _atomic_link(
         try:
             os.unlink(temporary, dir_fd=directory.descriptor)
         except FileNotFoundError:
-            # A successful replace or external cleanup race consumed the temporary.
             pass
 
 
@@ -463,7 +462,6 @@ def _lock_directory(root: Path, *, check: bool) -> _DirectoryGuard:
         guard = _open_directory(lock_root)
     except (FileNotFoundError, NotADirectoryError, OSError) as error:
         raise UnsafeState("unsafe-install-root") from error
-    # A hung earlier activation must refuse this one, not block its deploy forever.
     deadline = time.monotonic() + LOCK_TIMEOUT_SECONDS
     try:
         while True:
@@ -520,7 +518,6 @@ def prepare_staging(
                 os.mkdir(staging_dir.name, 0o700, dir_fd=root.descriptor)
                 created_staging = True
             except FileExistsError:
-                # A racing controller created the shared staging root; validate it below.
                 pass
             try:
                 if created_staging:
@@ -538,7 +535,6 @@ def prepare_staging(
                     try:
                         os.rmdir(staging_dir.name, dir_fd=root.descriptor)
                     except OSError:
-                        # Retain a raced, replaced, or non-empty node for fail-closed review.
                         pass
                 raise
         except OSError as error:
@@ -630,14 +626,12 @@ def prepare_staging(
                             else:
                                 os.unlink(child, dir_fd=transaction.descriptor)
                         except OSError:
-                            # Preserve the primary setup failure and leave uncertain nodes.
                             pass
                     transaction.close()
                     transaction = None
                 try:
                     os.rmdir(transaction_name, dir_fd=staging.descriptor)
                 except OSError:
-                    # A non-empty or replaced transaction is retained for recovery.
                     pass
                 raise
             finally:
@@ -1081,7 +1075,6 @@ def _atomic_receipt(
         try:
             os.unlink(temporary, dir_fd=release.descriptor)
         except FileNotFoundError:
-            # A successful replace or external cleanup race consumed the temporary.
             pass
 
 
@@ -1115,7 +1108,6 @@ def _owned_release_directory(
                 try:
                     os.rmdir(version, dir_fd=releases.descriptor)
                 except OSError:
-                    # Retain a raced, replaced, or non-empty release for validation.
                     pass
                 raise
         _require_directory_contract(release, uid, gid, "release")
@@ -1189,7 +1181,6 @@ def _atomic_install_candidate(
         try:
             os.unlink(temporary, dir_fd=release.descriptor)
         except FileNotFoundError:
-            # A successful replace or external cleanup race consumed the temporary.
             pass
 
 
@@ -1516,7 +1507,6 @@ def activate(
             (public_link, desired["public"]),
             (install_root / "previous", desired["previous"])) if target is not None]
         if check:
-            # A staged prediction carries the same link candidates that apply would select.
             return {"status": "predicted", "changed": changed, **({"links": links} if stage_only else {})}
 
         receipt_inputs = (
@@ -1608,8 +1598,6 @@ def activate(
                 release_directory.close()
                 releases.close()
         if stage_only:
-            # An immutable byte receipt proves acquisition, never transport adoption.
-            # Consumer validation/acceptance owns selecting these candidate paths.
             return {"status": "staged", "changed": publication_changed,
                     "candidate": str(install_root / "releases" / version / binary_name),
                     "links": links}

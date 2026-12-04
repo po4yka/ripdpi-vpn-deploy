@@ -1,7 +1,4 @@
 ---
-# Defaults overridden by group_vars/all.yml or playbook vars.
-
-# Protected frontend identity is fixed; alternate user/group values refuse preflight.
 xray_runtime_user: xray
 xray_runtime_group: xray
 xray_install_dir: "{{ xray_install_root | default('/opt/xray') }}"
@@ -11,41 +8,10 @@ xray_geodata_asset_dir: "{{ geodata.install_dir | default('/usr/local/share/xray
 xray_bundled_asset_dir: "{{ xray_runtime_bundled_asset_dir }}"
 xray_asset_dir: "{{ xray_geodata_asset_dir if (vpn.enable_geodata | default(false) | bool) else xray_bundled_asset_dir }}"
 
-# Local-only gRPC endpoint for StatsService. The monitoring collector and
-# watchdog query it on-host; it must never be exposed on a public address.
-# 10085 is reserved for the localhost XHTTP inbound.
 xray_api_listen: "127.0.0.1:10086"
-
-# Blackhole outbound QUIC (UDP/443) at the routing layer. ON by default —
-# preserves the existing anti-fingerprint behaviour: proxied clients never
-# emit UDP/443, so the exit cannot be distinguished by a QUIC-leak signature.
-# TRADE-OFF: this DISABLES HTTP/3 for every proxied client. Browsers and apps
-# transparently fall back to HTTP/2 over TCP — slower on lossy / high-latency
-# links, but no functional break. Set to false per-deploy to allow QUIC/HTTP3
-# egress (e.g. a cohort where HTTP/3 performance matters more than the
-# fingerprint surface). See roles/xray/README.md.
 xray_block_quic_outbound: true
-
-# Per-connection access log. OFF by default: each access line records the
-# client address, the sniffed destination name and the device identity
-# (`email`), a browsing ledger that outlives the connection. The only consumer
-# is the opt-in policy-ratelimit daemon, so the log follows that toggle.
-# error.log and the local StatsService aggregates are unaffected.
 xray_access_log_enabled: "{{ vpn.enable_policy_ratelimit | default(false) | bool }}"
-
-# Client uTLS (browser-mimic) fingerprint emitted into sing-box client bundles
-# for the REALITY and XHTTP outbounds. CLIENT-side only — the server has no uTLS
-# knob — but declared here as the canonical per-profile default; override in
-# group_vars (e.g. a cohort hosted on a flagged domestic cloud AS). `scripts/emit-singbox.sh` reads it
-# (UTLS_FINGERPRINT env overrides for a single run). Default "chrome"; sing-box
-# also accepts firefox/edge/safari/ios/android/random/…. Changing this is only
-# materially relevant under the June-2026 domestic-AS three-condition TLS pattern (Chrome/Safari/iOS
-# flagged, Firefox/Android pass) — NOT on the foreign-VPS baseline. See
-# docs/reference/client-notes.md. Do NOT rotate it automatically; see the failover caveat.
 xray_utls_fingerprint: "chrome"
-
-# Maximum REALITY client clock skew in milliseconds. Xray treats 0 as "no
-# check", which lets a captured ClientHello be replayed at any later time.
 xray_reality_max_time_diff_ms: 90000
 
 # Version sentinel — must be overridden in secrets/group_vars.

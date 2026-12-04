@@ -1,12 +1,4 @@
 ---
-# Verify geodata molecule scenario.
-# Asserts:
-#   1. GeoIP DB cache file lands at expected path (/usr/local/share/xray/).
-#   2. sha256 of the cached file matches the fixture planted in prepare.yml.
-#   3. Database refresh timer is installed and enabled.
-# The installed systemd service downloads local fixtures through its sandbox.
-# This does not exercise a live upstream release or an active Xray daemon.
-
 - name: Verify geodata role
   hosts: all
   become: true

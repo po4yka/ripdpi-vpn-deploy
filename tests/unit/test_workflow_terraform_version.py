@@ -69,7 +69,6 @@ def test_ci_initializes_all_roots_with_frozen_provider_locks():
 
 
 def test_porkbun_provider_is_pinned_to_one_locked_release():
-    # A small community provider: a range would let a new release in unreviewed.
     root = REPO_ROOT / "terraform/ops/porkbun"
     block = re.search(r"porkbun\s*=\s*\{(.*?)\}", (root / "versions.tf").read_text(), re.DOTALL)
     assert block, "versions.tf must declare the porkbun provider"

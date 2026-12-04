@@ -1454,7 +1454,6 @@ def _trace_execute(monkeypatch, module, manifest, step, interrupt_at=None):
     monkeypatch.setattr(module, "_token_rejected", token_rejected)
     monkeypatch.setattr(module, "_hetzner_action", lambda _manifest, action: record(f"hetzner {action}"))
     monkeypatch.setattr(module.time, "sleep", lambda seconds: record(f"sleep {seconds}"))
-    # Echo the argument so that swapping manifest and approval changes the trace.
     monkeypatch.setattr(module, "_silence_owner", lambda manifest: manifest["hosts"]["deadman"])
     monkeypatch.setattr(module, "_silence_binding", lambda approval: approval["deadline_seconds"])
     monkeypatch.setattr(module, "_old_sender_generation", lambda _manifest: "e" * 4)
@@ -1471,8 +1470,6 @@ def _trace_execute(monkeypatch, module, manifest, step, interrupt_at=None):
     return result, trace
 
 
-# Recorded from the single-function executor before it was split by step;
-# each entry was checked against that source. Deadline 77 marks `deadline_seconds`.
 _EXECUTE_TRACES = {
     'fresh-metrics': (
         'remote control-plane _metrics_program() 77',
@@ -1632,7 +1629,6 @@ def test_every_step_keeps_its_external_call_order_and_timeouts(monkeypatch, acce
          "remote deadman _deadman_evidence_program(incident=True, delivery='firing',"
          " wait_seconds=600, require_advancing=False) 630",
          "hetzner poweron"),
-        # No in-step cleanup: the interrupted-step restorer starts the timer.
         ("deadman-lifecycle", "sleep 3700", None),
     ],
 )

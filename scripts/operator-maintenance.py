@@ -84,7 +84,6 @@ def main():
         print(json.dumps({"result": "cancelled"}), file=sys.stderr)
         return 130
     except Exception as error:
-        # Dependency exceptions can include private paths and captured output.
         from operator_private import Refusal
         category = str(error) if isinstance(error, Refusal) else "operation-refused"
         print(json.dumps({"result": "refused", "category": category}), file=sys.stderr)

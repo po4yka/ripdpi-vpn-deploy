@@ -70,7 +70,6 @@ def kit(tmp_path: Path):
             if nginx_name:
                 doc["nginx_xhttp"] = {"server_name": nginx_name}
             source.write_text(json.dumps(doc))
-            # The canonical `make decrypt` output the script reads instead of decrypting.
             (tmp_path / "decrypted.secrets.yaml").write_text(json.dumps(doc))
             _pair(tmp_path / "issued", issued_name, 90)
         env = dict(os.environ, PATH=str(bin_dir) + os.pathsep + os.environ["PATH"], FAKE_LEGO_VERSION=lego_version,

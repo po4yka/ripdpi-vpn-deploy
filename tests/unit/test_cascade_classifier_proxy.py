@@ -408,8 +408,6 @@ def test_relay_backpressure_cannot_block_past_idle_deadline():
     worker = threading.Thread(target=module._relay, args=(left, right), kwargs={"idle_seconds": 0.1}, daemon=True)
     try:
         worker.start()
-        # The peer stays open without reading. Finite relay buffers must apply
-        # backpressure, and a blocked writer must retain the idle deadline.
         with pytest.raises(socket.timeout):
             client.sendall(b"x" * (8 * 1024 * 1024))
         worker.join(1)

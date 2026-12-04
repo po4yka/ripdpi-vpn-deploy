@@ -1,10 +1,4 @@
 ---
-# Converge for split-hop-egress static-verify scenario.
-# WireGuard userspace + nftables NAT both need kernel surface the
-# molecule container does not have. We stub the wg-quick@<iface>
-# systemd unit and nft command while retaining the role's observable
-# validate, absent-table load, and idempotent loaded-table behavior.
-
 - name: Converge split-hop-egress role (config-render only, stubbed wg-quick)
   hosts: all
   become: true

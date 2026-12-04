@@ -1,8 +1,4 @@
 ---
-# Input: owned_paths, a list of absolute paths. Output: owned_present_paths, the paths of
-# that list that exist on the host, in the same order (a dangling symlink counts as present).
-# One remote call: a `file: state=absent` loop over the result skips the absent paths, which
-# would otherwise cost one remote call each on every converge and preview.
 - name: Find which owned paths exist before retirement
   ansible.builtin.command:
     argv:

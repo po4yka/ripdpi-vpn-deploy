@@ -16,10 +16,6 @@ STUBS_BIN = REPO_ROOT / "tests" / "stubs" / "bin"
 SCRIPT = REPO_ROOT / "scripts" / "tspu-canary.sh"
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 def _make_stub(bin_dir: Path, name: str, body: str) -> None:
     """Write an executable stub script into *bin_dir*."""
     p = bin_dir / name
@@ -32,23 +28,17 @@ def _run_canary(tmp_path: Path, extra_env: dict | None = None) -> subprocess.Com
     stub_bin = tmp_path / "bin"
     stub_bin.mkdir()
 
-    # openssl stub — default: returns "BEGIN CERTIFICATE" (pass for TLS probes).
     _make_stub(stub_bin, "openssl", 'printf "BEGIN CERTIFICATE\\n"')
-    # curl stub — default: exits 0 (pass for baseline).
     _make_stub(stub_bin, "curl", "exit 0")
-    # whois is not used by tspu-canary; include a no-op anyway.
     _make_stub(stub_bin, "whois", "exit 0")
 
     env = os.environ.copy()
     env["PATH"] = f"{stub_bin}:{STUBS_BIN}:{env['PATH']}"
-    # Redirect state dir to tmp so we never touch ~/.cache.
     env["HOME"] = str(tmp_path / "home")
     (tmp_path / "home").mkdir(exist_ok=True)
-    # Set canary endpoints to something harmless (skipped when empty).
     env.setdefault("CANARY_TLS_HOST", "www.example.com")
     env.setdefault("CANARY_TLS_PORT", "443")
     env.setdefault("CANARY_BASELINE_HOST", "www.cloudflare.com")
-    # Leave CANARY_WG_HOST, CANARY_DTLS_HOST, CANARY_VLESS_HOST unset → skip.
     env.pop("CANARY_WG_HOST", None)
     env.pop("CANARY_DTLS_HOST", None)
     env.pop("CANARY_VLESS_HOST", None)
@@ -71,7 +61,6 @@ def _parse_tsv(tmp_path: Path) -> dict[str, str]:
     tsv_files = list(state_dir.glob("*.tsv"))
     if not tsv_files:
         return {}
-    # Take the most recent (there should only be one per run).
     tsv = sorted(tsv_files)[-1]
     verdicts: dict[str, str] = {}
     for line in tsv.read_text().splitlines():
@@ -80,10 +69,6 @@ def _parse_tsv(tmp_path: Path) -> dict[str, str]:
             verdicts[name.strip()] = verdict.strip()
     return verdicts
 
-
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
 
 def test_canary_exits_zero_with_passing_stubs(tmp_path):
     """With stubs returning success, the canary script exits 0."""
@@ -125,7 +110,6 @@ def test_canary_tls_fail_when_openssl_returns_no_cert(tmp_path):
     """tls-no-utls probe: openssl outputs nothing → verdict 'fail'."""
     stub_bin = tmp_path / "bin2"
     stub_bin.mkdir()
-    # openssl stub that does NOT print a certificate.
     _make_stub(stub_bin, "openssl", 'printf "no-cert-here"')
     _make_stub(stub_bin, "curl", "exit 0")
 

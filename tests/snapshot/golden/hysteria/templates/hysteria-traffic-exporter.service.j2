@@ -1,19 +1,14 @@
 [Unit]
 Description=Export aggregate Hysteria2 traffic counters
 After=hysteria-server.service
-# Requisite, not Requires: a timer run must fail, never start a frontend that was stopped on purpose.
 Requisite=hysteria-server.service
 
 [Service]
 Type=oneshot
-# A dedicated account in the textfile writer group: the exporter only reads a loopback
-# API and replaces its own textfile, so it needs no root and no capability. systemd
-# reads the root-only secret and delivers it as a credential.
 User=vpn-hysteria-exporter
 Group=vpn-hysteria-exporter
 SupplementaryGroups=node_exporter_textfile
 UMask=0027
-# A core file would keep the traffic API secret on disk.
 LimitCORE=0
 CapabilityBoundingSet=
 AmbientCapabilities=
@@ -43,5 +38,4 @@ RestrictSUIDSGID=yes
 SystemCallArchitectures=native
 SystemCallFilter=@system-service
 SystemCallFilter=~@privileged @resources
-# The monitoring role creates the textfile directory later in site order; until then a run fails closed.
 ReadWritePaths=-/var/lib/node_exporter/textfile

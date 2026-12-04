@@ -53,7 +53,6 @@ def test_encrypted_two_instance_tcp_udp_export_revocation_and_rejection(encrypte
     path, original = encrypted
     token = uuid.uuid4().hex[:6]
     names = [f's{token}{i}' for i in range(2)]
-    # Use owned unique IPC/interface names; no fixture can adopt another daemon.
     def rename(doc):
         for item, name in zip(doc['amneziawg_secrets']['instances'], names):
             previous_name = item['name']
@@ -139,7 +138,6 @@ def test_encrypted_two_instance_tcp_udp_export_revocation_and_rejection(encrypte
             return subprocess.run(['ip', 'netns', 'exec', f'awgc-{token}-{i}', sys.executable, '-c', PROBE,
                                    f'10.{70+i}.0.1'], capture_output=True, timeout=6).returncode
         assert probe(0) == 0 and probe(1) == 0, 'both actual AWG devices must authenticate TCP and UDP'
-        # Exact native runtime rejects wrong device keys and mismatched headers as traffic failures.
         for mutation in ('key', 'headers'):
             candidate = tmp_path / f'c{token}0.conf'
             accepted = candidate.read_text()
@@ -159,7 +157,6 @@ def test_encrypted_two_instance_tcp_udp_export_revocation_and_rejection(encrypte
         candidate.write_text(native_config(render_template(ROOT / 'ansible/roles/amneziawg/templates/awg0.conf.j2', values)))
         command(['ip', 'netns', 'exec', f'awgs-{token}-0', str(tools), 'setconf', names[0], str(candidate)])
         assert probe(0) != 0 and probe(1) == 0, 'revocation must remove only the selected authenticated device'
-        # Reissue the same device without replacing its other transport/registry state.
         command([sys.executable, str(ROOT / "scripts/awg_client.py"), "enroll", "new0", "--host", "upcloud:fixture", "--instance", names[0], "--file", str(path)])
         reissued = decrypt(path)
         assert reissued['amneziawg_secrets']['instances'][1] == issued['amneziawg_secrets']['instances'][1]

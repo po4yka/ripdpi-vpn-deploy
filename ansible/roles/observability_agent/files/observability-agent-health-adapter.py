@@ -613,7 +613,6 @@ def _atomic_write(path: Path, content: str) -> None:
             try:
                 os.unlink(temporary, dir_fd=parent_fd)
             except FileNotFoundError:
-                # Atomic replacement or concurrent cleanup may have consumed this name.
                 pass
         os.close(parent_fd)
 

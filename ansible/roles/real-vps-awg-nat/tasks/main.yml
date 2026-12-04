@@ -26,7 +26,6 @@
             sys.exit(1)
         if any(type(raw.get(name, 0)) is not int or raw.get(name, 0) != 0 for name in ("s3", "s4")):
             sys.exit(1)
-        # This evidence lane is not qualified for candidate ranges or signatures.
         errors = parameter_errors(raw, "evidence") + source_errors(raw, {}, "evidence")
         sys.exit(bool(errors))
       - "{{ role_path }}/../../../scripts"

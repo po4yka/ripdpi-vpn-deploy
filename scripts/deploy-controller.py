@@ -37,7 +37,6 @@ class DeployError(Exception):
 
 
 APPROVED_INPUTS = ContextVar('approved_deploy_inputs', default=None)
-# The device lifecycle journal lives in the secrets document and grows with each operation.
 SECRETS_LIMIT = 4_194_304
 
 
@@ -78,8 +77,6 @@ def approved_inputs():
         APPROVED_INPUTS.reset(token)
 
 
-# Ansible's add_all_plugin_dirs scans these subdirs independently of configured
-# plugin paths. This repository has no custom plugins at playbook/role bases.
 AUTOLOAD_DIRS = (
     "action_plugins", "become_plugins", "cache_plugins", "callback_plugins", "cliconf_plugins",
     "connection_plugins", "doc_fragments", "filter_plugins", "httpapi_plugins", "inventory_plugins",
@@ -153,7 +150,6 @@ case "$generation" in *[!0-9a-f]*) exit 40;; esac
 
 def validate_discovery_paths(root):
     playbooks = root / "ansible/playbooks"
-    # Playbook-relative roles take precedence over ANSIBLE_ROLES_PATH.
     if os.path.lexists(playbooks / "roles"):
         raise DeployError("unsupported Ansible discovery path")
     bases = [playbooks]
@@ -348,7 +344,6 @@ def operation_locks(names, *, deploy):
         ("node-" + name + ".lock", "node-operation-in-progress") for name in sorted(names)]
     try:
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
-        # Lock files are opened relative to this checked descriptor, so a swapped path cannot redirect them.
         parent = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     except OSError:
         raise DeployError("unsafe operation lock directory") from None
@@ -535,8 +530,6 @@ def inventory_selection(inventory, limit, directory):
         raise DeployError(INVENTORY_MISSING)
     raw = read_input(inventory)
     snapshot = private_file(directory / "source.ini", raw)
-    # This pass resolves only canonical membership and retains original lines.
-    # The existing strict selector validates the entire snapshot exactly once.
     section, rows, groups, global_lines = "", {}, {}, []
     try:
         for line in raw.decode().splitlines():
@@ -611,7 +604,6 @@ def single_inventory(directory, index, host, memberships):
 
 
 def portable_ssh_arguments(command):
-    # ssh, scp and sftp share -o forms, but disagree about -p/-l/-i.
     options, result = iter(command[1:-2]), []
     for flag in options:
         value = next(options)
@@ -639,8 +631,6 @@ def multiplexed(command, sockets):
     """
     if not all(option in command for option in MULTIPLEX_OPTIONS):
         raise DeployError("unsupported SSH option")
-    # The shared master outlives a relay home-region change (300 s of silence; 117 s was
-    # observed) and retries only the initial connection, never a started remote command.
     replaced = dict(zip((*MULTIPLEX_OPTIONS, "ConnectionAttempts=1"),
                         ("ControlPath=" + str(sockets / "%C"), "ControlMaster=auto", "ControlPersist=300",
                          "ConnectionAttempts=3")))
@@ -650,12 +640,10 @@ def multiplexed(command, sockets):
 
 
 def close_master(command):
-    # Called while another error may propagate: never raise, never check cancellation.
     try:
         subprocess.run(["/usr/bin/ssh", *command[1:-2], "-O", "exit", command[-2]], stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, check=False)
     except (OSError, subprocess.SubprocessError):
-        # Best effort: ControlPersist still ends an unclosed master, and the run removes its socket.
         pass
 
 
@@ -668,33 +656,28 @@ def transport_variables(host, command):
             "ansible_connection": "ssh", "ansible_python_interpreter": "/usr/bin/python3",
             "ansible_become": True, "ansible_become_user": "root", "ansible_become_method": "sudo",
             "ansible_become_flags": "-n",
-            # Ansible waits 2 + timeout seconds for the sudo prompt; 30 s failed over relayed routes.
-            # No ansible_ssh_retries: a retry after a lost connection can rerun a protected task.
             "ansible_ssh_timeout": 90}
 
 
 TAILNET_NETWORKS = (ipaddress.ip_network("100.64.0.0/10"), ipaddress.ip_network("fd7a:115c:a1e0::/48"))
 ROUTE_PROBES = 10
 ROUTE_MEDIAN_LIMIT_MS = 400
-# The CLI prints a millisecond-rounded Go duration: "180ms", "1.234s" or "0s".
 PONG = re.compile(r"^pong from \S+ \(\S+\) via (\S+) in (\d+(?:\.\d+)?)(ms|s)$")
 DIRECT_PATH = re.compile(r"^(?:\d{1,3}(?:\.\d{1,3}){3}|\[[0-9A-Fa-f:.]+\]):\d+$")
 
 
 def require_management_route(transport, environment):
     """Refuse a lossy, slow or unmeasured operator Tailnet route before this node changes."""
-    # CI talks to its own private tailscaled socket and has no operator channel to measure.
     if os.environ.get("DEPLOY_CI_TAILNET_HANDOFF"):
         return
     try:
         address = ipaddress.ip_address(transport)
     except ValueError:
-        return  # shortcut: host-name transports are not measured; resolve them here if inventories start using them.
+        return
     address = getattr(address, "ipv4_mapped", None) or address
     if not any(address in network for network in TAILNET_NETWORKS):
         return
     try:
-        # Unmeasured warm-up: connecting a relay region the client has not used can take about 25 s.
         _status, output = run_command(
             ["tailscale", "ping", "--until-direct=false", "--c", "1", "--timeout", "30s", transport],
             environment=environment, timeout=60, capture=True)
@@ -840,7 +823,6 @@ def transaction_inputs(mode, hosts, identity, directory, root, environment, *,
                     local_promotion = True
                     config = prepare_intent(config, host, memberships[alias], directory,
                                             deployed_secrets, environment)
-                    # The post-convergence probe install needs these engines; refuse before site writes.
                     require_runtime_pins(config["liveness"], environment)
                 except (OnboardingError, InstallError) as error:
                     raise DeployError("onboarding capability refused: " + str(error)) from None
@@ -915,7 +897,6 @@ def controller(mode):
     if strict_check not in {'0', '1'} or strict_check == '1' and mode != 'dry-run':
         raise DeployError('invalid-check-statistics-mode')
     root = Path(__file__).resolve().parents[1]
-    # Control sockets live under a short 0700 /tmp path: macOS limits socket paths to 104 bytes.
     with tempfile.TemporaryDirectory(prefix="vpn-deploy-") as temporary, \
             tempfile.TemporaryDirectory(prefix="vd-ssh-", dir="/tmp") as control, ExitStack() as held:
         directory, sockets = Path(temporary).resolve(), Path(control).resolve()
@@ -929,8 +910,6 @@ def controller(mode):
         hosts, memberships, metadata, _inventory, _rows, _global_lines = inventory_selection(
             Path(os.environ.get("DEPLOY_INVENTORY") or root / "ansible/inventory/generated.ini"),
             os.environ.get("DEPLOY_LIMIT", ""), directory)
-        # One decrypted secrets file belongs to one environment; a mixed
-        # inventory must never receive it on another environment's host.
         selected_environment = os.environ.get("DEPLOY_ENV", "")
         if not selected_environment or any(
                 str(metadata[host["name"]].get("env", "")) != selected_environment for host in hosts):
@@ -1028,11 +1007,8 @@ def controller(mode):
                 arguments += ["--extra-vars", "@" + str(overrides)]
             prepared.append((host, command, playbooks, arguments))
         skip_precheck = os.environ.get("DEPLOY_SKIP_PRECHECK", "") == "1"
-        # Reclaim precheck secret copies even if their EXIT traps are killed.
-        # Keep Ansible's default temp root: nested paths exceed macOS's RPC socket limit.
         precheck_environment = {**environment, "TMPDIR": str(directory)}
         environments = [str(metadata[host["name"]].get("env", "")) for host in hosts]
-        # The bypass keeps the placeholder check outside disposable ci-* environments.
         if not skip_precheck or not all(name.startswith("ci-") for name in environments):
             scope = [argument for name in environments for argument in ("--environment", name)]
             checked([sys.executable, str(root / "scripts/validate-secrets.py"), str(secrets), "--strict", *scope],
@@ -1051,9 +1027,6 @@ def controller(mode):
             if read_site(original_site)[1] != fingerprint:
                 raise DeployError("operator public site changed before convergence")
         if mode == "deploy":
-            # Recheck every selected sink before the first host can be changed.
-            # Checking inside the host loop could discover a later unsafe sink
-            # only after earlier hosts had already converged.
             for host, _command, _playbooks, _arguments in prepared:
                 transaction = transactions[host["name"]]
                 recheck_private_output(
@@ -1062,8 +1035,6 @@ def controller(mode):
                 )
         try:
             for host, command, playbooks, arguments in prepared:
-                # Both modes, before the first SSH command: the warm-up connects the relay region, and
-                # measuring before the source recheck still catches a change during the probe.
                 require_management_route(host["transport"], environment)
                 wait_for_bootstrap(command[:-1], environment=environment)
                 require_recovery_foundation(
@@ -1075,10 +1046,8 @@ def controller(mode):
                 site =["ansible-playbook", str(playbooks["site"]), *arguments]
                 if mode == "dry-run":
                     site += ["--check", "--diff"]
-                # The dry-run takes the same tags, so the reviewed diff matches the deploy.
                 if os.environ.get("DEPLOY_TAGS"):
                     site += ["--tags", os.environ["DEPLOY_TAGS"]]
-                # The complete first-convergence graph can exceed one hour on small nodes.
                 site_directory = directory / ('site-' + host['name'])
                 site_directory.mkdir(mode=0o700)
                 checked_environment = callback_environment(root, site_directory, site_environment,
@@ -1090,9 +1059,6 @@ def controller(mode):
                 with (deployment_silence.coverage_silence(metadata[host["name"]].get("observability_node_id"))
                       if mode == "deploy" else nullcontext()):
                     checked(site, environment=checked_environment, cwd=directory, timeout=7200, stream=True)
-                    # Ansible reads roles and templates lazily during the run. Recheck
-                    # before any promotion, drift proof or audit binds this identity;
-                    # the converged node is reported, not rolled back.
                     if mode == "deploy" and source_identity(root, environment, require_clean=False) != identity:
                         raise DeployError("node converged from sources that changed during the run")
                     if transaction["ssh_transaction_local_promotion"]:

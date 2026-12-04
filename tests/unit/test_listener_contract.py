@@ -204,8 +204,6 @@ def test_listener_ports_have_one_runtime_default_and_keep_the_provider_edge_boun
         assert ports.count(f"{name}:") == 1
         assert f"{name} | default(" not in manifest
 
-    assert "Terraform edge contract is intentionally independent" in manifest
-
 
 def test_declared_runtime_port_defaults_render_with_no_consumer_numeric_fallbacks() -> (
     None
@@ -436,8 +434,6 @@ def test_listener_contract_pre_tasks_run_during_tagged_deploys() -> None:
 
 
 def test_missing_secrets_file_is_refused_before_any_pre_task_reads_secrets() -> None:
-    # Without VPN_SECRETS_FILE, vars_files loads the example secrets, so every
-    # later pre-task (transport, DNS-Morph, exposure gate) would read them.
     play = yaml.safe_load((REPO_ROOT / "ansible/playbooks/site.yml").read_text())[0]
     first = play["pre_tasks"][0]
     assert first["name"] == "Ensure VPN_SECRETS_FILE was provided"
@@ -807,8 +803,6 @@ elif name not in ('nginx', 'python3', 'sing-box-snell', 'awg', 'nft'):
         binary = tmp_path / name
         binary.write_text(program)
         binary.chmod(0o755)
-    # Relocate only the absolute external binary and bootstrap marker. All
-    # original task conditions, assertion expressions and command arguments stay.
     for task in tasks:
         command = task.get("ansible.builtin.command", {})
         if command.get("cmd", "").startswith("/usr/local/bin/sing-box-snell "):
@@ -835,12 +829,9 @@ elif name not in ('nginx', 'python3', 'sing-box-snell', 'awg', 'nft'):
         "vpn_service_address": "192.0.2.7",
         "server_ipv6": "2001:db8::7",
         "snell": {"variants": [{"id": "v4-stream", "listen_port": 4443}]},
-        # This task slice starts after shared instance normalization.
         "_awg_instances": [{"name": "awg0"}],
         "security_controls": {"ssh_strict": False},
     }
-    # Exercise the canonical wait_for against a real owned listener. The shell
-    # inspection stubs above remain scoped to the other host-class tasks.
     with socket.socket() as listener:
         listener.bind(('127.0.0.1', 0))
         listener.listen()

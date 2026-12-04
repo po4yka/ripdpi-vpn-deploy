@@ -116,7 +116,6 @@ def write(root: str, base: str | None, files: dict[str, dict], message: str) -> 
     pushed = subprocess.run(["git", "-C", root, "push", "--quiet", "origin", f"{commit}:{REF}"],
                             capture_output=True, check=False)
     if pushed.returncode:
-        # Name a moved tip as a concurrent writer; anything else (network, ruleset) is a refused push.
         now_tip = subprocess.run(["git", "-C", root, "ls-remote", "origin", REF], capture_output=True, text=True, check=False)
         moved = now_tip.returncode == 0 and (now_tip.stdout.split() or [None])[0] != base
         raise Refusal("concurrent-update" if moved else "push-refused")
@@ -163,7 +162,6 @@ def claim(root: str, request_id: str, run: str, preview_run: str | None = None) 
         if state.get("outcome") == "success":
             return {"decision": "skip", **wanted}
         if wanted["operation"] not in READ_ONLY:
-            # A mutation that stopped or failed after its claim may have acted: reconcile its durable result first.
             raise Refusal("mutation-needs-reconciliation")
     if preview_run is not None and not RUN_ID.fullmatch(preview_run):
         raise Refusal("invalid-preview-run")
@@ -182,8 +180,6 @@ def record(root: str, request_id: str, run: str, outcome: str, environment: str,
     wanted = request(root, request_id)
     base = tip(root)
     state = read_state(root, base, request_id)
-    # A re-run of the same workflow run may replace a read-only request's recorded failure; nothing
-    # replaces a success, and a mutation's failure stays until it is reconciled.
     rerun = (state is not None and state.get("phase") == "done" and state.get("outcome") == "failure"
              and state.get("operation") in READ_ONLY)
     if not state or state.get("run") != run or not (state.get("phase") == "running" or rerun):
@@ -231,7 +227,6 @@ def previewed(root: str, request_id: str, repository: str, wait: float = 0) -> d
     if len(pulls) != 1:
         raise Refusal("no-merged-pull-request")
     head = pulls[0]["head"]["sha"]
-    # A merge can land while its preview still runs; wait for that run instead of refusing at once.
     deadline = time.monotonic() + wait
     while True:
         runs = [run for run in github(f"repos/{repository}/actions/runs?head_sha={head}&event=pull_request_target"

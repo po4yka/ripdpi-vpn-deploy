@@ -8,8 +8,6 @@ Type=exec
 User=transport-gateway
 Group=transport-gateway
 LoadCredential=config.json:/etc/ripdpi/transport-egress/direct.json
-# A short root-owned verifier inspects nft authority; the gateway keeps no capability beyond
-# the direct loopback DNS forwarder's privileged port.
 ExecStartPre=+/usr/local/libexec/ripdpi-transport-egress/policy-loader.py verify --config /etc/ripdpi/transport-egress/policy.json
 ExecStart=/opt/xray/releases/v26.10.31/xray run -config %d/config.json
 Restart=no

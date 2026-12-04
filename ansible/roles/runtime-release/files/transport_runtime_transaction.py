@@ -235,8 +235,6 @@ def read_private(path, uid, *, links=1):
         raise Refusal('record-changed')
     value = json.loads(data)
     if value is None:
-        # Record absence is a missing inode, never a root-owned JSON null that
-        # could otherwise be mistaken for permission to replace unknown state.
         raise Refusal('record-invalid')
     return value
 
@@ -413,8 +411,6 @@ class Transaction:
             return
         if len(encoded) > LIMIT:
             raise Refusal('record-oversize')
-        # An interrupted uncommitted write is retained under a unique name. It
-        # cannot block the next record or authorize removal of an unknown inode.
         fd, raw_temporary = tempfile.mkstemp(prefix='.write-' + name + '-', dir=self.root)
         temporary = Path(raw_temporary)
         temporary_identity = identity(os.fstat(fd))
@@ -550,7 +546,6 @@ class Transaction:
             raise Refusal('storage-directory-changed')
         if mount_id(parent) != mount_id(storage_fd):
             raise Refusal('storage-mount-changed')
-        # A separately mounted leaf cannot be renamed even on the same device.
         live = Path(raw)
         if sys.platform != 'linux' and os.path.ismount(live):
             raise Refusal('selected-mount-invalid')
@@ -569,8 +564,6 @@ class Transaction:
         if (not isinstance(value, dict) or set(value) != {'schema', 'nodes', 'directories'}
                 or type(value['schema']) is not int or value['schema'] != 1):
             raise Refusal('backup-map-invalid')
-        # Reuse the exact selectable-path and inode/type boundary; this record
-        # claims backup authority independently of the last complete receipt.
         validate_receipt({'schema': 1, 'nodes': value['nodes'], 'previous': None, 'units': {}},
                          root=self.root, uid=self.uid, node_limit=self.node_limit)
         if not isinstance(value['directories'], dict) or set(value['directories']) != {str(storage_path(raw)) for raw in value['nodes']}:
@@ -635,7 +628,6 @@ class Transaction:
         if value is None:
             return None
         self.validate_intent(value)
-        # Validate every node before the first recovery mutation.
         for index, entry in enumerate(value['entries']):
             for key in ('before', 'after'):
                 claimed = entry[key]
@@ -736,9 +728,6 @@ class Transaction:
             raise Refusal('foreign-publication')
         desired = entry[which]
         if current == desired:
-            # Pre-publication death can leave the original selected inode
-            # hardlinked to its claimed backup. Consume that exact extra link
-            # before the strict runtime owner inspects the restored unit/config.
             if desired is not None:
                 saved = storage_path(entry['path']) / (which + '-' + str(index))
                 retained = self._node(saved, self.uid, links=2)
@@ -766,7 +755,6 @@ class Transaction:
             raise Refusal('cleanup-intent-changed')
         committed = read_private(self.root / 'accepted.json', self.uid) == value['after_receipt']
         after_backups = self.cleanup_backup_authority(value, committed)
-        # Only exact recorded inodes may be retired; never scan the state root.
         for index, entry in enumerate(value['entries']):
             storage_fd = self.parent(self.storage(entry['path'], expected=entry['storage']))
             if committed:
@@ -960,9 +948,6 @@ class Transaction:
             return True
         adapter.stop()
         if revocation is not None and revocation['receipt'] is None:
-            # Normalize interrupted role-visible files to the retained candidate
-            # while stopped. Roles can then re-render the same membership/config
-            # without reading the old inode's temporary hard-link state.
             for index, entry in enumerate(value['entries']):
                 if not entry['deferred']:
                     self.replace(entry, index, 'after')
@@ -1031,8 +1016,6 @@ class Transaction:
         compensating = self.compensation()
         fence = self.revocation_state()
         if fence is not None and fence['authority'] == self.revocation:
-            # A deleted membership record cannot regenerate retired path names.
-            # Their exact absence remains selected by the persisted original plan.
             paths = {item['path'] for item in candidates}
             candidates = [*candidates, *({'path': raw, 'absent': True}
                           for raw in fence['absent'] if raw not in paths)]
@@ -1043,7 +1026,6 @@ class Transaction:
             adapter.validate_units(pending['units'])
             adapter.validate_units(pending['after_receipt']['units'])
         if check:
-            # Inspection validates recovery ownership without recovering or probing.
             self.journal()
             if not interrupted:
                 receipt = self.accepted()
@@ -1082,8 +1064,6 @@ class Transaction:
         units = receipt['units'] if receipt is not None else adapter.inspect()
         adapter.validate_units(units)
         entries = []
-        # Unique scratch nodes cannot block a retry after pre-claim death. They
-        # remain private and are never scanned/deleted without a durable claim.
         directory = Path(tempfile.mkdtemp(prefix='.prepare-', dir=self.root))
         directory.chmod(0o700)
         directory_identity = identity(directory.lstat())
@@ -1151,8 +1131,6 @@ class Transaction:
                 os.link(path.name, 'before-' + str(index), src_dir_fd=parent,
                         dst_dir_fd=storage_fd, follow_symlinks=False)
             if entry['after'] is not None:
-                # link() is create-if-absent: a foreign fixed node is never
-                # overwritten, even if another root caller races the claim.
                 name = 'after-' + str(index)
                 staged = staged_path(preparation, index, entry)
                 os.link(staged.name, name, src_dir_fd=storage_fd, dst_dir_fd=storage_fd, follow_symlinks=False)

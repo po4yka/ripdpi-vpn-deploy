@@ -34,12 +34,11 @@ def run_group(repo, group, mode="pass", workers=0):
         if number == 0 and mode in {"skip", "fail"}:
             body = "pytest.skip('fixture unavailable')" if mode == "skip" else "assert False"
         cases.append(f"def test_case_{number:02d}():\n    {body}\n")
-        if number != 11:  # A newly added test must be covered without a cached duration.
+        if number != 11:
             durations[f"tests/test_cases.py::test_case_{number:02d}"] = 12 - number
     cases.append("@pytest.mark.native_runtime\ndef test_native():\n    assert False\n")
     (tests / "test_cases.py").write_text("\n".join(cases))
     if workers:
-        # A second file gives every xdist worker its own file to run.
         (tests / "test_more_cases.py").write_text(
             "".join(f"def test_more_{number}():\n    pass\n" for number in range(4)))
     profile = repo / f"durations-{group}.json"
@@ -190,7 +189,6 @@ raise SystemExit(pytest.main(["--collect-only", "-q"], plugins=[Collection()]))
 '''
     collections = []
     for clock in (1700000000, 1700003600):
-        # A hang guard for a full collection that shares the CPU with xdist workers.
         result = subprocess.run([sys.executable, "-c", script, str(clock)], cwd=ROOT,
                                 capture_output=True, text=True, timeout=180)
         assert result.returncode == 0, result.stdout + result.stderr

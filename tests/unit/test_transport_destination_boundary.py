@@ -29,8 +29,6 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @pytest.fixture(autouse=True)
 def fixture_loopback_transport(monkeypatch):
-    # macOS has one loopback alias. Linux CI uses the real dedicated address;
-    # these fixture peers test the wire contract, not native address isolation.
     if sys.platform == 'darwin':
         bind, connect, connect_ex = socket.socket.bind, socket.socket.connect, socket.socket.connect_ex
         def local(endpoint):
@@ -238,8 +236,6 @@ class WireGateway:
                 if error.errno != errno.EADDRINUSE:
                     raise
             else:
-                # Keep the control UDP port reserved while the kernel selects
-                # a different relay port, then release that reservation.
                 with udp:
                     relay = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
                     try:
@@ -337,7 +333,6 @@ def test_gateway_reserves_independent_udp_relay_and_closes_colliding_candidates(
             try:
                 original_bind(occupied, stream.getsockname())
             except OSError as error:
-                # A pre-existing UDP lease already supplies the collision.
                 occupied.close()
                 if error.errno != errno.EADDRINUSE:
                     raise

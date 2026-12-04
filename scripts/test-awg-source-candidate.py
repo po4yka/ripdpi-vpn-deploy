@@ -83,8 +83,6 @@ def cleanup_container(docker, container, uncertain, timeout=30):
     if not uncertain:
         run(*docker, "rm", "-f", container, timeout=60)
         return
-    # A timed-out create request may still be in flight at the daemon. Absence
-    # at one instant cannot establish cleanup; wait for the owned name to appear.
     deadline = time.monotonic() + timeout
     while (remaining := deadline - time.monotonic()) > 0:
         try:
@@ -101,7 +99,7 @@ def cleanup_container(docker, container, uncertain, timeout=30):
                 run(*docker, "rm", "-f", container, timeout=min(5, remaining))
                 return
         except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
-            pass  # Retry only the owned cleanup, within its single deadline.
+            pass
         time.sleep(min(0.25, max(0, deadline - time.monotonic())))
     raise RuntimeError(
         f"Container startup outcome is unknown; cleanup is unconfirmed for {container}. "
@@ -178,7 +176,7 @@ def prepare_sources(work):
                     try:
                         os.link(staged, cached)
                     except FileExistsError:
-                        pass  # Another owned invocation completed this immutable cache entry.
+                        pass
             info = cached.lstat()
             if (
                 not stat.S_ISREG(info.st_mode)
@@ -193,7 +191,6 @@ def prepare_sources(work):
 def main():
     if os.environ.get("BUILD_GATE_HELD") != "1":
         raise SystemExit("Run through build-gate -- make test-awg-source-candidate")
-    # A Docker context may point at a remote daemon; this target is local-only.
     context = json.loads(
         subprocess.check_output(["docker", "context", "inspect"], text=True, timeout=30)
     )[0]
@@ -248,7 +245,6 @@ def main():
             str(work / FILES[1]),
             str(work),
         )
-    # Retain an owned identity even if startup times out before returning its ID.
     container = "ripdpi-awg-source-" + uuid.uuid4().hex
     uncertain = True
     try:
@@ -277,7 +273,6 @@ def main():
             raise RuntimeError("Docker startup returned no owned container identity")
         container = allocated
         uncertain = False
-        # systemctl --wait handles boot states only after its bus is listening.
         run(*docker, "exec", container, "python3", "-c", WAIT_SYSTEMD, timeout=45)
         run(
             *docker,

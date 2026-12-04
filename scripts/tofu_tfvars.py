@@ -6,7 +6,6 @@ from pathlib import Path
 import re
 import sys
 
-# Operations roots under terraform/ops hold no VPN node.
 OPS_ROOTS = frozenset({"egress-proxy", "porkbun"})
 
 

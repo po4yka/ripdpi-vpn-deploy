@@ -25,9 +25,6 @@ from uuid import UUID, uuid4
 SCHEMA = 1
 MAX_FILE = 256 * 1024
 MAX_STATE = 1024 * 1024
-# This standalone helper cannot import the controller deployment tree.  The
-# contract test keeps this ceiling equal to promotion.TRANSACTION_LEASE_SECONDS,
-# whose expression covers the complete bounded forward and recovery path.
 MAX_TIMEOUT = 2955
 MAX_CANDIDATE = 49125
 TERMINAL = {"committed", "rolled_back"}
@@ -184,7 +181,6 @@ def _atomic(path: Path, content: bytes, mode=0o600, uid=None, gid=None):
         try:
             os.unlink(temporary)
         except FileNotFoundError:
-            # The temporary name was already atomically published or removed.
             pass
 
 
@@ -337,12 +333,10 @@ class Runtime:
                 try:
                     os.killpg(process.pid, 9)
                 except ProcessLookupError:
-                    # The bounded child exited between timeout and cleanup.
                     pass
                 try:
                     process.communicate(timeout=1)
                 except subprocess.TimeoutExpired:
-                    # SIGKILLed descendants could not be reaped in the cleanup bound.
                     pass
                 raise Refusal("runtime-command-failed") from None
         except OSError:
@@ -464,8 +458,6 @@ class Transaction:
                 self.paths.state.mkdir(mode=0o700)
                 created = True
             except FileExistsError:
-                # A concurrent creator won; the no-follow metadata check below
-                # decides whether that directory is safe to share.
                 pass
             if created:
                 directory_fd = os.open(
@@ -714,9 +706,6 @@ class Transaction:
                 "plan": plan,
             }
             self._save(state)
-            # The durable receipt is the recovery authority.  Publishing the
-            # initialization marker first can strand a marker-only state if
-            # the process exits before transaction.json is committed.
             _atomic(self.paths.state / "initialized", b"1\n")
             return self._receipt(state)
 
@@ -772,9 +761,6 @@ class Transaction:
             if not boot:
                 self.runtime.reload()
                 self.runtime.readback(_record_bytes(state["plan"]["before"]))
-            # At boot the pre-transaction resolver/routes/sshd fence may not
-            # exist yet. Exact file restoration is the authoritative boundary;
-            # nftables.service loads the already validated config afterwards.
             if not boot and self.runtime.fences() != state["plan"]["fences"]:
                 raise Refusal("fence-drift")
             state["status"] = "rolled_back"

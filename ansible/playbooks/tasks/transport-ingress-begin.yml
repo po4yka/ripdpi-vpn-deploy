@@ -10,7 +10,6 @@
     - vpn.enable_reality_self_steal | default(false) | bool
   no_log: true
 
-# The site journal admits only declared paths, so an operator-owned tree is declared file by file.
 - name: Read the operator-owned self-steal site layout before declaring its paths
   ansible.builtin.include_tasks: ../../roles/reality-self-steal/tasks/operator-site.yml
 

@@ -47,9 +47,6 @@
       ansible.builtin.include_tasks: tasks/failed-activation.yml
       when: _previous_sender_owner.stdout == 'previous'
   vars:
-    # This isolated sender scenario intentionally has no observer receiver;
-    # heartbeat failure is honest. Real cohosted ingestion is covered by the
-    # control-plane enabled scenario, never by this transport fixture.
     observability_push:
       node_id: node-fixture
       origin: https://10.23.0.2:9444

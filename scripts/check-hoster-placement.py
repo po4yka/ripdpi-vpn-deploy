@@ -20,7 +20,6 @@ def families(hosts: list[str], cohorts: list[str]) -> tuple[set[str], set[str]]:
     for host, cohort in zip(hosts, cohorts, strict=True):
         vpn = client_payload.context(cohort).get('vpn', {})
         family = host.split(':')[0]
-        # Same defaults as the bundle materializer: P0 and P1 are on unless a profile turns them off.
         if vpn.get('enable_xray_reality', True) or vpn.get('enable_nginx_xhttp', True):
             tcp.add(family)
         if vpn.get('enable_hysteria', False) or vpn.get('enable_amneziawg', False):

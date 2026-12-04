@@ -59,7 +59,6 @@ def arguments(argv):
     parser.add_argument("--upload", action="store_true")
     parser.add_argument("--ca-file", type=Path)
     parser.add_argument("--connection-checks", action="store_true")
-    # Default total crosses 16384 on one connection while each chunk stays below it.
     parser.add_argument("--stream-total", type=int, default=98304)
     parser.add_argument("--stream-chunk", type=int, default=8192)
     parser.add_argument("--upload-sizes", default="20480,65536")
@@ -67,11 +66,9 @@ def arguments(argv):
     args = parser.parse_args(argv)
     args.sizes = sizes_value(args.sizes)
     args.upload_sizes = sizes_value(args.upload_sizes)
-    # A fresh connection must stay below the 16384-byte boundary with its HTTP headers.
     if (not 1 <= args.stream_chunk <= MAX_STREAM_CHUNK or args.stream_chunk > args.stream_total
             or args.stream_total > MAX_BYTES or args.stream_total > 256 * args.stream_chunk):
         raise ValueError("invalid-stream")
-    # The owned origin closes a connection after 10 idle seconds, less the time of the previous request.
     if not 1 <= args.idle <= 8:
         raise ValueError("invalid-idle")
     if not 1 <= args.port <= 65535 or not 1 <= args.timeout <= 30:
@@ -94,8 +91,6 @@ def arguments(argv):
             raise ValueError("invalid-asn")
         args.asn = f"AS{number}"
     if args.socks_port is not None and args.asn is None:
-        # ASN discovery uses a separate direct whois/DNS path. Require explicit
-        # metadata so selecting SOCKS never triggers that side channel.
         raise ValueError("proxy-requires-asn")
     if args.ca_file is not None and not args.ca_file.is_file():
         raise ValueError("invalid-ca-file")
@@ -120,8 +115,6 @@ def transfer(args, size: int, directory: Path, upload: bool = False) -> dict:
         source.write_bytes(payload(size))
         command += ["--header", "Content-Type: application/octet-stream", "--data-binary", f"@{source}"]
     command += ["--url", url]
-    # Curl's own deadline bounds a stalled read; the extra byte budget bounds
-    # chunked/lying responses even on curl releases without streaming size caps.
     env = {key: value for key, value in os.environ.items()
            if not key.lower().endswith("_proxy") and key not in {"CURL_CA_BUNDLE", "SSL_CERT_FILE", "SSL_CERT_DIR"}}
     timed_out = False
@@ -171,8 +164,6 @@ def classify_direction(rows: list[dict]) -> tuple[str, int | None]:
     suspect = [row for row in rows if row["bytes"] >= 16384]
     if not baseline or not suspect or not all(row["completed"] for row in baseline):
         return "unknown", None
-    # Total time grows with body size even at a constant healthy rate.
-    # Compare per-byte time; zero-duration samples have no timing resolution.
     rates = [row["rtt_ms"] / row["bytes"] for row in baseline if row["rtt_ms"] > 0]
     median = statistics.median(rates) if rates else 0
     thresholds = [row["bytes"] for row in suspect
@@ -343,7 +334,6 @@ def observe(mode, direction, work, **fields):
         work(record)
         record["completed"] = True
     except Cut as cut:
-        # Download position is bytes received; the client cannot see how much an upload delivered.
         record.update(end=cut.end, stall_bytes=cut.received if direction == "download" else cut.sent)
     except Mismatch as bad:
         record["error_kind"] = bad.kind
@@ -405,7 +395,6 @@ def connection_checks(args) -> dict:
     steps.append(observe("idle-resume", "download", resume, chunk=args.stream_chunk, idle_seconds=args.idle, phase="before-idle"))
     if all(step["completed"] for step in steps):
         verdict = "ok"
-    # Only a cut of the reused connection is the signature; a refused keep-alive is an origin fault.
     elif steps[0]["end"] is not None and steps[1]["completed"]:
         verdict = "per-connection-cut"
     else:
@@ -465,7 +454,6 @@ def main():
         else:
             result = probe(sys.argv[1:])
     except (ValueError, OSError, subprocess.SubprocessError):
-        # Input/path/remote content never enters public diagnostics.
         result = {"verdict": "error", "rtt_ms": None, "error_kind": "probe-error"}
     print(json.dumps(result, separators=(",", ":"), sort_keys=True))
 

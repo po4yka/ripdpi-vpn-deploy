@@ -1,8 +1,4 @@
 ---
-# tailscaled uploads its client logs to the vendor by default, and every node
-# would do so under one tailnet identity. The running daemon is never restarted
-# here, because the deploy can be connected through it: the setting applies at
-# the next tailscaled start (a reboot or `make os-maintenance`).
 - name: Ensure the tailscaled drop-in directory
   ansible.builtin.file:
     path: /etc/systemd/system/tailscaled.service.d

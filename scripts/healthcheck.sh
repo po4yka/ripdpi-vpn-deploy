@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# External post-deploy probes. Runs from the operator's machine, not the VPS.
-#
-# Checks:
-#   1. TCP/443 handshake to the server
-#   2. UDP/443 reachability (best-effort) when Hysteria is enabled
-#   3. Optional HTTPS HEAD / against the public site if nginx-xhttp is enabled
 set -euo pipefail
 
 PROVIDER="${PROVIDER:-upcloud}"
@@ -24,9 +18,6 @@ fi
 
 if [[ "${ENABLE_HYSTERIA:-1}" == "1" ]]; then
   echo "== UDP/443 best-effort probe to ${IP} =="
-  # nc -u with 1s timeout: if the kernel routes the packet at all the script
-  # treats this as "host reachable on UDP/443"; semantic UDP probing requires
-  # a real Hysteria client.
   if echo | nc -u -w 1 -z "${IP}" 443 2>&1 | grep -q "succeeded"; then
     echo "OK"
   else

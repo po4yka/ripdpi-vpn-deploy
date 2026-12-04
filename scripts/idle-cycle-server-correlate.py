@@ -52,9 +52,6 @@ TLS_LINE = re.compile(
 
 
 def _ts_to_epoch_ms(ts: str) -> int | None:
-    # Accepts ISO 8601 with `Z`, syslog-style `Mon DD HH:MM:SS`, or
-    # plain unix-seconds. Returns None on a parse miss; the caller
-    # then drops the line.
     if ts.isdigit():
         return int(ts) * 1000
     try:
@@ -65,7 +62,6 @@ def _ts_to_epoch_ms(ts: str) -> int | None:
     except ValueError:
         pass
     try:
-        # syslog default: "May 22 14:03:12"
         dt = datetime.strptime(ts, "%b %d %H:%M:%S").replace(
             year=datetime.now(timezone.utc).year, tzinfo=timezone.utc
         )
@@ -123,9 +119,6 @@ def correlate(args: argparse.Namespace) -> dict:
         window_syns = [s for s in syns if lo <= s["ts_ms"] <= hi]
         window_tlss = [t for t in tlss if lo <= t["ts_ms"] <= hi]
 
-        # SYNs from a source IP that is *not* the client's expected
-        # IP, inside the probe envelope. These are the active-probe
-        # candidates the source concept's third hypothesis predicts.
         other_syns = [s for s in window_syns if s["src"] != args.client_ip]
         client_syns = [s for s in window_syns if s["src"] == args.client_ip]
 

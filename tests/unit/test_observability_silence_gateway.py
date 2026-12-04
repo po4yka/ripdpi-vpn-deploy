@@ -311,8 +311,6 @@ def test_startup_refusal_logs_only_the_fixed_gateway_category(monkeypatch):
 
 
 def _fake_credential_fstat(monkeypatch, module, credential, **metadata):
-    # os.fstat is process-global; pytest's capture also calls it, so fake only
-    # the credential's inode and return real metadata for every other descriptor.
     target = credential.stat()
     real_fstat = os.fstat
 
@@ -539,7 +537,6 @@ FLEET = {"labels": {**DRILL_LABELS, "alertname": "NodeDown"}}
         (OWNER_TOKEN, [{**DRILL, "labels": {**DRILL_LABELS, "policy": "fleet-coverage"}}], 400),
         (OWNER_TOKEN, [{**DRILL, "labels": {**DRILL_LABELS, "severity": "critical"}}], 400),
         (OWNER_TOKEN, [{**DRILL, "labels": {**DRILL_LABELS, "extra": "x"}}], 400),
-        # Alertmanager decodes field names case-insensitively.
         (OWNER_TOKEN, [{**DRILL, "Labels": FLEET["labels"]}], 400),
         (SENDER_TOKEN, [FLEET], 200),
     ],
@@ -593,7 +590,7 @@ def test_expiry_is_audited_without_touching_source_alerts(gateway, tmp_path, clo
         "expiry",
         "elapsed",
     )
-    assert len(calls) == 1  # No alert resolve/update or expiry HTTP call.
+    assert len(calls) == 1
 
 
 def test_duplicate_scope_json_is_rejected_before_backend(gateway):

@@ -19,7 +19,6 @@
 # endpoints' availability changes.
 
 whitelist_controls:
-  # Generic infrastructure — should reach OK on any unfiltered path.
   - url: "https://www.google.com/"
     expected: OK
     exercise: "TLS 1.3 ALPN h2, large response body"
@@ -85,11 +84,6 @@ whitelist_controls:
     exercise: "Distribution site, alternative mirror network"
 
 blacklist_tests:
-  # Endpoints known to land on the local filtering pipeline as of the
-  # last quarterly review. Each entry should produce a non-OK verdict
-  # at one of the four layers. Operators: replace as the filtering
-  # pipeline changes; the comment under each entry names the
-  # filtering behaviour expected, not who the entry "is".
   - url: "https://www.linkedin.com/"
     expected: BLOCK
     exercise: "Long-running TLS-layer block on professional-network site"

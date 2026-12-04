@@ -1,6 +1,3 @@
-# A fresh node accepts a newline-terminated public key. Each test file starts
-# from empty state, so this case lives apart from the shared lifecycle state.
-
 mock_provider "scaleway" {}
 
 variables {

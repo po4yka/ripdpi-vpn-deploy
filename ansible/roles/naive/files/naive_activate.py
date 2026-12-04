@@ -261,8 +261,6 @@ def activate(args):
             try:
                 runtime_identity(args)
             except (OSError, RuntimeError):
-                # Unchanged bytes do not prove a replaced executable or a
-                # newly started process has adopted this authority yet.
                 pass
             else:
                 return retire_legacy(args, legacy)
@@ -286,7 +284,6 @@ def activate(args):
                 if time.monotonic() >= deadline:
                     raise RuntimeError("runtime-not-ready") from None
                 time.sleep(0.1)
-        # Refuse an external authority change during restart before acknowledging.
         if (
             expected["fingerprint"]
             != hashlib.sha256(

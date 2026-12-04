@@ -1,6 +1,3 @@
-# The admin key list reaches the provider login block as its first entry only, so
-# adding or revoking a later key (for example the CI key) never replaces the node.
-
 mock_provider "upcloud" {}
 
 variables {

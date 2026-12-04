@@ -22,8 +22,6 @@ VALUES = {
 
 
 def render(values: dict[str, object] = VALUES) -> str:
-    # Fixed CI bindings, not a Terraform expression interpreter. Unknown
-    # expressions fail so template changes cannot silently escape schema checks.
     if not all(isinstance(values[name], str) for name in (
         "admin_user", "build_env",
     )):

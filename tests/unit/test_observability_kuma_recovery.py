@@ -44,8 +44,6 @@ def recovery(tmp_path, monkeypatch):
     monkeypatch.setattr(module, 'WORK', work)
     monkeypatch.setattr(module, 'HEALTH', health / 'status.json')
     monkeypatch.setattr(module, 'CONFIG', tmp_path / 'config.json')
-    # The live unit is root. Use the existing real portable authority checks for
-    # this test's current-user files; no crypto or database operation is mocked.
     module.BACKUP['private_directory'] = private_directory
     def regular(path):
         read_bytes(path)

@@ -3,13 +3,6 @@ package terraform.policy.listener_family
 import data.terraform.policy.firewall
 import future.keywords.in
 
-# closed_family_listener_rule
-#
-# Deny a world-open provider rule that admits any port of a single-family
-# public listener on the other address family. The family comes from the
-# plan's own public_listeners input, so the saved plan cannot open a family
-# that the contract closes. An absent or dual family closes nothing.
-
 closed := {"ipv4": "ipv6", "ipv6": "ipv4"}
 
 closed_listeners[listener] {
@@ -26,9 +19,6 @@ listener_bounds(listener) := [to_number(bounds[0]), to_number(bounds[1])] {
   bounds := split(listener.port_range, "-")
 }
 
-# An omitted or malformed provider selector means every port. The branches must
-# exclude each other: an out-of-range or reversed selector that also matched a
-# shape branch made the function conflict and stopped the whole evaluation.
 selector_bounds(selector) := [to_number(text), to_number(text)] {
   firewall.valid_selector(selector)
   text := sprintf("%v", [selector])
@@ -52,7 +42,6 @@ overlaps(rule_bounds, listener) {
   rule_bounds[1] >= bounds[0]
 }
 
-# An omitted or "any" provider protocol admits every protocol.
 protocol_matches(rule_protocol, listener) {
   lower(sprintf("%v", [rule_protocol])) == listener.protocol
 }
@@ -65,7 +54,6 @@ protocol_matches(rule_protocol, listener) {
   rule_protocol == null
 }
 
-# Address families admitted by one world-open source CIDR; an omitted CIDR admits both.
 cidr_families(cidr) := {"ipv6"} {
   is_string(cidr)
   contains(cidr, ":")
@@ -156,7 +144,6 @@ hcloud_families(rule) := {family |
   not hcloud_unrestricted(rule)
 }
 
-# Hetzner treats an omitted source set as unrestricted on both families.
 hcloud_families(rule) := {"ipv4", "ipv6"} {
   hcloud_unrestricted(rule)
 }

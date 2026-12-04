@@ -40,7 +40,6 @@ SCHEMA = REPO_ROOT / "secrets" / "schema.json"
 DEFAULT_TARGET = REPO_ROOT / "secrets" / "prod.secrets.example.yaml"
 OBSERVABILITY_CONFIG = REPO_ROOT / "ansible" / "group_vars" / "all.yml"
 
-# Any case of the REPLACE_WITH_ prefix, and the bare uppercase word the example's free-form blocks use.
 PLACEHOLDER = re.compile(r"(?i:REPLACE_WITH_)[A-Za-z0-9_]+|\bREPLACE\b")
 AWG_FINGERPRINT = re.compile(r"^sha256:([0-9a-fA-F]{16})$")
 OBSERVABILITY_ROTATION_MAX_SECONDS = 24 * 60 * 60
@@ -490,16 +489,12 @@ def main() -> int:
     try:
         doc = yaml.safe_load(target.read_text()) or {}
     except yaml.YAMLError as exc:
-        # PyYAML's exception text includes source excerpts from decrypted input.
         mark = getattr(exc, "problem_mark", None)
         location = f" at line {mark.line + 1}, column {mark.column + 1}" if mark else ""
         print(f"validate-secrets: YAML parse error{location}", file=sys.stderr)
         return 1
 
     errors = sorted(validator.iter_errors(doc), key=lambda e: list(map(str, e.absolute_path)))
-    # A device operation record keeps each document as it was written, so the
-    # XHTTP path minimum, which is newer than those records, applies to the
-    # current path only.
     errors = [
         e for e in errors
         if not (e.validator == "minLength" and list(e.absolute_path)[:1] == ["device_operations"]

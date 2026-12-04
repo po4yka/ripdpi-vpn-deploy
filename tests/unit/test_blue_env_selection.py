@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-# Each Make target and its extra required arguments.
 TARGETS = (
     ("blue-green", ["GREEN_ENV=green"]),
     ("promote-spare", ["OTP=synthetic"]),

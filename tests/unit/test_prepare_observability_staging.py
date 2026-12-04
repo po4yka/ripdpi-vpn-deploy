@@ -644,7 +644,6 @@ def test_generated_age_authority_admits_only_a_whole_hybrid_recipient(
     (tmp_path / "age").mkdir(mode=0o700)
 
     def keygen(argv: list[str], **_: object) -> bytes:
-        # The age-keygen boundary makes a real hybrid identity instead of the default X25519 one.
         subprocess.run([argv[0], "-pq", *argv[1:]], check=True, capture_output=True)
         identity = Path(argv[-1])
         if truncated:

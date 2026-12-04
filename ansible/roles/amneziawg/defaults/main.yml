@@ -1,20 +1,10 @@
 ---
-# AmneziaWG runtime defaults. Override in group_vars or playbook vars if needed.
-
 amneziawg_go_version: ""
 amneziawg_tools_version: ""
 
-# Supply-chain hardening. git tags are mutable — upstream can re-point them.
-# Family deploys must provide both the tag/ref used for checkout and the exact
-# resolved commit SHA expected after clone; the role refuses to build if either
-# commit pin is empty or the checked-out tree resolves elsewhere.
 amneziawg_go_commit: ""
 amneziawg_tools_commit: ""
 
-# Every host builds amneziawg-go with this exact Go release, verified by its
-# go.dev archive digest. Distro Go differs by OS (Ubuntu 24.04 ships 1.22.2,
-# below the pinned source's go 1.22.3), and GOTOOLCHAIN=local forbids a silent
-# toolchain download during the build. Keep aligned with mise.toml.
 amneziawg_go_toolchain_version: "1.27.3"
 amneziawg_go_toolchain_sha256:
   amd64: 65efbc80fdc1fa2cd2631cad5b481777a68e8725f34e89f50fc6ac714e379b40
@@ -25,21 +15,15 @@ amneziawg:
   interface: awg0
   address_v4: "10.66.66.1/24"
   address_v6: "fd42:42:42::1/64"
-  # 1280 fits mobile and PPPoE paths over either outer family; 1420 is an explicit choice for a measured path.
   mtu: 1280
   dns_servers:
     - "1.1.1.1"
     - "1.0.0.1"
 
-# Cohort profile data, populated by include_vars when vpn.awg_cohort is
-# set to a slug matching vars/cohorts/<slug>.yml. Empty by default so
-# the role falls back to either amneziawg_secrets.* (explicit per-deploy
-# overrides) or the hard-coded broad defaults below.
 amneziawg_cohort: {}
 
 amneziawg_role_enabled: true
 
-# Opt-in aggregate handshake exporter: two counts, never a per-peer series.
 amneziawg_handshake_exporter_enabled: false
 amneziawg_handshake_exporter_interval: 60s
 amneziawg_handshake_exporter_fresh_window_seconds: 180

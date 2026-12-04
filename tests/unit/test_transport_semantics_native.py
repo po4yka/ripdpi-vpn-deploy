@@ -101,7 +101,6 @@ def test_exact_awg_parser_accepts_host_and_explicit_routed_peers(tmp_path):
     try:
         deadline = time.monotonic() + 10
         while not Path("/run/amneziawg", interface + ".sock").exists():
-            # Upstream platform IPC may use the WireGuard-compatible directory.
             if Path("/run/wireguard", interface + ".sock").exists():
                 break
             if process.poll() is not None or time.monotonic() >= deadline:

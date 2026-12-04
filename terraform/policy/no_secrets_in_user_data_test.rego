@@ -1,7 +1,5 @@
 package terraform.policy.no_secrets_in_user_data
 
-# -- bad input: plaintext password in user_data should deny --
-
 test_deny_on_plaintext_password {
   result := deny with input as {
     "resource_changes": [{
@@ -57,8 +55,6 @@ test_deny_on_plaintext_secret {
   count(result) == 1
 }
 
-# -- good input: SSH public key in authorized_keys should NOT deny --
-
 test_allow_ssh_authorized_keys_block {
   result := deny with input as {
     "resource_changes": [{
@@ -92,9 +88,6 @@ test_allow_null_user_data {
   count(result) == 0
 }
 
-# -- multiline user_data: secret on a non-first line must still be caught --
-# Validates that the (?im) flags make ^ anchor per-line, not just string-start.
-# Without (?m), the regex would only match if the keyword is at byte-0 of the blob.
 test_deny_on_secret_in_multiline_user_data {
   result := deny with input as {
     "resource_changes": [{
@@ -116,8 +109,6 @@ test_allow_non_server_resource_type {
   }
   count(result) == 0
 }
-
-# -- quoted keys (yamlencode), cloud-init account passwords and private keys --
 
 test_deny_quoted_yaml_password {
   result := deny with input as {
@@ -160,14 +151,12 @@ upcloud_user_data(text) := {
   }]
 }
 
-# Prefixed keys and literal secret markers used to pass: the keyword had to start the line.
 test_deny_prefixed_keys_and_inline_secret_markers {
   count(deny) == 1 with input as upcloud_user_data("hcloud_token: fixture-value-only\n")
   count(deny) == 1 with input as upcloud_user_data("tailscale_auth_key = fixture-value-only\n")
   count(deny) == 1 with input as upcloud_user_data("write_files:\n  - content: AGE-SECRET-KEY-1QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ\n")
   count(deny) == 1 with input as upcloud_user_data("write_files:\n  - content: AGE-SECRET-KEY-PQ-1QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ\n")
   count(deny) == 1 with input as upcloud_user_data("runcmd:\n  - tailscale up --authkey tskey-auth-fixture0000\n")
-  # The scheme is joined at run time so the secret scanner does not flag the fixture.
   count(deny) == 1 with input as upcloud_user_data(sprintf("runcmd:\n  - echo %s://fixture-id@vpn.example.test:443\n", ["vless"]))
 }
 

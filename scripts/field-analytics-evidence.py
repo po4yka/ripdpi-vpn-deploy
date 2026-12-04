@@ -118,7 +118,6 @@ def check_alert(path: Path, protocol: str, network: str) -> tuple[bool, str]:
         if not isinstance(labels, dict):
             raise Unusable(f"{path.name}: an alert has no labels")
         status = alert.get("status")
-        # Alertmanager reports status.state "active"; Prometheus reports state "firing" once the hold has passed.
         state = status.get("state") if isinstance(status, dict) else alert.get("state")
         if (labels.get("alertname") == "FieldReportNetworkBlocked" and labels.get("protocol") == protocol
                 and labels.get("network") == network and state in ("active", "firing")):

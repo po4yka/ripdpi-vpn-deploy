@@ -1,6 +1,4 @@
 ---
-# The fixture schedule lies in the past, so the publisher serves its last
-# generation. Clock-dependent selection is covered by tests/unit/test_public_site_publisher.py.
 - name: Verify the public site publisher
   hosts: all
   become: true
@@ -29,7 +27,6 @@
       ansible.builtin.set_fact:
         bundle_digest: "{{ served.files[0].path | dirname | basename }}"
 
-    # The live page refresh needs the network, so the scenario checks its installation and never starts it.
     - name: Verify the live page refresh units of the bundle
       ansible.builtin.command:
         cmd: systemd-analyze verify public-site-live@{{ bundle_digest }}.service public-site-live@{{ bundle_digest }}.timer
@@ -82,18 +79,14 @@
           - live_timer_enabled.stdout == 'enabled'
           - live_state.results[0].stat.gr_name == 'public-site'
           - live_state.results[0].stat.mode == '0640'
-          # Setgid for nginx's group, like the publisher state.
           - live_state.results[1].stat.gr_name == 'www-data'
           - live_state.results[1].stat.mode == '2750'
           - served.files | length == 1
           - pages.results | map(attribute='stat.exists') | list == [true, true]
-          # Only nginx's group reads the published pages.
           - pages.results | map(attribute='stat.gr_name') | unique | list == ['www-data']
           - pages.results | map(attribute='stat.mode') | unique | list == ['0640']
           - pages.results | map(attribute='stat.pw_name') | unique | list == ['public-site']
-          # One generation directory: earlier ones are removed after the switch.
           - generations.files | length == 1
-          # Unpublished generations are readable by the publisher group only.
           - archives.files | length == 1
           - archives.files[0].mode == '0640'
           - archives.files[0].gr_name == 'public-site'
@@ -113,10 +106,8 @@
         cmd: setpriv --reuid=65534 --regid=65534 --clear-groups cat {{ served.files[0].path }}/index.html
       register: as_other
       changed_when: false
-      # cat exits 1 for a refused read; another code means the command itself did not run.
       failed_when: as_other.rc != 1
 
-    # The role never removes state itself; the caller does after vhost activation.
     - name: Deliver a stale bundle directory beside the served one
       ansible.builtin.file:
         path: "{{ item }}/{{ '0' * 64 }}"

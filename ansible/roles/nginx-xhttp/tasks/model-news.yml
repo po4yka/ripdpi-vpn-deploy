@@ -1,6 +1,4 @@
 ---
-# Node-local /news.html refresh. Its state lives outside /var/www/public-site,
-# so the timer never writes into the transaction-owned site tree.
 - name: Create the model news system group
   ansible.builtin.group:
     name: model-news
@@ -23,11 +21,8 @@
     group: "{{ item.group }}"
     mode: "{{ item.mode }}"
   loop:
-    # A fresh host may lack libexec before the transaction would create it.
     - {path: /usr/local/libexec, owner: root, group: root, mode: "0755"}
-    # Only nginx's group reads the state; the page is public but not world-readable on disk.
     - {path: /etc/model-news, owner: root, group: root, mode: "0755"}
-    # Setgid, so files the service writes inherit nginx's group.
     - {path: /var/lib/model-news, owner: model-news, group: www-data, mode: "2750"}
 
 - name: Install the model news refresh script
@@ -87,6 +82,5 @@
   ansible.builtin.systemd_service:
     name: model-news.timer
     enabled: true
-    # A changed schedule only applies after the timer restarts.
     state: "{{ 'restarted' if _model_news_units.changed else 'started' }}"
   when: not ansible_check_mode or not _model_news_units.changed

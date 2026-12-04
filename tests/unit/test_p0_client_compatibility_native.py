@@ -43,8 +43,6 @@ def generated_p0(stack, monkeypatch):
     values["vpn"].update(enable_hysteria=False, enable_amneziawg=False, enable_snell=False, enable_naive=False)
     values["xray"]["reality_public_key"] = stack.reality_password
     values["xray"]["version"] = "v26.10.31"
-    # This is the metadata boundary only. Both the materializer and protocol
-    # configuration stay real, and no provider CLI or secret file is read.
     def metadata(argv, **_):
         assert argv[-3:] == ["output", "-raw", "service_ipv4"]
         return b"192.0.2.90"
@@ -163,8 +161,6 @@ def test_native_smoke_shape_authentication_xudp_and_active_finalmask(flow, maske
             unmasked = deepcopy(document)
             unmasked["inbounds"][0]["port"] += 2
             del unmasked["outbounds"][0]["streamSettings"]["finalmask"]
-            # If the typed setting were ignored, this valid unmasked identity
-            # would succeed. Refusal proves that the transform is active.
             stack.run_driver(start_xray(stack, unmasked, "wrong-native-mask"), True)
         stack.run_driver(port)
     finally:

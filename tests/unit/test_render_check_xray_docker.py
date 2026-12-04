@@ -36,7 +36,6 @@ def test_docker_fallback_uses_entrypoint_and_mounts_log_directory(tmp_path, monk
     assert inspect == f"image inspect {renderer.XRAY_IMAGE}"
     arguments = run.split()
     image = arguments.index(renderer.XRAY_IMAGE)
-    # The image entrypoint is xray; a repeated name becomes an unknown command.
     assert arguments[image + 1:] == ["run", "-test", "-config", "/cfg.json"]
     assert f"{log_dir}:{log_dir}" in arguments[:image]
 
@@ -87,7 +86,6 @@ def test_nginx_validator_drops_ipv6_listeners_only_on_hosts_without_ipv6(tmp_pat
     monkeypatch.setenv("CAPTURE", str(captured))
     monkeypatch.setattr(renderer.shutil, "which", lambda _name: str(nginx))
     monkeypatch.setattr(renderer.tempfile, "mkdtemp", lambda **_kwargs: str(tmp_path / "prefix"))
-    # The kernel address-family capability is the external boundary.
     monkeypatch.setattr(renderer, "_ipv6_sockets_supported", lambda: False)
 
     site = "server {\n    listen 8443 ssl http2;\n    listen [::]:8443 ssl http2;\n}"

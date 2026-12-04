@@ -29,7 +29,6 @@ def acquire(path, descriptor):
     named = path.lstat()
     if (opened.st_dev, opened.st_ino) != (named.st_dev, named.st_ino):
         raise ValueError
-    # Repair old same-owner 0644 locks only after authority and lock admission.
     os.fchmod(descriptor, 0o600)
 
 
@@ -39,7 +38,6 @@ def main():
             raise ValueError
         acquire(sys.argv[1], int(sys.argv[2]))
     except BlockingIOError:
-        # EX_TEMPFAIL: another process holds the lock; callers may wait for it.
         print("operator lock unavailable: held by another process", file=sys.stderr)
         return 75
     except (OSError, ValueError):

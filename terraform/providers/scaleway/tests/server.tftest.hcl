@@ -1,5 +1,3 @@
-# Asserts on the Scaleway server resources and inventory-facing outputs.
-
 mock_provider "scaleway" {}
 
 variables {

@@ -1,38 +1,8 @@
 #!/usr/bin/env bash
-# Render Ansible inventory from Terraform outputs. Supports single-host
-# (backwards-compatible) and multi-host modes.
-#
-# Single host (default):
-#   PROVIDER=upcloud ENV=prod ./scripts/render-inventory.sh
-#
-# Multi-host: pass a comma-separated PROVIDER:ENV list. Each pair must point
-# to a Terraform root with valid state.
-#   HOSTS="upcloud:prod,hetzner:prod" ./scripts/render-inventory.sh
-#
-# Cohort assignment: optional COHORTS env, comma-separated, one per host. The
-# host gets added to a [vpn-<cohort>] group, which maps to group_vars/vpn-<cohort>.yml.
-#   HOSTS="upcloud:prod,hetzner:prod" COHORTS="p0-minimal,device-full" ./scripts/render-inventory.sh
-# Recurring AWG evidence: optional AWG_EVIDENCE_MODES, one per host. Values are
-# fail_closed, echo, or server and are emitted as host vars beside the exact
-# Terraform listener contract.
-#   HOSTS="scaleway:prod,vultr:prod" AWG_EVIDENCE_MODES="echo,server" ./scripts/render-inventory.sh
-# Restricted Tailnet SSH transport: optional TAILNET_HANDOFFS has one private
-# bootstrap handoff path or '-' per HOSTS item. Terraform still owns service
-# addresses; the renderer accepts only the handoff's confirmed Tailscale address.
-#   HOSTS="upcloud:staging" TAILNET_HANDOFFS="/private/path/handoff.json" ./scripts/render-inventory.sh
-# Co-hosted observability requires one capability entry per VPN host.
-# Exactly one existing host also carries the collector capability.
-# Uptime Kuma credentials remain in SOPS, never in topology or environment.
-#   OBSERVABILITY_CAPABILITIES="vpn+collector,vpn,vpn"
-#   OBSERVABILITY_FAILURE_DOMAINS="node-a,node-b,node-c"
-#   OBSERVABILITY_OBSERVER_ALIAS="observer-a" OBSERVABILITY_OBSERVER_DOMAIN="observer-a"
-#
-# Required env: ANSIBLE_SSH_PRIVATE_KEY_FILE.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${INVENTORY_OUTPUT:-${REPO_ROOT}/ansible/inventory/generated.ini}"
-# Optional external tfvars tree laid out as <provider>/<env>.tfvars (the ops repository).
 TFVARS_ROOT="${TFVARS_ROOT:-}"
 if [[ -n "$TFVARS_ROOT" && "$TFVARS_ROOT" != /* ]]; then
   echo "TFVARS_ROOT must be an absolute path" >&2
@@ -385,18 +355,12 @@ for i in "${!host_pairs[@]}"; do
   fi
 
   ip="$(PROVIDER="$prov" ENV="$env" "${REPO_ROOT}/scripts/terraform-env.sh" output -raw server_ipv4)"
-  # Terraform keeps no null output in the state, so a read by name fails for a
-  # null value and for a broken state alike. The full listing fails only for
-  # the second; an absent or null entry is an address the node does not have.
   if ! outputs_json="$(PROVIDER="$prov" ENV="$env" "${REPO_ROOT}/scripts/terraform-env.sh" output -json)" \
      || ! optional_addresses="$(jq -er '"\(.server_ipv6.value // "")|\(.honeypot_ipv4.value // "")"' <<< "$outputs_json")"; then
     echo "cannot read Terraform outputs for ${prov}:${env}; the inventory was not changed" >&2
     exit 1
   fi
   ipv6="${optional_addresses%%|*}"
-  # Movable service addresses carry client traffic; the primary address stays
-  # the host's SSH and Tailnet identity. State applied before these outputs
-  # existed lacks them until the next apply records them.
   if ! service_addresses="$(jq -ec --arg primary "$ip" --arg honeypot "${optional_addresses#*|}" '
       def v4: type == "string" and test("^(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(\\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])){3}$");
       .service_ipv4.value as $endpoint | .service_ipv4_addresses.value as $list
@@ -427,7 +391,6 @@ for i in "${!host_pairs[@]}"; do
   public_listeners_b64="$(printf '%s' "$public_listeners" | base64 | tr -d '\r\n')"
   allowed_ssh_cidrs="$(terraform_json_var "$prov" "$env" "$tfvars_path" "var.allowed_ssh_cidrs")"
   build_environment_json="$(terraform_json_var "$prov" "$env" "$tfvars_path" "var.build_env")"
-  # Public keys are not secret; nonsensitive() keeps the sensitive variable printable.
   admin_ssh_public_keys="$(terraform_json_var "$prov" "$env" "$tfvars_path" "nonsensitive(var.admin_ssh_public_keys)")"
   if ! jq -e 'type == "array" and length > 0 and all(type == "string" and length > 0 and (contains("'"'"'") | not))' <<< "$admin_ssh_public_keys" >/dev/null; then
     echo "invalid admin_ssh_public_keys for ${prov}:${env}" >&2
@@ -438,10 +401,6 @@ for i in "${!host_pairs[@]}"; do
     exit 1
   fi
   build_environment_ini="$(printf '%s' "$build_environment_json" | python3 -c 'import shlex,sys; print(shlex.quote(sys.stdin.read()))')"
-  # Optional secondary public IP for the honeypot role. Surfaces as a
-  # host var so the role binds the canary listener to a dedicated
-  # address rather than 0.0.0.0. Null when additional_public_ip is
-  # false in the terraform vars.
   honey_ip="${optional_addresses#*|}"
 
   if ! [[ "$ssh_port" =~ ^[1-9][0-9]*$ ]] || (( ssh_port > 65535 )); then
@@ -467,8 +426,6 @@ for i in "${!host_pairs[@]}"; do
       fi
     fi
   fi
-  # Keep the Terraform-owned public service endpoint independent from the
-  # selected SSH transport; data-plane probes always use the public address.
   handoff="${tailnet_handoff_list[$i]:--}"
   if [[ "$handoff" == "-" ]]; then
     transport_ip="$ip"
@@ -488,9 +445,6 @@ for i in "${!host_pairs[@]}"; do
     vpn_line+=" vpn_service_addresses='${service_addresses}'"
   fi
   vpn_line+=" vpn_build_environment=${build_environment_ini}"
-  # The INI inventory plugin tokenizes host vars with shlex before applying
-  # Python literal parsing. Quote the complete JSON value so the inner string
-  # quotes survive and Ansible receives a list instead of a malformed string.
   vpn_line+=" allowed_ssh_cidrs='${allowed_ssh_cidrs}'"
   vpn_line+=" admin_ssh_public_keys='${admin_ssh_public_keys}'"
   vpn_line+=" terraform_public_listeners_b64=${public_listeners_b64}"
@@ -501,7 +455,6 @@ for i in "${!host_pairs[@]}"; do
     node_id="${prov}-${env}"
     capabilities="$(jq -nc --arg value "$capability" '$value | split("+") | sort')"
     vpn_line+=" observability_node_id=${node_id} observability_capabilities='${capabilities}' observability_failure_domain=${failure_domain}"
-    # The topology names listeners only; the address family stays in the firewall contract.
     normalized_listeners="$(jq -c '[.[] | del(.family) | with_entries(select(.value != null))]' <<< "$public_listeners")"
     observability_nodes+=("$(jq -nc \
       --arg node_id "$node_id" --arg provider "$prov" --arg environment "$env" \
@@ -520,7 +473,6 @@ for i in "${!host_pairs[@]}"; do
     esac
     vpn_line+=" real_vps_awg_nat_mode=${awg_evidence_mode}"
   fi
-  # Append the required server_ipv6 output when the provider allocates one.
   if [[ -n "$ipv6" && "$ipv6" != "null" ]]; then
     vpn_line+=" server_ipv6=${ipv6}"
   fi
@@ -572,10 +524,8 @@ if [[ "$observability_enabled" == true ]]; then
   observability_topology_b64="$(printf '%s' "$topology_json" | base64 | tr -d '\r\n')"
 fi
 
-# Readers (Ansible, destroy.sh) see the old or the new inventory, never a partial one.
 inventory_temp="$(mktemp "$(dirname -- "$OUT")/.generated-inventory.XXXXXX")"
 trap 'rm -f -- ${topology_temp:+"$topology_temp"} ${inventory_temp:+"$inventory_temp"}' EXIT
-# Keep the mode a truncating write kept: the old file's, or the umask default.
 if [[ -f "$OUT" ]]; then
   cp -p -- "$OUT" "$inventory_temp"
 else

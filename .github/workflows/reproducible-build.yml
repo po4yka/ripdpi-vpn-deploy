@@ -1,15 +1,6 @@
 ---
 name: reproducible-build
 
-# Rebuilds the patched hysteria and rclone runtimes and requires the approved
-# byte pins in scripts/security-runtime-artifacts.json, then requires the
-# published hysteria and RealiTLScanner assets to match their pins. A re-cut
-# asset fails CI before the operator deploys it.
-#
-# Xray is out of scope: upstream Go builds are not bit-reproducible, so the
-# integrity gate is the pinned archive sha256 that .github/actions/install-xray
-# and the xray role verify. AmneziaWG sha256s are not pinned in the v1 schema.
-
 on:
   workflow_call:
     inputs:

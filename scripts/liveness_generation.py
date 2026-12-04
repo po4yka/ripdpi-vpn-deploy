@@ -608,8 +608,6 @@ def main():
         print(json.dumps(result, sort_keys=True))
         return 0
     except GenerationError as exc:
-        # Only positively identified absence permits controller re-preparation.
-        # Busy is retriable polling; corruption and recovery failures are refusal.
         if args.action == "receipt" and str(exc) == "generation-uncommitted":
             return 3
         if args.action == "receipt" and str(exc) == "busy":

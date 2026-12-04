@@ -65,8 +65,6 @@ def test_naive_build_uses_compound_identity_and_pinned_output_receipt() -> None:
         for argument in step["argv"]
     )
 
-    # Publication flags cannot acknowledge adoption: unchanged bytes can still
-    # need activation after interruption or replacement of the running inode.
     activation = _task(
         "naive", "Adopt unacknowledged Naive authority before convergence succeeds"
     )
@@ -368,7 +366,6 @@ def test_ci_bootstrap_refuses_partial_or_malformed_xray_source_pins(
 
 @pytest.mark.parametrize("tampered", [None, "Xray-linux-arm64-v8a.zip", "hysteria-linux-amd64"])
 def test_ci_bootstrap_pins_release_assets_to_the_reviewed_digests(tmp_path: Path, tampered: str | None) -> None:
-    # Regression: the generator pinned whatever it downloaded and reused amd64 for arm64.
     root = tmp_path / "root"
     (root / "scripts").mkdir(parents=True)
     shutil.copy2(ROOT / "scripts/ci-bootstrap-secrets.sh", root / "scripts")
@@ -576,8 +573,6 @@ def test_source_build_controller_validation_uses_running_ansible_python() -> Non
 
 
 def test_source_publication_changes_drive_service_restart_state(tmp_path: Path) -> None:
-    # Xray still exports publication state. Naive's synchronous adoption is
-    # exercised with its real managed Caddy process in test_naive_native.py.
     executable = shutil.which("ansible-playbook")
     assert executable, "installed Ansible is required for the restart-state proof"
     xray_task = _task("xray-runtime", "Publish Xray runtime change state")

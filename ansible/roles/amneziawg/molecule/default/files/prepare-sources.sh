@@ -1,6 +1,4 @@
 #!/bin/sh
-# Synthetic local source repositories for the role's real git/make/install path.
-# Never install role outputs here; no upstream source or working AWG is claimed.
 set -eu
 fixture=/opt/molecule-awg-fixture
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_ALLOW_PROTOCOL=file

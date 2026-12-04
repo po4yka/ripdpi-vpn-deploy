@@ -387,8 +387,6 @@ def _trusted_temporary_path() -> Iterator[Path]:
     original: os.stat_result | None = None
     try:
         original = trusted_root.lstat()
-        # macOS directories inherit their parent's group. Bind this owned
-        # fixture to the helper's process group before creating descendants.
         os.chown(trusted_root, -1, os.getgid())
         trusted_root.chmod(0o700)
         helper = _activator_module()
@@ -520,7 +518,6 @@ def test_locked_helper_check_mode_predicts_old_current_without_mutation(
 def test_staged_check_predicts_the_link_candidates_that_apply_selects(
     tmp_path: Path,
 ) -> None:
-    # A revocation plan recorded by apply must match a later check-mode resume.
     helper = _activator_module()
     root, public = _activation_layout(tmp_path)
     expected = [
@@ -1198,8 +1195,6 @@ def _run_helper_fixture(
     helper = _activator_module()
     tmp_path = tmp_path.resolve()
     artifact = artifact.resolve()
-    # Do not resolve the final public component: after the first activation it
-    # is deliberately a symlink into install_root.
     root = Path(os.path.abspath(install_root or (tmp_path / "install")))
     public = Path(
         os.path.abspath(public_link or (tmp_path / "bin" / "runtime-fixture"))
@@ -1842,8 +1837,6 @@ def test_helper_reports_only_one_changed_for_same_pin_concurrent_transactions(
     monkeypatch.setattr(helper, "_open_staged_candidate", record_open_staged_candidate)
 
     def activate_controller(index: int) -> dict[str, object]:
-        # Both controllers carry stale requires_artifact=True from preparation
-        # before either is allowed to acquire the host-local activation lock.
         barrier.wait(timeout=10)
         return helper.activate(
             install_root,

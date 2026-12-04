@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Materialize a portable exact-HEAD git bundle for offline sentinel provisioning.
 set -euo pipefail
 
 usage() {

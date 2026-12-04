@@ -41,8 +41,6 @@ def main():
                 'masquerade': {'type': 'proxy', 'proxy': {'url': 'https://owned.example'}},
             }
             server = private_file(directory, 'server.yaml', yaml.safe_dump(document))
-            # Hold the UDP socket until just before exec: cold TLS startup can
-            # accept a process/port check before it can complete a handshake.
             launcher = ('import os,sys,time;time.sleep(8);os.close(int(sys.argv[1]));'
                         'os.execv(sys.argv[2],sys.argv[2:])')
             process = subprocess.Popen([sys.executable, '-c', launcher, str(reservation.fileno()),

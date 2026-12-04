@@ -16,8 +16,6 @@ test_admit_valid_provisioning_identities {
   count(result) == 0
 }
 
-# -- bad input: metadata explicitly disabled should deny --
-
 test_deny_upcloud_metadata_false {
   result := deny with input as {
     "resource_changes": [{
@@ -40,8 +38,6 @@ test_deny_hcloud_metadata_false {
   count(result) == 1
 }
 
-# -- good input: metadata enabled or absent should pass --
-
 test_allow_upcloud_metadata_true {
   result := deny with input as {
     "resource_changes": [{
@@ -54,7 +50,6 @@ test_allow_upcloud_metadata_true {
 }
 
 test_allow_vultr_no_metadata_attribute {
-  # vultr_instance does not surface metadata in the plan; rule must not fire
   result := deny with input as {
     "resource_changes": [{
       "address": "vultr_instance.vpn",
@@ -75,8 +70,6 @@ test_allow_scaleway_no_metadata_attribute {
   }
   count(result) == 0
 }
-
-# -- provider firewall: an active edge firewall must not be turned off in place --
 
 test_deny_upcloud_firewall_turned_off {
   result := deny with input as {
@@ -111,8 +104,6 @@ test_allow_upcloud_firewall_bootstrap_and_promotion {
   }
   count(result) == 0
 }
-
-# -- provider firewall: an existing node must not stay without it across a change --
 
 unpromoted_server := {
   "address": "upcloud_server.vpn",
@@ -191,8 +182,6 @@ test_allow_upcloud_interrupted_first_apply_and_empty_plan {
   empty := deny with input as {"resource_changes": [unpromoted_server]}
   count(empty) == 0
 }
-
-# -- every other provider attaches its firewall on the server resource --
 
 test_deny_server_without_provider_firewall {
   result := deny with input as {
@@ -318,8 +307,6 @@ test_upcloud_unscoped_final_inbound_drop_covers_both_families {
   ]}
   count(result) == 0
 }
-
-# -- an ordinary plan never deletes or replaces the server --
 
 test_deny_server_replacement {
   result := deny with input as {

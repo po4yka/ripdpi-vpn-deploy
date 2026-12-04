@@ -152,7 +152,7 @@ The verifier's rebuttals (LAN exemption by design; Android-only; possibly-IPv4-o
 **Contract.** The modulus guard `if [[ -n "$cm" && -n "$km" && "$cm" != "$km" ]]` (line 101) depends on `openssl rsa -noout -modulus` (line 100) producing a comparable value for the served key.
 
 **Why it is BROKEN (empirically proven in-session):**
-- The stack serves **EC** certs (acme.sh v3+ defaults to P-256; `ansible/molecule/full-stack/test-secrets.yaml` labels material "Real ECDSA P-256"; the nginx cipher list leads with `ECDHE-ECDSA-*`; no `--keylength rsa:` anywhere).
+- The stack serves **EC** certs (acme.sh v3+ defaults to P-256; the nginx cipher list leads with `ECDHE-ECDSA-*`; no `--keylength rsa:` anywhere).
 - For an EC key, `openssl rsa -noout -modulus` exits 1 (suppressed by `|| true`) → `km` is **empty**. But `openssl x509 -noout -modulus` on an EC cert exits 0 with the non-empty string `Modulus=No modulus for this public key type` → `cm` is **non-empty**. The guard requires both non-empty, so it is **permanently disabled** for the production cert type. A cert paired with an entirely wrong EC key passes "OK — certs healthy."
 - The author anticipated EC partially (comment line 97) but wrongly assumed `cm` would also be empty.
 - Secondary checks confirmed *not* silent: date parse handles space-padded days; missing CA-chain verification is a documented scope limit; SAN wildcard regex is correct for single-level.

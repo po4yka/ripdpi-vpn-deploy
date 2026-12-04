@@ -1,9 +1,4 @@
 ---
-# Verify real role-owned builds, receipts, configuration and systemd lifecycle
-# using explicitly synthetic local sources and no-TUN tools. Not tunnel proof.
-# Cohort under test: narrow-junk-sequential
-# (jc=4, jmin=10, jmax=50, s1=0, s2=0, h1..h4=1..4).
-
 - name: Verify AmneziaWG role ownership and cohort configuration
   hosts: all
   become: true

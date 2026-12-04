@@ -204,7 +204,7 @@ def filled():
 
 def _validator():
     """Return a configured Draft202012Validator. Requires `jsonschema`."""
-    import jsonschema  # local import — the test pin makes this present
+    import jsonschema
 
     return jsonschema.Draft202012Validator(json.loads(SCHEMA.read_text()))
 
@@ -224,9 +224,6 @@ def test_malformed_yaml_diagnostic_never_discloses_source(tmp_path):
     assert "Traceback" not in result.stderr
 
 
-# ---------------------------------------------------------------------------
-# Lenient pass on example, strict fail on example
-# ---------------------------------------------------------------------------
 def test_example_validates_lenient(example_doc):
     v = _validator()
     errors = list(v.iter_errors(example_doc))
@@ -631,7 +628,7 @@ def test_strict_disabled_observability_exempts_secret_blocks(filled, tmp_path):
 
 @pytest.mark.parametrize("placeholder", [
     "_".join(("REPLACE", "with", "rotate_cohort_token_output")),
-    "[offsite]\naccess_key_id = REPLACE\n",  # the example rclone_config block's bare word
+    "[offsite]\naccess_key_id = REPLACE\n",
 ])
 def test_strict_rejects_every_example_placeholder_spelling(filled, tmp_path, placeholder):
     filled.pop("observability_secrets", None)
@@ -807,9 +804,6 @@ def test_example_fails_strict_via_cli():
     assert "REPLACE_WITH" in proc.stderr
 
 
-# ---------------------------------------------------------------------------
-# Required-key class
-# ---------------------------------------------------------------------------
 @pytest.mark.parametrize(
     "drop_path",
     [
@@ -857,9 +851,6 @@ def test_dropping_required_nested_fails(filled, drop_path):
     assert errs, f"dropping {'.'.join(map(str, drop_path))} must fail validation"
 
 
-# ---------------------------------------------------------------------------
-# Format class — catch the malformed-sha / malformed-uuid / malformed-version
-# ---------------------------------------------------------------------------
 def test_bad_sha256_rejected(filled):
     v = _validator()
     filled["xray"]["linux_amd64_sha256"] = "nope"
@@ -1027,10 +1018,6 @@ def test_awg_instance_cidr_is_validated_semantically(filled, tmp_path):
     assert proc.returncode == 1
     assert "instances.0.address_v4" in proc.stderr
 
-
-# ---------------------------------------------------------------------------
-# client_registry — per-device configuration registry contract
-# ---------------------------------------------------------------------------
 
 def _registry_entry(**overrides):
     entry = {
@@ -1270,7 +1257,6 @@ def test_xhttp_path_needs_a_slash_and_sixteen_more_characters(filled, tmp_path):
 
 
 def test_xhttp_path_minimum_spares_device_operation_records(filled, tmp_path):
-    # A record keeps the document as it was written before the minimum existed.
     earlier = copy.deepcopy(filled)
     earlier["xray"]["xhttp_path"] = "/app-sync"
     filled["device_operations"] = {"op-1": {"after": {"upcloud:prod": earlier}}}

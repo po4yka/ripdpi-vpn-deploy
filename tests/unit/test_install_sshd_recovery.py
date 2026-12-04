@@ -238,8 +238,6 @@ def test_real_ansible_cannot_load_external_host_vars(controller, monkeypatch, tm
         assert stat.S_IMODE(path.parent.stat().st_mode) == 0o700
         assert stat.S_IMODE(path.stat().st_mode) == 0o600
         assert path.read_text() == '[vpn]\nvpn-fixture\n'
-        # Also expose the hostile directory as a playbook vars source: the
-        # fixed vars policy must block both inventory and playbook discovery.
         result = subprocess.run(command + ['-i', str(path), '--playbook-dir', str(tmp_path),
                                 '--host', 'vpn-fixture', '--extra-vars', argv[-1]],
                                 env=environment, capture_output=True, text=True, timeout=15)
@@ -289,7 +287,7 @@ def test_install_shares_one_run_owned_master_and_closes_it(controller, monkeypat
         socket = Path(next(word for word in seen['options'] if word.startswith('ControlPath=')).split('=', 1)[1])
         seen['directory'] = socket.parent
         assert socket.name == '%C' and stat.S_IMODE(socket.parent.stat().st_mode) == 0o700
-        (socket.parent / 'master').touch()  # ssh creates the socket on first use
+        (socket.parent / 'master').touch()
         if outcome == 'uncertain':
             raise controller.inspection.InspectionError('uncertain')
         return b''

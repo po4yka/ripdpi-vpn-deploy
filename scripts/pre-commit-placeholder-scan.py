@@ -26,13 +26,13 @@ ALLOWLIST = {
     "scripts/check-certs.sh",
     "scripts/check-secrets-coverage.py",
     "scripts/check-templates-render.py",
+    "scripts/emit-sbom.py",
     "scripts/pre-commit-placeholder-scan.py",
     "scripts/render-snapshots.py",
     "docs/tutorials/quickstart.md",
     "docs/reference/secrets.md",
 }
 
-# Path prefixes whose contents legitimately echo the schema placeholders.
 ALLOW_PREFIXES = (
     "tests/snapshot/golden/",
 )

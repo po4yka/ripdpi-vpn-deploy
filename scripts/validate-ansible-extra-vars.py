@@ -37,7 +37,6 @@ ALLOWED_KEYS = {
     "hysteria_acme_restore_snapshot_id",
     "tailnet_management",
 }
-# Controller-side AWG inputs of the liveness-sentinel role; they arrive only as one complete, verified set.
 LIVENESS_SENTINEL_AWG_FILES = {
     "liveness_sentinel_awg_go_source_bundle",
     "liveness_sentinel_awg_tools_source_bundle",
@@ -181,7 +180,6 @@ def validate(path: Path) -> None:
             read_site(document[name])
 
     if "public_listener_families" in document:
-        # The runtime side of a Terraform listener `family`; check-listener-contract compares the two.
         families = document["public_listener_families"]
         if (not isinstance(families, dict) or len(families) > 32
                 or any(not isinstance(role, str) or LISTENER_ROLE.fullmatch(role) is None
@@ -241,7 +239,6 @@ def validate(path: Path) -> None:
         validate_network_exposure(document["network_exposure_gate"])
 
     if "tailnet_management" in document:
-        # The tracked list is empty; an operator deploy supplies the exact reviewed sources here.
         value = document["tailnet_management"]
         try:
             if not isinstance(value, dict) or set(value) != {"approved_sources"}:

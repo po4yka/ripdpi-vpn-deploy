@@ -41,8 +41,6 @@ def allocated_bytes(root, *, allow_missing=False):
         raise ValueError("unsafe_data_root")
 
     def scan_error(error):
-        # Compaction may remove a child after walk discovered it. All other
-        # scan failures, including disappearance of the root, remain fatal.
         if error.errno != errno.ENOENT or Path(error.filename) == root:
             raise error
 
@@ -104,7 +102,6 @@ def validate_measurement(args):
         raise ValueError("disk_write_measurement_required")
     if not 1 <= args.interval_seconds <= 5:
         raise ValueError("guard_interval_exceeded")
-    # Two times the measured poll+stop window leaves explicit burst headroom.
     if args.headroom_bytes < 2 * args.peak_bytes_per_second * (10 + args.stop_seconds):
         raise ValueError("insufficient_measured_headroom")
     if (
@@ -192,10 +189,8 @@ def main():
             try:
                 latch(args.state_dir)
             except FileExistsError:
-                # An existing durable latch already prevents receiver restart.
                 pass
             except (OSError, ValueError):
-                # Service exit also stops its BindsTo receiver on latch I/O failure.
                 print("disk_guard_latch_failed", file=sys.stderr)
         print("observability_capacity_refused", file=sys.stderr)
         return 1

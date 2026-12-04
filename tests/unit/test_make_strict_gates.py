@@ -296,8 +296,7 @@ def test_validate_checks_every_provider_and_ci_fast_has_no_tool_skips():
     assert "skipped: ansible-playbook" not in makefile
     assert "skipped: cargo" not in makefile
 
-    ci_fast = makefile.split("ci-fast:", 1)[1].split("\n\n# Union gate", 1)[0]
-    # Prerequisites, not recursive calls, so make -j can run them in parallel.
+    ci_fast = makefile.split("\nci-fast:", 1)[1].split("\n\n", 1)[0]
     prerequisites = ci_fast.split("\n\t", 1)[0].replace("\\\n", " ").split()
     for target in (
         "actionlint-check",
@@ -319,7 +318,6 @@ def test_validate_checks_every_provider_and_ci_fast_has_no_tool_skips():
     assert "validate: terraform-init ansible-syntax-check" in makefile
     assert "tf-test: terraform-init" in makefile
     assert "python3 scripts/render-cloud-init-ci.py" in ci
-    # python-validators is an always-selected check, so every changed path runs the lint.
     validators = ci.split("\n  python-validators:\n", 1)[1].split("\n\n", 1)[0]
     assert "run: make python-lint" in validators
 
@@ -538,7 +536,6 @@ def schema_docker(tmp_path, monkeypatch):
     monkeypatch.setenv("FAKE_DOCKER_CALLS", str(calls))
     monkeypatch.setenv("FAKE_DOCKER_MARKER", str(marker))
 
-    # Only the actual docker-run client waits for readiness, not cleanup commands.
     def popen(*args, **kwargs):
         if args[0][1] == "run":
             return ready_client(*args, **kwargs)
@@ -817,7 +814,6 @@ def test_precheck_bypass_keeps_the_placeholder_check_outside_ci(tmp_path, enviro
 
 @pytest.mark.parametrize("assignments,deployed", [([], True), (["ENV=prod"], False)])
 def test_deploy_canary_defaults_to_the_canary_files(tmp_path, assignments, deployed):
-    # The recipe recurses with plain $(MAKE), which reads ./Makefile, not the -f path.
     root = Path(__file__).resolve().parents[2]
     (tmp_path / "Makefile").write_text(f"include {root / 'Makefile'}\n")
     result, calls = _run_recipe_with_recorders(

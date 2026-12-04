@@ -1,7 +1,4 @@
 ---
-# Configure safe unattended security updates for Debian-family hosts. This role
-# does not reboot hosts and does not touch application package pins.
-
 - name: Resolve effective unattended update policy selection
   ansible.builtin.set_fact:
     _package_updates_effective_enabled: "{{ package_updates_role_enabled and (package_updates.enabled | default(true)) }}"
@@ -78,9 +75,6 @@
     group: root
     mode: "0755"
 
-# The distribution timer fires on every host at 06:00 with a one-hour delay.
-# A fixed delay is derived from the machine ID, so each host keeps its own
-# slot. The calendar time is unchanged, so a deploy never makes the timer due.
 - name: Stagger the unattended-upgrade window per host
   ansible.builtin.copy:
     dest: /etc/systemd/system/apt-daily-upgrade.timer.d/ripdpi-stagger.conf

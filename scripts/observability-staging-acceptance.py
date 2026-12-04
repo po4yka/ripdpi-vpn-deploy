@@ -2257,9 +2257,6 @@ def _default_restore(
         "valid-candidate-activation",
         "control-plane-rollback",
     ):
-        # Return to the last-known-good generation only when it is not current:
-        # the operator refuses a rollback unless `previous` is that generation,
-        # so an unconditional rollback could never succeed on a retry.
         expected = _rollback_generation(manifest)
         state = _generation_state(
             _remote(manifest, "control-plane", _control_plane_generation_program(), 30)
@@ -2274,8 +2271,6 @@ def _default_restore(
                 secrets=manifest["inputs"]["control_plane_secrets"],
             )
     else:
-        # The agent and dead-man have no operator rollback, and a control-plane
-        # rollback re-applies the current inputs, not the pre-rotation material.
         raise ManualRestoreRequired(step)
 
 
@@ -2440,8 +2435,6 @@ def advance(
             try:
                 restorer(step, STEP_RESTORES[step], manifest, approval)
             except Exception as restore_exc:
-                # Keep the row current: the restore is not done, so the next
-                # invocation must restore it before any later row can run.
                 _atomic_private(journal_path, journal)
                 if isinstance(restore_exc, ManualRestoreRequired):
                     raise restore_exc from None
@@ -2476,9 +2469,6 @@ def advance(
                 completed_at=receipt["completed_at"],
             )
         except AcceptanceError:
-            # Keep the completed machine row and its receipt current. The next
-            # invocation can bind a later owner observation without repeating
-            # the fault or losing the fixed restoration evidence.
             _atomic_private(journal_path, journal)
             raise
         _record_completion(journal, step, observations)

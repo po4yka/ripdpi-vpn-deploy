@@ -83,7 +83,6 @@ def test_console_lease_real_pid1_expiry_and_private_runtime_paths():
         assert value == {'kernel_expiry':'passed','pid1_timer':'passed','runtime_modes':'passed',
                          'idempotent_revoke':'passed','vps_identity':'fixture-only','readonly_root':'fixture-only'}
     finally:
-        # Only invocation-owned units and its private scratch directory.
         subprocess.run(['systemctl','stop','vpn-console-expiry-'+nonce+'.timer',
                         'vpn-console-expiry-'+nonce+'.service'], capture_output=True, timeout=15)
         subprocess.run(['systemctl','stop',anchor], capture_output=True, timeout=15, check=True)

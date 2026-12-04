@@ -1,6 +1,4 @@
 ---
-# Verify that Realm can read its copies and that Hysteria retains its files.
-
 - name: Verify hysteria-realm shared-TLS access
   hosts: all
   become: true

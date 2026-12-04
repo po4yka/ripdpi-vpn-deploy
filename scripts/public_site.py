@@ -42,7 +42,6 @@ from markdown_it import MarkdownIt
 from markupsafe import Markup
 
 REPO = Path(__file__).resolve().parent.parent
-# The bundled site as rendered text (snapshot-check keeps the goldens current) and as served files.
 BUNDLED_TREES = (
     REPO / "tests/snapshot/golden/nginx-xhttp/templates/public-site",
     REPO / "ansible/roles/nginx-xhttp/files/public-site",
@@ -51,18 +50,12 @@ BUNDLED_TREES = (
 REFRESHER = REPO / "ansible/roles/nginx-xhttp/files/model-news/refresh_model_news.py"
 ORIGIN = re.compile(r"\Ahttps://[a-z0-9.-]+(:[0-9]+)?\Z")
 ARTICLE_PATH = re.compile(r"\A(?:[a-z0-9-]+/)*[a-z0-9-]*\{slug\}[a-z0-9-]*(?:/index)?\.html\Z")
-# A served file type that `check` cannot read is refused, so no page escapes the scan under another extension.
 TEXT_TYPES = (".html", ".css", ".xml", ".txt", ".svg", ".js", ".json", ".webmanifest")
 BINARY_TYPES = (".png", ".jpg", ".jpeg", ".webp", ".avif", ".gif", ".ico", ".woff", ".woff2", ".pdf")
 SHINGLE_WORDS = 8
-# Part of a page's word sequences that another site may also contain. Measured values are in
-# tests/unit/test_public_site_bundle.py: copies score above 0.7, independent text scores 0.0.
 SIMILARITY_LIMIT = 0.10
-# A shorter page (an error page, a list of links) has too few sequences for a ratio.
 MIN_SHINGLES = 20
-# Two unrelated sites can both hold a three-line robots.txt; a shared larger file is a copy.
 MIN_IDENTICAL_BYTES = 200
-# The deploy controller reads no site file above this size (scripts/public_site_inputs.py).
 MAX_ARCHIVE_BYTES = 4 * 1024 * 1024
 
 
@@ -124,7 +117,6 @@ def validate_live(live: object) -> dict | None:
         except ValueError as error:
             raise SiteError(f"identity live markup {key} is not a valid format string") from error
         fields = {name for _, name, _, _ in parsed}
-        # A format spec can hold another field and an unbounded width, so plain fields only.
         plain = all(not spec and not conversion for _, _, spec, conversion in parsed)
         if (not isinstance(markup[key], str) or not plain or not fields <= allowed
                 or (key == "section" and "items" not in fields)):
@@ -172,8 +164,6 @@ def validate_identity(identity: object) -> dict:
     validate_live(identity.get("live"))
     return identity
 
-
-# --- new ---------------------------------------------------------------------
 
 BRIEF = """# Site brief: {name}
 
@@ -234,9 +224,6 @@ def new(directory: Path, origin: str, name: str, subject: str, start: date, cade
     for item, text in (("identity.yml", yaml.safe_dump(values, sort_keys=False, allow_unicode=True)), ("brief.md", brief)):
         with open(directory / item, "x", encoding="utf-8") as handle:
             handle.write(text)
-
-
-# --- build -------------------------------------------------------------------
 
 
 def schedule(seed: str, start: date, cadence_days: int, generations: int) -> list[datetime]:
@@ -342,8 +329,6 @@ def build(directory: Path, out: Path) -> None:
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(body)
             os.utime(target, (times[0].timestamp(), times[0].timestamp()))
-        # A member is stored in the first generation that changes it; generation n is members 0..n overlaid.
-        # A fixed gzip header time keeps the archive, and so its digest, the same for the same input.
         with (open(staging / "backlog.tar.gz", "wb") as raw,
               gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as packed,
               tarfile.open(fileobj=packed, mode="w", format=tarfile.GNU_FORMAT) as archive):
@@ -369,9 +354,6 @@ def build(directory: Path, out: Path) -> None:
         staging.rename(out)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
-
-
-# --- check -------------------------------------------------------------------
 
 
 CSS_URL = re.compile(r"url\(\s*['\"]?([^'\")\s]+)|@import\s+['\"]([^'\"]+)")
@@ -523,7 +505,6 @@ def check(bundle: Path, origin: str, peers: list[Path]) -> list[str]:
             findings.append(f"live.json: {live['page']} is not a page of site/ with both markers")
         declared = unicodedata.normalize("NFKC", json.dumps(live, ensure_ascii=False)).casefold()
         findings += [f"live.json: contains the forbidden term {term!r}" for term in terms if term in declared]
-        # One source list or one markup on many nodes gives them one identical page.
         if source_keys(live["sources"]) == source_keys(bundled_sources()):
             findings.append("live.json: the sources are the bundled default list")
         if any(live["markup"][key] == value for key, value in refresher().DEFAULT_MARKUP.items()):
@@ -533,9 +514,6 @@ def check(bundle: Path, origin: str, peers: list[Path]) -> list[str]:
             if isinstance(other, dict) and other.get("markup") == live["markup"]:
                 findings.append(f"live.json: the markup is the same as in {peer}")
     return list(dict.fromkeys(findings))
-
-
-# --- status ------------------------------------------------------------------
 
 
 def status(bundle: Path, now: float) -> tuple[int, int]:
@@ -550,7 +528,6 @@ def status(bundle: Path, now: float) -> tuple[int, int]:
 
 
 def named_path(value: str) -> Path:
-    # An unset Make variable arrives as an empty string, which Path turns into the current directory.
     if not value.strip():
         raise argparse.ArgumentTypeError("a directory is required")
     return Path(value)

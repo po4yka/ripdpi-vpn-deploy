@@ -45,9 +45,6 @@ def goal(ctx, name):
     """A Make goal without command-line variables, for goals that refuse them."""
     return (
         Cmd.new("make")
-        # Each invocation is an independent operator transaction. Inherited
-        # recursion flags add directory banners to structured stdout; other
-        # Make controls can inject files, flags or parent command variables.
         .env_remove("MAKELEVEL", "MAKEFLAGS", "MAKEFILES", "MFLAGS", "GNUMAKEFLAGS")
         .args([name])
         .cwd(ctx.root)

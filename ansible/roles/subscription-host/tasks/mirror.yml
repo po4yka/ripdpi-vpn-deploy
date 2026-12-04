@@ -1,18 +1,4 @@
 ---
-# Continuous payload mirror. A systemd oneshot + timer PULLs the
-# hashed-on-disk payload tree from a build worker so this delivery host
-# stays fresh between deploys. Outbound pull only — no new public surface.
-#
-# IDEMPOTENCY: the actual data pull (rsync/restic) runs ONLY inside the
-# timer-driven oneshot unit. Ansible manages just the config files
-# (credentials, script, unit, timer), all of which are idempotent — so the
-# second converge reports changed=0. We never invoke rsync/restic from a
-# task that runs on every converge.
-#
-# Gated by the caller with `when: subscription.mirror.enabled`.
-
-# The mirror credentials belong to a user of their own. The delivery service
-# user (vpn-bootstrap) faces the internet and must not be able to read them.
 - name: Validate mirror inputs
   vars:
     mirror_source: "{{ subscription.mirror.source | default('') }}"
@@ -24,7 +10,6 @@
     mirror_remote_rsync: >-
       {{ (subscription.mirror.backend | default('rsync')) == 'rsync'
          and (subscription.mirror.source | default('')) is match('^[^/][^:]*:') }}
-    # \Z, not $: a trailing line break would split the rendered command line.
     mirror_plain: '^[A-Za-z0-9 =_.:/@%+,-]*\Z'
     mirror_path: '^/[A-Za-z0-9_./-]+\Z'
     mirror_port_only: '^(-p [0-9]{1,5}|-o Port=[0-9]{1,5})?\Z'
@@ -63,8 +48,6 @@
     home: /nonexistent
     create_home: false
 
-# Check mode does not create the user, and a task that names a missing owner
-# fails on a path that already exists. Skip those tasks until the user is there.
 - name: Inspect the mirror user in check mode
   ansible.builtin.getent:
     database: passwd
@@ -72,8 +55,6 @@
     fail_key: false
   when: ansible_check_mode
 
-# The delivery service reads the fetched tree through its group; other users
-# cannot enter this directory.
 - name: Ensure the fetched payload directory
   ansible.builtin.file:
     path: /var/lib/vpn-sub-mirror
@@ -99,9 +80,6 @@
     state: present
   when: (subscription.mirror.backend | default('rsync')) == 'restic'
 
-# Credentials live OUTSIDE subscription_dir so the rsync `--delete` pull
-# (which reconciles the destination against the sub/ + bootstrap/ source
-# tree) can never erase them. See defaults/main.yml mirror.ssh_key_path.
 - name: Ensure mirror credential directory
   ansible.builtin.file:
     path: /etc/vpn-subscription

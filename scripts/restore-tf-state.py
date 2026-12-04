@@ -126,14 +126,11 @@ def s3_get(settings: dict[str, str], query: str) -> bytes:
 
 def s3_request(settings: dict, key: str, query: str, *options: str) -> bytes:
     """Sign a request without putting the key pair on the command line."""
-    # The pair is written into a quoted curl config value.
     if re.search(r'["\\\s]', os.environ["AWS_ACCESS_KEY_ID"] + os.environ["AWS_SECRET_ACCESS_KEY"]):
         fail("the state key pair contains quotes, backslashes or whitespace", 2)
     path = urllib.parse.quote(settings["bucket"]) + ("/" + urllib.parse.quote(key) if key else "")
     url = f"{settings['endpoint']}/{path}" + ("?" + query if query else "")
     config = f'user = "{os.environ["AWS_ACCESS_KEY_ID"]}:{os.environ["AWS_SECRET_ACCESS_KEY"]}"\n'
-    # -q first: an operator ~/.curlrc must not weaken TLS or trace the signed request.
-    # A stalled request must not hold the restore lock indefinitely.
     result = subprocess.run(["curl", "-q", "-sS", "--fail-with-body", "--connect-timeout", "30", "--max-time", "300",
                              "-K", "-", "--aws-sigv4",
                              f"aws:amz:{settings['region']}:s3", *options, url], input=config.encode(), capture_output=True, check=False)
@@ -150,7 +147,6 @@ def s3_request(settings: dict, key: str, query: str, *options: str) -> bytes:
 def versions(settings: dict[str, str]) -> list[dict[str, str]]:
     found, markers, seen = [], "", set()
     while True:
-        # The listing comes from the configured bucket over TLS; expat refuses entity expansion.
         query = "versions=&prefix=" + urllib.parse.quote(settings["object"], safe="") + markers
         try:
             root = ET.fromstring(s3_get(settings, query))
@@ -254,7 +250,6 @@ def inspect_probe(backend: Path, key: str, workspace: str) -> None:
 
 def main() -> None:
     os.umask(0o077)
-    # SIGTERM would otherwise end the process without the finally that releases the restore lock.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     if len(sys.argv) == 5 and sys.argv[1] == "--inspect-probe":
         inspect_probe(Path(sys.argv[2]), sys.argv[3], sys.argv[4])
@@ -280,7 +275,6 @@ def state_lock(settings, run):
     lock_path = settings["bucket"] + "/" + settings["object"]
     record = json.dumps({"ID": lock_id, "Operation": "restore-state", "Path": lock_path,
                          "Created": datetime.now(timezone.utc).isoformat()})
-    # Object Lock buckets require a checksum for this conditional PUT.
     checksum = base64.b64encode(hashlib.sha256(record.encode()).digest()).decode()
     response = s3_request(
         settings, settings["object"] + ".tflock", "", "--request", "PUT", "--write-out", "%{http_code}",
@@ -292,8 +286,6 @@ def state_lock(settings, run):
     try:
         yield
     finally:
-        # The backend validates the UUID before deleting the lock. A lost PUT
-        # response or an interrupted restore can leave a recoverable lock.
         unlocked = run("force-unlock", "-force", lock_id)
         if unlocked.returncode:
             fail(f"cannot release restore lock {lock_id}; inspect the backend lock record")
@@ -304,7 +296,6 @@ def restore(provider, env, settings, version, directory):
         return terraform_env(provider, env, directory, *args, data=data)
 
     restored = decrypt(s3_get(settings, "versionId=" + version))
-    # Bind the workspace to the backend file the version came from before reading or writing it.
     initialized = run("init", "-input=false", "-no-color", "-reconfigure")
     if initialized.returncode:
         fail(f"cannot initialize {provider}/{env} against {provider}.s3.tfbackend (exit {initialized.returncode})")
@@ -326,11 +317,9 @@ def push_and_verify(run, restored, provider, env):
                 fail("the selected version has another lineage; set ALLOW_LINEAGE_CHANGE=1 to replace it deliberately")
             force = ["-force"]
         restored["serial"] = current["serial"] + 1
-    # The outer native S3 lock covers the pull, push and readback.
     pushed = run("state", "push", "-lock=false", "-no-color", *force, "-", data=json.dumps(restored).encode())
     if pushed.returncode:
         fail(f"state push refused (exit {pushed.returncode})")
-    # OpenTofu may raise the serial again when it persists, so report what the backend holds.
     after = run("state", "pull")
     stored = read_state(after) if after.returncode == 0 else None
     writer_metadata = {"serial", "terraform_version"}

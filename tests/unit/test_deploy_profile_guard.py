@@ -23,10 +23,6 @@ guard = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(guard)
 
 
-# ---------------------------------------------------------------------------
-# Live repo
-# ---------------------------------------------------------------------------
-
 def test_live_repo_is_clean():
     assert guard.check(REPO_ROOT) == []
 
@@ -47,8 +43,6 @@ def test_ordinary_playbook_toggle_defaults_match_declared_surface():
                 yield from scalars(item)
 
     failures = []
-    # The backup-configure assertion is a fail-closed prerequisite, not a
-    # transport selector. Its missing-input rejection must not be relaxed.
     for name in ("site", "verify", "smoke-test", "os-maintenance", "rotate-credentials", "diff-secrets"):
         source = yaml.safe_load((REPO_ROOT / f"ansible/playbooks/{name}.yml").read_text())
         matches = [match for text in scalars(source) for match in pattern.finditer(text)]
@@ -59,8 +53,6 @@ def test_ordinary_playbook_toggle_defaults_match_declared_surface():
                 failures.append(f"{name}: undeclared {key}")
                 continue
             evaluate = environment.compile_expression(match[0])
-            # A cohort's vpn mapping replaces all.yml; an omitted key reaches
-            # the source default, while explicitly true/false must be preserved.
             if evaluate(vpn={}) is not defaults[key]:
                 failures.append(f"{name}: {match[0]} disagrees with {defaults[key]}")
             for explicit in (False, True):
@@ -138,13 +130,11 @@ def test_live_explicit_profile_surfaces_are_locked():
     assert p2_udp["enable_hysteria"] is True
     assert p2_udp["enable_amneziawg"] is True
     for service_profile in (minimal, p1_web, p2_udp):
-        # A wedged nginx, Hysteria or AmneziaWG needs the local watchdog.
         assert service_profile["enable_watchdog"] is (service_profile is not minimal)
         assert service_profile["enable_monitoring"] is True
         assert service_profile["enable_backup"] is True
         assert service_profile["enable_tailnet_management"] is True
 
-    # Disposable staging dry-runs the p2-udp transports with staging secrets only.
     p2_udp_staging = yaml.safe_load((group_vars / "vpn-p2-udp-staging.yml").read_text())
     p2_udp_data = yaml.safe_load((group_vars / "vpn-p2-udp.yml").read_text())
     assert p2_udp_staging["vpn"] == {**p2_udp, "enable_monitoring": False, "enable_watchdog": False,
@@ -152,7 +142,6 @@ def test_live_explicit_profile_surfaces_are_locked():
     for key in ("hysteria_masquerade_tcp", "hysteria_resource_profile_default"):
         assert p2_udp_staging[key] == p2_udp_data[key]
 
-    # Disposable staging checks the WARP namespace refresh on the device-full transports.
     staging = yaml.safe_load((group_vars / "vpn-device-full-staging.yml").read_text())
     warp_staging = yaml.safe_load((group_vars / "vpn-device-full-warp-staging.yml").read_text())
     assert warp_staging["vpn"] == {**staging["vpn"], "enable_warp_outbound": True,
@@ -166,10 +155,6 @@ def test_live_explicit_profile_surfaces_are_locked():
     assert lab["vpn"]["enable_hysteria_realm"] is False
     assert lab["vpn"]["enable_dns_morph_bridge"] is False
 
-
-# ---------------------------------------------------------------------------
-# Synthetic repo harness
-# ---------------------------------------------------------------------------
 
 MANIFEST = {
     "tiers": {
@@ -255,10 +240,8 @@ def test_research_role_enabled_in_family_profile_fails(tmp_path):
 
 
 def test_research_enabled_via_all_yml_inheritance_fails(tmp_path):
-    # all.yml turns it on; vpn-fullstack.yml does not restate it -> inherits true.
     root = _make_repo(tmp_path, all_yml={**ALL_OFF, "enable_hysteria_realm": True})
     findings = guard.check(root)
-    # Flagged in BOTH all.yml and the inheriting profile.
     assert sum("hysteria-realm" in f for f in findings) >= 2
 
 
@@ -345,7 +328,6 @@ def test_exception_role_and_allowlist_are_forbidden_in_family_profile(tmp_path):
 
 
 def test_allowlist_does_not_cover_a_second_research_role(tmp_path):
-    # Allowlisting one research role must not implicitly allow another.
     root = _make_repo(tmp_path, extra={
         "group_vars/vpn-lab.yml": {
             "vpn": {**ALL_OFF, "enable_split_hop_egress": True, "enable_hysteria_realm": True},
@@ -377,8 +359,6 @@ def test_host_vars_research_enable_is_scanned(tmp_path):
 
 
 def test_manifest_missing_tier_for_ondisk_role_fails(tmp_path):
-    # Build the full repo (creates the honeypot role dir), then rewrite the
-    # manifest to drop honeypot's tier — leaving an orphaned role dir.
     root = _make_repo(tmp_path)
     bad = {k: (dict(v) if isinstance(v, dict) else list(v)) for k, v in MANIFEST.items()}
     bad["tiers"] = {k: v for k, v in MANIFEST["tiers"].items() if k != "honeypot"}
@@ -404,7 +384,6 @@ def test_unknown_toggle_fails(tmp_path):
      "host_vars/node-b.yml: enable toggle 'enable_split_hop_egress' is 1, not a YAML boolean (true/false)"),
 ])
 def test_non_boolean_toggle_fails(tmp_path, rel, value, expected):
-    # Role selectors read truthiness, so these shapes would converge the role.
     root = _make_repo(tmp_path, extra={
         rel: {"vpn": {**ALL_OFF, "enable_split_hop_egress": value}},
     })

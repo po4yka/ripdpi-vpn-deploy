@@ -16,7 +16,6 @@ def load(path: Path) -> list[dict]:
     try:
         entries = json.loads(path.read_text(encoding="utf-8"))["entries"]
         for e in entries:
-            # type() rather than isinstance(): JSON true is a Python bool, which isinstance() accepts as an int.
             if not (type(e["asn"]) is int and e["asn"] > 0 and isinstance(e["family"], str) and e["family"]
                     and e["tier"] in TIERS):
                 raise ValueError(f"bad entry {e!r}")

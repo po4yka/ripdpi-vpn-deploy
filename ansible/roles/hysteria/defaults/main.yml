@@ -15,10 +15,6 @@ hysteria:
   # Override with an operator-owned HTTPS site; production secrets require it.
   masquerade_url: "https://vpn.example.com"
 
-# These remain role-owned rather than secret inputs: versions and digest pins
-# come from the Hysteria contract above, while Molecule can supply deterministic
-# local artifacts through this narrow consumer seam.
-# This immutable identity belongs to the exact stable source and compiler build.
 hysteria_runtime_release_version: v2.13.0-go1.27.3
 hysteria_release_urls:
   amd64: "https://github.com/po4yka/ripdpi-vpn-deploy/releases/download/runtime-go1.27.3-20261102/hysteria-linux-amd64"

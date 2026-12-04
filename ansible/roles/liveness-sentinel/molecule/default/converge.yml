@@ -14,5 +14,4 @@
   roles:
     - role: liveness-sentinel
       vars:
-        # The AWG build needs real source bundles; the shared installer has its own unit tests.
         liveness_sentinel_install_awg: false

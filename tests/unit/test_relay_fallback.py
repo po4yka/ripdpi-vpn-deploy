@@ -31,7 +31,6 @@ ROLES_DIR = REPO_ROOT / "ansible" / "roles"
 GROUP_VARS = REPO_ROOT / "ansible" / "group_vars"
 EXAMPLE_FILE = REPO_ROOT / "secrets" / "prod.secrets.example.yaml"
 
-# Templates under test
 NGINX_XHTTP_TEMPLATE = ROLES_DIR / "nginx-xhttp" / "templates" / "site.conf.j2"
 CDN_FRONT_TEMPLATE = ROLES_DIR / "cdn-front" / "templates" / "cdn-front.conf.j2"
 NGINX_XHTTP_HANDLERS = ROLES_DIR / "nginx-xhttp" / "handlers" / "main.yml"
@@ -59,7 +58,6 @@ def _base_vars() -> dict:
         merged.update(yaml.safe_load(all_yml.read_text()) or {})
     if EXAMPLE_FILE.exists():
         merged.update(yaml.safe_load(EXAMPLE_FILE.read_text()) or {})
-    # Synthetic facts matching render-snapshots.py
     merged.update(
         {
             "ansible_user": "deploy",
@@ -102,11 +100,6 @@ def _render(template_path: Path, extra_vars: dict | None = None) -> str:
     env.tests["match"] = lambda v, p: bool(_re.search(p, str(v)))
     env.tests["search"] = lambda v, p: bool(_re.search(p, str(v)))
     return env.get_template(template_path.name).render(**vars_)
-
-
-# ---------------------------------------------------------------------------
-# CDN OFF — nginx-xhttp direct vhost (filtered-path baseline)
-# ---------------------------------------------------------------------------
 
 
 class TestCdnOff:
@@ -173,17 +166,10 @@ class TestCdnOff:
         assert publisher["vars"]["nginx_transaction_activation"] == "reload"
 
 
-# ---------------------------------------------------------------------------
-# CDN ON — cdn-front vhost
-# ---------------------------------------------------------------------------
-
-
 class TestCdnOn:
     """The CDN-fronted vhost must carry real-IP restoration directives."""
 
     def _rendered(self) -> str:
-        # cdn-front.conf.j2 includes a CF prefix file and a conditional AOP block.
-        # We render with aop_cert_path empty so the conditional block is skipped.
         return _render(CDN_FRONT_TEMPLATE)
 
     def test_cf_prefix_include_present(self):

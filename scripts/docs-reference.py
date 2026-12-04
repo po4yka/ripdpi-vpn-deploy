@@ -32,8 +32,6 @@ TARGETS = {
 
 def make_targets() -> str:
     text = (ROOT / "Makefile").read_text(encoding="utf-8")
-    # GNU Make ignores blank lines inside a recipe, so the help list continues
-    # past them until the next non-indented line.
     match = re.search(r"^help:\n((?:\t.*\n|\n)+)", text, re.MULTILINE)
     if not match:
         raise SystemExit("Makefile: help recipe not found")

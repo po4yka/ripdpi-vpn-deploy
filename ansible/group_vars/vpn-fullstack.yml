@@ -1,8 +1,4 @@
 ---
-# Legacy cohort alias for vpn-device-full. Same as group_vars/all.yml defaults
-# but explicit, so a host placed in [vpn-fullstack] inherits the historical
-# full device-VPN surface even if all.yml is overridden later.
-
 vpn:
   enable_xray_reality: true
   enable_nginx_xhttp: true

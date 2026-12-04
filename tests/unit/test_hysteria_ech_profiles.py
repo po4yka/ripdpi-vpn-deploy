@@ -234,7 +234,6 @@ def test_smoke_client_retains_exact_verified_tls_identity(identity):
     elif identity == "explicit":
         expected = "explicit.example"
         variables["hysteria"]["server_name"] = expected
-    # A YAML-significant password must survive into the client document unchanged.
     variables["hysteria"]["clients"][0]["password"] = 'q"uo\\te #x'
     rendered = render_fragment("hysteria-smoke-client.yaml", task["ansible.builtin.copy"]["content"], variables)
     client = yaml.safe_load(rendered)
@@ -341,7 +340,6 @@ def test_wrong_private_scalar_with_same_public_metadata_refuses():
     ech = authority()
     raw = bytearray(base64.b64decode(ech["keys_pem"].splitlines()[1]))
     raw[2] ^= 1
-    # Change a non-clamped scalar bit to alter its public key.
     raw[3] ^= 1
     ech["keys_pem"] = (
         "-----BEGIN ECH KEYS-----\n"

@@ -8,10 +8,6 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        # The runner image also lists third-party sources; packages.microsoft.com has
-        # answered 403 and failed apt-get update. No job installs from them, so read
-        # only the signed Ubuntu archive and keep every update error fatal (as the
-        # cloud-init job already does).
         test -s /etc/apt/sources.list.d/ubuntu.sources
         sudo apt-get \
           -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources \

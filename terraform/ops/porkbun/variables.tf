@@ -8,8 +8,6 @@ variable "managed_domains" {
     error_message = "managed_domains must list at least one domain, each once."
   }
 
-  # The provider derives a record's subdomain by dropping the last two labels,
-  # so only registrable two-label names import and read back correctly.
   validation {
     condition     = alltrue([for domain in var.managed_domains : can(regex("^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.[a-z]{2,63}$", domain))])
     error_message = "Each managed domain must be a lowercase two-label name such as example.com."

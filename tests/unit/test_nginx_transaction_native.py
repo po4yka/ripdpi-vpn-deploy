@@ -210,7 +210,6 @@ def test_real_nginx_complete_tls_boot_and_failed_activation_compensation():
         assert first.returncode == 0, first.stderr
         assert body() == "old"
         assert run("systemctl", "is-enabled", unit).stdout.strip() == "enabled"
-        # Keep the low-port check private, with the kernel's default threshold.
         validation_config = base / 'validation-nginx.conf'
         validation_config.write_text(
             f'user www-data;\npid {base}/validation.pid;\nerror_log {logs}/validation.log;\n'
@@ -227,7 +226,6 @@ def test_real_nginx_complete_tls_boot_and_failed_activation_compensation():
             'runtime_directories': [],
             'validate_argv': ['/usr/sbin/nginx', '-t', '-c', str(validation_config)],
         }))
-        # Exercise candidate validation and adoption in the actual unit policy.
         inspection = base / 'renewal-inspection.py'
         inspected = base / 'renewal-workers.json'
         inspection.write_text(
@@ -328,8 +326,6 @@ def test_real_nginx_complete_tls_boot_and_failed_activation_compensation():
             run("findmnt", "-n", "-o", "TARGET,PROPAGATION", "-T", "/run").stdout
             == before_root
         )
-        # Interrupt the real helper around permanent publication and activation.
-        # The wrapper only pauses after actual helper operations; no success is faked.
         wrapper = base / "interrupt.py"
         barrier = base / "barrier"
         wrapper.write_text(
@@ -484,7 +480,6 @@ def test_real_nginx_complete_tls_boot_and_failed_activation_compensation():
         assert rejected.returncode == 1
         assert snapshot() == prior and receipt_path.read_bytes() == prior_receipt
         assert body() == "delayed-adopted"
-        # Missing receipt must adopt unchanged bytes rather than report a stale success.
         receipt = (
             Path("/var/lib/vpn-nginx-publication")
             / unit

@@ -1,24 +1,11 @@
 ---
-# Cross-repo contract drift detection.
-#
-# The `contract/` directory is the single source of truth for the RIPDPI bundle
-# contract; the Android client (po4yka/RIPDPI) vendors a byte-identical copy
-# under core/data/src/test/resources/contract/. That copy is maintained by hand,
-# so nothing automatically notices when this repo's schema changes and the
-# client copy goes stale — both repos stay green against their own copies. This
-# job closes that gap: it byte-compares the client's vendored copy against this
-# repo's SoT and fails on any drift, catching it at the source (the PR that
-# changes the schema here).
-#
-# PR checks compare a pinned client revision so paired contract changes can
-# be validated before either PR merges. Checks outside PRs compare client main.
 name: contract-sync
 
 on:
   workflow_call:
   workflow_dispatch:
   schedule:
-    - cron: "17 4 * * 1"  # Mondays 04:17 UTC — detect external drift between CI runs
+    - cron: "17 4 * * 1"
 
 permissions:
   contents: read
@@ -33,8 +20,6 @@ jobs:
         with:
           persist-credentials: false
 
-      # Contract PRs can update this pin with the matching client revision
-      # before the client PR merges. Main and scheduled checks read client main.
       - name: Read paired client revision
         if: github.event_name == 'pull_request'
         id: client-pin
@@ -56,8 +41,6 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Read the pinned client revision as data. Never check out its tree
-          # or run any code from it in this workflow.
           peer="$(mktemp -d)"
           git init --bare --quiet "$peer"
           git -C "$peer" remote add origin https://github.com/po4yka/RIPDPI.git
@@ -70,7 +53,6 @@ jobs:
           git -C "$peer" ls-tree --full-tree -rz --name-only "$client_tree" > "$peer/paths"
           fail=0
 
-          # Compare Git blob identities for raw file bytes without downloading peer blobs.
           while IFS= read -r -d '' f; do
             rel="${f#contract/}"
             case "$rel" in README.md|*/README.md) continue ;; esac
@@ -86,7 +68,6 @@ jobs:
           while IFS= read -r -d '' rel; do
             case "$rel" in
               README.md|*/README.md|vendored-deploy-contracts.sha256) continue ;;
-              # The client owns this import test fixture.
               client-import-bundle.golden.json) continue ;;
             esac
             if [ ! -f "contract/${rel}" ]; then

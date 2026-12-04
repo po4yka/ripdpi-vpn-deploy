@@ -6,17 +6,13 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-# nft needs CAP_NET_ADMIN; the daemon is small and runs as root to keep
-# the seccomp surface inside @system-service.
 User=root
 Group=root
-# Read only the explicitly authorized Xray log group; no DAC bypass capability.
 SupplementaryGroups=xray
 ExecStart=/usr/local/bin/policy-ratelimit.py
 Restart=on-failure
 RestartSec=5s
 
-# Hardening — root for nft but everything else locked down.
 CapabilityBoundingSet=CAP_NET_ADMIN
 AmbientCapabilities=CAP_NET_ADMIN
 NoNewPrivileges=yes

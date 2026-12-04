@@ -206,14 +206,12 @@ def test_failed_complete_config_restores_addresses_mtu_service_and_private_bytes
     accepted=render_native_awg_config(effective)
     processes=[]; namespaces=[]; ownership=ExitStack()
     firewall=Path('/etc/nftables.conf')
-    # This adapter only enters the owned network namespace; it executes real nft.
     nft=bin_dir/'nft'
     nft.write_text(f'#!/bin/sh\nexec /usr/sbin/ip netns exec {server} /usr/sbin/nft "$@"\n')
     nft.chmod(0o700)
     assert os.access(nft, os.X_OK), "AWG namespace adapters require executable pytest scratch space"
     def firewall_text(item, enabled=True):
         values=merge_render_vars()
-        # The lab uplink stands in for the public internet with ULA fd88::/64.
         values.update(amneziawg_secrets={'instances':[item]},firewall_awg_uplink_interface='up0',
                       firewall_awg_destination_deny_v4=LAB_AWG_DESTINATION_DENY_V4,
                       firewall_awg_destination_deny_v6=LAB_AWG_DESTINATION_DENY_V6,
@@ -248,8 +246,6 @@ def test_failed_complete_config_restores_addresses_mtu_service_and_private_bytes
         for setting in ('net.ipv4.ip_forward=1','net.ipv6.conf.all.forwarding=1'):
             run(server,['sysctl','-qw',setting])
         run(server,['nft','-f','-'],retained_firewall)
-        # The namespace/config adapter is owned by this fixture. Executable and
-        # shared-unit authority still pass through the production publisher.
         dropin.mkdir(mode=0o755)
         (dropin/'namespace.conf').write_text(f'''[Service]\nNetworkNamespacePath=/run/netns/{server}\nEnvironment=WG_QUICK_USERSPACE_IMPLEMENTATION=/usr/local/bin/amneziawg-go\nExecStartPre=/bin/sh -c '! grep -q "MTU = 1280" {path}'\nExecStart=\nExecStart=/bin/bash /usr/bin/awg-quick up {path}\nExecStop=\nExecStop=/bin/bash /usr/bin/awg-quick down {path}\nExecReload=\n''')
         command(['systemctl','daemon-reload'])
@@ -286,8 +282,6 @@ def test_failed_complete_config_restores_addresses_mtu_service_and_private_bytes
             revoked_config = render_native_awg_config(candidate)
             request = publisher.request(acquired, {iface: revoked_config}, shared, firewall=firewall_text(candidate))
             request['revocation'] = {'operation_id': str(uuid.uuid4()), 'intent_sha256': 'a' * 64}
-            # A real transient PID1 activation failure leaves the exact candidate
-            # stopped. It must never recover the old accepted peer or firewall.
             injection = dropin / 'refuse.conf'
             injection.write_text('[Service]\nExecStartPre=/bin/false\n')
             command(['systemctl', 'daemon-reload'])
@@ -310,8 +304,6 @@ def test_failed_complete_config_restores_addresses_mtu_service_and_private_bytes
                 refused = subprocess.run(['ip', 'netns', 'exec', client, sys.executable, '-c', PROBE, address, '', '3'],
                                          capture_output=True, timeout=10)
                 assert refused.returncode != 0, 'revoked-native-AWG-peer-still-forwards'
-            # Replace only the invocation-owned client identity with the retained
-            # peer and prove real positive traffic over both address families.
             surviving = cp.read_text().replace(doc['client_registry']['device0']['awg_private_key'], key(42))
             surviving = surviving.replace(effective['peers'][0]['preshared_key'], key(43))
             cp.write_text(surviving)
@@ -321,8 +313,6 @@ def test_failed_complete_config_restores_addresses_mtu_service_and_private_bytes
             for address in ('10.70.0.3/32', 'fd42:10::3/128'):
                 command(['ip', '-n', client, 'address', 'add', address, 'dev', ci, 'nodad'] if ':' in address
                         else ['ip', '-n', client, 'address', 'add', address, 'dev', ci])
-            # Removing the final address can discard the interface's routes.
-            # Reconcile the owned client routes after replacing its identity.
             for family in ('-4', '-6'):
                 command(['ip', '-n', client, family, 'route', 'replace', 'default', 'dev', ci])
             for address in ('198.18.1.2', 'fd88::2'):
@@ -360,10 +350,6 @@ def test_failed_complete_config_restores_addresses_mtu_service_and_private_bytes
             assert command(['systemctl','is-active',unit.name]).strip()=='active'
             link=json.loads(command(['ip','-n',server,'-j','link','show',iface]))[0]
             assert link['mtu']==1420
-            # Keep the original client session: the restored server has lost its
-            # old session keys. Pinned AWG starts a new handshake after 10+5s
-            # without replies; allow that and the original TCP socket's retransmit.
-            # This is one probe invocation, without resetting the client or retrying.
             for address in ('198.18.1.2','fd88::2'):
                 observed = subprocess.run(['ip', 'netns', 'exec', client, sys.executable, '-c', PROBE, address, '', '40'],
                                           capture_output=True, text=True, timeout=55)
@@ -413,7 +399,6 @@ def test_firewall_retention_restores_owned_generation_or_fresh_closed_baseline(t
     def nft(*args,data=None): return command(['ip','netns','exec',namespace,'nft',*args],data=data)
     try:
         nft('-f','-',data='table inet foreign_owned {\n chain retained {\n counter comment "foreign-retained";\n }\n}\n')
-        # An unowned distro starter must not restore its global flush ruleset.
         nft_file.write_text(accepted if previous else '#!/usr/sbin/nft -f\nflush ruleset\n')
         nft_file.chmod(0o644 if previous else 0o755)
         if previous: nft('-f',nft_file)

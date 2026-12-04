@@ -12,7 +12,6 @@ ROOT = Path(__file__).resolve().parents[2]
 EXPORTER = ROOT / "ansible/roles/monitoring/files/tcp-stall-exporter.py"
 MANIFEST = ROOT / "contract/observability-metric-manifest.example.json"
 
-# One socket per line, as printed by `ss -H -t -i -n -O state established`.
 SS_FIXTURE = """\
 0      0      10.0.0.5:443   198.51.100.7:50001 cubic rto:204 rtt:20/5 unacked:3 lastsnd:90000 lastrcv:90000 lastack:90000
 0      0      10.0.0.5:443   198.51.100.8:50002 cubic rto:204 unacked:3 lastsnd:200 lastrcv:200 lastack:200

@@ -46,7 +46,6 @@ def host_context(cohort=''):
             merge(context, yaml.safe_load(path.read_text()) or {})
         elif cohort:
             raise BindingError('missing-profile-cohort')
-    # Like client emission, repository neutral origins do not describe the private deployment.
     context.pop("public_site_canonical_url", None)
     return selected_context(context, ['awg'])
 

@@ -24,9 +24,6 @@ NOW = dt.datetime.now(tz=dt.timezone.utc)
 SINCE = NOW - dt.timedelta(hours=WINDOW_HOURS)
 
 XRAY_ACCESS = pathlib.Path("/var/lib/vpn-xray-logs/access.log")
-# The decoy vhosts write their own access logs; nginx's stock access.log never
-# receives a decoy request because every role-managed server block declares
-# its own access_log.
 NGINX_ACCESS_LOGS = (
     pathlib.Path("/var/log/nginx/vpn-xhttp.access.log"),
     pathlib.Path("/var/log/nginx/vpn-xhttp-fallback.access.log"),
@@ -36,9 +33,6 @@ HONEYPOT_LOG = pathlib.Path("/var/log/honeypot/connections.log")
 TEXTFILE_DIR = pathlib.Path("/var/lib/node_exporter/textfile")
 REPORT_DIR = pathlib.Path("/var/log")
 
-# Xray access.log lines that indicate a rejected or blackholed connection:
-#   2026/05/11 12:34:56 1.2.3.4:53456 rejected  ...   (VLESS-layer AccessRejected)
-#   2026/05/11 12:34:56 1.2.3.4:53456 [... block] ... (blackhole detour)
 XRAY_TS_RE = re.compile(r"^(\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2})\s")
 XRAY_EVENT_RE = re.compile(r"(\[[^\]]*\bblock\])|(^| )rejected( |$)")
 
@@ -78,8 +72,6 @@ def _read_xray_events() -> list[tuple[dt.datetime, str]]:
 
 def _read_nginx_403() -> list[tuple[dt.datetime, str]]:
     events: list[tuple[dt.datetime, str]] = []
-    # Combined column layout; the vpn_public / vpn_self_steal formats write "-"
-    # for the client address, so the first column is a placeholder.
     log_re = re.compile(
         r'^(?P<ip>\S+) \S+ \S+ \[(?P<time>[^\]]+)\] '
         r'"\S+ \S+ \S+" (?P<status>\d+) '
@@ -167,7 +159,6 @@ def main() -> int:
     sni_counts = collections.Counter(sni for _, _, sni in honeypot_events if sni)
     cls = _classify(ip_counts, sni_counts, xray_n + honey_n)
 
-    # ----------------- markdown report ---------------------
     today = NOW.strftime("%Y-%m-%d")
     md_path = REPORT_DIR / f"vpn-probing-summary-{today}.md"
     with md_path.open("w") as fh:
@@ -189,7 +180,6 @@ def main() -> int:
         for sni, n in sni_counts.most_common(15):
             fh.write(f"* `{sni}` — {n}\n")
 
-    # ----------------- prometheus textfile -----------------
     prom_path = TEXTFILE_DIR / "vpn_probing.prom"
     tmp_path = prom_path.with_suffix(".prom.tmp")
     with tmp_path.open("w") as fh:

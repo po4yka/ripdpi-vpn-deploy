@@ -1,10 +1,6 @@
 ---
 - name: Converge baseline role
   hosts: all
-  # Connect as the user molecule.yml put in host_vars (root). Don't pin
-  # ansible_user here — overriding it forces the very first connect to use
-  # a user that doesn't exist yet, so pre_tasks (which create that user)
-  # can never run.
   become: true
   vars:
     vpn:

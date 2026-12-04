@@ -170,9 +170,6 @@ print(json.dumps({'units':units},sort_keys=True))
         """Publish pending once, then die if the owning parent disappears."""
         readable, _, _ = select.select([control_fd], [], [], 0)
         if readable:
-            # EOF before publication means the parent died after fork but
-            # before it could observe durable pending. Never unwind into the
-            # bootstrap rollback path in that case.
             if os.read(control_fd, 1) == b"":
                 os._exit(73)
             os._exit(74)
@@ -180,14 +177,10 @@ print(json.dumps({'units':units},sort_keys=True))
             if os.write(marker_fd, b"P") != 1:
                 os._exit(74)
         except BrokenPipeError:
-            # The parent can die between the liveness poll and marker write.
-            # Exit here so bootstrap.run cannot interpret it as rollback work.
             os._exit(73)
         while True:
             readable, _, _ = select.select([control_fd], [], [], 0.2)
             if readable:
-                # The parent never writes. EOF proves every parent copy of the
-                # write end closed, including an unhandled crash on macOS.
                 if os.read(control_fd, 1) == b"":
                     os._exit(73)
                 os._exit(74)
@@ -210,9 +203,8 @@ print(json.dumps({'units':units},sort_keys=True))
                     pending_hook=lambda: self._pending_barrier(write_fd, control_read_fd),
                 )
             except (Exception, KeyboardInterrupt, SystemExit):
-                # Child diagnostics are intentionally categorical and private.
                 os._exit(71)
-            os._exit(72)  # Acceptance must kill the child before confirmation.
+            os._exit(72)
         os.close(write_fd)
         os.close(control_read_fd)
         self._control_fds[pid] = control_write_fd
@@ -244,7 +236,6 @@ print(json.dumps({'units':units},sort_keys=True))
             try:
                 os.close(descriptor)
             except OSError:
-                # Cleanup remains best effort after the child has terminated.
                 return
 
     def kill_pending(self, child):
@@ -262,8 +253,6 @@ print(json.dumps({'units':units},sort_keys=True))
         """Best-effort cancellation cleanup; never claim this as death proof."""
         with suppress(OSError):
             os.kill(child, signal.SIGKILL)
-        # Closing the ownership pipe is a second termination path if SIGKILL
-        # itself was interrupted: the blocked child observes EOF and exits.
         self._close_control(child)
         with suppress(ChildProcessError, OSError):
             os.waitpid(child, 0)
@@ -288,8 +277,6 @@ print(json.dumps({'units':units},sort_keys=True))
             status = 255
         if status not in {0, 255}:
             raise RecoveryError("recovery-reboot-refused")
-        # A successful command is not reboot evidence. Observe the pinned public
-        # endpoint go away before accepting readiness in the next boot.
         down = False
         for _attempt in range(12):
             try:
@@ -446,9 +433,6 @@ def run_scenario(scenario, inputs, auth_key, *, fresh_inputs, runtime, diagnosti
     try:
         child = runtime.spawn_pending(inputs, auth_key)
         if scenario == "controller-loss":
-            # Enrollment itself verifies the service once. Remember that exact
-            # post-pending invocation too, so it cannot masquerade as the later
-            # autonomous timer recovery compared with the pre-enroll baseline.
             pending_recovery = runtime.recovery_baseline(inputs)
         runtime.kill_pending(child)
     except (Exception, KeyboardInterrupt, SystemExit):
@@ -456,8 +440,6 @@ def run_scenario(scenario, inputs, auth_key, *, fresh_inputs, runtime, diagnosti
             runtime.cleanup_pending(child)
         raise
     if scenario == "controller-loss":
-        # The notification follows the guest's fsynced pending reply. Waiting a
-        # complete lease from that later instant cannot shorten guest recovery.
         runtime.sleep(tailnet.LEASE_SECONDS + 1)
     else:
         previous_boot = runtime.boot_id(inputs)

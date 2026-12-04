@@ -1,5 +1,4 @@
 ---
-# Run the engine installer with one bad pin and prove it refuses and leaves the installed binary alone.
 - name: Hash the installed engine before the refused install
   ansible.builtin.stat:
     path: /opt/ripdpi-liveness-sentinel/bin/xray

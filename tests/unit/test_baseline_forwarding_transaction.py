@@ -103,5 +103,4 @@ def test_site_reconciles_desired_forwarding_only_after_selected_awg():
     assert after['vars']['baseline_defer_awg_forwarding'] is False
     assert after['tags'] == tasks[position]['tags']
     assert after['vars']['baseline_forwarding_amneziawg_active'] == tasks[position]['vars']['amneziawg_role_enabled']
-    # The existing ordered helper remains the only kernel application boundary.
     assert TASKS[-1]['ansible.builtin.command']['cmd'] == '/usr/local/libexec/vpn-baseline-sysctl'

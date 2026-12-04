@@ -315,8 +315,6 @@ def prepare(current: Path, rotated: Path, ssh: list[str]) -> dict:
         try:
             run_ssh(ssh, "rotation rollback")
         except Exception:
-            # The prepare may have reached the server; keep backups so the
-            # next invocation can reconcile instead of guessing.
             raise prepare_error
         clear_state(current)
         raise prepare_error
@@ -387,7 +385,6 @@ def finalize(action: str, current: Path, rotated: Path, ssh: list[str]) -> dict:
         try:
             rollback = run_ssh(ssh, "rotation rollback")
         except Exception:
-            # Preserve all recovery material when remote state is uncertain.
             raise
         else:
             if rollback.get("action") == "commit":

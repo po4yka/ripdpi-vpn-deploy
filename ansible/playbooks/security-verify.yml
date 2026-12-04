@@ -156,9 +156,6 @@
         security_nft_ruleset: "{{ security_nft_ruleset_raw.content | b64decode }}"
 
     - name: Perimeter ICMP follows the shaping floor
-      # Blanket ICMP accepts are forbidden; echo must carry a limit
-      # clause per family, PMTUD (packet-too-big) and link-local NDP
-      # must remain reachable; rate-limit drops precede conntrack accepts.
       ansible.builtin.assert:
         that:
           - security_nft_ruleset is not search('(?m)^\s*ip protocol icmp accept\s*$')

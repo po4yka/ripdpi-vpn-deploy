@@ -49,14 +49,12 @@ def test_qr_has_original_white_canvas_and_crisp_edges(tmp_path):
 
 
 def _oracle(payload):
-    # Library oracle with literal parameters: byte mode only (no mode optimisation), level M, 4-module quiet zone.
     code = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, border=4)
     code.add_data(payload.encode("utf-8"), optimize=0)
     code.make(fit=True)
     return code.get_matrix()
 
 
-# A numeric run inside letters changes the encoding when mode optimisation is on; the long payload forces a matrix above 32 modules.
 @pytest.mark.parametrize(
     "payload",
     [PAYLOAD, "None", "ABC" + "1" * 40 + "xyz", "https://vpn.example.com/sub/" + "tok0123456789" * 8],

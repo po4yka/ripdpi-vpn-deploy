@@ -20,7 +20,6 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         hosts = inspection.select_hosts(Path(args.inventory), args.hosts.split(",") if args.hosts else [])
-        # Validate every local input before contacting the first selected host.
         commands = [inspection.ssh_command(host, Path(args.known_hosts)) for host in hosts]
         source = Path(inspection.__file__).read_bytes()
     except (inspection.InspectionError, OSError) as exc:

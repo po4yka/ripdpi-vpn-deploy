@@ -1,7 +1,4 @@
 ---
-# Legacy cohort alias for vpn-p0-minimal. Used by hosts in the [vpn-p0]
-# inventory group. New inventories should prefer COHORTS=p0-minimal.
-
 vpn:
   enable_xray_reality: true
   enable_nginx_xhttp: false

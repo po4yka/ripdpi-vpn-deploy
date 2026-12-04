@@ -40,7 +40,6 @@ def main():
         print('device-migration: ' + str(error) + '; retain source until ready succeeds', file=sys.stderr)
         return 2
     except (Exception, KeyboardInterrupt):
-        # Exceptions can contain private JSON, endpoint, filename or command data.
         print('device-migration: refused or interrupted; retain source and reconcile the private plan', file=sys.stderr)
         return 2
 

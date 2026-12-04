@@ -34,8 +34,6 @@ def test_unit_test_job_installs_checksum_verified_gitleaks() -> None:
     install_command = steps[install_index]["run"]
 
     assert install_index < pytest_index
-    # The leak-detection tool itself must be supply-chain verified, matching
-    # the zizmor install pattern: pinned release archive + sha256 check.
     assert "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" in install_command
     assert "${GITLEAKS_SHA256}  ${archive}" in install_command
     assert "go install" not in install_command
@@ -145,7 +143,6 @@ def test_per_device_credential_rules_detect_client_material() -> None:
 
 @pytest.mark.parametrize("path", [
     "ansible/roles/example/molecule/default/host_vars.yml",
-    # Only reviewed example files are exempt; ".example." in a name is not.
     "secrets/staging.example.secrets.yaml",
 ])
 @pytest.mark.usefixtures("isolated_synthetic_git_config")
@@ -168,7 +165,6 @@ def test_a_new_molecule_or_example_file_is_scanned(tmp_path: Path, path: str) ->
 def test_gitleaks_history_detects_committed_hybrid_age_identity(tmp_path: Path) -> None:
     repo = _temporary_repo(tmp_path)
     subprocess.run(["age-keygen", "-pq", "-o", str(tmp_path / "identity.txt")], check=True, capture_output=True)
-    # Only the secret line: the public key comment would trip the unrelated generic-api-key rule.
     secret = next(line for line in (tmp_path / "identity.txt").read_text().splitlines() if line.startswith("AGE-"))
     (repo / "identity.txt").write_text(secret + "\n")
     _git(repo, "add", "identity.txt")

@@ -94,7 +94,6 @@ def test_live_fleet_profiles_require_private_tailnet_management_sources() -> Non
      {"enable_split_hop_ingress": True, "split_hop_family_egress": True}),
 ])
 def test_split_hop_node_a_profiles_keep_the_staging_transports(name, toggles) -> None:
-    # Node A must keep every device-full-staging transport so the four-profile acceptance still runs.
     group_vars = ROOT / "ansible" / "group_vars"
     staging = yaml.safe_load((group_vars / "vpn-device-full-staging.yml").read_text())["vpn"]
     document = yaml.safe_load((group_vars / name).read_text())
@@ -105,20 +104,17 @@ def test_split_hop_node_a_profiles_keep_the_staging_transports(name, toggles) ->
 
 @pytest.mark.parametrize(("name", "toggles", "extra"), [
     ("vpn-split-hop-ingress-live.yml", {"enable_split_hop_ingress": True}, {}),
-    # Self-steal gives the address one TLS identity; its port must differ from the public nginx-xhttp port.
     ("vpn-split-hop-family-egress-live.yml",
      {"enable_split_hop_ingress": True, "split_hop_family_egress": True, "enable_reality_self_steal": True},
      {"reality_self_steal_port": 8444}),
 ])
 def test_split_hop_live_node_a_keeps_the_production_device_transports(name, toggles, extra) -> None:
-    # A live Node A serves real devices, so it keeps device-full-tailnet transports, monitoring and backup.
     group_vars = ROOT / "ansible" / "group_vars"
     baseline = yaml.safe_load((group_vars / "all.yml").read_text())["vpn"]
     device = yaml.safe_load((group_vars / "vpn-device-full-tailnet.yml").read_text())["vpn"]
     staging = yaml.safe_load((group_vars / "vpn-split-hop-ingress-staging.yml").read_text())
     document = yaml.safe_load((group_vars / name).read_text())
     expected = {**baseline, **device, **toggles}
-    # The served origin, not the all.yml placeholder, or the transport preflight refuses the masquerade URL.
     assert document == {"allow_research_roles": ["split-hop-ingress"],
                         "public_site_canonical_url": staging["public_site_canonical_url"],
                         "vpn": {key: expected[key] for key in staging["vpn"]}, **extra}
@@ -133,7 +129,6 @@ def test_split_hop_live_node_b_matches_the_listener_free_staging_node_b() -> Non
     group_vars = ROOT / "ansible" / "group_vars"
     staging = yaml.safe_load((group_vars / "vpn-split-hop-egress-staging.yml").read_text())
     live = yaml.safe_load((group_vars / "vpn-split-hop-egress-live.yml").read_text())
-    # The live node is the sentinel for its Node A: exactly one extra toggle and its allowlist entry.
     staging["vpn"]["enable_liveness_sentinel"] = True
     staging["allow_research_roles"] = [*staging["allow_research_roles"], "liveness-sentinel"]
     assert live == staging
@@ -258,7 +253,6 @@ def test_tailnet_operator_scripts_have_one_job_and_install_durable_recovery() ->
 
 
 def test_ordinary_convergence_refreshes_guest_scripts_before_the_check() -> None:
-    # A bootstrap-only install left enrolled nodes checking with a stale library.
     names = [task["name"] for task in yaml.safe_load((ROLE / "tasks/main.yml").read_text())]
     refresh = names.index("Refresh the Tailnet guest scripts")
     assert refresh < names.index("Verify existing ordinary OpenSSH Tailnet access")
@@ -329,8 +323,6 @@ def test_firewall_allows_only_exact_approved_tailnet_sources() -> None:
         'iifname "tailscale0" tcp dport 22022 ip6 saddr '
         "@vpn_tailnet_ssh_v6 accept" in rendered
     )
-    # Reviewed sources are transaction-owned fragment data. The baseline
-    # template must never interpolate them into the main ruleset directly.
     assert "100.64.10.20" not in rendered
     assert "fd7a:115c:a1e0::1234" not in rendered
     assert 'iifname "tailscale0" accept' not in rendered
@@ -783,13 +775,12 @@ def test_early_boot_restores_firewall_without_daemon_and_late_worker_finishes(tm
         binding=_bootstrap_binding(), auth_key="tskey-auth-fixture_1234", clock=_clock)
     result = controller.recover_firewall(paths=paths, firewall=firewall)
     assert result["status"] == "firewall_restored"
-    assert runner.running  # Early phase has no daemon/runner capability.
+    assert runner.running
     assert not firewall.path.exists()
     assert json.loads((tmp_path / "transaction.json").read_text())["phase"] == "firewall_restored"
     with pytest.raises(controller.Refusal, match="expired"):
         controller.confirm(paths=paths, runner=runner, firewall=firewall,
             capability=pending, contexts=_proof(_bootstrap_binding(), pending["node"]), clock=_clock)
-    # Rollback is irreversible even if retried during the original valid lease.
     result = controller.recover(paths=paths, runner=runner, firewall=firewall, clock=_clock)
     assert result["status"] == "rolled_back"
     assert not runner.running
@@ -1019,8 +1010,6 @@ def test_early_boot_never_restores_confirmed_access(tmp_path):
 
 
 def _configure_and_confirm(controller, *, paths, runner, auth_key):
-    # Reuse the existing postcondition cases across the new real domain API.
-    # Seeded existing identities exercise verification, not a second login path.
     if runner.running:
         return controller.check(paths=paths, target=_target(), runner=runner)
     firewall, binding = FirewallFixture(paths.state_directory), _bootstrap_binding()
@@ -1959,8 +1948,6 @@ def test_role_never_puts_auth_key_in_command_or_inventory() -> None:
     assert "'approved_sources': tailnet_management.approved_sources" in tasks
     assert "tailnet-check.py" in tasks
     assert "check_mode: false" in tasks
-    # The site guard proves Ansible uses the confirmed Tailnet address before
-    # any role runs; the role check also runs under Molecule's Docker transport.
     assert "'transport_address': ansible_host" in site
     assert "transport_address" not in tasks
     assert "TAILSCALE_AUTH_KEY" not in bootstrap
@@ -1980,7 +1967,6 @@ def test_role_pins_the_official_signed_stable_package_source() -> None:
     )
     assert "https://pkgs.tailscale.com/stable/" in tasks
     assert "signed-by=/usr/share/keyrings/tailscale-archive-keyring.gpg" in tasks
-    # The version is a first-install input only: the node then updates itself.
     assert "preferences.d" not in tasks
     ordinary = yaml.safe_load((ROLE / "tasks/main.yml").read_text())
     assert {"path": "/etc/apt/preferences.d/tailscale", "state": "absent"} in [
@@ -2093,7 +2079,6 @@ def test_leftover_identity_without_cli_refuses_before_install(
         ({"_tailnet_inactive_package_owner": {"rc": 0, "stdout": "other: /usr/bin/tailscale"}}, False),
         ({"_tailnet_inactive_package_version": {"rc": 0, "stdout": "1.101.0"}}, False),
         ({"_tailnet_existing_cli_candidates": ["/usr/local/bin/tailscale"]}, False),
-        # Without package installation nothing overwrites the existing command.
         ({"tailnet_management_install_package": False,
           "_tailnet_inactive_package_owner": {"rc": 1, "stdout": ""}}, True),
     ],

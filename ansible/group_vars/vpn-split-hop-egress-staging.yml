@@ -1,7 +1,4 @@
 ---
-# Split-hop Node B for disposable staging: WireGuard initiator and NAT egress, no client listener.
-# Complete map because the deployment controller replaces canonical vpn maps.
-# Every listener toggle is explicitly false, which the no-public-listener SSH promotion kind requires.
 allow_research_roles: [split-hop-egress]
 
 vpn:

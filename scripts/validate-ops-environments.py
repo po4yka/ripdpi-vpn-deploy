@@ -39,18 +39,13 @@ PROVIDERS = {"HCLOUD_TOKEN", "UPCLOUD_TOKEN", "VULTR_API_KEY", "SCW_ACCESS_KEY",
 CI_AGE = {"SOPS_AGE_KEY"}
 CI_SSH = {"CI_SSH_PRIVATE_KEY"}
 TAILNET_POLICY = {"TS_POLICY_OAUTH_CLIENT_ID", "TS_POLICY_OAUTH_SECRET"}
-# Tailnet Lock rejects unsigned node keys, so a runner joins with a reusable,
-# ephemeral, tagged auth key that a Tailnet Lock key signed in advance.
 TAILNET_JOIN = {"TS_AUTHKEY"}
-# A short-lived token that only writes the generated CI identities into their environments.
 CI_BOOTSTRAP = {"CI_BOOTSTRAP_TOKEN"}
-# The deploy key that alone may push the protected ops-receipts branch.
 OPS_RECEIPTS = {"OPS_RECEIPTS_DEPLOY_KEY"}
 MATRIX = {
     "tofu-plan": STATE | PROVIDERS | TAILNET_JOIN,
     "tofu-apply": STATE | PROVIDERS | TAILNET_JOIN,
     "deploy-check": CI_AGE | CI_SSH | TAILNET_JOIN,
-    # A deploy binds its promotion proof to state digests through the read-only plan identity.
     "deploy": CI_AGE | CI_SSH | TAILNET_JOIN | STATE,
     "ops-secrets": CI_AGE,
     "tailnet-policy": TAILNET_POLICY,
@@ -67,7 +62,6 @@ MUTATING_COMMAND = re.compile(
 SECRET_REFERENCE = re.compile(r"\bsecrets\s*(?:\.\s*([A-Za-z_][A-Za-z0-9_]*)|\[\s*['\"]([^'\"]+)['\"]\s*\])")
 WHOLE_SECRETS = re.compile(r"\bsecrets\b(?!\s*[.\[])")
 PR_HEAD = re.compile(r"github\.event\.pull_request\.head|github\.head_ref")
-# Typed fields that an automatic preview may overlay on an existing target.
 PREVIEW_TOGGLES = {"enable_hysteria", "enable_backups", "enable_provider_firewall", "additional_public_ip"}
 TFVARS_PATH = re.compile(r"config/tfvars/[a-z0-9-]+/[A-Za-z0-9][A-Za-z0-9-]*\.tfvars")
 REQUEST_PATH = re.compile(r"requests/[a-z0-9][a-z0-9-]{2,62}\.yaml")
@@ -90,7 +84,6 @@ def referenced(node: object) -> set[str]:
 
 
 def triggers(workflow: dict) -> dict[str, object]:
-    # PyYAML reads the bare key `on` as boolean true.
     raw = workflow.get("on", workflow.get(True))
     if isinstance(raw, str):
         return {raw: None}
@@ -130,8 +123,6 @@ def check_job(where: str, job: dict, events: dict[str, object], shared: set[str]
                              or "tags" in push or "branches-ignore" in push):
         findings.append(f"{where}: push trigger must name only branch {default_branch}")
     steps = job.get("steps") or []
-    # tailscale/github-action always runs `tailscale up --accept-routes`; a second copy in
-    # args makes `tailscale up` refuse. The Tailnet policy grant decides who reaches routes.
     for index, step in enumerate(steps):
         if isinstance(step, dict) and str(step.get("uses", "")).startswith("tailscale/github-action"):
             args = str((step.get("with") or {}).get("args", "")).split()
@@ -221,7 +212,6 @@ def check_pin(root: Path, revision_ref: str | None, public: Path, public_ref: st
 
 
 def tfvars_toggles(base_bytes: bytes, head_bytes: bytes, path: str) -> tuple[list[dict], list[str]]:
-    # Split on \n only: other separators (\r, \v, U+2028) would let this parser and HCL disagree on lines.
     if any(re.search(rb"[^\x20-\x7e\t\n]", data) for data in (base_bytes, head_bytes)):
         return [], [f"{path}: control or non-ASCII bytes need the operator's merge"]
     base, head = base_bytes.decode("ascii").split("\n"), head_bytes.decode("ascii").split("\n")
@@ -262,7 +252,6 @@ def classify(root: Path, base: str, head: str) -> dict:
         paths = fields[index + 1:index + 1 + count]
         index += 1 + count
         path = paths[-1]
-        # A new regular request file is checked by validate-ops-request.py --pr.
         if status == "A" and meta[1] == "100644" and REQUEST_PATH.fullmatch(path):
             requests.append(path)
         elif status != "M":

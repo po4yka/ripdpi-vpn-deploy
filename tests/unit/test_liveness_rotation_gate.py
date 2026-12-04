@@ -130,7 +130,6 @@ def test_watcher_pauses_without_failing_while_promotion_holds_lock(tmp_path):
     with (state / "promotion.lock").open("r+") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         result = _run(WATCHER, env)
-    # A cron run during blue-green is not a watcher failure, and it does not replace the approval.
     assert result.returncode == 0, result.stderr
     assert "promotion in progress" in result.stdout
     assert all((state / name).read_bytes() == content for name, content in before.items())
@@ -150,7 +149,6 @@ def test_otp_is_issued_only_after_sustained_quorum_failure(tmp_path: Path) -> No
 
     assert result.returncode == 0
     assert otp.stat().st_mode & 0o777 == 0o600
-    # The printed command selects the environments and the liveness config that the OTP context binds.
     assert ("make promote-spare PROVIDER=upcloud BLUE_ENV=prod GREEN_ENV=spare "
             f"LIVENESS_CONFIG={env['LIVENESS_CONFIG']} OTP=") in result.stdout
     assert not blue_green_log.exists()
@@ -357,7 +355,6 @@ def test_failed_state_read_fails_the_run_and_alerts_once_per_episode(
     assert logged in first.stderr
     assert len(alerts.read_text().splitlines()) == 1
     assert "Title: warm-spare: monitoring degraded upcloud:prod" in alerts.read_text()
-    # A failed read is no reachability verdict.
     assert not (tmp_path / "state" / "blue-failed-streak").exists()
 
     recovered = _run(watcher, env)

@@ -392,7 +392,6 @@ def test_source_directory_metadata_failure_closes_acquired_parent(
         return real_close(fd)
 
     def fail_metadata(fd):
-        # os.fstat is process-global; fail only the descriptors this test acquired.
         if fd not in acquired:
             return real_fstat(fd)
         raise OSError("synthetic source metadata failure")

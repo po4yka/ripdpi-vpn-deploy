@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Stage pinned assets; protected consumers select them only through native acceptance.
 set -euo pipefail
 {% set _protected = (vpn.enable_xray_reality | default(true) | bool) or (vpn.enable_nginx_xhttp | default(true) | bool) %}
 {% if _protected %}

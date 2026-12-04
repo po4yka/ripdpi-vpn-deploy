@@ -1,13 +1,4 @@
 ---
-# device-full-staging with the WARP outbound backend on, for a disposable
-# staging check of the WARP namespace refresh. The operator registers the
-# vendor client once on the node; the role never creates an account.
-# Complete map because the deployment controller replaces canonical vpn maps.
-# Exact approved Tailnet sources remain inherited from all.yml.
-# Served XHTTP origin; matches the hysteria.masquerade_url that
-# scripts/ci-bootstrap-secrets.sh writes for disposable staging.
-# Complete role map (group vars replace the role default map): the role
-# defaults plus the exact vendor package pin that isolated WARP requires.
 warp_outbound:
   install_warp_cli: true
   package_version: "2026.8.2115.0"

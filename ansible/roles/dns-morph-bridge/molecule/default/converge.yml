@@ -1,11 +1,4 @@
 ---
-# Converge for dns-morph-bridge static-verify scenario.
-# The bridge daemon is not released as a downloadable artifact and the
-# molecule container has no network egress to an internal artifact
-# store. We stub the binary on disk, stub the upstream URL fetch by
-# substituting a file:// source, and let the role render the unbound +
-# bridge configs so verify.yml can assert their shape.
-
 - name: Converge dns-morph-bridge role (config-render only, stubbed binary)
   hosts: all
   become: true
@@ -28,10 +21,8 @@
       binary_sha256: ""
 
     dns_morph_bridge_secrets:
-      # Synthetic 32-byte seed; this stub never performs cryptography.
       signing_key: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
       binary_url: "file:///opt/dns-morph-bridge/stub-binary"
-      # sha256 of the stub binary content rendered in pre_tasks below.
       binary_sha256: "REPLACED_AT_RUNTIME"
 
   pre_tasks:

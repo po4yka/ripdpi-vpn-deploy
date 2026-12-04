@@ -61,7 +61,6 @@ def test_valid_policy_with_a_reserve_on_another_node_passes_config_only(tree):
     result = run(tree, 'upcloud:prod,vultr:prod', 'tcp,udp', '--config-only', 'payload-failover', 'tcp-reserve')
     assert result.returncode == 0, result.stdout + result.stderr
     assert 'payload-failover: ready' in result.stdout and 'tcp-reserve: ready' in result.stdout
-    # Device evidence stays listed and still blocks the full check.
     assert 'evidence: automatic recovery to a TCP reserve was accepted on a device' in result.stdout
     assert run(tree, 'upcloud:prod,vultr:prod', 'tcp,udp', 'payload-failover').returncode == 1
 

@@ -28,7 +28,6 @@ def test_pin_readers_reject_untrusted_version_and_sha_grammar():
 
 
 def test_release_asset_jobs_never_skip_on_a_placeholder_pin():
-    # The example secrets file carries placeholder digests; a job that reads them can only skip.
     source = WORKFLOW.read_text()
 
     assert "prod.secrets.example.yaml" not in source

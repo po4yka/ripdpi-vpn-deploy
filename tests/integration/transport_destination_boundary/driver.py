@@ -94,7 +94,6 @@ else:
     relay = reply(association)
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.settimeout(1)
-    # Names change in one association, with denied targets between successes.
     sequence = [("mixed4.test", True), ("private4.test", False), ("fresh4.test", True),
                 ("mixed6.test", True), ("private6.test", False), ("fresh6.test", True),
                 ("mapped.test", True), ("::ffff:127.0.0.2", False), ("::ffff:192.0.2.80", True)]

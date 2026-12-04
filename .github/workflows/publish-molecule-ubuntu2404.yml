@@ -2,7 +2,6 @@ name: publish-molecule-ubuntu2404
 
 on:
   push:
-    # A branch publishes through workflow_dispatch only.
     branches: [main]
     paths:
       - 'images/molecule-ubuntu2404/**'
@@ -54,7 +53,6 @@ jobs:
           category: molecule-ubuntu2404
       - id: scanned
         run: echo "config=$(docker inspect --format '{{.Id}}' "${IMAGE}:${GITHUB_SHA}")" >> "$GITHUB_OUTPUT"
-      # This build reuses the scanned layers from the build above.
       - id: publish
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
         with:

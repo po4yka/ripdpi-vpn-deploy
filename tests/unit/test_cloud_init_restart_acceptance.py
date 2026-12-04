@@ -923,7 +923,6 @@ def test_guest_inspector_requires_live_ssh_banner(acceptance_module, banner):
     import threading
     import time
 
-    # Execute the guest inspector's actual probe against a real loopback socket.
     module = ast.parse(acceptance_module._INSPECTOR)
     function = next(node for node in module.body
                     if isinstance(node, ast.FunctionDef) and node.name == "verify_listener")
@@ -933,7 +932,6 @@ def test_guest_inspector_requires_live_ssh_banner(acceptance_module, banner):
         server.bind(("127.0.0.1", 0))
         port = server.getsockname()[1]
         if banner is None:
-            # The configured port has no listener even if sshd -T reports it.
             with pytest.raises(OSError):
                 namespace["verify_listener"](port)
             return
@@ -942,7 +940,6 @@ def test_guest_inspector_requires_live_ssh_banner(acceptance_module, banner):
 
         def serve():
             with server.accept()[0] as connection:
-                # Split writes exercise the TCP stream rather than a packet assumption.
                 for value in banner:
                     connection.sendall(bytes([value]))
 

@@ -97,7 +97,6 @@ def issue(path, binary, public_name, inner_name):
         hysteria["ech"] = generate(binary, public_name, inner_name)
         if hysteria_errors(hysteria):
             raise ValueError("invalid-coordinated-ech-profile")
-        # Only public generation identity is returned to the operator.
         return document, {
             "generation": hysteria["ech"]["generation"],
             "profile": "ech-required",

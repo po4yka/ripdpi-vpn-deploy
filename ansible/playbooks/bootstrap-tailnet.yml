@@ -1,5 +1,4 @@
 ---
-# Access foundation only. Enrollment is a separate bounded controller RPC.
 - name: Install one Tailnet bootstrap recovery foundation
   hosts: vpn
   become: true

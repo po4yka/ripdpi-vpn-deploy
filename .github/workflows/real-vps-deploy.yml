@@ -1,7 +1,5 @@
 ---
 name: real-vps-deploy
-# One fresh guest per selected distro; all credentialed steps live behind the
-# protected environment in ci-disposable-deploy.yml.
 on:
   workflow_dispatch:
     inputs:

@@ -246,7 +246,6 @@ def test_migrated_state_writers_publish_private_json_and_refuse_symlinks(
 
 
 def _loop_items(node: object) -> set[str]:
-    # Literal loop items of every task whose own text names ../scripts/ with an item.
     items: set[str] = set()
     if isinstance(node, list):
         for child in node:
@@ -261,9 +260,6 @@ def _loop_items(node: object) -> set[str]:
 
 
 def test_files_that_run_outside_the_checkout_do_not_import_opslib() -> None:
-    # Ansible resolves ../scripts/ on the controller and sends that one file to
-    # the host (copy, script, file lookup), and an install command in a workflow
-    # or shell script copies one file out of scripts/, so the file cannot import opslib.
     root = Path(__file__).resolve().parents[2]
 
     def ls_files(*paths: str) -> list[str]:
@@ -280,7 +276,6 @@ def test_files_that_run_outside_the_checkout_do_not_import_opslib() -> None:
     for name in ls_files(".github", "scripts/*.sh"):
         if (root / name).is_file() and not (root / name).is_symlink():
             shipped.update(f"scripts/{match}" for match in install.findall((root / name).read_text(errors="replace")))
-    # A controller script that reads the source of another script sends that text to a host.
     source_read = re.compile(r"scripts/([A-Za-z0-9_.-]+\.py)['\"]\)\.read_(?:text|bytes)\(")
     module_read = re.compile(r"Path\((\w+)\.__file__\)\.read_(?:text|bytes)\(")
     for name in ls_files("scripts/*.py"):
@@ -310,7 +305,6 @@ def test_files_that_run_outside_the_checkout_do_not_import_opslib() -> None:
         "scripts/device_lifecycle_probe_worker.py",
         "scripts/fleet_inspection.py",
     } <= shipped
-    # A node-side path such as /opt/.../current/scripts/ runs from a deployed tree.
     assert "scripts/real-vps-awg-nat-rotation.py" not in shipped
     importer = re.compile(r"^\s*(?:from\s+opslib\b|import\s+(?:[\w.]+\s*,\s*)*opslib\b)", re.MULTILINE)
     offenders = sorted(

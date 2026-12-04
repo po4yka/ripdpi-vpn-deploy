@@ -1,39 +1,6 @@
 #!/usr/bin/env bash
-# Deploy-side regression baseline. Runs `rkn-block-checker` against the
-# canonical URL set (21 whitelist controls + 15 blacklist tests) and
-# diffs the verdicts against the previous run for the same exit IP.
-#
-# Usage:
-#   scripts/run-rkn-block-checker.sh <exit-ip> [--proxy <socks5-url>]
-#                                    [--url-set <path>]
-#                                    [--state-dir <path>]
-#                                    [--no-archive]
-#
-# Layered verdict taxonomy (per upstream):
-#   DNS_BLOCK   — resolver returned a stub / no answer / loopback
-#   TCP_RESET   — TCP handshake completed then RST mid-flow
-#   TLS_BLOCK   — TLS ClientHello terminated (RST, FIN, or stall)
-#   HTTP_STUB   — TLS handshake completed, HTTP body is a censorship stub
-#   OK          — every layer reached the origin
-#
-# JSON contract assumed (per --json output of rkn-block-checker):
-#   {
-#     "url": "https://...",
-#     "verdicts": { "dns": "...", "tcp": "...", "tls": "...", "http": "..." },
-#     "elapsed_ms": <int>
-#   }
-# If upstream cuts a release with a different shape, the wrapper's
-# `assemble_report` step will fail loud. Bump RKN_BLOCK_CHECKER_VERSION
-# in lockstep with any breaking schema change.
-#
-# Install once per operator workstation:
-#   pipx install rkn-block-checker==${RKN_BLOCK_CHECKER_VERSION}
-# (or: pip install --user rkn-block-checker==${RKN_BLOCK_CHECKER_VERSION})
-
 set -euo pipefail
 
-# jq normalisation in assemble_report assumes top-level .verdicts/.verdict shape;
-# re-verify against the tool's actual JSON output on every version bump.
 RKN_BLOCK_CHECKER_VERSION="${RKN_BLOCK_CHECKER_VERSION:-0.5.0}"
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -86,9 +53,6 @@ LATEST="${STATE_DIR}/${EXIT_IP}/latest.json"
 TIMESTAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 ARCHIVE_PATH="${STATE_DIR}/${EXIT_IP}/runs/${TIMESTAMP}.json"
 
-# ---------------------------------------------------------------------------
-# Load URL set into a tab-separated stream (url <TAB> group <TAB> expected).
-# ---------------------------------------------------------------------------
 URL_STREAM="$(python3 - "$URL_SET" <<'PY'
 import sys
 import yaml
@@ -111,10 +75,6 @@ if [[ -z "$URL_STREAM" ]]; then
   exit 1
 fi
 
-# ---------------------------------------------------------------------------
-# Run rkn-block-checker per URL. Aggregating one-shot calls is safer than
-# relying on a --batch flag that may not exist in the pinned version.
-# ---------------------------------------------------------------------------
 RESULTS_JSON='[]'
 while IFS=$'\t' read -r url group expected; do
   echo "probing $url …" >&2
@@ -125,8 +85,6 @@ while IFS=$'\t' read -r url group expected; do
     verdict_json='{"verdicts":{"dns":"ERROR","tcp":"ERROR","tls":"ERROR","http":"ERROR"},"elapsed_ms":0,"error":"tool exited non-zero"}'
   fi
 
-  # Normalise into the contract shape; jq fails loud if the upstream
-  # JSON is missing the verdicts block.
   norm_json="$(jq -e --arg url "$url" --arg group "$group" --arg expected "$expected" '
     {
       url: $url,
@@ -144,9 +102,6 @@ while IFS=$'\t' read -r url group expected; do
   RESULTS_JSON="$(jq --argjson r "$norm_json" '. += [$r]' <<< "$RESULTS_JSON")"
 done <<< "$URL_STREAM"
 
-# ---------------------------------------------------------------------------
-# Roll up + write report.
-# ---------------------------------------------------------------------------
 REPORT="$(jq -n --arg exit_ip "$EXIT_IP" --arg ts "$TIMESTAMP" --arg proxy "$PROXY" \
             --argjson results "$RESULTS_JSON" '
   {
@@ -173,9 +128,6 @@ if (( ARCHIVE == 1 )); then
   printf '%s\n' "$REPORT" > "$ARCHIVE_PATH"
 fi
 
-# ---------------------------------------------------------------------------
-# Diff against previous LATEST.
-# ---------------------------------------------------------------------------
 if [[ -f "$LATEST" ]]; then
   DIFF="$(jq -n --argjson prev "$(cat "$LATEST")" --argjson curr "$REPORT" '
     def verdict_str:
@@ -207,13 +159,9 @@ else
   shift_count=0
 fi
 
-# Persist latest atomically.
 printf '%s\n' "$REPORT" > "${LATEST}.tmp"
 mv -f "${LATEST}.tmp" "$LATEST"
 
-# ---------------------------------------------------------------------------
-# Human-readable changelog to stdout.
-# ---------------------------------------------------------------------------
 {
   printf 'rkn-block-checker baseline %s (exit %s)\n' "$TIMESTAMP" "$EXIT_IP"
   jq -r '
@@ -231,5 +179,4 @@ mv -f "${LATEST}.tmp" "$LATEST"
   fi
 } >&1
 
-# Exit non-zero when verdict shifts occurred — wraps cleanly into CI.
 (( shift_count == 0 ))

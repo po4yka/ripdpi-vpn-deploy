@@ -38,8 +38,6 @@ def _run(stubs: Path, state: Path, *args: str, env_extra: dict[str, str] | None 
         {
             "PATH": f"{stubs}:{env['PATH']}",
             "VPN_SPARE_STATE_DIR": str(state),
-            # Point the promotion at the stub so the gate is tested without a
-            # real traffic swing.
             "BLUE_GREEN_SCRIPT": str(stubs / "blue-green.sh"),
             "ANSIBLE_SSH_PRIVATE_KEY_FILE": str(state / "key"),
             "GREEN_SOPS_FILE": str(state / "green.sops.yaml"),
@@ -86,7 +84,6 @@ def test_wrong_otp_refuses_and_stays_pending(tmp_path: Path) -> None:
 
     assert result.returncode == 1
     assert "does not match" in result.stderr
-    # A wrong guess must not burn the pending OTP.
     assert (state / "pending-otp").exists()
 
 
@@ -130,8 +127,6 @@ def test_diff_secrets_gates_fail_closed_without_network(tmp_path: Path) -> None:
     script = REPO_ROOT / "scripts" / "diff-secrets.sh"
     stubs = tmp_path / "bin"
     stubs.mkdir()
-    # CI runners and minimal workstations lack the full toolchain; stub the
-    # tools the script probes so the test reaches the input gates.
     for tool in ("tofu", "ssh", "ansible", "ansible-playbook", "diff", "jq"):
         stub = stubs / tool
         stub.write_text("#!/usr/bin/env bash\nexit 0\n")
@@ -139,7 +134,6 @@ def test_diff_secrets_gates_fail_closed_without_network(tmp_path: Path) -> None:
 
     env = os.environ.copy()
     env["PATH"] = f"{stubs}:{env['PATH']}"
-    # No ANSIBLE_SSH_PRIVATE_KEY_FILE at all.
     result = subprocess.run(
         ["bash", str(script)], text=True, capture_output=True, check=False,
         cwd=REPO_ROOT, env=env,

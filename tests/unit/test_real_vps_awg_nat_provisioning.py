@@ -552,7 +552,6 @@ def test_digest_keyed_build_activates_complete_clean_host_command_set(
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(payload)
         if name == "tools":
-            # The pinned upstream checkout includes this relative symlink.
             (repo / "src/wg-quick/awg").symlink_to("../wg")
         subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
         subprocess.run(["git", "-C", str(repo), "commit", "-qm", "fixture"], check=True)
@@ -570,8 +569,6 @@ def test_digest_keyed_build_activates_complete_clean_host_command_set(
         output.chmod(0o600)
         return output, commit
 
-    # The Go source passes the same exact production helper admission. This is
-    # its registered no-TUN Molecule profile, not an arbitrary accepted commit.
     fixture = tmp_path / "canonical-fixture"
     script = (ROOT / "ansible/roles/amneziawg/molecule/default/files/prepare-sources.sh").read_text()
     script = script.replace("fixture=/opt/molecule-awg-fixture", "fixture=" + shlex.quote(str(fixture)))
@@ -618,8 +615,6 @@ def test_digest_keyed_build_activates_complete_clean_host_command_set(
     def fixture_make(path: Path) -> None:
         builds.append(path.name)
         if path.name == "amneziawg-go":
-            # The canonical fixture performs an actual install-only Make rule.
-            # No Go compiler, network namespace or AWG traffic is claimed here.
             subprocess.run(["make"], cwd=path, check=True, capture_output=True, timeout=30)
         else:
             output = path / "wg"
@@ -641,8 +636,6 @@ def test_digest_keyed_build_activates_complete_clean_host_command_set(
         correction_digest=correction["digest"],
     )
 
-    # Retain a complete previously accepted, uncorrected generation. The new
-    # correction must select another identity and must not rewrite this tree.
     legacy_inputs = {"goBundleSha256": args.go_bundle_sha256, "goCommit": args.go_commit,
                      "toolsBundleSha256": args.tools_bundle_sha256, "toolsCommit": args.tools_commit,
                      "vendorSha256": args.vendor_sha256}
@@ -694,8 +687,6 @@ def test_digest_keyed_build_activates_complete_clean_host_command_set(
     assert os.readlink(command) == str(module.ACTIVE_LINK / "awg")
     assert builds == ["amneziawg-go", "src"]
 
-    # Unreviewed pins and mixed correction assets refuse before another build
-    # or activation and preserve the complete accepted generation.
     accepted = (module.ACTIVE_LINK.resolve(), (target / "manifest.json").read_bytes())
     args.go_commit = "0" * 40
     with pytest.raises(subprocess.CalledProcessError):
@@ -1263,7 +1254,6 @@ def test_deploy_receipt_is_written_only_after_exact_source_ansible_apply(
     module.PRIVATE_VARS = tmp_path / "private.yml"
     module.PRIVATE_VARS.write_text("private: true\n")
     module.PRIVATE_VARS.chmod(0o600)
-    # Build the tiny tar with stdlib so the test is portable.
     import io
     import tarfile
 

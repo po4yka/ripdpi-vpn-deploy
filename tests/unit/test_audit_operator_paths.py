@@ -73,7 +73,6 @@ def test_only_an_applied_unchanged_plan_is_removed(tmp_path, refuse):
 
 @pytest.mark.parametrize('mutation', ['none', 'port', 'credential', 'malformed'])
 def test_real_ansible_drift_comparison_detects_changes_without_disclosing_values(tmp_path, mutation):
-    # Only the read/compare tasks run here; version/service probes need a guest.
     import sys
     sys.path.insert(0, str(ROOT / 'scripts'))
     from template_render import merge_render_vars
@@ -121,7 +120,6 @@ def test_fleet_passes_optional_zone_as_environment_not_command(tmp_path, zone):
              'migration_plan': inputs['DEVICE_MIGRATION_PLAN'], 'migration_approval': inputs['DEVICE_MIGRATION_APPROVAL']}
     if zone:
         entry['new_zone'] = zone
-    # Exercise the real child launcher and inherited lock descriptor offline.
     program = """import json, os, sys
 sys.path.insert(0, sys.argv[1])
 from fleet_rotation import execute_rotation
@@ -218,7 +216,6 @@ if 'deploy' in args and os.environ['DEPLOY_FAILURE']=='1': sys.exit(23)
         "import os, pathlib, subprocess, sys\n"
         "if sys.argv[1] == 'render': subprocess.run([str(pathlib.Path(__file__).with_name('render-inventory.sh'))], check=True)\n")
     log = tmp_path / 'calls'
-    # Answers in prompt order: plan review, SSH pin, SSH ownership, dry-run review, traffic swing.
     result = subprocess.run(['bash',str(scripts / 'blue-green.sh')], input='yes\n\n\nyes\nyes\n',
         capture_output=True,text=True,env={**os.environ, 'PATH':str(tmp_path / 'bin')+os.pathsep+os.environ['PATH'],
         'CALLS':str(log),'RENDER_CALLS':str(tmp_path / 'rendered'),'DEPLOY_FAILURE':str(int(deploy_failure)),
@@ -325,7 +322,6 @@ def test_drift_shared_nginx_and_subscription_service_ownership(tmp_path, profile
     }]
     if profile == 'subscription-only':
         toggles.update(enable_hysteria=True, enable_amneziawg=True)
-        # Actual production include must skip on this profile, even with inherited toggles.
         tasks.insert(0, next(t for t in play['tasks'] if t['name']=='Compare canonical Xray configuration and version'))
     path = tmp_path / 'ownership.yml'
     path.write_text(yaml.safe_dump([{'hosts': 'localhost', 'gather_facts': False, 'connection': 'local',

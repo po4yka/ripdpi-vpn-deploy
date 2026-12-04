@@ -20,7 +20,6 @@
     follow: false
     owner: vpn-routing-lists
     group: www-data
-    # Setgid, so generations the service writes inherit nginx's group.
     mode: "2750"
 
 - name: Ensure refresher directory
@@ -88,7 +87,6 @@
     state: started
   when: not ansible_check_mode
 
-# A rotated token or new policy must not wait for the daily run.
 - name: Refresh routing lists after a policy change
   ansible.builtin.systemd_service:
     name: vpn-routing-lists.service

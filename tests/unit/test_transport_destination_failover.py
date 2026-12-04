@@ -60,7 +60,6 @@ class Destination:
                     break
                 connection.sendall(data)
         except OSError:
-            # Candidate cancellation and reset tests close these owned sockets.
             pass
         finally:
             connection.close()
@@ -143,7 +142,6 @@ class Gateway:
                 connection.sendall(wire.reply("127.0.0.1", self.port))
                 self._relay(connection, target, host)
         except (OSError, ValueError):
-            # Failed or cancelled SOCKS candidates terminate their fixture connection.
             pass
         finally:
             if target is not None:
@@ -229,7 +227,6 @@ def running(addresses, routes, *, seconds=1, on_request=None):
 def connect(settings, *, payload=b"", host="fixture.example"):
     listener = settings["listeners"][0]
     connection = auth(listener["port"], listener)
-    # Observe the server's deadline, not a coincident client-side read timeout.
     connection.settimeout(settings["limits"]["connect_seconds"] + 1)
     name = host.encode("ascii")
     request = b"\x05\x01\x00\x03" + bytes([len(name)]) + name + struct.pack("!H", 443)

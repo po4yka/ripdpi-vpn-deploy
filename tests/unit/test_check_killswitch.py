@@ -32,10 +32,6 @@ def _load_valid() -> dict:
     return json.loads(VALID_FIXTURE.read_text())
 
 
-# ---------------------------------------------------------------------------
-# Positive case
-# ---------------------------------------------------------------------------
-
 def test_valid_fixture_passes_all_checks():
     """The positive-case fixture must exit 0 and print the OK line."""
     result = _run(VALID_FIXTURE)
@@ -45,10 +41,6 @@ def test_valid_fixture_passes_all_checks():
     assert "OK" in result.stdout
     assert "strict full-device dual-stack kill-switch verified" in result.stdout
 
-
-# ---------------------------------------------------------------------------
-# K1 — TUN auto_route / strict_route
-# ---------------------------------------------------------------------------
 
 def test_k1_missing_auto_route_fails(tmp_path):
     bundle = _load_valid()
@@ -116,10 +108,6 @@ def test_k1_malformed_tun_address_fails(tmp_path):
     assert "invalid prefix" in result.stdout
 
 
-# ---------------------------------------------------------------------------
-# K2 — sniff
-# ---------------------------------------------------------------------------
-
 def test_k2_missing_sniff_action_fails(tmp_path):
     bundle = _load_valid()
     bundle["route"]["rules"] = [
@@ -130,10 +118,6 @@ def test_k2_missing_sniff_action_fails(tmp_path):
     assert result.returncode == 1
     assert "K2" in result.stdout
 
-
-# ---------------------------------------------------------------------------
-# K3 — route.final
-# ---------------------------------------------------------------------------
 
 def test_k3_route_final_direct_fails(tmp_path):
     bundle = _load_valid()
@@ -230,10 +214,6 @@ def test_k3_outbound_graph_cycle_fails_closed(tmp_path):
     assert "outbound graph cycle" in result.stdout
 
 
-# ---------------------------------------------------------------------------
-# K4 — DNS remote detour
-# ---------------------------------------------------------------------------
-
 def test_k4_dns_remote_detour_direct_fails(tmp_path):
     bundle = _load_valid()
     for srv in bundle["dns"]["servers"]:
@@ -246,7 +226,6 @@ def test_k4_dns_remote_detour_direct_fails(tmp_path):
 
 def test_k4_dns_remote_detour_select_passes(tmp_path):
     bundle = _load_valid()
-    # Fixture already has detour=select; just confirm it passes.
     result = _run_dict(bundle, tmp_path)
     assert result.returncode == 0
 
@@ -268,10 +247,6 @@ def test_k4_non_remote_dns_server_direct_detour_fails(tmp_path):
     assert result.returncode == 1
     assert "K4" in result.stdout
 
-
-# ---------------------------------------------------------------------------
-# K5 — domain_strategy
-# ---------------------------------------------------------------------------
 
 def test_k5_ipv6_only_domain_strategy_fails(tmp_path):
     bundle = _load_valid()

@@ -15,7 +15,6 @@ transport_native_hysteria_tls:
   key_pem: '{{ (lookup(''ansible.builtin.file'', playbook_dir ~ ''/../../../../molecule/full-stack/test-secrets.yaml'')
     | from_yaml).hysteria.key_pem }}'
 
-# Exact configured fixture credentials are used for authenticated admission.
 transport_runtime_probe_clients:
   xray: alice
   hysteria: alice

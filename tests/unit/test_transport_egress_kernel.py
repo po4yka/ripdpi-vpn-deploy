@@ -169,7 +169,6 @@ def test_interface_pretty_print_is_stable_across_deletion_without_loosening_drif
     number = {'match': {'op': '==', 'left': {'meta': {'key': 'oif'}}, 'right': 41}}
     assert kernel.digest(name, {'tun-test': 41}) == kernel.digest(missing) == kernel.digest(number)
     assert kernel.digest(name, {'tun-test': 42}) != kernel.digest(number)
-    # iifname/oifname matchers retain names; they are intentionally a different wire authority.
     named_matcher = {'match': {'op': '==', 'left': {'meta': {'key': 'oifname'}}, 'right': 'tun-test'}}
     assert kernel.digest(named_matcher, {'tun-test': 41}) == kernel.digest(named_matcher, {'tun-test': 42})
 

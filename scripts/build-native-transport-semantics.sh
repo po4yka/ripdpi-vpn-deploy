@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Exact test-only runtimes for the isolated Linux semantic acceptance lane.
 set -euo pipefail
 
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"

@@ -27,7 +27,6 @@ def test_explicit_extra_account_requires_both_transport_proofs():
     )
     with pytest.raises(ContextError, match="missing-restricted-user-contexts"):
         validate_restricted_user_contexts(value[:-1], ["ripdpi-awg-evidence"], "deploy")
-    # A context is evidence, never implicit authorization.
     assert validate_restricted_user_contexts(value, [], "deploy") == value
 
 

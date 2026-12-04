@@ -1,14 +1,4 @@
 #!/usr/bin/env bash
-# Reconstruct the operator's age private key from T Shamir shares.
-#
-# Usage:
-#   scripts/age-recovery-combine.sh <threshold>
-# Then paste the T shares one per line. Output goes to stdout — pipe to
-# a file with mode 0600.
-#
-# Example:
-#   scripts/age-recovery-combine.sh 2 > ~/.config/vpn-provision/age.key
-#   chmod 0600 ~/.config/vpn-provision/age.key
 set -euo pipefail
 
 T="${1:-}"
@@ -35,7 +25,6 @@ if [[ "$KEY" != AGE-SECRET-KEY-* ]]; then
   exit 1
 fi
 
-# Emit a properly formatted age key file
 cat <<EOF
 # created: $(date -u +%Y-%m-%dT%H:%M:%SZ)
 # reconstructed from ssss shares

@@ -299,7 +299,6 @@ def test_self_steal_certificate_is_reported_under_its_own_role(
         'vpn_certificate_collection_success{node="edge-prod",role="reality-self-steal"} '
         f"{int(valid)}" in metrics
     )
-    # Fixture notAfter: 2036-09-02 00:26:54 UTC.
     assert (
         'vpn_certificate_not_after_timestamp_seconds{node="edge-prod",role="reality-self-steal"} 2103928014'
         in metrics
@@ -458,7 +457,6 @@ def test_backup_stage_states_and_timestamps_are_explicit(
 def test_backup_malformed_or_future_stage_fails_closed(
     tmp_path: Path, stage: object
 ) -> None:
-    # Construct relative time at execution, not during whole-suite collection.
     if callable(stage):
         stage = stage()
     result, metrics, _paths = _run(tmp_path, stage=stage)  # type: ignore[arg-type]
@@ -533,7 +531,6 @@ def test_restore_drill_source_and_freshness_are_bounded(
 def test_restore_malformed_or_future_marker_fails_closed(
     tmp_path: Path, restore: object
 ) -> None:
-    # A queued suite must not turn this future timestamp into a valid past one.
     if callable(restore):
         restore = restore()
     result, metrics, _paths = _run(tmp_path, restore=restore)  # type: ignore[arg-type]

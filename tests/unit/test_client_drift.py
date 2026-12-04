@@ -46,8 +46,6 @@ def lab(tmp_path, monkeypatch):
     path.chmod(0o600)
     bin_dir = tmp_path / 'bin'
     bin_dir.mkdir()
-    # Real SOPS, real renderer and crypto; only provider lookup and SSH delivery
-    # are isolated. No fixture is claimed as live fleet acceptance.
     (bin_dir / 'tofu').write_text('''#!/usr/bin/env python3
 import sys
 key = sys.argv[-1]
@@ -92,8 +90,6 @@ def deliver(*args):
 
 
 def change(path, transform):
-    # Deliberately corrupt/rotate synthetic authority using real SOPS, including
-    # top-level deletion and bool-vs-int changes refused by ordinary writers.
     doc = payload.read_document(path)
     transform(doc)
     recipient = subprocess.check_output(['age-keygen', '-y', os.environ['SOPS_AGE_KEY_FILE']], text=True).strip()
@@ -120,7 +116,6 @@ def test_current_real_delivery_matches_private_artifact_and_ciphertext_rewrap(la
     assert entry['last_payload_identity'] == identities.digest('phone', entry['delivery_options'], actual, bindings, identities.authority(document))
     assert drift._verdict('phone')[0] == 'current'
     original = path.read_bytes()
-    # A change to an unconsumed field forces actual SOPS ciphertext publication.
     change(path, lambda d: d.update(unconsumed_note='rewrapped'))
     assert path.read_bytes() != original
     assert drift._verdict('phone')[0] == 'current'
@@ -214,7 +209,6 @@ def test_authority_or_reader_failure_is_unknown_without_mutation(lab, fault, cap
         elif fault in ('generation', 'key'):
             d['client_delivery_identity'][fault] = 'a' * (32 if fault == 'generation' else 64)
             if fault == 'key':
-                # Real rotation always changes the generation with the key.
                 d['client_delivery_identity']['generation'] = 'b' * 32
         elif fault == 'malformed':
             d['client_delivery_identity']['key'] = MARKER
@@ -259,7 +253,6 @@ def test_registry_encryption_failure_preserves_original_authority_and_remote(lab
             raise ValueError(MARKER)
         return original(args, **kwargs)
     monkeypatch.setattr(encrypted, 'run_sops', fail)
-    # operate's runner is bound at definition time; inject at the integration seam.
     operate = issuer.operate
     monkeypatch.setattr(issuer, 'operate', lambda p, t, **kw: operate(p, t, runner=fail, **kw))
     with pytest.raises(ValueError):
@@ -279,7 +272,7 @@ def test_no_secret_arguments_or_diagnostic_output(lab, monkeypatch, capsys):
         return run(argv, *args, **kwargs)
     monkeypatch.setattr(subprocess, 'Popen', observe)
     deliver()
-    capsys.readouterr()  # authorized bearer output
+    capsys.readouterr()
     document = payload.read_document(path)
     assert drift._verdict('phone')[0] == 'current'
     surfaces = repr(calls) + repr(capsys.readouterr())
@@ -293,7 +286,6 @@ def test_endpoint_and_renderer_failure_have_categorical_verdict(lab, monkeypatch
     capsys.readouterr()
     original = payload.command
     def changed(argv, **kw):
-        # A rotated client address makes the delivered profile stale.
         if argv[-1] == 'service_ipv4':
             return b'192.0.2.44'
         return original(argv, **kw)

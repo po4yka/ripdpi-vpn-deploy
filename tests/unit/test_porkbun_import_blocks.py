@@ -47,7 +47,6 @@ def run(tmp_path, *args, plan=PLAN, live=LIVE):
 @pytest.mark.parametrize("adopted", [[], [{"address": 'porkbun_dns_record.this["old"]', "type": "porkbun_dns_record",
                                            "change": {"actions": ["no-op"], "before": {}, "after": {}}}]])
 def test_blocks_import_each_reviewed_record_by_its_live_id(tmp_path, adopted):
-    # Records already in state show as no-op while a further domain is adopted.
     result = run(tmp_path, "blocks", "--plan", "plan.json", "--live", "live.json", "--exclude", "example.com:103",
                  "--out", "imports.tf", plan={"resource_changes": adopted + PLAN["resource_changes"]})
     assert result.returncode == 0, result.stderr
@@ -116,7 +115,7 @@ def test_fetch_reads_each_domain_once_and_keeps_the_inventory_private(tmp_path, 
     monkeypatch.setenv("PORKBUN_SECRET_API_KEY", "sk1_test")
     out = tmp_path / "live.json"
     out.write_text("stale")
-    out.chmod(0o644)  # a refetch into an older, wider file must still end private
+    out.chmod(0o644)
     assert module.fetch(["example.com"], out) == 3
     assert requests == [("https://api.porkbun.com/api/json/v3/dns/retrieve/example.com",
                          {"apikey": "pk1_test", "secretapikey": "sk1_test"})]

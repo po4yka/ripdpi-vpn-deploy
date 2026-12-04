@@ -62,8 +62,6 @@ def check(config_text, remote, path, host, opener):
                    {'accountId': auth['accountId'], 'bucketName': bucket})['buckets']
     if len(buckets) != 1 or buckets[0]['bucketType'] != 'allPrivate':
         raise ValueError('private-bucket-required')
-    # Hidden versions are the only copy left after a compromised node's sync deletes.
-    # A rule under the node prefix also governs part of its files, so it counts too.
     rules = [rule for rule in buckets[0].get('lifecycleRules') or []
              if prefix.startswith(rule['fileNamePrefix']) or rule['fileNamePrefix'].startswith(prefix)]
     if (len(rules) != 1 or not prefix.startswith(rules[0]['fileNamePrefix'])
@@ -82,7 +80,7 @@ def main():
     opener = request.build_opener(request.ProxyHandler({}), NoRedirect())
     try:
         outcome = check(sys.stdin.read(), args.remote, args.path, args.host, opener)
-    except Exception as error:  # every failure is a refusal with one category
+    except Exception as error:
         category = str(error) if isinstance(error, ValueError) else type(error).__name__
         print(f'backup-storage-grant-refused: {category}', file=sys.stderr)
         return 1

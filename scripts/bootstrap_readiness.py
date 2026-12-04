@@ -56,9 +56,6 @@ def cancellation(signals=(signal.SIGINT, signal.SIGTERM)):
             signal.signal(sig, handler)
 
 
-# The session leader stays alive after the command exits, retaining the group
-# identity until its owner signals cleanup. Only this supervisor inherits the
-# status/control descriptors; the command receives its original stdio and argv.
 _SESSION_SUPERVISOR = r"""
 import os, selectors, signal, subprocess, sys
 status, control = map(int, sys.argv[1:3])
@@ -133,7 +130,6 @@ def run_command(command, *, timeout, environment=None, cwd=None, capture=False, 
         try:
             os.killpg(child.pid, signal.SIGKILL)
         except ProcessLookupError:
-            # The still-owned session has exited; no process group remains.
             pass
         except OSError:
             raise ReadinessError("command cleanup unavailable") from None
@@ -198,8 +194,6 @@ def run_command(command, *, timeout, environment=None, cwd=None, capture=False, 
             if not signal_attempted:
                 stop_group()
         finally:
-            # EOF also asks the still-owned supervisor to reclaim its session
-            # if the owner's signal failed or the owner disappeared.
             os.close(control_write)
             descriptors.remove(control_write)
             try:
@@ -257,8 +251,6 @@ def wait_for_bootstrap(ssh, *, environment=None, first_boot=False):
 
 
 def main():
-    # Only the existing Terraform first-boot adapter uses accept-new. Deployment
-    # supplies the canonical strict SSH prefix instead, without this CLI path.
     address, user, port, key = sys.argv[1:]
     ssh = ["ssh", "-F", "/dev/null", "-o", "BatchMode=yes",
            "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none",

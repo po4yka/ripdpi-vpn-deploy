@@ -11,8 +11,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SETTINGS = ("DEPLOY_SILENCE_OWNER", "DEPLOY_SILENCE_COLLECTOR", "DEPLOY_SILENCE_ENVIRONMENT")
-MAIN_SECONDS = 7500  # per-host site.yml timeout plus the create round trip
-TAIL_SECONDS = 300  # next heartbeat + alert `for` + keep_firing_for
+MAIN_SECONDS = 7500
+TAIL_SECONDS = 300
 
 
 def _warn(category):
@@ -78,7 +78,6 @@ def coverage_silence(node, environ=None):
         yield
         succeeded = True
     finally:
-        # Deleting first on success would release the suppressed firing alert.
         if succeeded and call(request=_request(environment, str(node), TAIL_SECONDS)) is None:
             _warn("tail not created")
         if call(silence_id=main) is None:

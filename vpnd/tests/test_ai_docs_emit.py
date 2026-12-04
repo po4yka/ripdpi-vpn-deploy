@@ -136,7 +136,7 @@ def test_files_the_command_did_not_write_are_never_deleted(tmp_path):
     stray = tmp_path / "out/md/how-to/stray.md"
     stray.parent.mkdir(parents=True)
     stray.write_text("# not generated either\n")
-    for _ in range(2):  # without a manifest, then with the manifest of the first run
+    for _ in range(2):
         asyncio.run(run(ctx, SimpleNamespace(out=tmp_path / "out")))
         assert foreign.read_text() == "# not generated\n"
         assert stray.read_text() == "# not generated either\n"
@@ -188,7 +188,6 @@ def test_manifest_lists_every_page_before_the_first_page_is_written(tmp_path, mo
         asyncio.run(run(ctx, SimpleNamespace(out=tmp_path / "out")))
     assert (tmp_path / "out/.vpnd-ai-docs").read_text().splitlines() == ["ALPHA.md", "BETA.md"]
     monkeypatch.undo()
-    # Whatever the failed run left behind is removed once its source is gone.
     (tmp_path / "out/md/BETA.md").write_text("# partially written\n")
     (tmp_path / "docs/BETA.md").unlink()
     asyncio.run(run(ctx, SimpleNamespace(out=tmp_path / "out")))

@@ -272,8 +272,6 @@ def request(profiles, url):
 
 class PortableRuntime(worker.Runtime):
     def binary(self, name):
-        # macOS system binaries are root-owned; the production root/ancestor
-        # admission is tested separately and remains enabled in native cases.
         return self.binaries[name]
 
 

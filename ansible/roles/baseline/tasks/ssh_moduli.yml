@@ -1,8 +1,4 @@
 ---
-# Optional SSH DH moduli pruning. Keep this separate from sshd_config rendering:
-# the file may be absent on minimal images, and changing it should reload ssh
-# only when /etc/ssh/moduli content actually changes.
-
 - name: Check whether SSH moduli file exists
   ansible.builtin.stat:
     path: /etc/ssh/moduli

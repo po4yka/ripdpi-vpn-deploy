@@ -883,8 +883,6 @@ def test_interrupted_local_publication_reuses_original_epoch(
 def test_completed_reuse_does_not_reopen_key(finalization, monkeypatch):
     helper, intent, state = finalization
     helper.finalize(intent, {}, clock=lambda: 1_800_000_000)
-    # The deploy controller already fenced and checked the encrypted client.
-    # Retry finalization only needs its persistent receipt and public binding.
     Path(intent["inputs"]["awg_key_file"]).unlink()
     helper.finalize(intent, {}, clock=lambda: 1_800_000_100)
     assert state["installs"] == 1 and state["reads"] == 1

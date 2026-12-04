@@ -27,8 +27,6 @@ jobs:
       - name: Run mutation tests
         id: mutants
         working-directory: vpnd
-        # Full pass over the mutation scope in vpnd/pyproject.toml. Survivors are
-        # reported below; baseline, timeout, usage and logging failures are red.
         shell: bash
         run: |
           set +e

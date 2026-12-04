@@ -91,7 +91,6 @@ def service(tmp_path):
     assert spec.loader is not None
     spec.loader.exec_module(module)
 
-    # Bring up the server in a background thread; main() blocks.
     server_holder: dict = {}
 
     def _serve():
@@ -100,7 +99,6 @@ def service(tmp_path):
         for route in ("bootstrap", "sub"):
             route_dir = sub_dir / route
             route_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
-            # Match the role's private route contract independently of umask.
             route_dir.chmod(0o700)
         sub_dir.chmod(0o700)
         consumed_dir = sub_dir / ".vpn-bootstrap-consumed"
@@ -124,7 +122,6 @@ def service(tmp_path):
 
     t = threading.Thread(target=_serve, daemon=True)
     t.start()
-    # poll until the listener accepts
     for _ in range(50):
         try:
             with socket.create_connection(("127.0.0.1", port), timeout=0.1):
@@ -188,11 +185,8 @@ def service(tmp_path):
         srv.server_close()
 
 
-# ---------------------------------------------------------------------------
-# /sub/ — long-lived, idempotent
-# ---------------------------------------------------------------------------
 def test_sub_serves_payload_and_audits_consumed(service):
-    token = "abc12345abc12345"  # 16+ chars matches PATH_RE
+    token = "abc12345abc12345"
     service.place("sub", token, b'{"outbound":"vless"}')
 
     resp = service.get(f"/sub/{token}")
@@ -210,7 +204,7 @@ def test_sub_serves_payload_and_audits_consumed(service):
     assert rec[0]["bytes"] == len(body)
     h = hashlib.sha256(token.encode()).hexdigest()
     assert rec[0]["token_prefix"] == h[:8]
-    assert "token" not in rec[0]  # never log the plaintext
+    assert "token" not in rec[0]
 
 
 def test_sub_is_idempotent(service):
@@ -246,9 +240,6 @@ def test_unsafe_legacy_route_refuses_without_consuming_payload(service, route, m
         assert response.read() == payload
 
 
-# ---------------------------------------------------------------------------
-# /bootstrap/ — single-use, atomic consume
-# ---------------------------------------------------------------------------
 def test_bootstrap_consumes_once(service):
     token = _bootstrap_token("aaaa1111bbbb2222")
     service.place("bootstrap", token, b"hello")
@@ -274,17 +265,13 @@ def test_bootstrap_purges_meta_with_payload(service):
     assert not (service.sub_dir / "bootstrap" / f"{h}.meta").exists()
 
 
-# ---------------------------------------------------------------------------
-# Expiry
-# ---------------------------------------------------------------------------
 def test_sub_expired_returns_410_but_keeps_payload(service):
     token = "exp10000exp10000"
-    service.place("sub", token, b"won't see this", expires=1700000000)  # 2023
+    service.place("sub", token, b"won't see this", expires=1700000000)
     h = hashlib.sha256(token.encode()).hexdigest()
 
     resp = service.get(f"/sub/{token}")
     assert resp.status == 410
-    # /sub/ leaves the payload alone — operator can bump .meta to re-enable
     assert (service.sub_dir / "sub" / h).exists()
     assert service.reads()[-1]["outcome"] == "expired"
 
@@ -338,9 +325,6 @@ def test_unparseable_expires_fails_closed(service):
     assert service.reads()[-1]["outcome"] == "expiry-unavailable"
 
 
-# ---------------------------------------------------------------------------
-# Revocation
-# ---------------------------------------------------------------------------
 def test_revoked_returns_410_and_does_not_serve(service):
     token = "rev10000rev10000"
     service.place("sub", token, b"payload")
@@ -446,9 +430,6 @@ def test_unreadable_revocation_state_fails_closed_and_is_audited(service, monkey
     assert service.reads()[-1]["outcome"] == "revocation-unavailable"
 
 
-# ---------------------------------------------------------------------------
-# Unknown / shape errors
-# ---------------------------------------------------------------------------
 @pytest.mark.parametrize("route", ["sub", "bootstrap"])
 def test_unknown_token_returns_410_audit_unknown(service, route):
     token = _bootstrap_token("missing") if route == "bootstrap" else "missing0missing0"
@@ -460,12 +441,10 @@ def test_unknown_token_returns_410_audit_unknown(service, route):
 def test_malformed_path_returns_404(service):
     resp = service.get("/something-else")
     assert resp.status == 404
-    # 404 happens before route parsing — no audit record
     assert service.reads() == []
 
 
 def test_short_token_rejected(service):
-    # PATH_RE requires {16,64} — 8 chars must not parse
     resp = service.get("/sub/abcdefgh")
     assert resp.status == 404
 
@@ -475,16 +454,13 @@ def test_wrong_route_rejected(service):
     assert resp.status == 404
 
 
-# ---------------------------------------------------------------------------
-# X-Real-IP forwarding
-# ---------------------------------------------------------------------------
 def test_audit_groups_by_forwarded_source_without_storing_an_address(service):
     token = "xri10000xri10000"
     service.place("sub", token, b"payload")
     service.get(f"/sub/{token}", headers={"X-Real-IP": "203.0.113.7"})
     service.get(f"/sub/{token}", headers={"X-Real-IP": "203.0.113.7"})
     service.get(f"/sub/{token}", headers={"X-Real-IP": "203.0.113.8"})
-    service.get(f"/sub/{token}")  # the loopback peer itself
+    service.get(f"/sub/{token}")
 
     first, repeat, other, peer = (rec["src_hash"] for rec in service.reads()[-4:])
     assert re.fullmatch(r"[0-9a-f]{16}", first)
@@ -515,11 +491,6 @@ def test_audit_record_shape_locked(service):
     assert len(rec["token_prefix"]) == 8
 
 
-# ---------------------------------------------------------------------------
-# Workstream 5 extension — revoke-then-read lifecycle
-# ---------------------------------------------------------------------------
-
-
 class TestRevokeLifecycle:
     """End-to-end: issue a token, serve it, revoke it, assert 410 on the next read.
 
@@ -534,32 +505,28 @@ class TestRevokeLifecycle:
 
     def test_issue_serve_revoke_read_returns_410(self, service):
         """Full lifecycle: place → serve (200) → revoke → read (410)."""
-        token = "rev_life_rev_life"  # 16 chars, matches PATH_RE
+        token = "rev_life_rev_life"
 
-        # Step 1: issue — place token payload
         service.place("sub", token, b'{"outbound":"vless","issued":true}')
 
-        # Step 2: serve — first read must succeed
         resp = service.get(f"/sub/{token}")
         assert resp.status == 200, f"Expected 200 on first read, got {resp.status}"
         assert resp.read() == b'{"outbound":"vless","issued":true}'
 
-        # Step 3: revoke — add hash to revoked file (simulates operator revocation)
         service.revoke(token)
 
-        # Step 4: read after revocation must return 410 Gone
         resp2 = service.get(f"/sub/{token}")
         assert resp2.status == 410, f"Expected 410 after revocation, got {resp2.status}"
 
     def test_audit_log_records_revoked_outcome(self, service):
         """The audit log must record 'revoked' outcome after revocation,
         enabling sub-reads.sh to surface the event to the operator."""
-        token = "rev_audit_rev_aaa"  # 17 chars
+        token = "rev_audit_rev_aaa"
 
         service.place("sub", token, b"payload")
-        service.get(f"/sub/{token}")  # consumed
+        service.get(f"/sub/{token}")
         service.revoke(token)
-        service.get(f"/sub/{token}")  # revoked
+        service.get(f"/sub/{token}")
 
         outcomes = [r["outcome"] for r in service.reads()]
         assert (
@@ -569,7 +536,7 @@ class TestRevokeLifecycle:
     def test_revoked_token_stays_on_disk(self, service):
         """Revocation must NOT delete the payload file — the operator can
         un-revoke by removing the hash from the revoked file."""
-        token = "rev_disk_rev_disk"  # 16 chars
+        token = "rev_disk_rev_disk"
 
         service.place("sub", token, b"payload")
         service.revoke(token)
@@ -593,7 +560,6 @@ class TestRevokeLifecycle:
         resp = service.get(f"/bootstrap/{token}")
         assert resp.status == 410
 
-        # The audit outcome for a revoked bootstrap token
         rec = service.reads()[-1]
         assert rec["outcome"] == "revoked"
 

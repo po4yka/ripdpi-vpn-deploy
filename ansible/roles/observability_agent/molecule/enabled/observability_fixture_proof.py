@@ -326,8 +326,6 @@ def require_historical(proof):
     start, end = float(proof["outage_at"]), float(proof["outage_end"])
     if not (math.isfinite(start) and math.isfinite(end) and 0 < end - start <= 600):
         raise ValueError("invalid_historical_window")
-    # A concurrent scrape can mark the removed probe stale inside this window.
-    # Query raw historical samples; an instant selector hides them after a marker.
     expression = METRIC + '{node="node-fixture"}[' + f"{math.ceil((end - start) * 1000)}ms]"
     params = urllib.parse.urlencode({"query": expression, "time": end})
     with OPENER.open(SINK + "/api/v1/query?" + params, timeout=5) as response:

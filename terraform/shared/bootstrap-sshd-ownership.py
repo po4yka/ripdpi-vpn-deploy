@@ -428,8 +428,6 @@ def normalize(config_dir: Path | str, ssh_port: object) -> bool:
     port = _port(ssh_port)
     root = Path(config_dir)
     with _directory(root) as config_fd, _directory(root / "sshd_config.d") as fragments_fd:
-        # The packaged main file remains outside this helper's write set, but
-        # it must still be a safe root-owned regular file before publication.
         main = _read_required(config_fd, "sshd_config")
         _validate_main_include(main)
         snapshots = {name: _read_optional(fragments_fd, name) for name in TARGETS}

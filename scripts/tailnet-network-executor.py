@@ -145,7 +145,6 @@ def _ensure_private_directory(path: Path):
         try:
             os.mkdir(path.name, 0o700, dir_fd=parent)
         except FileExistsError:
-            # The existing final component is checked by _safe_directory below.
             pass
     finally:
         os.close(parent)
@@ -336,9 +335,6 @@ class Executor:
                 external_rollback_guard=lambda *_: True,
                 allow_apply=True,
             )
-            # Terraform is the sole provider client.  Keep the credential only in
-            # this process environment; the receipt, socket protocol and argv
-            # contain identities and digests only.
             token = os.environ.get("UPCLOUD_TOKEN")
             if not token:
                 raise ExecutorError("provider-credentials-unavailable")
@@ -708,8 +704,6 @@ class Executor:
                     raise ExecutorError("provider-readback-invalid")
                 plan = self.adapter.plan("rollback")
                 try:
-                    # This daemon alone owns the armed receipt and invokes the
-                    # canonical Terraform false transition after recovery.
                     self.adapter._rollback_armed = True
                     self.adapter.apply("rollback", plan)
                 finally:
@@ -738,9 +732,6 @@ class Executor:
             and current.get("state") in {"armed", "forward-started", "provider-applied"}
             and current.get("expires_at", 0) <= int(time.time())
         ):
-            # Re-read and act only while holding the same provider transaction
-            # lock as the controller's forward apply.  A stale false read can
-            # therefore never terminalize an in-flight forward publication.
             return self.guard("expire", {**current, "_deadline_reconcile": True})
         return None
 
@@ -836,13 +827,11 @@ def serve(args):
                     try:
                         connection.sendall(response)
                     except (BrokenPipeError, ConnectionError, socket.timeout):
-                        # The client disconnected; the receipt transition remains durable.
                         pass
                     if request_terminal:
                         terminal = True
                         break
             except (OSError, socket.timeout):
-                # A hostile or partial client must not prevent deadline recovery.
                 continue
     finally:
         listener.close()
@@ -850,13 +839,11 @@ def serve(args):
         try:
             path.unlink()
         except FileNotFoundError:
-            # The listener was never bound or was already removed during cleanup.
             pass
         if bound:
             try:
                 executor.store.pid.unlink()
             except FileNotFoundError:
-                # A concurrent terminal cleanup already removed the owned marker.
                 pass
         if terminal or executor.store.get() is None:
             executor.terraform_snapshot.remove()

@@ -65,7 +65,6 @@ def test_template_is_bound_to_live_state_source_and_private_paths(intent, tmp_pa
     assert json.loads(Path(written["DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE"]).read_text()) == {
         "node-a": str(tmp_path / "out/baseline-failure.json")}
     assert stat.S_IMODE(configs.stat().st_mode) == 0o600
-    # The sentinel block carries the sentinel host's user and port, the CI key and the pinned hosts file.
     ssh_config = Path(written["SENTINEL_SSH_CONFIG"]).read_text()
     assert prepared["liveness"]["sentinels"][0]["ssh_target"] == "sentinel@example"
     assert ssh_config.startswith("Host example\n  User sentinel\n  Port 2222\n  IdentityFile /run/ci-key\n")

@@ -10,7 +10,6 @@ def test_short_cycle_emits_integer_milliseconds_with_bsd_date(tmp_path):
     root = Path(__file__).resolve().parents[2]
     tools = tmp_path / "bin"
     tools.mkdir()
-    # Model BSD date's literal unsupported %N; ISO date calls remain real.
     date = tools / "date"
     date.write_text('#!/bin/sh\ncase "$*" in *%s%3N*) echo 1233N;; *) exec /bin/date "$@";; esac\n')
     date.chmod(0o755)

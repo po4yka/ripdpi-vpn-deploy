@@ -24,7 +24,6 @@ SAFE_NAME = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,252}\Z")
 AWG_UNIT = re.compile(r"awg-quick@[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,14}\.service\Z")
 MANIFEST = "/var/lib/ripdpi-vpn-deploy/manifest.json"
 RESTORE = "/var/lib/vpn-backup/restore-drill-last-success.json"
-# The drill runs weekly: two slots plus timer delay, so one failed run is not yet stale.
 RESTORE_MAX_AGE = dt.timedelta(days=15)
 SNAPSHOT_MAX_AGE = dt.timedelta(hours=36)
 BACKUP_STATUS = "/var/lib/vpn-backup/backup-stage-status.json"
@@ -241,7 +240,6 @@ def restore_evidence(raw, now):
         return {"status": "stale" if now - verified > RESTORE_MAX_AGE else "observed",
                 "version": 1, "repository_source": raw["repository_source"],
                 "snapshot_time": timestamp(snapshot), "verified_at": timestamp(verified),
-                # The drill restores a snapshot at most 36 hours old, so its age is bounded by both windows.
                 "snapshot_freshness": "stale" if now - snapshot > RESTORE_MAX_AGE + SNAPSHOT_MAX_AGE else "observed"}
     except InspectionError:
         return {"status": "unknown"}
@@ -251,7 +249,6 @@ def _address(value):
     if value == "*":
         return value
     try:
-        # Interface scopes are not needed for this report and are not emitted.
         return str(ipaddress.ip_address(value.split("%", 1)[0]))
     except ValueError:
         raise InspectionError("invalid-address") from None
@@ -270,7 +267,6 @@ def parse_listeners(raw):
                 raise ValueError
         except ValueError:
             raise InspectionError("malformed-listeners") from None
-        # ss prints a scoped address as [fe80::1]%eth0:546: drop the scope before the brackets.
         result.append({"protocol": fields[0], "address": _address(address.split("%", 1)[0].strip("[]")), "port": port})
     return result
 
@@ -304,7 +300,6 @@ def service_evidence(raw):
         result["exec_main_status"] = code
     except ValueError:
         result["exec_main_status"] = None
-    # systemd's human timestamp is parsed, never copied as free-form output.
     try:
         parsed = dt.datetime.strptime(values["ExecMainExitTimestamp"], "%a %Y-%m-%d %H:%M:%S UTC")
         result["exec_main_exit_timestamp"] = timestamp(parsed.replace(tzinfo=dt.timezone.utc))
@@ -355,7 +350,6 @@ def collect():
         result["backup"]["latest_snapshot"] = latest_backup_evidence(read_host_json(BACKUP_STATUS), now)
     except InspectionError:
         result["backup"]["latest_snapshot"] = {"status": "unknown"}
-    # Set by a package that needs a restart; automatic reboots are off, so the operator must see it.
     result["reboot_required"] = os.path.lexists("/run/reboot-required")
     return result
 
@@ -531,15 +525,12 @@ def select_hosts(inventory_path, selected, *, primary_section="vpn", include_var
         _require_egress_pairing(primary_section, values)
         try:
             connection = _connection_name(values["ansible_host"])
-            # The host's primary address is its SSH identity; a rotated client
-            # address (vpn_service_address) never becomes a host-key alias.
             address = _inventory_address(values, "vpn_host_address", connection)
             service = _inventory_address(values, "vpn_service_address", address)
             user = values["ansible_user"]
             port = int(values["ansible_port"])
             if not re.fullmatch(r"[a-z_][a-z_0-9-]{0,31}", user) or not 1 <= port <= 65535:
                 raise InspectionError("invalid-connection")
-            # read_key=False validates the inventory where the key is absent (the ops repository check).
             key = (_local_file(values["ansible_ssh_private_key_file"], private=True) if read_key
                    else values["ansible_ssh_private_key_file"])
         except (KeyError, ValueError):

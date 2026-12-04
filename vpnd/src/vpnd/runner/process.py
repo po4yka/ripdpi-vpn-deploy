@@ -114,8 +114,6 @@ class Cmd:
         for key in self.removed_environment:
             environment.pop(key, None)
         environment.update(self.environment)
-        # Popen has no asyncio child watcher: the leader stays unreaped while
-        # a descendant holds a pipe, reserving its PID/group ID until cleanup.
         with spawn_lock or threading.Lock():
             if stopped.is_set():
                 return 0, b"", b""
@@ -156,8 +154,6 @@ class Cmd:
                             key.data.extend(chunk)
                         else:
                             selector.unregister(key.fileobj)
-                # Never poll/wait while captured descriptors remain open.
-                # On cancellation, kill before reaping the reserved leader.
                 if stopped.is_set():
                     terminate()
                 while True:
@@ -185,8 +181,6 @@ class Cmd:
             elif child.returncode is None:
                 child.kill()
         except ProcessLookupError:
-            # Exiting children can disappear before the cancellation signal;
-            # the owning worker still reaps its reserved leader below.
             pass
 
     async def _execute(self, explain, capture, detailed):
@@ -210,32 +204,21 @@ class Cmd:
             except Exception as error:
                 loop.call_soon_threadsafe(complete, None, error)
             except BaseException as error:
-                # Wake the caller for every fatal worker exit, then preserve
-                # thread termination instead of swallowing the exception.
                 loop.call_soon_threadsafe(complete, None, error)
                 raise
             else:
                 loop.call_soon_threadsafe(complete, result, None)
 
-        # A private worker starts immediately. The global asyncio executor must
-        # not silently queue matrix cells, alter sweep simultaneity, or spawn
-        # an expired queued job after its caller has already cancelled it.
         threading.Thread(target=work, name="vpnd-capture").start()
         try:
             returncode, stdout, stderr = await asyncio.shield(worker)
         except asyncio.CancelledError:
-            # Serialize cancellation with the final stop-check and spawn. A
-            # delayed worker cannot cross this boundary after cancellation.
             with spawn_lock:
                 stopped.set()
-            # Cancellation completes only after owned descendants are killed
-            # and the direct child is reaped; no background cleanup is orphaned.
             while not worker.done():
                 try:
                     await asyncio.shield(worker)
                 except asyncio.CancelledError:
-                    # Later cancellation cannot release the caller while this
-                    # worker still owns a child or can write pipeline output.
                     continue
             worker.result()
             raise
@@ -244,13 +227,8 @@ class Cmd:
             raise self._failure(rc)
 
         def lines(value):
-            # Rust BufReader.lines splits LF, removes CR only before LF,
-            # and restores one LF per line, including an unterminated tail.
             if not value:
                 return ""
-            # A child's non-UTF-8 bytes become U+FFFD so the output is kept.
-            # An ASCII byte is never part of a replaced sequence, so redaction
-            # sees every ASCII secret value unchanged.
             chunks = value.decode("utf-8", "replace").split("\n")  # pragma: no mutate (UTF-8 and utf-8 name the same codec)
             terminated = chunks[-1] == ""
             if terminated:

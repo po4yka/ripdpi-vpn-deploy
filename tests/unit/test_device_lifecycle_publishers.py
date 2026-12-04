@@ -80,7 +80,6 @@ def test_timeout_reaps_actual_owned_child(tmp_path):
 def test_shipped_worker_cancellation_reaps_owned_group(tmp_path):
     pidfile = tmp_path / 'pid'
     command = tmp_path / 'systemctl'
-    # Publish the pid atomically: the poll below must never see the file created but still empty.
     command.write_text(f'#!{sys.executable}\nimport os,time\nwith open({str(pidfile)!r}+".tmp","w") as f: f.write(str(os.getpid()))\n'
                        f'os.replace({str(pidfile)!r}+".tmp",{str(pidfile)!r})\ntime.sleep(30)\n')
     command.chmod(0o700)

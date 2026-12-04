@@ -157,7 +157,6 @@ def create(directory: Path, environment: str, host_alias: str, ssh_port: int, mk
         _write(directory / "manifest.json", (json.dumps(data, sort_keys=True, separators=(",", ":")) + "\n").encode())
         return validate(directory / "manifest.json")
     except BaseException:
-        # This directory was created exclusively above; no preexisting work is removed.
         shutil.rmtree(directory)
         raise
 

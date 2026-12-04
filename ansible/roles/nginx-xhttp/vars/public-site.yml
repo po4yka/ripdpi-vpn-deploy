@@ -1,5 +1,4 @@
 ---
-# The bundled public site that enable.yml publishes on a non-production host.
 nginx_xhttp_bundled_site_assets: [favicon.svg, logo.svg, 404.html, assets/site.css]
 nginx_xhttp_bundled_site_pages:
   - {src: index.html.j2, dest: index.html}

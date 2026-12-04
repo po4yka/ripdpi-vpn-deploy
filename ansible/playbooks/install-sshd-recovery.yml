@@ -1,5 +1,4 @@
 ---
-# Install only recovery code. SSH configuration and service state are untouched.
 - name: Install persistent SSH ownership recovery on one explicit node
   hosts: vpn
   become: true
@@ -134,7 +133,6 @@
         mode: '0644'
         force: false
 
-    # The fixed bootstrap is a trust root, not an upgradable bundle member.
     - name: Install the fixed dispatcher only when absent
       ansible.builtin.copy:
         src: "{{ playbook_dir }}/../roles/baseline/files/sshd_bundle.py"

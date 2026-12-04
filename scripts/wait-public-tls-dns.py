@@ -93,7 +93,7 @@ def addresses(document, name, family, canonical):
         if (not isinstance(row, dict) or type(row.get("type")) is not int
                 or not isinstance(row.get("data"), str)):
             raise Refusal("unsupported DNS answer")
-        if row["type"] in {46, 47, 50}:  # DNSSEC metadata does not add address authority.
+        if row["type"] in {46, 47, 50}:
             continue
         if row["type"] not in {family, 5}:
             raise Refusal("unsupported DNS answer")
@@ -124,8 +124,6 @@ def query(resolver, name, family, timeout):
         parameters["edns_client_subnet"] = "0.0.0.0/0"
     url = resolver + "?" + urllib.parse.urlencode(parameters)
     request = urllib.request.Request(url, headers={"Accept": "application/dns-json"})
-    # These are public observations. Operator API proxies and credentials do not
-    # take part in the resolver view used to admit a public CA request.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), RefuseRedirects())
     with opener.open(request, timeout=timeout) as response:
         if response.geturl() != url:

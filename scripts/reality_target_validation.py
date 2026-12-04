@@ -125,8 +125,6 @@ def worker(kind, payload):
             context.minimum_version = ssl.TLSVersion.TLSv1_3
             context.set_alpn_protocols(["h2", "http/1.1"])
             if x25519_only:
-                # REALITY clients offer only X25519; a target that cannot take
-                # that key share answers the real client with a different handshake.
                 context.set_ecdh_curve("X25519")
             with socket.create_connection((payload["ip"], payload["port"])) as raw:
                 with context.wrap_socket(raw, server_hostname=payload["sni"]) as conn:
@@ -215,7 +213,6 @@ def pinned_client():
     try:
         binary = root / "curl-impersonate-chrome"
         profile = root / "curl_chrome116"
-        # Bound regular public executable reads; unknown engines cannot claim compatibility.
         for path, hashes in ((binary, CLIENT_HASHES), (profile, {CLIENT_PROFILE_HASH})):
             fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW)
             with os.fdopen(fd, "rb") as source:
@@ -224,8 +221,6 @@ def pinned_client():
                 data = source.read(32 * 1024 * 1024 + 1)
             if len(data) > 32 * 1024 * 1024 or hashlib.sha256(data).hexdigest() not in hashes:
                 raise Refused("client_pin_mismatch")
-        # Only the exact pinned profile reaches this parser. Execute its argv
-        # directly so --disable is first and ambient curlrc cannot weaken trust.
         profile_text = data.decode("utf-8")
         arguments = profile_text.split('"$dir/curl-impersonate-chrome"', 1)[1]
         arguments = arguments.rsplit('"$@"', 1)[0].replace("\\\n", "")
@@ -246,14 +241,12 @@ def target_network(budget, mode, ips):
     if mode == "owned-public":
         return "not_applicable"
     node = os.environ.get("NODE_ADDRESS")
-    # Without an explicit node address nothing is sent to the lookup service.
     if not node or not ips:
         return "unknown"
     try:
         own = origin(budget, node)[1]
         return "same_asn" if all(origin(budget, ip)[1] == own for ip in ips) else "different_asn"
     except Refused:
-        # The lookup depends on an external service; its failure is not a target defect.
         return "unknown"
 
 
@@ -271,11 +264,6 @@ def collect(budget, mode, host, port, configured, *, metadata=False):
         raise Refused("borrowed_endpoint_loopback")
     resolution = "not_applicable"
     if mode == "owned-public":
-        # The censor compares the SNI name's addresses with the server address.
-        # An owned name must resolve to the public endpoint before promotion; a
-        # borrowed target fails that comparison by construction and is not checked.
-        # Reported, not refused: fixtures cannot own public DNS, and the runbook
-        # requires `matches` before the owned identity is promoted.
         if configured[0] == host:
             resolution = "matches"
         else:

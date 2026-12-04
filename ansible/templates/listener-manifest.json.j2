@@ -2,8 +2,6 @@
 {% set subscription_only = vpn_subscription_only | default(false) %}
 {% set xray_enabled = (vpn.enable_xray_reality | default(true)) and not subscription_only %}
 {% set xray_cohorts = (xray.cohorts | default([])) if xray is defined else [] %}
-{# Terraform edge contract is intentionally independent; site.yml compares it
-   with this pre-task runtime manifest before any listener is converged. #}
 {% if xray_enabled and (xray_cohorts | length > 0) %}
 {% for cohort in xray_cohorts %}
 {% set _ = ns.listeners.append({
@@ -175,8 +173,6 @@
   "enabled": (vpn.enable_naive | default(false)) and not subscription_only,
   "reason": "NaiveProxy public listener"
 }) %}
-{# pre_task scope: role defaults are NOT loaded here, so every lookup is
-   default-guarded and mirrors ansible/roles/*/defaults/main.yml. #}
 {% set _probe_ports = (probe_matrix_target | default({})).ports | default({}) %}
 {% for probe_listener in [
   {"name": "mtproto", "port": _probe_ports.mtproto | default(0)},

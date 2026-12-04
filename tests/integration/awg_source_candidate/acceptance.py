@@ -36,7 +36,6 @@ def command(*argv, data=None, timeout=30):
         argv, input=data, text=True, check=False, capture_output=True, timeout=timeout
     )
     if result.returncode:
-        # Config/key-bearing commands never enter the assertion text.
         raise AssertionError("local AWG command failed: " + argv[0])
     return result.stdout.strip()
 
@@ -93,8 +92,6 @@ def descriptor(pair):
     }
 
 
-# Both directions carry generated application data. DNS uses a real UDP query
-# and response rather than interpreting an open port as resolver acceptance.
 ECHO = r"""
 import socket, threading, sys
 address = sys.argv[1]
@@ -300,8 +297,6 @@ class Tunnel:
         )
 
     def probe(self):
-        # The freshly reconnected peer initiates the new handshake; the retained
-        # peer may still hold the previous transport session until it receives it.
         for side in (self.initiator, 1 - self.initiator):
             name = self.names[side]
             command(
@@ -378,7 +373,6 @@ def capture_headers(tunnel):
     )
     try:
         time.sleep(0.3)
-        # Restart both peers so capture contains a fresh authenticated handshake.
         tunnel.restart(0)
         tunnel.restart(1)
         tunnel.probe()
@@ -419,8 +413,6 @@ def capture_headers(tunnel):
         observed = {packet[:4] for packet in packets if contains(h4, packet)}
         assert len(observed) > 1, "transport headers do not vary within the range"
     for index in range(1, len(tunnel.signatures) + 1):
-        # Each fixture program emits four literal bytes, four random bytes,
-        # two digits, two letters, then the four-byte network-order timestamp.
         prefix = bytes.fromhex(f"aabbcc{index:02x}")
         matches = [packet for packet in packets if len(packet) == 16 and packet.startswith(prefix)]
         assert matches, "signature packet missing from the real wire"
@@ -527,8 +519,6 @@ class Acceptance(unittest.TestCase):
                     digest(f"/proc/{tunnel.pid()}/exe"), digest(LIVE / "amneziawg-go")
                 )
             self.assertNotEqual(before, [tunnel.pid() for tunnel in owned])
-            # A rejected authenticated readiness probe restores the complete pair
-            # through the same publisher, then restarts both owned instances.
             config = owned[0].configs[0]
             original = config.read_text()
             config.write_text(original.replace("H1 = 11", "H1 = 99"))

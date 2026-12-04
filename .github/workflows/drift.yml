@@ -1,13 +1,6 @@
 ---
 name: drift-since-tag
 
-# Runs every Monday at 12:00 UTC. Diffs the repository against the last
-# vpn-deploy-known-good-* tag (section [1/3] of drift-since-tag.sh only).
-#
-# Threat-model note: CI cannot decrypt SOPS secrets or reach live provider
-# APIs (secrets-outside-the-repo invariant). --repo-only limits the script
-# to the git-log section. Operator-side drift detection against live servers
-# stays operator-bound via the install-operator-crons path.
 on:
   schedule:
     - cron: '0 12 * * 1'
@@ -37,14 +30,8 @@ jobs:
           exit_code=$?
           set -e
 
-          # Detect whether any commits exist since the tag.
-          # The script exits 2 when no known-good tag exists yet — treat
-          # that as drift so the operator is prompted to create the first tag.
           if echo "$output" | grep -qE '^\[1/3\]' && \
              ! echo "$output" | grep -qP '^\[1/3\].*\n.*\(none\)' 2>/dev/null; then
-            # Simpler: check for actual commit lines after [1/3] header.
-            # git log --oneline produces "<sha> <msg>" lines; if the block
-            # between [1/3] and [2/3] is non-empty, there is drift.
             commits="$(echo "$output" | \
               awk '/^\[1\/3\]/{found=1; next} /^\[2\/3\]/{found=0} found && /^[0-9a-f]/{print}')"
           else
@@ -56,13 +43,11 @@ jobs:
             has_drift="true"
           fi
 
-          # Export for the next step — multiline-safe via $GITHUB_OUTPUT
           {
             echo "has_drift=${has_drift}"
             echo "exit_code=${exit_code}"
             echo "output<<DRIFT_EOF"
             echo "$output" | head -c 60000
-            # head can cut mid-line; the delimiter must start its own line.
             echo
             echo "DRIFT_EOF"
           } >> "$GITHUB_OUTPUT"

@@ -188,7 +188,6 @@ def _apply_locked():
                'before_text_b64': base64.b64encode(before_text).decode(), 'request_sha256': digest(request)}
     write_new(STATE/'armed.json', json.dumps(receipt, sort_keys=True).encode())
     remaining = int(min(receipt['monotonic_deadline']-time.monotonic(), request['expires_at']-time.time()))
-    # The complete scheduling and nft command budget must fit before expiry.
     if remaining < 60:
         raise Refusal('console-lease-expired')
     command(['systemd-run', '--quiet', '--unit=vpn-console-expiry-'+request['nonce'],
@@ -220,13 +219,11 @@ def coordination_lock():
 
 
 def revoke():
-    # Share the RAM lock with policy replacement, preventing handle reuse races.
     with coordination_lock():
         _revoke_locked()
 
 
 def _revoke_locked():
-    # Armed state is enough to remove exact request rules after a lost reply.
     receipt = json.loads(private_read(STATE/'armed.json'))
     request = receipt['request']
     marker = 'vpn-console-lease:'+request['nonce']
@@ -246,7 +243,6 @@ def _revoke_locked():
             raise Refusal('console-lease-rule-drift')
         deletes.append(f'delete rule inet filter input handle {entry["handle"]}\n')
     if deletes:
-        # Validate every rule before one atomic deletion; never partially retire.
         command(['nft', '-f', '-'], payload=''.join(deletes).encode())
     print('console ingress lease removed', flush=True)
 
@@ -258,7 +254,6 @@ def boot(request, source):
     if not os.statvfs('/').f_flag & os.ST_RDONLY:
         raise Refusal('console-lease-boot-refused')
     safe_directory(Path('/run'), 0o755)
-    # Systemd/networkd share these parents; a private umask must never hide them.
     for path in [Path('/run/systemd'), Path('/run/systemd/system'), Path('/run/systemd/system/multi-user.target.wants')]:
         safe_directory(path, 0o755, create=True)
     safe_directory(STATE, 0o700, create=True)
