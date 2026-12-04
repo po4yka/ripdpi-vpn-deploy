@@ -47,7 +47,14 @@ mkdir -p "$STATE_DIR"
 chmod 0700 "$STATE_DIR"
 [[ ! -L "${STATE_DIR}/promotion.lock" ]] || { echo 'unsafe promotion lock' >&2; exit 1; }
 exec 9<> "${STATE_DIR}/promotion.lock"
-python3 "$REPO_ROOT/scripts/private-operator-lock.py" "${STATE_DIR}/promotion.lock" 9
+lock_status=0
+python3 "$REPO_ROOT/scripts/private-operator-lock.py" "${STATE_DIR}/promotion.lock" 9 || lock_status=$?
+# promote-spare.sh holds the lock through blue-green: pause, do not fail every cron run.
+if (( lock_status == 75 )); then
+  echo "warm-spare: promotion in progress; checks resume after it ends"
+  exit 0
+fi
+(( lock_status == 0 )) || exit "$lock_status"
 
 notify_operator() {
   local title="$1" priority="$2" tags="$3" body="$4"

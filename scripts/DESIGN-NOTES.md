@@ -944,6 +944,9 @@ in their parent shell. `private-operator-lock.py` validates its owner, inode,
 single-link file and directory authority before locking and hardening old owned
 locks to `0600`. Watcher publication and promotion consumption share one stable
 `promotion.lock`, held through orchestration; neither process deletes the lock.
+The helper exits 75 when another process holds a lock; the watcher then logs
+`promotion in progress` and exits 0 without checks, so it cannot publish a new
+OTP while blue-green runs.
 
 Verification admission passes the exact limit to Ansible inventory resolution.
 `require-vpn-selection.py` then requires a VPN member, including child groups,

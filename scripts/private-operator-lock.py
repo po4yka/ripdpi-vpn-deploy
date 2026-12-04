@@ -38,6 +38,10 @@ def main():
         if len(sys.argv) != 3:
             raise ValueError
         acquire(sys.argv[1], int(sys.argv[2]))
+    except BlockingIOError:
+        # EX_TEMPFAIL: another process holds the lock; callers may wait for it.
+        print("operator lock unavailable: held by another process", file=sys.stderr)
+        return 75
     except (OSError, ValueError):
         print("operator lock unavailable or unsafe", file=sys.stderr)
         return 1
