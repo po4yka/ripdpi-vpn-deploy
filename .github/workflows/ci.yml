@@ -622,7 +622,7 @@ jobs:
       - name: Install native parser and protocol fixtures
         run: |
           sudo apt-get install -y --no-install-recommends \
-            nftables=1.0.9-1ubuntu0.1 libnftables1=1.0.9-1ubuntu0.1 openssh-server e2fsprogs util-linux mount nginx iproute2 openssl wireguard-tools unbound lynis prometheus-node-exporter tcpdump tshark
+            nftables=1.0.9-1ubuntu0.2 libnftables1=1.0.9-1ubuntu0.2 openssh-server e2fsprogs util-linux mount nginx iproute2 openssl wireguard-tools unbound lynis prometheus-node-exporter tcpdump tshark
       - name: Stage trusted native runtime sources and artifacts
         run: |
           set -Eeuo pipefail
@@ -822,7 +822,7 @@ jobs:
           docker exec four-transport-native /bin/bash -eu -c '
             apt-get update
             apt-get install -y --no-install-recommends \
-              nftables=1.0.9-1ubuntu0.1 libnftables1=1.0.9-1ubuntu0.1 \
+              nftables=1.0.9-1ubuntu0.2 libnftables1=1.0.9-1ubuntu0.2 \
               iproute2 iptables openssl curl ca-certificates openssh-server \
               python3-yaml make unzip nginx logrotate tcpdump age git
             chmod 0755 /var/log
