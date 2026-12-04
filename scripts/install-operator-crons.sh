@@ -78,6 +78,17 @@ if [[ -n "$REALITY_TARGET_VANTAGE" ]]; then
     exit 2
   fi
 fi
+# cron cuts a line at %, and the job line runs in a shell.
+for name in PROVIDER ENV WARM_SPARE_ENV; do
+  [[ -z "${!name}" || "${!name}" =~ ^[A-Za-z0-9._-]+$ ]] || {
+    echo "${name} must use only letters, digits, dot, underscore, or hyphen" >&2
+    exit 2
+  }
+done
+[[ -z "$PAYLOAD_THROTTLE_HOST" || "$PAYLOAD_THROTTLE_HOST" =~ ^[A-Za-z0-9._:-]+$ ]] || {
+  echo "PAYLOAD_THROTTLE_HOST must be a host name or IP address" >&2
+  exit 2
+}
 
 MARKER_BEGIN="# vpn-deploy: BEGIN — managed block, do not edit"
 MARKER_END="# vpn-deploy: END"
@@ -130,9 +141,12 @@ state_monitor_job() {
 }
 
 make_block() {
-  local repo="$1" repo_q env_q vantage_q liveness_q sops_q age_key_q operator_path path_escaped
+  local repo="$1" repo_q provider_q env_q warm_spare_q payload_host_q vantage_q liveness_q sops_q age_key_q operator_path path_escaped
   printf -v repo_q '%q' "$repo"
+  printf -v provider_q '%q' "$PROVIDER"
   printf -v env_q '%q' "$ENV"
+  printf -v warm_spare_q '%q' "$WARM_SPARE_ENV"
+  printf -v payload_host_q '%q' "$PAYLOAD_THROTTLE_HOST"
   printf -v vantage_q '%q' "$REALITY_TARGET_VANTAGE"
   printf -v sops_q '%q' "$SOPS_FILE"
   printf -v age_key_q '%q' "$SOPS_AGE_KEY_FILE"
@@ -196,7 +210,7 @@ EOF
       echo "warm-spare watcher will use legacy TCP-only reachability; set LIVENESS_CONFIG for protocol quorum" >&2
     fi
     cat <<EOF
-*/2 * * * *    cd ${repo_q} && ${monitor_env} PROVIDER=${PROVIDER} ENV=${ENV} GREEN_ENV=${WARM_SPARE_ENV}${liveness_env} ./scripts/cron-log.sh vpn-spare make watch-spare
+*/2 * * * *    cd ${repo_q} && ${monitor_env} PROVIDER=${provider_q} ENV=${env_q} GREEN_ENV=${warm_spare_q}${liveness_env} ./scripts/cron-log.sh vpn-spare make watch-spare
 EOF
     echo "standalone monitor-protocol-liveness omitted: watch-spare owns this schedule" >&2
   elif [[ -n "$LIVENESS_CONFIG" ]]; then
@@ -215,7 +229,7 @@ EOF
     # real install path only, so a --dry-run never mutates the filesystem.
     printf -v log_dir_q '%q' "$(payload_throttle_log_dir)"
     cat <<EOF
-7 4 * * *      cd ${repo_q} && make probe-payload-throttle HOST=${PAYLOAD_THROTTLE_HOST} >>${log_dir_q}/payload-throttle.log 2>&1
+7 4 * * *      cd ${repo_q} && make probe-payload-throttle HOST=${payload_host_q} >>${log_dir_q}/payload-throttle.log 2>&1
 EOF
   else
     echo "probe-payload-throttle omitted: set PAYLOAD_THROTTLE_HOST" >&2
