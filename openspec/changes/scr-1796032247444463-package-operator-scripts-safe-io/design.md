@@ -378,7 +378,11 @@ file of another open change waits for that change to merge.
    and `sshd-promotion-proof.py`; `bootstrap-tailnet.py` and
    `staging-tailnet-recovery.py` use the hook through `deploy-controller.py`.
    Batch 2 (device lifecycle and migration): the three `device_lifecycle_*`
-   and the three `device_migration*` modules. Batch 3 (fleet):
+   and the three `device_migration*` modules. Only two have a guard of their
+   own: `device_lifecycle_publishers.py` and `device_migration_receipt.py`;
+   the other modules import the receipt guard. `device_lifecycle_probe_worker.py`
+   keeps its guard, because `device_lifecycle_io.py` sends its source to the
+   node. Batch 3 (fleet):
    `fleet-maintenance.py`, `fleet_inspection.py`, `fleet_rotation.py`,
    `maintenance_catalog.py`, `install_liveness_sentinel.py` and
    `network-exposure-review-controller.py`. Batch 4 (operator):
@@ -386,10 +390,13 @@ file of another open change waits for that change to merge.
    `operator_private.py`, `ops_deploy_inputs.py` and
    `prepare-disposable-promotion-intent.py`. Batch 5: `observability-contract.py`,
    `prepare-observability-pki.py` and `recovery_io.py`. Rules: a guard whose
-   error text is a reported category keeps that category, because the caller
-   catches the `ValueError` and raises its own error. A file that runs outside
-   the checkout keeps its own guard (the `opslib` guard test refuses the
-   import). A program text that a script sends to a node, such as the status
+   error text is a reported category keeps that category. Where the caller
+   catches the `ValueError` and raises its own category, the shared function
+   replaces the guard. Where the guard raises the category itself, a small
+   wrapper calls the shared function and raises that category. A file that
+   runs outside the checkout keeps its own guard (the `opslib` guard test
+   refuses the import, also for a file whose source a script reads and sends
+   to a host). A program text that a script sends to a node, such as the status
    validator in `deploy-controller.py`, keeps its own guard.
 8. **No-redirect handlers.** Move `authenticated_http.py` into `opslib`
    with its 7 importers and its test; add the `error` parameter; move the
