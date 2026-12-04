@@ -43,7 +43,7 @@ variable "admin_user" {
 variable "admin_ssh_public_keys" {
   type        = list(string)
   sensitive   = true
-  description = "Public SSH keys only; the matching private keys stay outside this repo. cloud-init and baseline write all of them to the admin account. The first entry is the operator key and the only one registered with the provider: changing it replaces the node, while adding, removing or reordering later entries does not."
+  description = "Public SSH keys only; the matching private keys stay outside this repo. cloud-init and baseline write all of them to the admin account. The first entry is the operator key and the only one registered with the provider: a different key type or body needs a new server and fails the plan, a comment edit changes nothing, while adding, removing or reordering later entries does not."
 
   validation {
     condition     = length(var.admin_ssh_public_keys) > 0

@@ -1,4 +1,6 @@
 locals {
+  bootstrap_key = regex("^[^ ]+ [^ ]+", trimspace(var.admin_ssh_public_keys[0]))
+
   user_data = templatefile("${path.module}/../../shared/cloud-init.yaml.tftpl", {
     admin_user                  = var.admin_user
     admin_ssh_public_keys       = var.admin_ssh_public_keys
@@ -25,6 +27,16 @@ resource "hcloud_ssh_key" "admin" {
   name       = "${var.server_name}-${var.admin_user}"
   public_key = var.admin_ssh_public_keys[0]
   labels     = local.base_labels
+
+  lifecycle {
+    # The provider replaces the key on any text change, and the server needs the
+    # key. Keep the registered text; the type and body are the identity.
+    ignore_changes = [public_key]
+    postcondition {
+      condition     = regex("^[^ ]+ [^ ]+", trimspace(self.public_key)) == local.bootstrap_key
+      error_message = "The first administrator key differs from the registered bootstrap key; provision a replacement egress server instead of changing its identity."
+    }
+  }
 }
 
 # Provider API allowlists name this address, so it outlives the server: a lost
@@ -92,7 +104,6 @@ resource "hcloud_server" "egress" {
       terraform_data.ssh_port,
       terraform_data.admin_user,
       hcloud_ssh_key.admin.name,
-      hcloud_ssh_key.admin.public_key,
     ]
     ignore_changes = [
       user_data,
