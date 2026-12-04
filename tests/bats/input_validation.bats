@@ -42,6 +42,27 @@
   [[ "$output" == *'PATH="/custom/bin:/usr/bin:/bin"'* ]]
 }
 
+@test "operator cron refuses cron and shell syntax in environment selectors" {
+  config="$BATS_TEST_TMPDIR/liveness.yaml"
+  printf '%s\n' 'schema_version: 2' > "$config"
+  for name in PROVIDER ENV WARM_SPARE_ENV PAYLOAD_THROTTLE_HOST; do
+    for value in 'prod;touch /tmp/x' 'prod%x' 'prod x'; do
+      run env LIVENESS_CONFIG="$config" WARM_SPARE_ENV=spare "$name=$value" \
+        ./scripts/install-operator-crons.sh --dry-run
+      [ "$status" -ne 0 ]
+      [[ "$output" == *"$name must"* ]]
+      [[ "$output" != *"$value"* ]]
+    done
+  done
+}
+
+@test "operator cron accepts an IPv6 payload-throttle host" {
+  run env PAYLOAD_THROTTLE_HOST=2001:db8::9 ./scripts/install-operator-crons.sh --dry-run
+
+  [ "$status" -eq 0 ]
+  [[ "$output" == *"HOST=2001:db8::9 "* ]]
+}
+
 @test "operator cron writes payload-throttle log under owner state dir, not /tmp" {
   run env PAYLOAD_THROTTLE_HOST=203.0.113.9 ./scripts/install-operator-crons.sh --dry-run
 
