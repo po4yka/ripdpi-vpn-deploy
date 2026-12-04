@@ -12,6 +12,8 @@ import stat
 import subprocess
 import time
 
+from opslib import safe_io
+
 MAX_BYTES = 256 * 1024 * 1024
 
 
@@ -66,11 +68,10 @@ def read_owned(path, *, private=True, limit=MAX_BYTES, with_identity=False):
 
 
 def unique(pairs):
-    result = {}
-    for key, value in pairs:
-        require(key not in result, "duplicate-json-key")
-        result[key] = value
-    return result
+    try:
+        return safe_io.unique_object(pairs)
+    except ValueError:
+        raise Refusal("duplicate-json-key") from None
 
 
 def decode(raw):

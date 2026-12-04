@@ -57,12 +57,6 @@ def inventory_host(root: Path, alias: str) -> dict | None:
     return None
 
 
-def _unique_object(pairs):
-    if len({key for key, _ in pairs}) != len(pairs):
-        raise ValueError("repeated key")
-    return dict(pairs)
-
-
 def materialize(root: Path, alias: str, out: Path) -> dict[str, str]:
     """Write the validated private input files for one node into out and return their paths."""
     base = root / "config/deploy" / alias
@@ -81,7 +75,7 @@ def materialize(root: Path, alias: str, out: Path) -> dict[str, str]:
     if contexts_path.is_symlink() or not contexts_path.is_file():
         raise InputError(f"{relative}/ssh-contexts.json: missing")
     try:
-        contexts = json.loads(contexts_path.read_text(), object_pairs_hook=_unique_object)
+        contexts = json.loads(contexts_path.read_text(), object_pairs_hook=safe_io.unique_object)
     except (ValueError, RecursionError) as error:
         raise InputError(f"{relative}/ssh-contexts.json: not valid JSON or has a repeated key") from error
     try:
