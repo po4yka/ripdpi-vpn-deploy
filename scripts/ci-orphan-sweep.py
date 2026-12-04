@@ -38,9 +38,6 @@ guard = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(guard)
 GuardError = guard.GuardError
 
-# A disposable job runs for at most 120 minutes and its cleanup step for 20 more
-# (.github/workflows/ci-disposable-deploy.yml). A server older than this cannot
-# belong to a run that is still alive.
 MIN_AGE = timedelta(hours=4)
 PAGE = 100
 MAX_PAGES = 50
@@ -138,7 +135,6 @@ def _ci_environment(server: dict[str, Any]) -> str | None:
     """The CI environment of an exact CI server; None for a server with no CI marker at all."""
     hostname, labels = server["hostname"], server["labels"]
     env = labels.get("env", "")
-    # Operator staging also uses ci-staging-<run> names, but never the CI host domain.
     if not hostname.endswith(".ci.test") and not ENV_RE.fullmatch(env):
         return None
     if hostname == "vpn-" + env + ".ci.test" and labels == {"managed_by": "terraform", "env": env}:

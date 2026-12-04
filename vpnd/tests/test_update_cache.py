@@ -83,7 +83,6 @@ def server(status, body, stall=0):
                         f"HTTP/1.1 {status}\r\nContent-Length: {len(body)}\r\nConnection: close\r\n\r\n{body}".encode()
                     )
         except TimeoutError:
-            # A failed client startup must not strand the fixture in accept().
             pass
         finally:
             listener.close()
@@ -211,16 +210,12 @@ def test_total_timeout_bounds_a_trickling_header():
                 requests.append(conn.recv(4096).decode())
                 accepted.set()
                 try:
-                    # The status/header cannot complete before the one-second
-                    # total request budget, even when every read makes progress.
                     for byte in b"HTTP/1.1 200 OK\r\nX-Slow: " + b"x" * 100:
                         conn.sendall(bytes([byte]))
                         time.sleep(0.05)
                 except OSError:
-                    # Killing the timed-out client closes the fixture's active socket.
                     pass
         except (TimeoutError, OSError):
-            # Fixture shutdown closes the listener even if the client never connected.
             pass
         finally:
             listener.close()
@@ -254,8 +249,6 @@ def test_total_timeout_bounds_dns_and_stops_late_network_work(tmp_path, monkeypa
 
     marker = tmp_path / "late-network"
     ready = tmp_path / "resolver-started"
-    # The real child records resolver entry before blocking. This proves the
-    # timeout exercises DNS rather than only cold interpreter startup.
     delay = (
         "import socket, time, os\ndef stalled_resolver(*args, **kwargs):\n open("
         + repr(str(ready))
@@ -305,8 +298,6 @@ def test_fetch_worker_exits_when_parent_is_terminated(tmp_path):
         listener.settimeout(3)
         connection, _ = listener.accept()
         connection.recv(4096)
-        # The request proves the private worker is alive, even though its
-        # foreground parent receives a direct signal instead of group delivery.
         parent.send_signal(signal.SIGTERM)
         assert parent.wait(timeout=3) == -signal.SIGTERM
         connection.settimeout(3)
@@ -365,8 +356,6 @@ def test_source_launcher_fetches_loopback_release_without_pythonpath_from_outsid
     thread = threading.Thread(target=serve)
     thread.start()
     launcher = Path(__file__).resolve().parents[2] / "scripts/vpnd-cli.py"
-    # Bootstrap the actual source launcher, replace only its remote endpoint,
-    # and execute its __main__ path. No successful handler is substituted.
     source = """import runpy, sys
 launcher, endpoint, root = sys.argv[1:]
 runpy.run_path(launcher, run_name='source_launcher_bootstrap')

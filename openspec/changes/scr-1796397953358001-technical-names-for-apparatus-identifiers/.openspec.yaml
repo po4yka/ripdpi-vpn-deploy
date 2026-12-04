@@ -1,0 +1,4 @@
+schema: ripdpi-deploy-change
+created: 2026-12-04
+goal: SCR-1796397953358001 Rename identifiers that carry forbidden labels and
+  tighten the label check

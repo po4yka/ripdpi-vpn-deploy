@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Plan the isolated inert root only after both wrapper and root verify attestation freshness.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
@@ -15,10 +14,6 @@ fi
 
 python3 "${REPO_ROOT}/scripts/check-cascade-attestation.py" --attestation "$ATTESTATION"
 
-# A fresh clone has no .terraform directory; validate/plan would fail with
-# "no package for ... cached". Initialize once instead of failing opaquely.
-# This stays AFTER the attestation gate: no tofu invocation may happen
-# before the check passes.
 if [[ ! -d "${ROOT}/.terraform" ]]; then
   echo "cascade exception root not initialized; running tofu init" >&2
   tofu "-chdir=${ROOT}" init -input=false -lockfile=readonly

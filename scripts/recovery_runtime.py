@@ -90,7 +90,6 @@ class Runtime:
                 if retain_output:
                     self.journal.write(f'command-{self.journal.state["sequence"]}.stderr', bytes(stderr) or b'no diagnostics\n')
                 raise RecoveryError('recovery-child-interrupted') from None
-            # A rendered plan includes sensitive provider fields even with encrypted state.
             if retain_output:
                 self.journal.write(f'command-{self.journal.state["sequence"]}.stdout', output or b'no output\n')
                 self.journal.write(f'command-{self.journal.state["sequence"]}.stderr', bytes(stderr) or b'no diagnostics\n')
@@ -101,8 +100,6 @@ class Runtime:
     def make(self, goal, *, extra=None, allowed=(0,)):
         fields = dict(extra or {})
         if goal in {'init', 'plan', 'apply', 'inventory'}:
-            # Isolated recovery does not load fleet.mk. Use the reviewed selectors
-            # even if the nested Make invocation has a different operator default.
             fields.update(TF_BACKEND_ROOT=os.environ.get('TF_BACKEND_ROOT', ''),
                           TFVARS_ROOT=os.environ.get('TFVARS_ROOT', ''))
         if goal != 'bootstrap-tailnet':
@@ -137,8 +134,6 @@ class Runtime:
         return value
 
     def state(self):
-        # An existing workspace without state is the only absent-state case; a
-        # missing workspace, authentication or decryption failure is never empty.
         try:
             environment = {**self.environment, **tofu_state.backend_environment()}
             raw = tofu_state.pull('upcloud', self.manifest['environment'], env=environment)
@@ -156,7 +151,6 @@ class Runtime:
         saved = self.tfroot / (self.manifest['environment'] + '.tfplan')
         payload = read(saved, private=False, limit=16_777_216)
         path = self.journal.write('approved.tfplan', payload)
-        # The journal copy is the only approval; a stray root plan would feed a later `make apply`.
         saved.unlink()
         _, raw = self.terraform('show', '-json', str(path), name='inspect-plan')
         parsed = json.loads(raw)
@@ -180,8 +174,6 @@ class Runtime:
         payload = read(path, limit=16_777_216)
         if hashlib.sha256(payload).hexdigest() != retained['plan_sha256'] or self.inputs() != retained['inputs']:
             raise RecoveryError('recovery-approved-plan-changed')
-        # As in policy-plan.sh, policy and apply consume one private per-operation
-        # snapshot. Replacing the retained approval file cannot change this apply.
         with tempfile.TemporaryDirectory(prefix='apply-', dir=self.journal.directory) as owned:
             frozen = module('deploy-controller').private_file(Path(owned) / 'plan.tfplan', payload)
             _, raw = self.terraform('show', '-json', str(frozen), name='recheck-plan')
@@ -327,8 +319,6 @@ class Runtime:
                 'contexts_sha256': file_digest(contexts)}
             previous = journal.state['observed'].get('deploy_attempt')
             if previous == inputs:
-                # A successful re-observation reconciles a lost deploy ACK. A
-                # failed gate is diagnostic, and never marked as completion.
                 status, _ = self.verify_target(allowed=(0, 2))
                 if status == 0:
                     return

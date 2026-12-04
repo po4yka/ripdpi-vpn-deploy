@@ -115,7 +115,6 @@
     - name: Verify prerelease production refusal
       block:
         - name: Attempt a production converge
-          # enable.yml directly: main.yml's rescue replaces the cause with a categorical message.
           ansible.builtin.include_role: {name: snell, tasks_from: enable}
           vars:
             env: prod

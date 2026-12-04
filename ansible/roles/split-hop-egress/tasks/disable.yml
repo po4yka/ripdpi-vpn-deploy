@@ -4,7 +4,6 @@
     name: runtime-release
     tasks_from: retire
   vars:
-    # Node A's enabled ingress role owns the same shop0 tunnel unit and config.
     _split_hop_tunnel_retired: >-
       {{ not ((vpn | default({})).enable_split_hop_ingress | default(false) | bool
       and not (vpn_subscription_only | default(false) | bool)) }}

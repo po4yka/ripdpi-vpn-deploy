@@ -474,9 +474,6 @@ def _run(
         (root / "scripts" / guard_name).read_text().startswith("#!/usr/bin/env bash")
     )
     if guard_is_stub and env_name.startswith("ci-staging-"):
-        # These tests own only the inner shell/guard protocol. Give that shell
-        # a real inherited lock descriptor, like the outer controller does.
-        # Separate lifecycle tests exercise registration and the outer process.
         fixture = (
             {
                 "provider": "vultr",
@@ -1420,8 +1417,6 @@ def test_vultr_staging_destroy_keeps_one_fd_and_preserves_inventory(
     def fd_number(call: list[str]) -> str:
         return call[call.index("--fd-number") + 1]
 
-    # Contents alone are insufficient: all guard boundaries and Terraform apply
-    # must retain the one inherited, unlinked binary plan descriptor.
     plan_fd = fd_number(parsed_calls[2])
     assert plan_fd.isdecimal()
     assert fd_number(parsed_calls[3]) == plan_fd
@@ -1842,7 +1837,6 @@ def test_staging_destroy_keeps_inventory_and_plan_when_provider_absence_is_unver
 
 
 def test_ci_workflows_delegate_destroy_to_the_controller_without_suppressing_failure() -> None:
-    # Destroy ordering and tfvars retention run in test_ci_real_deploy.py.
     for workflow in ("real-vps-deploy.yml", "transport-reachability-matrix.yml"):
         source = (REPO_ROOT / ".github/workflows" / workflow).read_text()
         assert "./.github/workflows/ci-disposable-deploy.yml" in source

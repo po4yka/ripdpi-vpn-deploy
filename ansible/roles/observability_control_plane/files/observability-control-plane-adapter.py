@@ -97,7 +97,6 @@ def main(argv: list[str] | None = None) -> int:
         try:
             renderer._atomic_write(args.output, _render_failure())
         except (renderer.RendererError, OSError):
-            # Preserve the original validation failure when fallback publication fails.
             pass
         print("observability-control-plane-adapter: validation failed", file=sys.stderr)
         return 2

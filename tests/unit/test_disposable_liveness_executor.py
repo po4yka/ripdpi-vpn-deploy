@@ -57,7 +57,6 @@ class Runner:
                     }
                 )
             )
-            # Like Colima 0.10, leave the config mode to the caller's umask.
             return b""
         if len(command) >= 4 and command[:3] == ("colima", "status", "--profile"):
             profile = command[3]
@@ -371,7 +370,6 @@ def test_nested_port_forwarder_cannot_authorize_missing_or_active_top_level(setu
     )
     config = home / ".colima" / profile / "colima.yaml"
     doc = yaml.safe_load(config.read_text())
-    # Colima's effective setting is top-level; a nested lookalike has no authority.
     doc["network"]["portForwarder"] = "none"
     for forwarder in (None, "ssh", "grpc"):
         if forwarder is None:

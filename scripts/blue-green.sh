@@ -26,8 +26,6 @@ case "$DRY_RUN" in
   *) echo 'DRY_RUN must be 0 or 1' >&2; exit 1 ;;
 esac
 
-# Parse flags before consuming positional env vars so callers can do either
-# BLUE_ENV=x GREEN_ENV=y scripts/blue-green.sh --dry-run  or use env vars.
 _remaining_args=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -58,16 +56,11 @@ for environment in "$BLUE_ENV" "$GREEN_ENV"; do
     exit 1
   fi
 done
-# prod alone owns the legacy default workspace; all admitted other names map
-# directly to themselves, so distinct admitted names have distinct state paths.
 if [[ "${BLUE_ENV}" == "${GREEN_ENV}" ]]; then
   echo "BLUE_ENV and GREEN_ENV must differ" >&2
   exit 1
 fi
 
-# ---------------------------------------------------------------------------
-# Dry-run mode: print planned sequence, no mutations, exit 0.
-# ---------------------------------------------------------------------------
 if (( DRY_RUN )); then
   cat <<EOF
 [dry-run] blue-green sequence for PROVIDER=${PROVIDER} BLUE_ENV=${BLUE_ENV} GREEN_ENV=${GREEN_ENV}
@@ -91,7 +84,6 @@ if [[ -z "${ANSIBLE_SSH_PRIVATE_KEY_FILE:-}" ]]; then
   exit 1
 fi
 
-# Admit explicit separate authorities before any provider or credential action.
 : "${GREEN_SOPS_FILE:?GREEN_SOPS_FILE required; target authority must be separate}"
 : "${DEVICE_MIGRATION_PLAN:?DEVICE_MIGRATION_PLAN required}"
 if [[ -n "${DEVICE_MIGRATION_APPROVAL:-}" && ! "$DEVICE_MIGRATION_APPROVAL" =~ ^[0-9a-f]{64}$ ]]; then
@@ -186,9 +178,6 @@ confirm() {
   [[ "$ans" == "yes" ]]
 }
 
-# ---------------------------------------------------------------------------
-# 1. Pre-flight: blue must be healthy and we must have its secrets decrypted.
-# ---------------------------------------------------------------------------
 step "1/8  Verify blue health (BLUE_ENV=${BLUE_ENV})"
 if [[ ! -f "$SOPS_FILE" ]]; then
   echo "missing $SOPS_FILE" >&2
@@ -211,8 +200,6 @@ cleanup_secrets() {
   rmdir "$SECRETS_DIR" 2>/dev/null || true
 }
 trap cleanup_secrets EXIT
-# An untrapped signal skips the EXIT trap; fleet rotation stops this script with SIGTERM.
-# The trap runs once the current foreground child exits, so a SIGKILL that follows sooner still skips it.
 trap 'exit 130' INT
 trap 'exit 143' TERM
 sops --decrypt "$SOPS_FILE" > "$SECRETS_FILE"
@@ -223,13 +210,9 @@ assert_migration_plan
 SECRETS_FILE="$SECRETS_FILE" ANSIBLE_LIMIT="$BLUE_ALIAS" \
   ENV="${BLUE_ENV}" PROVIDER="${PROVIDER}" \
   run_make verify
-# Blue plaintext has no later consumer: remove it before the long provision and deploy phases.
 shred -u -- "$SECRETS_FILE" 2>/dev/null || rm -f -- "$SECRETS_FILE"
 python3 "$REPO_ROOT/scripts/device_migration_inventory.py" check --plan "$DEVICE_MIGRATION_PLAN"
 
-# ---------------------------------------------------------------------------
-# 2. Bootstrap green tfvars from blue (if missing)
-# ---------------------------------------------------------------------------
 GREEN_TFVARS="$(python3 "${REPO_ROOT}/scripts/tofu_tfvars.py" "$PROVIDER" "$GREEN_ENV")"
 if [[ ! -f "$GREEN_TFVARS" ]]; then
   step "2/8  Generate green tfvars from blue"
@@ -240,16 +223,12 @@ if [[ ! -f "$GREEN_TFVARS" ]]; then
   read -r -p "Press Enter when ready, or Ctrl-C to abort: " _
 fi
 
-# Hetzner keeps one SSH key per fingerprint in a project and every root creates
-# its own key, so the green apply would fail on blue's key. Refuse before plan.
 green_management_key=
 blue_first_key=
 registered_blue_key=
 if [[ "$PROVIDER" == hetzner ]]; then
   green_management_key="$ANSIBLE_SSH_PRIVATE_KEY_FILE"
   BLUE_TFVARS="$(python3 "${REPO_ROOT}/scripts/tofu_tfvars.py" "$PROVIDER" "$BLUE_ENV")"
-  # Blue is already initialized. Its provider root can evaluate either explicit
-  # tfvars file before Green has a workspace. Ignore the OpenSSH comment.
   key_digest() {
     local expression
     printf -v expression 'nonsensitive(sha256(join(" ", slice(regexall("[^[:space:]]+", %s), 0, 2))))' "$2"
@@ -266,9 +245,6 @@ if [[ "$PROVIDER" == hetzner ]]; then
   fi
 fi
 
-# ---------------------------------------------------------------------------
-# 3. Provision green
-# ---------------------------------------------------------------------------
 step "3/8  Provision green (ENV=${GREEN_ENV})"
 : "${GREEN_TAILNET_HANDOFF:?set the private GREEN_TAILNET_HANDOFF output path before provisioning}"
 : "${DEPLOY_SSH_CONTEXTS_FILE:?set the private DEPLOY_SSH_CONTEXTS_FILE path before provisioning}"
@@ -289,9 +265,6 @@ if ! confirm "Review the green plan above. Apply it?"; then
 fi
 green_provision apply
 
-# ---------------------------------------------------------------------------
-# 4. Render multi-host inventory and deploy green
-# ---------------------------------------------------------------------------
 step "4/8  Establish authenticated green ownership, then render and deploy"
 
 GREEN_ALIAS="$(PROVIDER="$PROVIDER" ENV="$GREEN_ENV" "$REPO_ROOT/scripts/terraform-env.sh" output -raw server_hostname)"
@@ -354,7 +327,6 @@ fi
   exit 1
 }
 run_migration prepare --approve "$DEVICE_MIGRATION_APPROVAL"
-# Preparation committed target credentials. Decrypt that exact authority only now.
 sops --decrypt "$GREEN_SOPS_FILE" > "$GREEN_SECRETS_FILE"
 SECRETS_FILE="$GREEN_SECRETS_FILE" SOPS_FILE="$GREEN_SOPS_FILE" ANSIBLE_LIMIT="$GREEN_ALIAS" \
   ENV="$GREEN_ENV" PROVIDER="$PROVIDER" run_make dry-run
@@ -365,21 +337,14 @@ fi
 SECRETS_FILE="$GREEN_SECRETS_FILE" SOPS_FILE="$GREEN_SOPS_FILE" ANSIBLE_LIMIT="$GREEN_ALIAS" \
   ENV="$GREEN_ENV" PROVIDER="$PROVIDER" run_make deploy
 
-# ---------------------------------------------------------------------------
-# 5. Verify + smoke test green
-# ---------------------------------------------------------------------------
 step "5/8  Verify + smoke-test green"
 for goal in verify smoke-test; do
   SECRETS_FILE="$GREEN_SECRETS_FILE" SOPS_FILE="$GREEN_SOPS_FILE" ANSIBLE_LIMIT="$GREEN_ALIAS" \
     ENV="$GREEN_ENV" PROVIDER="$PROVIDER" run_make "$goal"
 done
 run_migration publish
-# No later step reads green's plaintext secrets. Do not hold them through the manual pivot.
 shred -u -- "$GREEN_SECRETS_FILE" 2>/dev/null || rm -f -- "$GREEN_SECRETS_FILE"
 
-# ---------------------------------------------------------------------------
-# 6. Operator pivot — flip clients / DNS / floating IP
-# ---------------------------------------------------------------------------
 step "6/8  Operator pivot"
 GREEN_IP="$(PROVIDER="$PROVIDER" ENV="$GREEN_ENV" "${REPO_ROOT}/scripts/terraform-env.sh" output -raw service_ipv4)"
 cat <<EOF
@@ -404,9 +369,6 @@ if ! confirm "Has traffic been swung to green and verified from a real client?";
   exit 1
 fi
 
-# ---------------------------------------------------------------------------
-# 7. Drain — keep blue alive
-# ---------------------------------------------------------------------------
 run_migration ready
 step "7/8  Drain blue (all migration participants accepted)"
 echo "Convention: keep blue alive for 24-72 hours so cached client sessions"
@@ -415,9 +377,6 @@ echo
 echo "When ready to destroy blue, run:"
 echo "    PROVIDER=${PROVIDER} ENV=${BLUE_ENV} make destroy"
 
-# ---------------------------------------------------------------------------
-# 8. Retain the identity consumed by migrated devices
-# ---------------------------------------------------------------------------
 step "8/8  Retain ENV=${GREEN_ENV} as the migrated authority"
 echo "Keep operating under PROVIDER=${PROVIDER} ENV=${GREEN_ENV}."
 echo "Device hosts and delivery sources now depend on that identity."

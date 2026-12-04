@@ -125,7 +125,6 @@ tags = ["vpn", "secret"]
 id = "age-secret-key"
 description = "age secret key"
 regex = '''AGE-SECRET-KEY-(?:PQ-)?[A-Z0-9]{58}'''
-# The default rule's keyword "age-secret-key-1" would skip a hybrid key before the regex runs.
 keywords = ["age-secret-key-"]
 tags = ["age", "secret"]
 
@@ -149,7 +148,6 @@ commits = [
 ]
 paths = [
     '''^secrets/prod\.secrets\.example\.yaml$''',
-    # Listed one by one like the Molecule inputs below: ".example." in a name exempts nothing.
     '''^contract/ripdpi-bundle\.example\.json$''',
     '''tests/bats/age_recovery_roundtrip\.bats''',
     '''tests/unit/test_age_recovery_roundtrip\.py''',
@@ -160,8 +158,6 @@ paths = [
     '''tests/fixtures/age-test\.key''',
     '''tests/fixtures/secrets-sample\.yml''',
     '''tests/fixtures/age-recovery-shares/.*''',
-    # Synthetic Molecule inputs and rendered goldens, listed one by one: a new
-    # file in those trees is scanned like any other.
     '''^ansible/molecule/full\-stack\-published/test\-secrets\.yaml$''',
     '''^ansible/molecule/full\-stack/test\-secrets\.yaml$''',
     '''^ansible/roles/amneziawg/molecule/default/converge\.yml$''',

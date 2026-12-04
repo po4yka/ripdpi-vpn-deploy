@@ -23,8 +23,6 @@
     that: _public_site_archive_stats.results | selectattr('stat.exists') | rejectattr('stat.isreg') | list | length == 0
     fail_msg: A site bundle's backlog.tar.gz must be a regular file.
 
-# The vhost roles read this map to name the served generation of their bundle.
-# One archive digest has one delivery directory, whichever bundle directory named it.
 - name: Resolve the published bundles by archive digest
   ansible.builtin.set_fact:
     public_site_published: >-
@@ -32,7 +30,6 @@
               | zip(_public_site_archive_stats.results | selectattr('stat.exists') | map(attribute='stat.checksum')))
          if public_site_role_enabled else {} }}
 
-# The fact always describes this run: a bundle that dropped its page loses its entry.
 - name: Start with no live page
   ansible.builtin.set_fact:
     public_site_live: {}
@@ -48,7 +45,6 @@
     label: "{{ item.value[:12] }}"
   when: (item.key ~ '/live.json') is file
 
-# The page name reaches nginx location names and node paths.
 - name: Refuse a live page that is not a plain file name
   ansible.builtin.assert:
     that:
@@ -64,11 +60,6 @@
   ansible.builtin.include_tasks: enable.yml
   when: public_site_published | length > 0
 
-# A vhost that is still active, or one that a failed activation restores, names
-# the state of the previous bundle. This role runs before the vhost roles, so it
-# never removes anything itself: the caller runs tasks_from retire.yml or
-# absent.yml after its vhost activation has succeeded, and inside a protected
-# ingress transaction after the commit.
 - name: Record the removal that the caller runs after vhost activation
   ansible.builtin.set_fact:
     _public_site_remove_after_commit: "{{ 'retire' if public_site_published | length > 0 else 'absent' }}"

@@ -64,11 +64,9 @@ def tls_server(tmp_path, monkeypatch):
 
 
 def route_io(port, *, hostname=HOSTNAME):
-    # Only transport admission is isolated: read_route launches the real helper.
     instance = object.__new__(migration_io.LocalIO)
     instance.plan = {'publication': {'origin': f'https://{hostname}:{port}',
                                      'source_alias': 'delivery', 'target_alias': 'delivery'}}
-    # Routes reach the client service address; the host address is unreachable here.
     instance.hosts = {'delivery': {'address': '192.0.2.200', 'service': '127.0.0.1'}}
     return instance
 
@@ -101,7 +99,7 @@ def responder(mode, requests, stop):
                 else:
                     self.wfile.write(body)
             except OSError:
-                pass  # Expected when the owned probe session reaches its deadline.
+                pass
 
         def log_message(self, _format, *_args):
             return

@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Probes each enabled transport. After FAIL_THRESHOLD consecutive failures,
-# restarts failed transport units and pushes an alert via ntfy.sh / Pushover.
-# Recovery and notification rate limits are kept in $STATE_FILE.
 set -euo pipefail
 
 # Loaded by systemd EnvironmentFile=
@@ -21,7 +18,6 @@ set -euo pipefail
 : "${XRAY_REALITY_PROBE_URL:=}"
 : "${XRAY_REALITY_PROBE_EXPECTED_STATUS:=204}"
 : "${XRAY_REALITY_PROBE_TIMEOUT:=15}"
-# Payload-origin path (serve-payload-probe.py); empty keeps only the zero-body canary, a weaker signal.
 : "${XRAY_REALITY_PROBE_BULK_URL:=}"
 : "${XRAY_REALITY_PROBE_BULK_BYTES:=131072}"
 : "${WATCHDOG_BULK_BODY_BIN:=/usr/local/libexec/vpn-watchdog-bulk-body.py}"
@@ -29,23 +25,11 @@ set -euo pipefail
 : "${XRAY_REALITY_SNI:=}"
 : "${WATCHDOG_STATE_BIN:=/usr/local/libexec/vpn-watchdog-state.py}"
 : "${WATCHDOG_NOTIFY_BIN:=/usr/local/libexec/vpn-watchdog-notify.py}"
-# Alerts name the node by its operator alias; the hostname never leaves the node.
 : "${WATCHDOG_NODE_ALIAS:=}"
 
 mkdir -p "$(dirname "$STATE_FILE")"
 
-# State format (key=value, one per line):
-#   consecutive_fails=<n>
-#   last_alert_epoch=<unix>
-#   alerts_this_hour=<n>
-#   alerts_hour_started=<unix>
-#   kicks_this_hour=<n>
-#   kicks_hour_started=<unix>
-# ${STATE_FILE}.outage holds one number: recovery attempts since the last run
-# in which no unit failed its diagnostics. It is a separate file because the health adapter admits only the
-# six keys above.
 declare -A STATE
-# Validate the complete prior budget before any recovery or notification action.
 budget="$("$WATCHDOG_STATE_BIN" read "$STATE_FILE")"
 while IFS='=' read -r k v; do
   [[ -n "$k" ]] && STATE["$k"]="$v"
@@ -83,8 +67,6 @@ probe_unit() {
   fi
 }
 
-# A failed configuration check withholds recovery for its unit: a restart
-# would stop a running service that still holds its last valid configuration.
 probe_config() {
   local unit="$1"; shift
   local failures_before=$probe_failure_count
@@ -134,8 +116,6 @@ if ! flock -n 9; then
   echo "watchdog: private probe lock unavailable" >&2
   exit 1
 fi
-# Re-read after admission: a completed concurrent invocation may have published
-# a newer budget between the ancestry check and acquiring the kernel lock.
 budget="$("$WATCHDOG_STATE_BIN" read "$STATE_FILE")"
 while IFS='=' read -r k v; do
   [[ -n "$k" ]] && STATE["$k"]="$v"
@@ -144,7 +124,6 @@ trap cleanup_reality_client EXIT
 trap 'exit 143' TERM
 trap 'exit 130' INT
 
-# An unreadable or malformed counter withholds recovery instead of resetting it.
 outage_file="${STATE_FILE}.outage"
 kicks_this_outage=0
 if [[ -e "$outage_file" || -L "$outage_file" ]]; then
@@ -154,7 +133,6 @@ fi
 
 persist_outage() {
   rm -f "${outage_file}.new"
-  # mv would follow a link to a directory and write inside it.
   if [[ -L "$outage_file" ]]; then rm -f "$outage_file"; fi
   ( umask 077; printf '%s\n' "$kicks_this_outage" > "${outage_file}.new" )
   mv -f "${outage_file}.new" "$outage_file"
@@ -189,15 +167,11 @@ reality_canary_round_trip() {
     "$XRAY_REALITY_PROBE_URL")" || { canary_request_failed=1; return 1; }
   kill -0 "$xray_probe_pid" 2>/dev/null || return 1
   socks_listener_owned "$socks_port" || return 1
-  # Only a request that the owned client sent and that failed speaks about the
-  # server; a lost client or a foreign listener does not.
   [[ "$status" == "$XRAY_REALITY_PROBE_EXPECTED_STATUS" ]] || { canary_request_failed=1; return 1; }
   [[ -n "$XRAY_REALITY_PROBE_BULK_URL" ]] || return 0
   reality_bulk_round_trip "$socks_port"
 }
 
-# A post-handshake cut passes the zero-body canary and drops the flow after the first TLS record:
-# move an exact body several records long in both directions through the same owned client.
 reality_bulk_round_trip() {
   local socks_port="$1"
   local body moved curl_rc=0 expected="200 ${XRAY_REALITY_PROBE_BULK_BYTES} ${XRAY_REALITY_PROBE_BULK_BYTES}"
@@ -207,7 +181,6 @@ reality_bulk_round_trip() {
     probe_results+=("INFO  bulk canary body unavailable; reality_probe_bulk_bytes must be 65536..262144")
     return 1
   fi
-  # curl prints the write-out on failure too, so a stall still reports the bytes that moved.
   moved="$(curl -sS -o /dev/null -w '%{http_code} %{size_download} %{size_upload}' \
     --max-time "$XRAY_REALITY_PROBE_TIMEOUT" \
     --noproxy '' --proxy "socks5h://127.0.0.1:${socks_port}" \
@@ -217,7 +190,6 @@ reality_bulk_round_trip() {
   kill -0 "$xray_probe_pid" 2>/dev/null || return 1
   socks_listener_owned "$socks_port" || return 1
   if (( curl_rc != 0 )) || [[ "$moved" != "$expected" ]]; then
-    # probe() discards this function's output; the result list reaches the journal and the alert body.
     probe_results+=("INFO  bulk canary rc=${curl_rc} moved status/down/up ${moved:-none}, expected ${expected}")
     canary_request_failed=1
     return 1
@@ -241,7 +213,6 @@ probe_reality_listeners() {
     return
   fi
 
-  # Never adopt a foreign SOCKS listener, even while our client is alive.
   for spec in "${probe_specs[@]}"; do
     socks_port="${spec#*:}"
     if socks_listener_ready "$socks_port"; then
@@ -301,7 +272,6 @@ probe_hysteria_round_trip() {
     socks_listener_ready "$port" && break
     sleep 0.2
   done
-  # An authentication/trust/target failure is red, but never restart authority.
   if kill -0 "$xray_probe_pid" 2>/dev/null && socks_listener_ready "$port"; then
     probe "hysteria authenticated round-trip" reality_canary_round_trip "$port"
   else
@@ -320,8 +290,6 @@ if [[ "${ENABLE_XRAY:-true}" == "true" ]]; then
   done
   probe_config "xray.service" "xray config valid" \
     "$XRAY_VALIDATE_BIN" --config /etc/xray/config.json
-  # Diagnostic on its own: a failed loopback API query selects Xray for
-  # recovery only when an authenticated canary request fails in the same run.
   failures_before_stats=$probe_failure_count
   probe "xray StatsService query" \
     "$XRAY_BIN" api statsquery "--server=${XRAY_API_SERVER}"
@@ -337,7 +305,6 @@ if [[ "${ENABLE_NGINX_XHTTP:-true}" == "true" ]]; then
         timeout 2 bash -c "</dev/tcp/127.0.0.1/${port}"
     fi
   done
-  # The backend belongs to Xray. A backend outage never restarts nginx.
   probe_unit "xray.service" "XHTTP backend active" systemctl is-active --quiet xray
   probe_unit "xray.service" "XHTTP backend TCP/${XHTTP_BACKEND_PORT:?XHTTP_BACKEND_PORT is required} listening" \
     timeout 2 bash -c "</dev/tcp/127.0.0.1/${XHTTP_BACKEND_PORT}"
@@ -366,17 +333,9 @@ if [[ "${ENABLE_AMNEZIAWG:-false}" == "true" ]]; then
   done
 fi
 
-# Always check load + disk, soft signals
 probe "disk root <90%" \
   bash -c '[[ $(df --output=pcent / | tail -1 | tr -d " %") -lt 90 ]]'
 
-# ---------------------------------------------------------------------------
-# Failure-class detectors. Each detector that fires adds a tag to the
-# alert. Operators index runbooks off the tag instead of triaging a
-# generic up/down failure. See docs/how-to/incident.md for the mapping
-# (policy_reject_spike → "blackhole/VLESS-reject spike"; tcp_listen_wedge
-# → "wedged listener"; nginx_403_spike → "probe/scrape wave").
-# ---------------------------------------------------------------------------
 declare -A classes=()
 
 xray_access="/var/lib/vpn-xray-logs/access.log"
@@ -388,10 +347,6 @@ if [[ "${ENABLE_XRAY:-true}" == "true" && -r "$xray_access" ]]; then
   fi
 fi
 
-# The decoy vhosts write their own access logs (vpn_public / vpn_self_steal
-# keep the status in the combined column), so nginx's stock access.log never
-# sees a decoy request. Count the recent tail of each vhost log; an absent or
-# unreadable file counts as zero.
 nginx_access_logs=(
   /var/log/nginx/vpn-xhttp.access.log
   /var/log/nginx/vpn-xhttp-fallback.access.log
@@ -410,10 +365,6 @@ if [[ "${ENABLE_NGINX_XHTTP:-true}" == "true" ]]; then
   fi
 fi
 
-# REALITY target drift: the borrowed site must still answer the exact handshake
-# a REALITY client sends (TLS 1.3, X25519 key share, ALPN h2, trusted chain for
-# the first server name). A loopback target is the owned self-steal site and
-# is covered by the nginx probes above.
 reality_target_handshake() {
   python3 - "$XRAY_REALITY_TARGET" "$XRAY_REALITY_SNI" <<'PY'
 import socket, ssl, sys
@@ -454,14 +405,11 @@ if (( probe_failure_count > 0 )); then
 else
   STATE[consecutive_fails]=0
 fi
-# A run that selects no unit ends the outage, even while a diagnostic such as
-# the canary or the disk check stays red.
 if [[ -z "${!failed_units[*]}" ]] && (( kicks_this_outage != 0 )); then
   kicks_this_outage=0
   persist_outage
 fi
 
-# Reset hourly alert counter if hour rolled over
 if (( now - STATE[alerts_hour_started] >= 3600 )); then
   STATE[alerts_hour_started]=$now
   STATE[alerts_this_hour]=0
@@ -482,7 +430,6 @@ if (( STATE[consecutive_fails] >= FAIL_THRESHOLD )); then
     if (( STATE[kicks_this_hour] >= KICKS_PER_HOUR_MAX )); then
       break
     fi
-    # Recovery that did not end the outage is not repeated: later runs alert only.
     if (( kicks_this_outage >= KICKS_PER_OUTAGE_MAX )); then
       kick_results+=("RESTART WITHHELD  $unit (recovery attempts exhausted)")
       continue
@@ -494,7 +441,6 @@ if (( STATE[consecutive_fails] >= FAIL_THRESHOLD )); then
     else
       recovery=(systemctl restart "$unit")
     fi
-    # Reserve the durable attempt before an external action or notification.
     STATE[kicks_this_hour]=$(( STATE[kicks_this_hour] + 1 ))
     kicks_this_outage=$(( kicks_this_outage + 1 ))
     persist_outage
@@ -512,12 +458,6 @@ if (( STATE[consecutive_fails] >= FAIL_THRESHOLD )) \
    && (( STATE[alerts_this_hour] < ALERTS_PER_HOUR_MAX )); then
   should_alert=1
 fi
-# An active failure-class event is always alert-worthy even without N
-# consecutive probe failures (a policy_reject_spike can be live without
-# breaking the listener). The non-emptiness check uses ${!classes[*]}
-# (returns the keys) rather than the array-length form, because the
-# array-length form embeds a Jinja2 comment delimiter inside this
-# bash-via-Jinja2 template.
 if [[ -n "${!classes[*]}" ]] \
    && (( STATE[alerts_this_hour] < ALERTS_PER_HOUR_MAX )); then
   should_alert=1
@@ -526,7 +466,6 @@ fi
 result_text="$(printf '%s\n' "${probe_results[@]}")"
 class_summary="${!classes[*]}"
 
-# Build class block for the alert body + ntfy tag list.
 class_lines=""
 class_tags=""
 for cls in "${!classes[@]}"; do
@@ -554,10 +493,8 @@ ${class_lines}${result_text}"
 
 fi
 
-# Persist the final diagnostic counters even when no action was requested.
 persist_state
 
-# Always log to journal so `journalctl -u vpn-watchdog.service` shows status
 echo "watchdog: consecutive_fails=${STATE[consecutive_fails]} alerts_this_hour=${STATE[alerts_this_hour]} kicks_this_hour=${STATE[kicks_this_hour]} kicks_this_outage=${kicks_this_outage} classes=${class_summary:-none}"
 printf '%s\n' "${probe_results[@]}"
 if [[ -n "${kick_results[*]}" ]]; then
@@ -567,6 +504,4 @@ if [[ -n "${!classes[*]}" ]]; then
   printf '%s' "$class_lines"
 fi
 
-# Preserve the failed result for systemd and external health checks. The timer
-# remains scheduled independently of the oneshot service's exit status.
 (( probe_failure_count == 0 ))

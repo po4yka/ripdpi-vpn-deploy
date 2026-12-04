@@ -7,13 +7,7 @@ probe_matrix_runtime_users:
   mtg_uid: 972
 
 vpn:
-  # A profile file (group_vars/vpn-*.yml) that sets `vpn` replaces this whole
-  # map; keys are not merged. This map applies only to hosts without a profile.
-  # A key that a profile omits takes the consumer's `| default(...)` value.
-  # Toggle transport and service surfaces. Keep host-hardening posture in
-  # `security_controls` below so deploy profiles can change security policy
-  # without overloading the VPN transport namespace.
-  enable_transport_egress: true  # required recipient destination boundary
+  enable_transport_egress: true
   enable_destination_filter: false # deny pinned unsafe names and ranges for P0, P1 and Hysteria2
   enable_xray_reality: true
   enable_reality_self_steal: false # P0 loopback TLS target for owned REALITY camouflage
@@ -25,29 +19,15 @@ vpn:
   enable_monitoring: true
   enable_watchdog: true           # local probes; alerts need an operator-set destination
   enable_backup: true
-  enable_subscription_host: false # opt-in; not in v1 default deploy
+  enable_subscription_host: false
   enable_tailnet_management: false # opt-in ordinary OpenSSH over a restricted Tailnet
 
-  # Build xray-core from source on the VPS instead of downloading a
-  # release asset. Closes the threat "GitHub release tag silently
-  # re-cut with different bytes" — the binary comes from a pinned tag
-  # of the upstream source tree, built with a pinned Go toolchain.
-  # Trade-offs:
-  #   * slower first deploy (adds ~2-5 min of `go build`)
-  #   * requires Go on the VPS (apt-installable on Debian 13)
-  #   * xray.source_linux_{amd64,arm64}_sha256 pin the native source-built
-  #     outputs; xray.linux_*_sha256 continue to pin prebuilt archives
   build_xray_from_source: false
   enable_policy_ratelimit: false   # opt-in; daemon tails xray access.log,
                                   # adds offending IPs to an nftables
                                   # set `policy_offenders` with TTL.
                                   # See roles/policy-ratelimit/.
-  enable_cdn_front: false         # opt-in; tactical CF-fronted XHTTP
-                                  # vhost with real-IP restoration +
-                                  # optional origin-firewall lockdown.
-                                  # Read docs/decisions/0001-cdn-not-filtered-path-baseline.md before
-                                  # turning this on — CDN is NOT the
-                                  # filtered-path baseline in this project.
+  enable_cdn_front: false
   enable_honeypot: false          # opt-in; active-probing canary listener
                                   # on honeypot.port (default 4443). Logs
                                   # every TCP connect + SNI, exports
@@ -63,21 +43,8 @@ vpn:
                                   # active-probing-defense forward path.
                                   # See roles/dns-morph-bridge/CLAUDE.md
                                   # and docs/reference/provider-notes.md.
-  enable_hysteria_realm: false    # opt-in; sing-box realm-service
-                                  # rendezvous for UDP hole-punching
-                                  # (P5 fallback tier). Sing-box ≥
-                                  # alpha.22 required on every peer
-                                  # — see roles/hysteria-realm/CLAUDE.md
-                                  # for the alpha-tier risk profile.
-  enable_split_hop_egress: false  # opt-in; runs on Node B in the
-                                  # two-VPS split-hop topology. Node B
-                                  # initiates a persistent WireGuard
-                                  # tunnel to Node A and NAT-forwards
-                                  # decapsulated client traffic to
-                                  # upstream. Mitigates the FOCI 2026
-                                  # per-IP dual-role flow classifier.
-                                  # See docs/decisions/0003-split-hop-relay-topology.md
-                                  # and docs/how-to/split-hop-pilot.md.
+  enable_hysteria_realm: false
+  enable_split_hop_egress: false
   enable_split_hop_ingress: false # opt-in RESEARCH Node A responder;
                                   # requires allow_research_roles.
   split_hop_family_egress: false  # Node A only; with enable_split_hop_ingress,
@@ -109,9 +76,6 @@ vpn:
   #     - { ip:     ["geoip:cloudflare"] }
   warp_outbound_routes: []
 
-  # To disable the P0 listener entirely, set enable_xray_reality: false
-  # and rely on enable_nginx_xhttp for transport.
-
   # AmneziaWG cohort profile selector. Slug must match a file under
   # `ansible/roles/amneziawg/vars/cohorts/<slug>.yml` (e.g.
   # `narrow-junk-sequential`). When set, the role loads that file
@@ -124,20 +88,16 @@ vpn:
   # obfuscation parameters.
   awg_cohort: ""
 
-# Host-hardening posture flags. `vpn.*` controls which transport/service
-# surfaces exist, while `security_controls.*` controls host hardening policy.
 security_controls:
   ssh_strict: true
   ssh_allow_tcp_forwarding: false
   ssh_prune_moduli: true
-  ssh_required_rsa_size: 0  # 0 omits RequiredRSASize for older OpenSSH compatibility
+  ssh_required_rsa_size: 0
   ssh_max_sessions: 2
   ssh_max_startups: "10:30:20"
   unattended_upgrades: true
   fail2ban: false
 
-# Security updates are continuous; full distribution upgrades and any required
-# reboot run only through the serial os-maintenance playbook.
 package_updates:
   enabled: true
   security_only: true
@@ -202,10 +162,6 @@ listener_collision_allowlist: []
 # site.yml refuses a deploy when they differ. Example: {hysteria: ipv4}.
 public_listener_families: {}
 
-# P0's two accepted REALITY client shapes are declared once here. This lives
-# outside `vpn` because cohort profiles deliberately replace their complete
-# `vpn` mapping. Xray consumes the flow member and watchdog consumes both
-# members when it builds the authenticated client probe.
 p0_reality_shapes:
   vision:
     client_flow: "xtls-rprx-vision"
@@ -216,9 +172,6 @@ p0_reality_shapes:
     client_mux: true
     finalmask: false
 
-# P0 flow default is deliberately outside the replaceable `vpn` mapping.
-# A profile may override it with vpn.xray_flow_mode; a cohort may override it
-# with flow_mode. Both inherit this canonical default when omitted.
 p0_reality_flow_mode: vision
 
 # Optional complete RIPDPI payload verification policy. Select two owned HTTPS
@@ -226,11 +179,6 @@ p0_reality_flow_mode: vision
 # See docs/RIPDPI-BUNDLE.md. Keep outside the replaceable vpn toggle map.
 client_payload_failover: null
 
-# Ports
-# These are the runtime defaults used by pre-task listener rendering and all
-# transport consumers. Terraform's resolved public_listener_contract is
-# intentionally independent: it is the provider-edge policy and site.yml
-# compares it with the rendered runtime manifest before a role can converge.
 xray_port: 443
 # Alternate REALITY is opt-in after path-specific measurement. A different port
 # on the same address does not survive an address-wide block. Prefer a separate
@@ -259,8 +207,6 @@ hysteria_port: 443
 hysteria_port_range: ""
 hysteria_hop_interval: "30s"
 
-# Runtime listener defaults for optional roles. Role-owned nested settings may
-# override these, but pre-task rendering must not rely on role defaults.
 cdn_front_port: 8443
 naive_bind_port: 443
 # Staging and fixture fallback only: each instance states its own generated
@@ -272,7 +218,6 @@ dns_morph_bridge_listen_port: 53
 hysteria_realm_listen_port: 8444
 split_hop_ingress_listen_port: 51821
 
-# Paths
 xray_install_root: /opt/xray
 xray_config_dir: /etc/xray
 xray_log_dir: /var/lib/vpn-xray-logs
@@ -283,10 +228,8 @@ hysteria_log_dir: /var/log/hysteria
 
 amneziawg_config_dir: /etc/amnezia/amneziawg
 
-# Backup
 restic_repo_dir: /var/backups/vpn-restic   # local-first; remote sync is opt-in
 
-# Reviewed operator-owned policy; no feed is loaded or applied by default.
 network_exposure_gate:
   mode: disabled
   artifact: ""
@@ -297,17 +240,11 @@ network_exposure_gate:
   promotion_digest: ""
   authorized_hosts: []
 
-# Versioned observability configuration accepts systemd credentials only.
-# Admit the reviewed rebuild workspaces. Runtime role enablement, exact-host
-# capacity, private-path and backup admission remain separate.
 observability_contract:
   enabled_environments: [staging, p0-upcloud, p1-scaleway, p2-vultr, observer-upcloud]
   schema_version: 1
   credential_mode: systemd
 
-# Validated alert policy shared verbatim by agents and the control plane. A
-# missing unit is not inferred as failed; expected-target evidence owns
-# absence, while node_systemd_unit_state supplies only observed failures.
 observability_alert_policy:
   warning_severity: warning
   critical_severity: critical

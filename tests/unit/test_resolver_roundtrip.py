@@ -15,7 +15,6 @@ from test_runtime_audit_regressions import relocate, tasks
 
 @pytest.fixture
 def resolver_host():
-    # Short paths keep the bounded production receipt meaningful on macOS.
     with tempfile.TemporaryDirectory(prefix="resolver-cycle-", dir="/tmp") as temporary:
         root = Path(temporary).resolve()
         etc, run = root / "etc", root / "run"
@@ -26,7 +25,6 @@ def resolver_host():
         upstream = run / "resolv.conf"
         upstream.write_text("nameserver 192.0.2.53\n")
         (etc / "resolv.conf").symlink_to(stub)
-        # The encrypted-resolver proof is a stub that records calls and fails on demand.
         proofs, proof_failure = root / "proofs", root / "fail-proof"
         resolvectl = root / "resolvectl"
         resolvectl.write_text("#!/bin/sh\nprintf '%s\\n' \"$*\" >> " + str(proofs) + "\n"
@@ -190,7 +188,6 @@ def test_failed_encrypted_resolver_proof_withdraws_the_drop_in_and_refuses(resol
     ("services", "selected"),
     [
         ({"systemd-resolved.service": {"status": "enabled"}}, True),
-        # service_facts lists a unit that other units only reference.
         ({"systemd-resolved.service": {"status": "not-found"}}, False),
         ({}, False),
     ],

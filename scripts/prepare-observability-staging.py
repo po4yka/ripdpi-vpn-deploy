@@ -1161,7 +1161,6 @@ def prepare(root_path: Path, config_path: Path, telegram_path: Path) -> None:
                 finally:
                     os.close(bound)
             except OSError:
-                # Cleanup is best effort so the original preparation error wins.
                 pass
         raise
     finally:

@@ -26,7 +26,6 @@ def run(hosts: str, cohorts: str, *, make: bool = False) -> subprocess.Completed
     pytest.param('upcloud:prod', 'p0', 0, 'UDP on none', id='no-udp-entry'),
     pytest.param('vultr:prod', 'device-full', 1, 'UDP entries on vultr have no TCP-capable entry', id='one-family'),
     pytest.param('vultr:prod,vultr:spare', 'p0,p2-udp', 1, 'UDP entries on vultr', id='same-family-two-hosts'),
-    # P1 XHTTP on the UDP host does not count: the TCP entry must sit on a family without UDP.
     pytest.param('hetzner:prod,upcloud:prod', 'p1p2,p1p2', 1, 'UDP entries on hetzner, upcloud', id='udp-everywhere'),
     pytest.param('vultr:prod', '', 2, 'one COHORTS profile name per host', id='missing-cohorts'),
     pytest.param('vultr:prod', 'no-such-profile', 2, 'missing-profile-cohort', id='unknown-profile'),

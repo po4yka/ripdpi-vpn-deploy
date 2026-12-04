@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Export the selected instance's device profile. Recovery keys stay encrypted.
 set -euo pipefail
 [[ $# == 1 ]] || { echo 'usage: emit-awg.sh <name>' >&2; exit 2; }
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"

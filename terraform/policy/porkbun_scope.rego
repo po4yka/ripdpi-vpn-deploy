@@ -1,12 +1,5 @@
 package terraform.policy.porkbun_scope
 
-# record_stays_in_a_managed_domain, record_ttl_meets_the_minimum
-#
-# The Porkbun root (terraform/ops/porkbun) owns records only for the domains in
-# var.managed_domains. A change that creates, updates or deletes a record of
-# any other domain, or sets a TTL below Porkbun's 600-second minimum, is refused
-# before apply even if the root's variable validation was bypassed.
-
 managed_domains := {domain | domain := input.variables.managed_domains.value[_]}
 
 changed_record[rc] {

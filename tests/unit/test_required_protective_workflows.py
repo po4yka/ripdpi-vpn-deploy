@@ -67,7 +67,6 @@ def test_protective_workflow_is_selected_by_dependencies_and_required(workflow):
     assert "continue-on-error" not in caller
     assert "secrets" not in caller
     assert workflow in ci["jobs"]["required"]["needs"]
-    # PyYAML treats the unquoted GitHub Actions `on` key as YAML 1.1 true.
     triggers = _workflow(workflow)[True]
     assert "workflow_call" in triggers
     assert "workflow_dispatch" in triggers
@@ -79,8 +78,6 @@ def test_protective_workflow_is_selected_by_dependencies_and_required(workflow):
 @pytest.mark.parametrize("outcome", ("failure", "cancelled", "skipped"))
 def test_unsuccessful_protective_workflow_rejects_merge(workflow, outcome):
     gate = _workflow("ci")["jobs"]["required"]
-    # Model the needs context emitted by Actions: only declared dependencies
-    # reach the aggregate. An omitted protective result used to disappear here.
     outcomes = {name: "success" for name in gate["needs"]}
     outcomes[workflow] = outcome
     results = [outcomes[name] for name in gate["needs"]]
@@ -121,7 +118,7 @@ def test_successful_ci_emits_the_existing_branch_required_context():
     assert set(gate["needs"]) == set(ci["jobs"]) - {"required"}
     assert _run_gate(gate, ["success"] * len(gate["needs"])).returncode == 0
     assert set(ci[True]) == {"push", "pull_request", "workflow_dispatch"}
-    assert set(ci[True]["pull_request"]) == {"types"}  # No path filters can suppress the gate.
+    assert set(ci[True]["pull_request"]) == {"types"}
 
 
 def test_security_events_write_is_scoped_to_the_image_scan_call():
@@ -151,7 +148,6 @@ def _self_hosted_offenders(directory):
             for found in re.findall(r"""["']?runner["']?\s*:\s*(\[[^\]]*\]|[^\s,}\]]+)""", text)
             for value in re.split(r"""[\s,\[\]"']+""", found) if value
         }
-        # A matrix runner must come from literals in the file, not from a variable, an input or a job output.
         dynamic = "${{ matrix.runner }}" in runs_on and not runners
         if (runs_on - HOSTED_RUNNERS - {"${{ matrix.runner }}"} or runners - HOSTED_RUNNERS or dynamic
                 or "self-hosted" in text or "ripdpi-awg-vps" in text):

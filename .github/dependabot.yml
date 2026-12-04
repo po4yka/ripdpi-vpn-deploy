@@ -1,6 +1,4 @@
 ---
-# Weekly grouped updates. CI and human merge remain required.
-# Galaxy collections use the separate drift workflow.
 version: 2
 updates:
   - package-ecosystem: github-actions

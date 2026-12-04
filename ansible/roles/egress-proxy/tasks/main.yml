@@ -77,5 +77,4 @@
     enabled: true
     state: started
     daemon_reload: true
-  # A first dry-run only plans the install, so the unit does not exist yet.
   when: not (ansible_check_mode and _egress_proxy_install is changed)

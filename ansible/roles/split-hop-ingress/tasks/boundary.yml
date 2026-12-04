@@ -1,10 +1,8 @@
 ---
-# Recipient boundary only: site.yml loads it before family transports activate.
 - name: Resolve family recipient egress identities
   ansible.builtin.command:
     argv: "{{ ['getent', 'passwd'] + split_hop_ingress_family_users }}"
   register: _split_hop_family_identity
-  # getent exits 2 when any requested user is absent; the assert below refuses.
   failed_when: _split_hop_family_identity.rc not in [0, 2]
   changed_when: false
   check_mode: false

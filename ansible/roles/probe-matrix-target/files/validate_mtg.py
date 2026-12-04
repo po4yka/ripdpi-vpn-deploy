@@ -18,9 +18,6 @@ def validate(binary: str, version: str, config: str) -> None:
         raise ValueError("native-version-mismatch")
     if not Path(config).is_file() or Path(config).stat().st_size > 65536:
         raise ValueError("invalid-config-file")
-    # Explicit addresses bypass public-IP discovery. Access invokes ReadConfig
-    # without starting the proxy or contacting Telegram. It prints credentials,
-    # so neither native output stream may reach diagnostics.
     result = subprocess.run([binary, "access", "--ipv4=127.0.0.1", "--ipv6=::1", config],
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                             timeout=15, check=False)

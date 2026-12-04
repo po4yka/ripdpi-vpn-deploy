@@ -13,7 +13,7 @@ spec_mode: required
 openspec_change: sec-1794287701595900-pin-first-contact-ssh-host-key
 created: 2026-11-10
 updated: 2026-11-10
-related_tasks: []
+related_tasks: [SEC-1796398642018725]
 ---
 
 ## Goal

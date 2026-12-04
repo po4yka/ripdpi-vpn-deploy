@@ -91,12 +91,9 @@ def inspect_installed_bundle(expected, *, root=Path('/')):
                     or value['schema_version'] != 4 or value.get('generation') != 'tailnet-recovery-v4'):
                 raise ProbeError('installed-bundle-old-state')
         if records:
-            # This exact-current module is already byte-pinned above. Its full
-            # durable parser performs no writes and owns schema validation.
             spec = importlib.util.spec_from_file_location('installed_tailnet_domain', directory/'tailnet_management.py')
             domain = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(domain)
-            # Durable parsing needs paths, not executable discovery or daemon state.
             paths = domain.CommandPaths('/usr/bin/tailscale', '/usr/sbin/sshd', '/usr/sbin/ip',
                 '/usr/sbin/nft', root/'etc/resolv.conf', root/'run/vpn-tailnet-management',
                 state, '/usr/bin/systemctl')
@@ -124,8 +121,6 @@ def preflight_tailnet_command(executable: Path, package_version: str) -> None:
         raise ProbeError("unsafe-tailnet-command")
     result = subprocess.run([str(executable), "status", "--json"], capture_output=True,
                             timeout=15, env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C"}, check=False)
-    # A NeedsLogin daemon or an inactive partial install is resumable only for
-    # the dpkg-owned pinned package; package installation would overwrite it.
     logged_out = result.returncode == 0
     if logged_out and (len(result.stdout) > 262144
                        or json.loads(result.stdout).get("BackendState") != "NeedsLogin"):
@@ -149,7 +144,6 @@ def preflight_tailnet_commands(package_version):
                if os.path.lexists(executable)]
     for executable in present:
         preflight_tailnet_command(executable, package_version)
-    # Installing the package would start tailscaled on a leftover identity.
     if not present and os.path.lexists("/var/lib/tailscale/tailscaled.state"):
         raise ProbeError("existing-tailnet-identity")
 
@@ -162,7 +156,6 @@ def validate_firewall_services(*, root=Path('/'), runner=None):
         if state in {'inactive', ''}:
             continue
         if unit == 'ufw.service' and state == 'active':
-            # Ubuntu can keep its disabled UFW oneshot active after it exits.
             try:
                 names = {'ActiveState', 'SubState', 'FragmentPath', 'DropInPaths', 'Transient', 'NeedDaemonReload'}
                 fields = runner(['systemctl', 'show', unit,
@@ -193,7 +186,6 @@ def validate_firewall_services(*, root=Path('/'), runner=None):
                         or runner(['dpkg', '--verify', 'ufw']).strip()):
                     raise ProbeError('foreign-firewall')
                 content = read(root/'etc/ufw/ufw.conf')
-                # The live file is generated from this template, not a dpkg conffile.
                 enabled = [line.strip() for line in content.splitlines()
                            if line.strip().startswith(b'ENABLED=')]
                 status = runner(['ufw', 'status']).strip()
@@ -230,11 +222,11 @@ def nftables_empty():
                 if length < 16 or offset + length > len(packet) or reply != sequence or message_flags & 0x10:
                     raise ProbeError("netfilter-dump-invalid")
                 body = packet[offset + 16:offset + length]
-                if kind == 3:  # NLMSG_DONE carries dump status.
+                if kind == 3:
                     if body not in (b"", bytes(4)) or offset + ((length + 3) & ~3) != len(packet):
                         raise ProbeError("netfilter-dump-invalid")
                     return True
-                if kind == 10 << 8:  # NFT_MSG_NEWTABLE response to GETTABLE.
+                if kind == 10 << 8:
                     return False
                 raise ProbeError("netfilter-dump-invalid")
         raise ProbeError("netfilter-dump-incomplete")
@@ -370,8 +362,6 @@ def legacy_candidate(main, binding):
     if ssh is not None:
         offset = start+ssh.start()
     else:
-        # A source-restricted managed policy may have no SSH allowances yet.
-        # Insert only at its final input drop, after all existing controls.
         drops = list(re.finditer(rb'^    counter drop$', block, re.M))
         if len(drops) != 1 or block[drops[0].end():].strip():
             raise ProbeError('legacy-ssh-anchor-unsupported')
@@ -470,7 +460,6 @@ def inspect_legacy_policy(binding, fragment, *, root=Path('/'), parser=parse_pol
         if (lease['leased_sha256'] != policy_digest(receipt_inert+current_owned)
                 or without != base or marked != lease['leased_rules'] or len(marked) != len(binding['public_sources'])):
             raise ProbeError('legacy-lease-delta-invalid')
-        # Receipt data alone is not authorization: prove every effective rule.
         expected = []
         for source in reversed(binding['public_sources']):
             expected.append({'family': 'inet', 'table': 'filter', 'chain': 'input', 'comment': marker,
@@ -510,9 +499,6 @@ def inspect_legacy_policy(binding, fragment, *, root=Path('/'), parser=parse_pol
 
 
 def review_digest(plan):
-    # The already-supported exact object-free daemon quartet may appear during
-    # pinned package installation. Bind every effective object; ignore only
-    # that inert addition, never an object, expression, include or service.
     projection = {key: value for key, value in plan.items() if key != 'plan_sha256'}
     for key in ('base_rules', 'observed_rules', 'candidate_rules'):
         _, projection[key] = split_inert_tables(projection[key])
@@ -581,7 +567,6 @@ def decode_endpoint(value):
     raw = bytes.fromhex(address)
     if len(raw) not in (4, 16):
         raise ProbeError("socket-invalid")
-    # proc renders each native-endian 32-bit word as hexadecimal.
     raw = b"".join(struct.pack("=I", int(address[i:i + 8], 16)) for i in range(0, len(address), 8))
     decoded = ipaddress.ip_address(raw)
     if isinstance(decoded, ipaddress.IPv6Address) and decoded.ipv4_mapped is not None:

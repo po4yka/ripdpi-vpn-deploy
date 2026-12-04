@@ -1,13 +1,4 @@
 ---
-# Ingest operator-uploaded share bundles into the nginx static tree.
-# Each bundle contains the rendered recipient page (index.html, qr.png, …)
-# produced by `vpnd share <client>`. nginx serves them at
-# /share/<token>/ via the subscription vhost.
-#
-# Upload only selected bundles; harden retained shares on every convergence.
-# A revoked token gets no bundle: revoked-hashes.yml removes it and the upload
-# below skips it.
-
 - name: Require exact share token segments before publishing
   ansible.builtin.assert:
     that:
@@ -49,7 +40,6 @@
   loop: "{{ vpn.share_bundles | default([]) }}"
   loop_control:
     label: "{{ item.client }}"
-  # A revoked token gets no bundle, even while it is still declared.
   when: (item.token | hash('sha256')) not in (subscription.revoked_tokens | default([]) | map('trim') | map('lower') | list)
 
 - name: Sync share bundle contents
@@ -66,7 +56,6 @@
   loop: "{{ vpn.share_bundles | default([]) }}"
   loop_control:
     label: "{{ item.client }}"
-  # A revoked token gets no bundle, even while it is still declared.
   when: (item.token | hash('sha256')) not in (subscription.revoked_tokens | default([]) | map('trim') | map('lower') | list)
   notify: Reload nginx
 

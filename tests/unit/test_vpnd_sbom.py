@@ -50,8 +50,6 @@ def test_sbom_action_stages_only_a_valid_locked_vpnd_inventory(tmp_path, mode):
     (scripts / "vpnd-sbom.py").write_text((ROOT / "scripts/vpnd-sbom.py").read_text())
     binary = tmp_path / "bin"
     binary.mkdir()
-    # Stub only the wheel transport. Actual production METADATA validation,
-    # dependency graph construction and SBOM emission remain exercised.
     interpreter = binary / "python3"
     interpreter.write_text(
         "#!"

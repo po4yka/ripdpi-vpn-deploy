@@ -22,7 +22,6 @@ from ci_deployment import CI_PROFILES
 ROOT = Path(__file__).resolve().parents[1]
 KIND = "disposable-staging-intent"
 PROFILES = {"p0-reality", "p1-xhttp", "p2-hysteria2", "p2-amneziawg"}
-# Four-profile staging cohorts; the WARP variant re-onboards a node for the namespace refresh check.
 COHORTS = {"device-full-staging", "device-full-warp-staging"}
 INPUTS = {
     "sops_file",
@@ -128,9 +127,6 @@ def _validate_intent(value, input_fields):
         if len(paths) != len(set(paths)):
             raise ValueError
         config = value["liveness"]
-        # This private intent deliberately lacks the not-yet-published epoch.
-        # Reuse every other public schema rule, without inserting a fake epoch
-        # or changing the public evaluator's accepted contract.
         schema = json.loads(
             (ROOT / "contract/protocol-liveness.schema.json").read_bytes()
         )
@@ -250,8 +246,6 @@ def prepare_intent(intent, host, memberships, directory, deployed_secrets, envir
     import os
     import yaml
 
-    # Only the controller may add the canonical source SOPS path after it has
-    # snapshotted the original operator intent.
     value = _validate_intent(intent, INPUTS)
     guard = _module("staging-cleanup-guard")
     plaintext = directory / "onboarding-secrets.yaml"
@@ -278,9 +272,6 @@ def prepare_intent(intent, host, memberships, directory, deployed_secrets, envir
         )
         for name, path in value["inputs"].items():
             if name == "cleanup_manifest":
-                # The lifecycle journal binds this immutable generation's path
-                # and inode. Revalidate it below and at finalization; a copied
-                # manifest is not cleanup authority.
                 continue
             raw = (
                 source_raw
@@ -289,7 +280,6 @@ def prepare_intent(intent, host, memberships, directory, deployed_secrets, envir
                     Path(path), "onboarding input", max_bytes=262144
                 )
             )
-            # SOPS infers its store from the filename; this capability is YAML.
             suffix = ".yaml" if name == "sops_file" else ""
             snapshot = directory / ("onboarding-" + name + suffix)
             guard._private_write_new(snapshot, raw, "onboarding snapshot")
@@ -337,13 +327,9 @@ def prepare_intent(intent, host, memberships, directory, deployed_secrets, envir
     except (ValueError, TypeError, KeyError, OSError, yaml.YAMLError):
         raise OnboardingError("onboarding-capability-refused") from None
     finally:
-        # This is a controller-created file in its private, disposable directory.
-        # No operator-owned plaintext is removed or rewritten.
         try:
             plaintext.unlink(missing_ok=True)
         except OSError:
-            # The private file may remain; never credit finalization or expose
-            # the filesystem exception while the outer controller reclaims it.
             raise OnboardingError("onboarding-cleanup-incomplete") from None
 
 
@@ -399,21 +385,15 @@ def finalize(intent, environment, *, clock=None):
                 "name": value["target_identity"]["inventory_alias"],
             },
         )
-        # The target binds the client endpoint; the sentinel probes that address.
         service_ipv4 = state["outputs"]["service_ipv4"]["value"]
         if (
             hashlib.sha256(service_ipv4.encode()).hexdigest()
             != value["target_identity"]["public_service_address_sha256"]
         ):
             raise ValueError
-        # The ciphertext binds the enrolled private key; decryption capability
-        # and its key were compared with deployment plaintext by preflight.
-        # Completed reuse therefore never reopens the AWG private key.
         source_identity = value["sops_source_identity"]
         source_path = Path(source_identity["path"])
         project_lock = source_path.with_name(source_path.name + ".new-client.lock")
-        # Retirement and every supported SOPS writer use this lock. Acquire it
-        # before the first ciphertext read and retain it through publication.
         project_locks.enter_context(executor._exclusive_locks((project_lock,)))
         scope = {key: value[key] for key in value if key != "inputs"}
         raw_inputs = {
@@ -588,7 +568,6 @@ def finalize(intent, environment, *, clock=None):
                     receipt = installer.install(outputs["liveness_config"], sid, value["client"],
                                                 outputs["registry"], environment=env, server_ipv4=service_ipv4)
                 else:
-                    # A private read supplies only the installer's stdin.
                     key = guard._private_read(inputs["awg_key_file"], "onboarding input", max_bytes=128)
                     with io.StringIO(key.decode("ascii")) as stream:
                         receipt = installer.install(

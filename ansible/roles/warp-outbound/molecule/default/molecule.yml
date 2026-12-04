@@ -33,8 +33,6 @@ provisioner:
 verifier:
   name: ansible
 
-# Actual Linux namespace/veth/TUN lifecycle only. Registered vendor tunneling
-# and authenticated recipient packets have separate acceptance layers.
 scenario:
   test_sequence:
     - dependency

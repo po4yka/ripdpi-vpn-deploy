@@ -19,7 +19,6 @@
 # server returns 410 once the date passes even before any fetch.
 set -euo pipefail
 
-# QR payloads contain credentials; create them owner-only.
 umask 077
 
 CLIENT="${1:-}"
@@ -44,7 +43,6 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PROVIDER="${PROVIDER:-upcloud}"
 ENV="${ENV:-prod}"
 SUBSCRIPTION_DIR="${SUBSCRIPTION_DIR:-/var/lib/vpn-subscription}"
-# This path is interpolated into remote root commands; reject shell syntax.
 if [[ ! "$SUBSCRIPTION_DIR" =~ ^/[A-Za-z0-9_][A-Za-z0-9_./-]*$ ]] || [[ "$SUBSCRIPTION_DIR" == *..* ]]; then
   echo "SUBSCRIPTION_DIR must be an absolute path using only [A-Za-z0-9_./-], with no '..'" >&2
   exit 2
@@ -62,18 +60,12 @@ PY
 fi
 
 server_ip="$(PROVIDER="$PROVIDER" ENV="$ENV" "${REPO_ROOT}/scripts/terraform-env.sh" output -raw server_ipv4)"
-# No fallback: a guessed user or a bare address would publish to, or name, the wrong endpoint.
 admin_user="$(PROVIDER="$PROVIDER" ENV="$ENV" "${REPO_ROOT}/scripts/terraform-env.sh" output -raw admin_user)"
 server_hostname="$(PROVIDER="$PROVIDER" ENV="$ENV" "${REPO_ROOT}/scripts/terraform-env.sh" output -raw server_hostname)"
 
 payload="$("${REPO_ROOT}/scripts/emit-singbox.sh" "$CLIENT")"
 [[ -n "$payload" ]] || { echo "empty payload from emit-singbox.sh" >&2; exit 1; }
 
-# Server stores under sha256(token) so the plaintext token never touches
-# disk. The hash is computed identically by the Python service on every
-# inbound request — see ansible/roles/subscription-host/templates/
-# vpn-bootstrap.py.j2.
-# Resolve the effective role policy and optional encrypted override in memory.
 sops_file="${SOPS_FILE:-${HOME}/.config/vpn-provision/${ENV}.secrets.sops.yaml}"
 subscription_config="$(sops --decrypt --output-type json "$sops_file" \
   | python3 -c "import sys,json; d=json.load(sys.stdin); s=d.get('subscription') or {}; print(json.dumps({'_replace_policy':'subscription' in d, 'server_name':s.get('server_name') or (d.get('nginx_xhttp') or {}).get('server_name') or '', **({'bootstrap_max_lifetime_seconds':s['bootstrap_max_lifetime_seconds']} if 'bootstrap_max_lifetime_seconds' in s else {})}))")"
@@ -86,9 +78,6 @@ expiry_epoch="$(printf '%s' "$grant" | python3 -c 'import sys,json; print(json.l
 token_hash="$(printf '%s' "$token" | python3 -c 'import hashlib, sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())')"
 remote_path="${SUBSCRIPTION_DIR}/bootstrap/${token_hash}"
 
-# The bearer payload goes only to a host whose key is already pinned; never trust a new key here.
-# The option set matches payload_ssh in issue_sub_token.py: no operator SSH configuration,
-# the pinned file only, and nothing forwarded.
 ssh_port="$(PROVIDER="$PROVIDER" ENV="$ENV" "${REPO_ROOT}/scripts/terraform-env.sh" output -raw ssh_port)"
 [[ "$ssh_port" =~ ^[0-9]{1,5}$ ]] || { echo "error: invalid SSH port from Terraform output" >&2; exit 1; }
 ssh_options=(-F /dev/null -p "$ssh_port" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no
@@ -97,18 +86,13 @@ ssh_options=(-F /dev/null -p "$ssh_port" -o BatchMode=yes -o StrictHostKeyChecki
 if [[ -n "${ANSIBLE_SSH_PRIVATE_KEY_FILE:-}" ]]; then
   ssh_options+=(-o IdentitiesOnly=yes -o IdentityAgent=none -i "$ANSIBLE_SSH_PRIVATE_KEY_FILE")
 fi
-# A HostName rule in the SSH configuration no longer applies; an operator who
-# reaches the host by another name (a tailnet address) sets SUBSCRIPTION_SSH_HOST.
 ssh_host="${SUBSCRIPTION_SSH_HOST:-$server_ip}"
 [[ "$ssh_host" =~ ^[A-Za-z0-9_.:-]+$ ]] || { echo "error: invalid SSH host" >&2; exit 1; }
 
-# See issue-sub-token.sh: mirrored generations do not consume legacy direct
-# writes, so fail closed before installing a bearer payload.
 mirror_status=0
 ssh "${ssh_options[@]}" "${admin_user}@${ssh_host}" \
   "sudo test ! -e '${SUBSCRIPTION_DIR}/.vpn-sub-mirror-generations' -a ! -L '${SUBSCRIPTION_DIR}/.vpn-sub-mirror-current'" || mirror_status=$?
 if (( mirror_status == 255 )); then
-  # ssh itself failed: an unknown or changed host key ends here, before any payload leaves.
   echo "error: the pinned SSH connection was refused; check the host key in ${INSPECT_KNOWN_HOSTS:-${HOME}/.ssh/known_hosts}" >&2
   exit 1
 elif (( mirror_status != 0 )); then
@@ -116,8 +100,6 @@ elif (( mirror_status != 0 )); then
   exit 1
 fi
 
-# Publish the bounded deadline first; interrupted issuance cannot create an
-# unbounded grant. The token timestamp remains authoritative if metadata is lost.
 meta="{\"expires\":${expiry_epoch}}"
 printf '%s' "$meta" | ssh "${ssh_options[@]}" "${admin_user}@${ssh_host}" \
   "sudo install -o vpn-bootstrap -g vpn-bootstrap -m 0600 /dev/stdin '${remote_path}.meta'"
@@ -139,14 +121,12 @@ if [[ -n "$EXPIRES" ]]; then
   echo "  * server-side expiry: ${EXPIRES} (410 after that date)"
 fi
 
-# The token is already installed, so a missing QR tool must not skip the audit entry below.
 if (( EMIT_QR )) && ! command -v qrencode >/dev/null 2>&1; then
   echo "qrencode not installed; skip --qr" >&2
   EMIT_QR=0
 fi
 if (( EMIT_QR )); then
   qr_out="${CLIENT}.bootstrap.qr.png"
-  # Replace atomically so legacy 0644 files never expose the new payload.
   (
     qr_tmp="$(mktemp "${qr_out}.XXXXXX")"
     trap 'rm -f "$qr_tmp"' EXIT
@@ -157,8 +137,6 @@ if (( EMIT_QR )); then
   echo "  * QR rendered: $qr_out"
 fi
 
-# Audit-log the issuance. Best-effort: failure here doesn't unwind the
-# already-installed payload because the URL is already valid.
 note_value="expires=${EXPIRES:-none} qr=${EMIT_QR}"
 ENV="$ENV" PROVIDER="$PROVIDER" \
   "${REPO_ROOT}/scripts/audit-log.sh" append-best-effort \

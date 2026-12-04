@@ -37,8 +37,6 @@ def test_overlay_only_strict_udp_packets_and_disabled_control(family):
         return command("ip", "netns", "exec", namespace, *args, data=data)
 
     def probe(destination, port, source_port, *, allowed, uid=0):
-        # Distinct tuples prevent an earlier accepted datagram from granting
-        # an established conntrack exemption to a later negative case.
         script = """
 import os,socket,sys
 family,address,port,source_port,uid=sys.argv[1:]
@@ -95,7 +93,6 @@ while True:
         )
         assert select.select([echo.stdout], [], [], 5)[0], "owned UDP listeners unavailable"
         assert echo.stdout.readline().strip() == "ready"
-        # Prove both listeners retain their destination as the reply source.
         probe(addresses[1], 51821, 40999, allowed=True)
         probe(addresses[2], 51821, 41000, allowed=True)
         values = merge_render_vars()

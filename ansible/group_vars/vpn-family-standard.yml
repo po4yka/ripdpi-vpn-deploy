@@ -1,9 +1,4 @@
 ---
-# Profile: family-standard node.
-# Public listeners: Xray REALITY TCP, nginx-xhttp TCP, Hysteria2 UDP, plus
-# SSH from allowed CIDRs. AmneziaWG is intentionally excluded; use
-# vpn-device-full when device VPN is part of the host's contract.
-
 vpn:
   enable_xray_reality: true
   enable_nginx_xhttp: true

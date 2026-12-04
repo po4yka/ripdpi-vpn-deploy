@@ -22,8 +22,6 @@ class CallbackModule(CallbackBase):
         self._current = None
 
     def _start(self, task):
-        # A task lasts until the next task starts, as in profile_tasks: the time includes the
-        # include or play overhead that follows it. The last task ends at the stats.
         now = time.monotonic()
         if self._current:
             started, name, role = self._current

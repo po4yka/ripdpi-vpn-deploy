@@ -48,7 +48,6 @@ def evaluate(tmp_path: Path, cases: dict[str, dict]) -> dict[str, str | None]:
 def test_production_refuses_a_borrowed_target_beside_the_operator_certificate(tmp_path: Path) -> None:
     outcomes = evaluate(tmp_path, {
         "hysteria": {"env": "prod", "vpn": {**P0, "enable_hysteria": True}},
-        # A permanent workspace has its own name as env; inventory marks it with vpn_build_environment.
         "named_workspace": {"env": "p0-workspace", "vpn_build_environment": "prod", "vpn": {**P0, "enable_hysteria": True}},
         "xhttp": {"env": "prod", "vpn": {**P0, "enable_nginx_xhttp": True}, "nginx_xhttp_public_port": 8443},
         "other_network": {"env": "prod", "vpn": P0, "reality_target_network": "different_asn"},
@@ -111,7 +110,6 @@ def test_committed_profiles_that_need_a_layout_change_or_an_exception_on_product
     cases = {}
     for path in sorted(GROUP_VARS.glob("*.yml")):
         profile = yaml.safe_load(path.read_text()) or {}
-        # The controller replaces the canonical vpn map with the profile's map.
         cases[path.stem] = {"env": "prod", "vpn": profile.get("vpn", base["vpn"])}
     refused = {name for name, message in evaluate(tmp_path, cases).items() if message}
     assert refused == {

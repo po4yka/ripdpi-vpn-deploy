@@ -33,8 +33,6 @@ provisioner:
 verifier:
   name: ansible
 
-# prepare.yml seeds pinned source files separately from downloaded outputs.
-# verify.yml starts the actual refresh service, including its systemd sandbox.
 scenario:
   test_sequence:
     - dependency

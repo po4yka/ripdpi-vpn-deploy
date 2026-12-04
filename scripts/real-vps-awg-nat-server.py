@@ -644,8 +644,6 @@ def rotation(action: str, stdin: bytes) -> dict[str, str]:
     if action == "acknowledge":
         if digest(CONFIG.read_bytes()) != receipt["nextConfigGenerationSha256"]:
             raise ProductFailure("cannot acknowledge an unapplied rotation")
-        # This tombstone is the durable commit point.  Reconciliation must be
-        # able to prove the commit even if the SSH response or cleanup is lost.
         atomic_write(outcome, canonical(rotation_outcome("committed", receipt)))
         remove_rotation_files(pending, previous, transaction)
         return committed_rotation(receipt)
@@ -657,8 +655,6 @@ def rotation(action: str, stdin: bytes) -> dict[str, str]:
             if state == "rolled_back" and final_receipt == receipt:
                 remove_rotation_files(pending, previous, rollback_intent, transaction)
                 return rolled_back_rotation(receipt)
-        # Intent distinguishes rollback recovery from an ordinary prepared
-        # transaction whose live config is also still the previous generation.
         atomic_write(rollback_intent, canonical(receipt))
         return finish_server_rollback(
             receipt=receipt,

@@ -19,7 +19,6 @@ MAX_VARIANTS = 16
 ALIAS = re.compile(r"^[a-z][a-z0-9-]{0,63}$")
 DECISIONS = frozenset({"healthy", "degraded", "unknown", "rotation_candidate"})
 VERDICTS = frozenset({"ok", "blocked", "stalled", "reset", "throttled", "error", "unknown"})
-# Sentinel profile -> client field-report protocol enum value.
 PROTOCOLS = {
     "p0-reality": "vless-reality",
     "p1-xhttp": "xhttp",
@@ -27,7 +26,6 @@ PROTOCOLS = {
     "p2-amneziawg": "amneziawg",
 }
 SUCCESS = {"ok": 1, "throttled": 1, "blocked": 0, "stalled": 0, "reset": 0, "error": 0}
-# Upper bounds in seconds; the same bounds as the client field-report latency histogram.
 BUCKETS = (0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0)
 MAX_DURATION_MS = 600_000
 MAX_STATE_BYTES = 256 * 1024
@@ -260,7 +258,6 @@ def _probe_lines(
             if series is None:
                 series = {"observed_at": -1, "bins": [0] * (len(BUCKETS) + 1), "sum_ms": 0}
             current[key] = series
-            # A stale or indeterminate probe is unknown: no success value is published.
             if not fresh or verdict not in SUCCESS:
                 continue
             success.append(f"vpn_protocol_probe_success{{{labels}}} {SUCCESS[verdict]}")
@@ -467,7 +464,6 @@ def render(
             histogram={} if histogram is None else histogram,
         )
     )
-    # Old evaluator output has no roster and cannot prove complete coverage.
     if "expected_probes" in document:
         lines.extend(_probe_completeness(document["expected_probes"], evidence, now, stale_after))
     return ("\n".join(lines) + "\n").encode("utf-8")
@@ -540,7 +536,6 @@ def _atomic_write(path: Path, payload: bytes) -> None:
             try:
                 temporary.unlink()
             except FileNotFoundError:
-                # Atomic replacement or concurrent cleanup may have consumed this name.
                 pass
 
 
@@ -588,7 +583,6 @@ def main(argv: list[str] | None = None) -> int:
         try:
             _atomic_write(args.output, _failure(state, args.stale_after))
         except AdapterError:
-            # Preserve the original invalid-evidence result if failure exposition fails.
             pass
         print(
             "observability-protocol-liveness-adapter: validation failed",

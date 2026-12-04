@@ -48,7 +48,6 @@ def publish(bundle: Path, state: Path, now: float) -> None:
         raise ValueError("schedule is not version 1 with generations 0..n")
     if not all(type(entry["not_before"]) is int for entry in plan):
         raise ValueError("schedule times must be integers")
-    # Generation 0 is the site that the vhost already serves, so it is the floor.
     number = max([0] + [entry["n"] for entry in plan if entry["not_before"] <= now])
     current = state / "current"
     target = f"generations/{number}"
@@ -59,7 +58,6 @@ def publish(bundle: Path, state: Path, now: float) -> None:
         link.symlink_to(target)
         link.replace(current)
         print(f"{bundle.name[:12]}: serving generation {number}")
-    # Also after an interrupted run: nothing but the served generation stays readable.
     for other in (state / "generations").iterdir():
         if other.name != str(number):
             shutil.rmtree(other, ignore_errors=True)
@@ -72,7 +70,6 @@ def build(archive_path: Path, state: Path, number: int, scheduled: int) -> None:
         found = members(archive)
         if {generation for generation, _, _ in found} != set(range(scheduled)):
             raise ValueError("archive generations do not match the schedule")
-        # Later generations overlay earlier ones; members after `number` stay in the archive.
         for generation, relative, member in found:
             if generation > number:
                 continue
@@ -97,7 +94,6 @@ def main(argv: list[str]) -> int:
         try:
             publish(bundle, state / bundle.name, time.time())
         except (OSError, ValueError, KeyError, TypeError, tarfile.TarError) as error:
-            # One refused bundle keeps its previous generation and does not stop the others.
             print(f"{bundle.name[:12]}: {error}", file=sys.stderr)
             failed = True
     return 1 if failed else 0

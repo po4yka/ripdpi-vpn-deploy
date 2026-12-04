@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Wait for cloud-init to finish on a freshly applied VPS.
 set -euo pipefail
 
 PROVIDER="${PROVIDER:-upcloud}"

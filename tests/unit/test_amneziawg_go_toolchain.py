@@ -36,7 +36,6 @@ def test_build_uses_only_the_verified_toolchain():
     assert download["checksum"] == "sha256:{{ amneziawg_go_toolchain_sha256[_awg_go_toolchain_arch] }}"
     extract = task("Extract the pinned Go toolchain")["ansible.builtin.unarchive"]
     marker = task("Record the completed Go toolchain extraction")["ansible.builtin.copy"]
-    # Only a completed extraction writes the marker that lets a later run skip it.
     assert extract["creates"] == marker["dest"] == "{{ _awg_go_toolchain_root }}/.extracted"
     assert (NAMES.index("Extract the pinned Go toolchain") < NAMES.index("Record the completed Go toolchain extraction")
             < NAMES.index("Converge pinned AmneziaWG source builds"))
@@ -57,7 +56,6 @@ def test_unpinned_architectures_refuse_before_download(tmp_path, architecture, a
         "become": False,
         "vars": {**{key: DEFAULTS[key] for key in ("amneziawg_go_toolchain_version",
                                                    "amneziawg_go_toolchain_sha256")},
-                 # The repository config disables fact injection; only ansible_facts carries them.
                  "ansible_python_interpreter": sys.executable,
                  "ansible_facts": {"architecture": architecture}},
         "tasks": [task("Select the pinned Go toolchain for this architecture"),

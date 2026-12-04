@@ -7,8 +7,6 @@ import sys
 from pathlib import Path
 
 
-# The ops backend files contain HCL literal assignments. The restore client
-# rejects expressions, so it cannot resolve an object differently from OpenTofu.
 TOKEN = re.compile(r'\s+|\#[^\n]*|//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|[\w.-]+|[][{},=:]|.', re.DOTALL)
 
 
@@ -77,7 +75,6 @@ def s3_settings(raw: bytes, provider: str | None) -> dict:
     try:
         settings = backend_literals(raw)
     except ValueError:
-        # Keep a clear refusal even when an unquoted credential makes the HCL invalid.
         if CREDENTIAL_ASSIGNMENT.search(raw):
             raise ValueError("credential in backend file") from None
         raise ValueError("backend requires use_lockfile = true in literal HCL settings") from None
@@ -87,7 +84,6 @@ def s3_settings(raw: bytes, provider: str | None) -> dict:
         raise ValueError("backend requires use_lockfile = true")
     if settings.get("workspace_key_prefix") != "state/workspaces":
         raise ValueError('backend requires workspace_key_prefix = "state/workspaces"')
-    # The disposable lock probe supplies its own run-specific key at init.
     if provider is not None:
         if provider not in {"upcloud", "hetzner", "vultr", "scaleway", "egress-proxy", "porkbun"}:
             raise ValueError("unknown provider backend file")
@@ -133,7 +129,6 @@ def main() -> None:
     root = Path(provider)
     settings = read_backend_settings(root, workspace, Path(config))
     if snapshot:
-        # Pass OpenTofu the exact bytes used to choose its data directory.
         Path(snapshot).write_bytes(settings)
     print(_directory(root, workspace, settings))
 

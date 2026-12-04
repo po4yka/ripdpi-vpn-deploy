@@ -527,7 +527,6 @@ def _firewall_rules(
                 dhcpv4_reply=_dhcpv4_reply_rule(expressions),
                 collector_ingress=_collector_rule(expressions, collector),
                 families=families,
-                # Only a public listener accept may carry a family predicate.
                 nfproto_restricted=nfproto_restricted,
             )
         )
@@ -766,7 +765,6 @@ def _violations(
         ) or any(position <= drop_position for position in public_ssh_positions):
             violations.append("invalid Tailnet SSH drop ordering")
     for selector in sorted(expected):
-        # CertMagic closes HTTP-01 after each challenge; its firewall rule stays required.
         if native_acme and expected[selector] == "hysteria-acme" and selector == PortSelector("tcp", 80, 80):
             continue
         for port in range(selector.start, selector.end + 1):

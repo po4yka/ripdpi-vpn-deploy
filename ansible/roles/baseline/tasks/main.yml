@@ -1,7 +1,4 @@
 ---
-# Baseline OS hardening: distro packages, sshd hardening, sysctl tuning,
-# timesync. Runs on every VPS as the first role in site.yml.
-
 - name: Validate bounded UDP socket ceilings before host changes
   ansible.builtin.assert:
     that:
@@ -24,7 +21,6 @@
       - admin_ssh_public_keys is not mapping
       - admin_ssh_public_keys | length > 0
       - _admin_keys | select('match', _admin_key_pattern) | list | length == _admin_keys | length
-      # Duplicates compare key type and body; the comment does not count.
       - _admin_keys | map('regex_replace', '^([^ ]+ [^ ]+).*$', '\\1') | unique(case_sensitive=true) | list | length
         == _admin_keys | length
     fail_msg: >-
@@ -40,7 +36,6 @@
   ansible.builtin.import_tasks: module-admission.yml
   tags: [always]
 
-# ssh-keygen accepts a file if it finds any valid key. Parse each key separately.
 - name: Validate each admin public key with OpenSSH
   ansible.builtin.command:
     argv: [/usr/bin/ssh-keygen, -l, -f, "-"]
@@ -67,8 +62,6 @@
       - rsync
       - htop
       - dnsutils
-      # openssh-server is what `sshd` lives in. The hardening drop-in below
-      # uses `validate: sshd -t -f %s`, which needs the binary present.
       - openssh-server
     state: present
     update_cache: true
@@ -101,8 +94,6 @@
 
 - name: Reconcile the host resolver before any transport claims DNS ports
   ansible.builtin.import_tasks: resolver.yml
-  # service_facts also lists a unit that other units only reference, with
-  # status not-found; images without the systemd-resolved package have one.
   when: >-
     'systemd-resolved.service' in ansible_facts.services and
     ansible_facts.services['systemd-resolved.service'].status != 'not-found'
@@ -157,9 +148,6 @@
     group: "{{ ansible_facts.getent_passwd[ansible_user][2] }}"
     mode: "0700"
 
-# The list is the whole truth: a key removed from it (for example the CI key) is
-# removed from every node by the next converge. cloud-init writes the same list.
-# copy replaces the file atomically, so a failed write never leaves a partial list.
 - name: Write the admin authorized_keys exclusively from admin_ssh_public_keys
   ansible.builtin.copy:
     dest: "{{ ansible_facts.getent_passwd[ansible_user][4] }}/.ssh/authorized_keys"
@@ -168,7 +156,6 @@
     group: "{{ ansible_facts.getent_passwd[ansible_user][2] }}"
     mode: "0600"
 
-# Providers can set a root password at creation; SSH never uses it, the console can.
 - name: Lock the root account password
   ansible.builtin.user:
     name: root
@@ -190,10 +177,6 @@
     group: root
     mode: "0755"
 
-# Main and the managed 20-file are published together only by the second,
-# controller-owned site play.  Direct writes here would bypass durable
-# schema-two recovery and could confirm before the VPN stack is probeable.
-
 - name: Prune weak SSH Diffie-Hellman moduli
   ansible.builtin.include_tasks: ssh_moduli.yml
   when: (security_controls | default({})).ssh_prune_moduli | default(false)
@@ -203,7 +186,6 @@
     path: /proc/sys/net/mptcp/enabled
   register: _baseline_mptcp_sysctl
 
-# The BPF JIT controls exist only in the initial network namespace.
 - name: Detect the kernel BPF JIT hardening control
   ansible.builtin.stat:
     path: /proc/sys/net/core/bpf_jit_harden
@@ -225,7 +207,6 @@
     group: root
     mode: "0644"
 
-# A fresh host has no firewall rule yet, so the module and its sysctl keys are absent.
 - name: Load connection tracking before its sysctl budget is applied
   ansible.builtin.command:
     argv: [/usr/sbin/modprobe, nf_conntrack]

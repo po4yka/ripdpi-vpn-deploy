@@ -10,7 +10,6 @@
           - -c
           - |
             import hashlib, http.client, json, ssl
-            # Independent copy of the canonical content: SHA256 of the prefix and a big-endian counter.
             def canonical(n):
                 out = b"".join(hashlib.sha256(b"vpn-deploy-payload-v1:" + i.to_bytes(8, "big")).digest()
                                for i in range((n + 31) // 32))
@@ -22,7 +21,6 @@
                 else:
                     conn = http.client.HTTPConnection("origin.example.test", port, timeout=20)
                 if body is None and "Content-Length" in (headers or {}):
-                    # Declared length only: nginx must refuse on the header, before any body arrives.
                     conn.putrequest(method, path)
                     for key, value in headers.items():
                         conn.putheader(key, value)
@@ -76,7 +74,6 @@
           - r.plain_http.location == 'https://origin.example.test/__throttle_probe?bytes=16'
         quiet: true
 
-    # Live probes negotiate h2 through ALPN; http.client above speaks HTTP/1.1 only.
     - name: Post the canonical body over HTTP/2 with curl
       ansible.builtin.shell:
         cmd: >-

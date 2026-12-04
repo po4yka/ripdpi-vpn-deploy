@@ -32,7 +32,6 @@ def ingress_lifecycle(values, policy):
     ingress = ROOT / "ansible/roles/split-hop-ingress"
 
     def commands(text, key):
-        # systemd ignores the failure of a command prefixed with "-".
         return [value[1:] + " || true" if value.startswith("-") else value
                 for line in text.splitlines() if line.startswith(key + "=")
                 for value in [line.split("=", 1)[1].replace(
@@ -66,7 +65,6 @@ def test_ipv4_exits_b_replies_a_and_owned_ipv6_cannot_leak(tmp_path):
         return command("ip", "netns", "exec", names[n], *argv, data=data)
 
     def link(left, right, laddr, raddr, l6=None, r6=None):
-        # Interface names are local to their namespace after the first move.
         command(
             "ip", "link", "add", stem + "l", "type", "veth", "peer", "name", stem + "r"
         )
@@ -150,7 +148,6 @@ server.serve_forever()
         )
 
     try:
-        # Only private namespaces and their links are mutated.
         for name in names.values():
             command("ip", "netns", "add", name)
             command("ip", "-n", name, "link", "set", "lo", "up")
@@ -241,7 +238,6 @@ server.serve_forever()
             "  chain output {\n    type filter hook output priority 0; policy accept;\n"
             + ipv6_guard + "\n  }\n" + ipv4_chain + "}\n"
         )
-        # The unprivileged listener can write only its private test evidence.
         tmp_path.chmod(0o777)
         for parent in tmp_path.parents:
             if str(parent).startswith("/tmp/pytest"):
@@ -251,8 +247,6 @@ server.serve_forever()
         serve("a", "fd00:2::1", 18083, 65532)
         ipv6_log = serve("c", "fd00:2::2", 18081)
         ipv4_log = serve("c", "198.51.100.2", 18084)
-        # Establish an owned IPv6 original before installing the policy.
-        # Its later packets must not escape through the previous public path.
         stream_log = tmp_path / "ipv6-stream.log"
         stream_ready = tmp_path / "ipv6-stream.ready"
         stream_server = """
@@ -313,8 +307,6 @@ s.sendall(b'after');assert s.recv(32)==b'after'
         ], "pre-policy IPv6 connection must establish"
         assert client.stdout.readline().strip() == "established"
         ns("a", "nft", "-f", "-", data=ingress)
-        # Retain both source-owned boundaries together. The complete canonical
-        # IPv4 chain must also permit the final marked route while it is up.
         ns("a", "nft", "-f", "-", data=shared_guard)
 
         def ingress_rules():
@@ -351,7 +343,6 @@ s.sendall(b'after');assert s.recv(32)==b'after'
                 for step in lifecycle[phase]:
                     ns("a", "sh", "-c", step)
 
-        # The loaded policy holds the tunnel-down reject until the tunnel unit starts.
         run("boot", "up")
         ns("b", "nft", "-f", "-", data=egress)
         client.communicate("x", timeout=4)
@@ -383,7 +374,6 @@ s.sendall(b'after');assert s.recv(32)==b'after'
         assert allowed.returncode == 0 and allowed.stdout == "fd00:2::1", allowed.stderr
         received = int(ns("b", "wg", "show", "shop0", "transfer").split()[1])
         assert received > 0, "real encrypted WG transport must carry the request"
-        # The tunnel route goes with the device; no wg-quick hook restores routing.
         ns("a", "ip", "link", "set", "shop0", "down")
         run("down")
         assert "egress_guard" in ns("a", "nft", "list", "table", "inet", "split_hop_ingress")
@@ -399,9 +389,7 @@ s.sendall(b'after');assert s.recv(32)==b'after'
                 started = time.monotonic()
                 refused = request("a", url, uid)
                 elapsed = time.monotonic() - started
-                # curl exit 7: connect failed at once instead of timing out (exit 28).
                 assert refused.returncode == 7 and elapsed < 1, (refused.stderr, elapsed)
-        # Owned users still reach A's own listeners while the tunnel is down.
         local = request("a", "http://198.51.100.1:18080/", 65533)
         assert local.returncode == 0 and local.stdout == "198.51.100.1", local.stderr
         assert all((path.read_bytes() if path.exists() else b"") == before
@@ -416,7 +404,6 @@ s.sendall(b'after');assert s.recv(32)==b'after'
             assert reply.returncode == 0 and reply.stdout == address, reply.stderr
         ns("a", "ip", "link", "set", "shop0", "up")
         run("up")
-        # Requires= turns a loader restart into tunnel stop, loader start, tunnel start.
         ns("a", "ip", "link", "set", "shop0", "down")
         run("down", "boot")
         ns("a", "ip", "link", "set", "shop0", "up")
@@ -485,7 +472,6 @@ s=http.server.HTTPServer((address,int(port)),H);open(ready,'w').close();s.serve_
             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
         )
         children.append(proc)
-        # Interpreter start-up inside a fresh namespace can take seconds on a loaded runner.
         for _ in range(1500):
             if ready.exists():
                 return log
@@ -504,7 +490,6 @@ s=http.server.HTTPServer((address,int(port)),H);open(ready,'w').close();s.serve_
         for name in names.values():
             command("ip", "netns", "add", name)
             command("ip", "-n", name, "link", "set", "lo", "up")
-        # a: Node A, b: Node B, c: A's direct uplink peer, d: AWG device, e: recipient.
         link("a", "b", "192.0.2.1/30", "192.0.2.2/30")
         link("a", "c", "198.51.100.1/30", "198.51.100.2/30")
         link("b", "e", "203.0.113.1/30", "203.0.113.2/30")
@@ -512,11 +497,9 @@ s=http.server.HTTPServer((address,int(port)),H);open(ready,'w').close();s.serve_
         ns("a", "ip", "route", "add", "default", "via", "198.51.100.2")
         ns("d", "ip", "route", "add", "default", "via", "10.66.0.1")
         ns("e", "ip", "route", "add", "default", "via", "203.0.113.1")
-        # The direct peer would deliver the recipient too, so any uplink leak is observable.
         ns("c", "ip", "addr", "add", "203.0.113.2/32", "dev", "lo")
         for node in "ab":
             ns(node, "sysctl", "-q", "-w", "net.ipv4.ip_forward=1")
-        # Baseline enforces strict reverse-path filtering on every interface.
         ns("a", "sysctl", "-q", "-w", "net.ipv4.conf.all.rp_filter=1")
         keys = {n: command("wg", "genkey").strip() for n in "ab"}
         pubs = {n: command("wg", "pubkey", data=keys[n]).strip() for n in "ab"}
@@ -565,25 +548,19 @@ s=http.server.HTTPServer((address,int(port)),H);open(ready,'w').close();s.serve_
             assert result.returncode == 0 and result.stdout == "203.0.113.1", result.stderr
         device = request("d", "http://203.0.113.2:18090/")
         assert device.returncode == 0 and device.stdout == "203.0.113.1", device.stderr
-        # Flows a device terminates on A itself are answered locally, not through the tunnel.
         own = request("d", "http://10.66.0.1:18091/")
         assert own.returncode == 0 and own.stdout == "10.66.0.2", own.stderr
         assert local_service.read_text().splitlines() == ["10.66.0.2"]
-        # Unowned host users keep A's ordinary uplink.
         assert request("a", "http://203.0.113.2:18090/", other_uid).stdout == "198.51.100.1"
         assert recipient.read_text().splitlines() == ["203.0.113.1"] * 3
-        # Gateway SYNs chose their MSS from the 1500-byte uplink route, and the device from its
-        # own link; both must be clamped to the tunnel route instead.
         tunnel_mss = int(ns("a", "cat", "/sys/class/net/shop0/mtu")) - 40
         mss = [int(value) for value in (tmp_path / "e-18090.log.mss").read_text().split()]
         assert len(mss) == 3 and all(0 < value <= tunnel_mss for value in mss), (mss, tunnel_mss)
 
-        # A failed start or a deleted device runs no wg-quick hook; only the unit stop path.
         ns("a", "ip", "link", "set", "shop0", "down")
         for step in lifecycle["down"]:
             ns("a", "sh", "-c", step)
         leaked_before = leak.read_text()
-        # Gateway connects get a reset; the device gets ICMP unreachable from the kept route.
         for node, uid in (("a", gateway_uid), ("a", normalizer_uid), ("d", None)):
             started = time.monotonic()
             refused = request(node, "http://203.0.113.2:18090/", uid)

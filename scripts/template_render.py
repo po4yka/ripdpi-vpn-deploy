@@ -72,10 +72,7 @@ def merge_render_vars() -> dict:
     if EXAMPLE_FILE.exists():
         merged.update(yaml.safe_load(EXAMPLE_FILE.read_text()) or {})
     _resolve_exact_variable_references(merged)
-    # Concrete role path authority for templates consuming the effective
-    # configuration location rather than a hard-coded runtime path.
     merged["xray_etc_dir"] = merged.get("xray_config_dir", "/etc/xray")
-    # Role default is an expression over the vpn map, not an exact reference.
     merged["xray_access_log_enabled"] = bool(
         (merged.get("vpn") or {}).get("enable_policy_ratelimit", False)
     )
@@ -95,8 +92,6 @@ def merge_render_vars() -> dict:
     merged["_observability_agent_service_generation"] = "3" * 64
     merged["_observability_telegram_generation"] = "4" * 64
     merged["_observability_kuma_tls_generation"] = "5" * 64
-    # Synthetic private endpoints make snapshots concrete without admitting a
-    # real host or changing the deliberately inert deployment defaults.
     merged["observability_control_plane"]["ingress_address"] = "100.64.0.2"
     merged["observability_control_plane"]["alerting"]["silence_gateway"]["environment"] = "staging"
     merged["observability_agent"].update(
@@ -213,7 +208,6 @@ def merge_render_vars() -> dict:
             "real_vps_awg_nat_apply_prerequisites": True,
         }
     )
-    # Concrete synthetic identities are render inputs only, never host readiness.
     from transport_egress_config import build as build_egress
     egress = build_egress({
         'vpn': {'enable_xray_reality': True, 'enable_nginx_xhttp': True,
@@ -279,8 +273,6 @@ def _sha256(value: str, algorithm: str) -> str:
 
 @pass_eval_context
 def _to_json(context, value, *, ensure_ascii=True):
-    # HTML scripts need valid JSON without script-closing characters. Config
-    # artifacts retain ordinary JSON serialization instead of HTML entities.
     if context.autoescape:
         return htmlsafe_json_dumps(value, ensure_ascii=ensure_ascii)
     return json.dumps(value, ensure_ascii=ensure_ascii)
@@ -294,7 +286,6 @@ def template_environment(loader) -> Environment:
     env = Environment(
         loader=loader,
         undefined=StrictUndefined,
-        # Ansible's template module and lookup render with trim_blocks.
         trim_blocks=True,
         keep_trailing_newline=True,
         autoescape=select_autoescape(
@@ -302,8 +293,6 @@ def template_environment(loader) -> Environment:
         ),
     )
     for name, filter_ in FilterModule().filters().items():
-        # Keep Jinja's default filter paired with StrictUndefined; Ansible's
-        # default expects its own Undefined implementation instead.
         env.filters.setdefault(name, filter_)
     env.filters.update(UrlFilters().filters())
     env.filters["hash"] = _sha256

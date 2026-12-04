@@ -14,7 +14,6 @@
 # Both types are read-only for an existing device; issue devices with new-client.sh.
 set -euo pipefail
 
-# QR payloads contain credentials; create them owner-only.
 umask 077
 
 CLIENT="${1:-}"
@@ -70,7 +69,6 @@ fi
 if [[ -z "$OUT" ]]; then
   OUT="${CLIENT}.qr.png"
 fi
-# Replace atomically so legacy 0644 files never expose the new payload.
 (
   qr_tmp="$(mktemp "${OUT}.XXXXXX")"
   trap 'rm -f "$qr_tmp"' EXIT

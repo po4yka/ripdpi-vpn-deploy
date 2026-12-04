@@ -34,13 +34,10 @@ def admitted_identities(data):
         found.update(str(entry[key]) for entry in entries for key in ('id', 'password', 'pass', 'auth') if key in entry)
         reality = (inbound.get('streamSettings') or {}).get('realitySettings') or {}
         found.update(str(item) for item in reality.get('shortIds') or [])
-    # Xray reads a UUID without regard to case; other secrets are compared exactly.
     return {str(uuid.UUID(item)) if re.fullmatch(r'[0-9a-fA-F-]{36}', item) else item for item in found}
 
 
 def refuse_readmission(previous, current):
-    # The previous configuration predates every later removal, so publishing it
-    # can give a removed or revoked device its access back.
     try:
         readmitted = admitted_identities(previous) - admitted_identities(current)
     except (ValueError, AttributeError, TypeError):
@@ -97,7 +94,6 @@ def verified_release(tx, root, version, name, mode):
 
 
 def runtime_candidates(tx, raw_version, unit_path, config_path, gid, *, gateway_paths, root=Path('/opt/xray')):
-    # The accepted receipt claims every candidate by inode and digest, so only runtime-publisher-owned paths belong here.
     runtime_version, asset_version = release_versions(raw_version)
     release = verified_release(tx, root, runtime_version, 'xray', 0o755)
     unit = unit_path.read_text()
@@ -158,8 +154,6 @@ class RollbackAdapter(Adapter):
 
     def ready(self):
         super().ready()
-        # The controller still owns startup and compensation for the entire generation.
-        # Prove loaded gateway executables here without changing shared readiness callers.
         for unit in gateway_units():
             current = fields(unit)
             binary, _assets, _config = unit_binary((UNIT_ROOT / unit).read_text())
@@ -221,7 +215,6 @@ if __name__ == '__main__':
     try:
         main()
     except Refusal as refusal:
-        # A refusal category holds no private value; it tells the operator which rule stopped the rollback.
         print('transport-rollback-refused: ' + str(refusal), file=sys.stderr)
         raise SystemExit(1)
     except Exception:

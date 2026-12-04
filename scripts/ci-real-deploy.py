@@ -63,7 +63,6 @@ def validate_config(value, distro, profile):
     if (not re.fullmatch(r"[A-Za-z0-9.-]+:[1-9][0-9]{0,4}", value["reality_target"])
             or not re.fullmatch(r"[A-Za-z0-9.-]+", value["reality_server_name"])
             or not value["probe_url"].startswith("https://")
-            # Liveness needs a payload origin: a zero-body canary passes during a post-handshake cut.
             or not re.fullmatch(r"https://[^/?#]+/__throttle_probe", value["bulk_probe_url"])
             or not re.fullmatch(r"age1(?:pq1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{1952}|[0-9a-z]{58})", value["recovery_age_recipient"])):
         raise DeploymentError("ci-endpoint-configuration-invalid")
@@ -151,7 +150,6 @@ class Runtime:
 
 
 def validate_recovery_recipient(runtime, recipient):
-    # age checks the recipient's Bech32 checksum before any external mutation.
     runtime.run(["age", "-r", recipient], data=b"CI recovery recipient validation\n", timeout=15)
 
 
@@ -185,7 +183,6 @@ def issue_secrets(runtime, config, profile, environment, alias):
     recipient = runtime.run(["age-keygen", "-y", work / "age.key"]).decode().strip()
     encrypted = runtime.run(["sops", "--encrypt", "--age", recipient, "--input-type", "yaml", "--output-type", "yaml", path])
     private(work / "secrets.sops.yaml", encrypted)
-    # Trust only this run's generated certificate on its disposable CI runner.
     cert = private(work / "ci-ca.crt", value["nginx_xhttp"]["cert_pem"])
     runtime.run(["sudo", "install", "-m", "0644", cert, "/usr/local/share/ca-certificates/vpn-ci.crt"])
     runtime.run(["sudo", "update-ca-certificates"])
@@ -238,8 +235,6 @@ def bootstrap(runtime, config, enrollment, seed, identity, alias, address, sourc
 
 
 def recovery_member(info):
-    # Root-owned transient daemon credentials are unnecessary for provider recovery
-    # and cannot be read by the CI user.
     if info.name in {"private/tailscale.state", "private/tailscale.sock"}:
         return None
     return info
@@ -247,8 +242,6 @@ def recovery_member(info):
 
 @contextmanager
 def cleanup_signal_window():
-    # A second runner soft signal must not interrupt owned-resource teardown.
-    # Hard termination remains unavoidably external to this process.
     saved = {number: signal.signal(number, signal.SIG_IGN)
              for number in (signal.SIGINT, signal.SIGTERM)}
     try:
@@ -274,7 +267,6 @@ def local_backend(runtime, *, resume=False):
     backend, passphrase = work / "backend", work / "state-passphrase"
     if not resume:
         backend.mkdir(mode=0o700)
-        # terraform-env.sh reads <provider>.s3.tfbackend; the override below makes it local settings.
         private(backend / "upcloud.s3.tfbackend", "workspace_dir = " + json.dumps(str(work / "tfstate")) + "\n")
         private(passphrase, secrets.token_urlsafe(32))
     override = ROOT / "terraform/providers/upcloud/ci_backend_override.tf"
@@ -310,8 +302,6 @@ def provider_teardown(runtime, work, environment, alias, seed_manifest, phases):
         try:
             runtime.make("staging-cleanup-manifest")
         except DeploymentError:
-            # The exact detached-seed path below handles partial state;
-            # it still reports provisioning as unconfirmed.
             pass
     if (work / "cleanup.json").exists():
         runtime.make("staging-destroy")
@@ -335,7 +325,6 @@ def recover_interrupted_destroy(runtime):
     try:
         runtime.run(["pgrep", "-x", "tofu"])
     except DeploymentError as error:
-        # pgrep exits 1 when no process matches; any other failure leaves the question open.
         if str(error) != "ci-command-failed":
             raise
     else:
@@ -359,7 +348,6 @@ def resume_cleanup(work, *, runtime_factory=Runtime):
             or work not in Path(seed_manifest).resolve().parents):
         raise DeploymentError("teardown-context-invalid")
     runtime = runtime_factory(work)
-    # Command logs are exclusive files; continue after the ones the stopped run wrote.
     runtime.counter = len(list(work.glob("command-*.log")))
     runtime.environment.update(ENV=environment, PROVIDER="upcloud", SKIP_PRECHECK="1")
     local_backend(runtime, resume=True)
@@ -503,8 +491,6 @@ def execute(config, args, work, artifact, *, runtime_factory=Runtime, enrollment
                       "phases": phases, "cleanup_errors": cleanup_errors}
             document(artifact / "result.json", result)
             if (failure or cleanup_errors) and (apply_started or daemon_started or sentinel_started):
-                # Retain private diagnostics and the encrypted state with its run
-                # passphrase only in operator-decryptable ciphertext.
                 archive = work.parent / (work.name + ".tar.gz")
                 with tarfile.open(archive, "w:gz") as bundle:
                     bundle.add(work, arcname="private", recursive=True, filter=recovery_member)
@@ -538,7 +524,6 @@ def main():
         if not runner_temp or ROOT != Path(runner_temp).resolve() / "disposable-source":
             raise DeploymentError("isolated-source-required")
         if args.resume_cleanup:
-            # The stopped run owns the artifact directory; this mode publishes only its stdout verdict.
             if not os.environ.get("UPCLOUD_TOKEN"):
                 raise DeploymentError("missing-UPCLOUD_TOKEN")
             os.umask(0o077)
@@ -573,7 +558,6 @@ def main():
                     "phases": [], "error": category, "cleanup_errors": [],
                 })
             except FileExistsError:
-                # Preserve the executor's more complete result without overwriting it.
                 pass
             except OSError:
                 print("ci-real-deploy: categorical result publication failed", file=sys.stderr)

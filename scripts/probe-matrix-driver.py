@@ -145,7 +145,6 @@ def curl_probe(matrix: dict[str, Any], proxy_port: int | None = None) -> dict[st
             status_code = int(parts[0])
             rtt_ms = round(float(parts[1]) * 1000)
         except ValueError:
-            # Malformed curl write-out remains an unexpected response below.
             pass
     if result.returncode == 0 and status_code == expected and rtt_ms is not None:
         return verdict("throttled" if rtt_ms > degraded else "ok", rtt_ms=rtt_ms)

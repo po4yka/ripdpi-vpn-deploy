@@ -144,8 +144,6 @@ def main():
         files = value['files']
         accepted = value['accepted']
         units = [name for name in UNITS if files.get('/etc/systemd/system/'+name) is not None]
-        # Existing fixed frontend units must be quiesced even before the first
-        # guarded receipt. An unaccepted route is never a boot recovery authority.
         units += [name for name in ('xray.service', 'hysteria-server.service')
                   if files.get('/etc/systemd/system/'+name) is not None]
         if accepted:
@@ -189,8 +187,6 @@ def main():
         else:
             raise ValueError('rollback-invalid')
     for path, value in decoded:
-        # A consumer transaction may already have restored its exact inode.
-        # Preserve that authority rather than rewriting identical accepted bytes.
         current = capture([str(path)])[str(path)]
         wanted = None if value is None else {'data': base64.b64encode(value[0]).decode(), 'mode': value[1], 'gid': value[2]}
         if current == wanted:

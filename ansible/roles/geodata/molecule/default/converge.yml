@@ -1,13 +1,9 @@
 ---
-# Exercise real get_url and sandboxed curl downloads against pinned local
-# files; source fixtures stay outside PrivateTmp and outside install_dir.
 - name: Converge geodata role with pinned local downloads
   hosts: all
   become: true
 
   vars:
-    # This lane exercises paired-byte publication; protected native adoption
-    # is covered by the transport_runtime_acceptance lab with actual runtimes.
     vpn:
       enable_xray_reality: false
       enable_nginx_xhttp: false

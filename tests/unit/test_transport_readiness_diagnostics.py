@@ -56,7 +56,6 @@ def collector_code(tmp_path, *, messages=None, fields=None, show_delay=0, journa
             source += f"print({MARKER!r},file=sys.stderr);raise SystemExit(1)\n"
         path.write_text(source)
         path.chmod(0o600)
-    # Substitute only the two platform CLI paths, preserving the actual collector.
     code = diagnostic_tasks()[0]["ansible.builtin.command"]["argv"][-1]
     code = code.replace("'/usr/bin/systemctl'", repr(sys.executable) + ", " + repr(str(show)))
     code = code.replace("'/usr/bin/journalctl'", repr(sys.executable) + ", " + repr(str(journal)))
@@ -193,8 +192,6 @@ def test_actual_ansible_diagnostic_failure_cannot_prevent_rollback_or_original_r
         "_SYSTEMD_INVOCATION_ID": INVOCATION,
         "MESSAGE": "transport-generation-recovering:" + MARKER,
     }])
-    # Host reporting test substitutes only Linux executable paths; the actual
-    # collector and rescue predicates remain intact, without native credit.
     if collector_fault == "exit":
         code = "raise SystemExit(124)"
     elif collector_fault == "malformed":

@@ -1,12 +1,5 @@
 ---
-# Subscription delivery host. nginx fronts TLS + rate-limit; the local
-# vpn-bootstrap Python service handles both /sub/<token> (long-lived)
-# and /bootstrap/<token> (single-use), with hashed-on-disk storage,
-# per-token expiry, revocation, and an audit log of every read.
-
 - name: Require a loopback address for the delivery backend
-  # nginx is the only intended peer: it applies the rate limit and supplies the
-  # client address that the backend records in its read audit.
   ansible.builtin.assert:
     that:
       - subscription.bootstrap_listen_addr | default('127.0.0.1') in ['127.0.0.1', '::1']
@@ -164,11 +157,6 @@
     nginx_transaction_activation: reload
     nginx_transaction_desired_enabled: true
 
-# ---------------------------------------------------------------------------
-# vpn-bootstrap Python service — always installed when this role runs.
-# Handles /sub/ AND /bootstrap/ behind hashed-on-disk storage.
-# ---------------------------------------------------------------------------
-
 - name: Ensure system user
   ansible.builtin.user:
     name: vpn-bootstrap
@@ -269,16 +257,8 @@
   ansible.builtin.import_tasks: field-report-disable.yml
   when: not (subscription_field_report.enabled | bool)
 
-# ---------------------------------------------------------------------------
-# Share-bundle ingest — operator-uploaded recipient pages at /share/<token>/
-# ---------------------------------------------------------------------------
-
 - name: Ingest share bundles
   ansible.builtin.import_tasks: share-bundles.yml
-
-# ---------------------------------------------------------------------------
-# Continuous payload mirror — opt-in pull from a build worker.
-# ---------------------------------------------------------------------------
 
 - name: Install continuous payload mirror
   ansible.builtin.import_tasks: mirror.yml

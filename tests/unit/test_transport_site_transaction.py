@@ -100,23 +100,18 @@ def test_site_closes_complete_protected_block_before_unrelated_roles():
     assert block['block'][1]['vars']['firewall_site_transaction'] is True
     assert 'always' in block['block'][1]['tags']
     assert block['block'][-11]['ansible.builtin.import_tasks'] == 'tasks/transport-egress-activate.yml'
-    # A fresh login, not the run's shared SSH master, must follow publication and precede the commit.
     proofs = [index for index, value in enumerate(block['block'])
               if value.get('ansible.builtin.import_tasks') == 'tasks/fresh-ssh-proof.yml']
     assert proofs == [2, len(block['block']) - 10]
     assert all('always' in block['block'][index]['tags'] for index in proofs)
     assert block['block'][-9]['ansible.builtin.import_tasks'] == 'tasks/transport-ingress-commit.yml'
-    # A restored vhost still names the previous site bundle, so its state is removed only after the commit.
     assert [block['block'][index]['ansible.builtin.import_role']['tasks_from'] for index in (-8, -7)] == ['retire', 'absent']
     assert [block['block'][index]['when'] for index in (-8, -7)] == [
         "_public_site_remove_after_commit | default('') == 'retire'",
         "_public_site_remove_after_commit | default('') == 'absent'"]
-    # The publisher runs before any vhost is rendered and before the protected block opens.
     assert play['tasks'][0]['ansible.builtin.import_role'] == {'name': 'public-site', 'public': True}
-    # Deferred news retirement and convergence run only once the protected commit has succeeded.
     assert block['block'][-6]['ansible.builtin.import_role']['tasks_from'] == 'model-news-absent'
     assert block['block'][-5]['ansible.builtin.import_role']['tasks_from'] == 'model-news'
-    # Routing list reconciliation follows the same commit boundary.
     assert block['block'][-4]['ansible.builtin.import_role']['tasks_from'] == 'routing-lists-disable'
     assert block['block'][-3]['ansible.builtin.import_role']['tasks_from'] == 'routing-lists'
     finish = block['block'][-1]
@@ -157,14 +152,12 @@ def _prestep(root, state_owner):
         elif 'ansible.builtin.command' in step:
             assert step['ansible.builtin.command']['argv'] == ['/usr/bin/python3', '-Es', OUTER_HELPER, 'status']
             step['ansible.builtin.command']['argv'] = [sys.executable, str(root / 'outer_status.py'), str(root)]
-    # The production judgement of the outer route's state directory expects a root owner; the harness expects the test user, like the helper admission.
     retargeted = 0
     for step in steps:
         if isinstance(step.get('when'), list):
             conditions = [value.replace('.stat.uid == 0', f'.stat.uid == {state_owner}') for value in step['when']]
             retargeted += conditions != step['when']
             step['when'] = conditions
-    # Under root the expected owner is already 0, so nothing is rewritten.
     assert retargeted == (0 if state_owner == 0 else 1)
     return steps
 
@@ -198,9 +191,6 @@ def _fixture(tmp_path, failure, state_owner=None):
                                         for owner in ['nginx-xhttp', 'public-tls', 'reality-self-steal']]}
     (root / 'context.json').write_text(json.dumps(context))
     driver = root / 'ingress_driver.py'
-    # The real production transaction API owns all file/receipt/journal checks.
-    # Only its Linux runtime adapter and root ancestors are modeled here; native
-    # tests separately prove systemd/nginx adoption and privilege isolation.
     driver.write_text('''import base64,importlib.util,json,os,stat,sys
 from pathlib import Path
 root=Path(sys.argv[1]); action=sys.argv[2]
@@ -296,9 +286,6 @@ if action!='recover-commit':
              "lookup('ansible.builtin.file', " + json.dumps(str(root / 'firewall-policy')) + ") == 'accepted firewall'"]}},
         event('resume'), {'ansible.builtin.copy': {'src': str(root / 'previous.conf'), 'dest': str(accepted), 'mode': '0640'}},
         {'ansible.builtin.copy': {'content': 'accepted-running', 'dest': str(root / 'state'), 'mode': '0600'}}, {'ansible.builtin.set_fact': {'_transport_egress_transaction_started': False}}])
-    # Only the host-facing stat paths, the outer-route status command and the
-    # helper admission's root-owned ancestry are replaced; the production detection,
-    # admission, adoption and refusal tasks run verbatim.
     (root / 'libexec').mkdir(mode=0o755)
     (root / 'libexec').chmod(0o755)
     _write(roles / 'transport-egress/tasks/helper-authority.yml', _helper_authority(root))
@@ -323,8 +310,6 @@ print('{"open": %s}' % ('true' if (root / 'outer-open').exists() else 'false'))
         '_firewall_site_transaction_active': False}}])
     (root / 'tasks/transport-egress-activate.yml').write_bytes((ROOT / 'ansible/playbooks/tasks/transport-egress-activate.yml').read_bytes())
     block = protected()
-    # Retarget only the new firewall host-command boundary. The complete outer
-    # block, conditions and ordering still run through real localhost Ansible.
     firewall_driver = root / 'firewall_driver.py'
     firewall_driver.write_text('''import json,sys
 from pathlib import Path
@@ -344,7 +329,6 @@ elif action=='finish': marker.unlink(missing_ok=True)
 ''')
     firewall_helper = root / 'firewall-helper.py'
     firewall_helper.write_text('synthetic helper authority\n')
-    # The ownership read is nested one block below the rescue.
     for task in [*block['block'], *[inner for task in block['rescue'] for inner in [task, *task.get('block', [])]]]:
         name = task['name']
         if name == 'Admit retained consumer helpers before recovery':
@@ -381,8 +365,6 @@ def _run(root, tags=None, check=False):
 def _managed_tls_fixture(tmp_path, failure):
     root, context = _fixture(tmp_path, failure)
     tasks = yaml.safe_load((ROOT / 'ansible/roles/nginx-xhttp/tasks/tls-bootstrap.yml').read_text())
-    # Keep the production DNS wait and Ansible ordering. Replace only the
-    # privileged publisher/CA and public resolver boundaries of this local test.
     tasks[0]['ansible.builtin.command'] = {
         'argv': [sys.executable, str(root / 'ingress_driver.py'), str(root), 'publish', str(HELPER), 'public-tls']}
     tasks[0]['changed_when'] = False
@@ -479,10 +461,8 @@ def _interrupt(root, outer):
     if outer in ('no-helper-empty-state', 'no-helper-populated-state'):
         state = _outer_state(root)
         if outer == 'no-helper-populated-state':
-            # A real node's state directory holds the accepted receipt; only outer.json records an open route.
             (state / 'accepted.json').write_text('{}')
     if outer == 'open':
-        # Egress began and candidate frontends were published before the kill.
         (root / 'outer-open').write_text('')
         (root / 'previous.conf').write_bytes(b'accepted frontend')
         (root / 'previous.conf').chmod(0o600)
@@ -514,7 +494,6 @@ def test_protected_failure_restores_ingress_before_frontend_resume(tmp_path, fai
 def test_unresolved_firewall_compensation_keeps_the_firewall_and_still_resumes_accepted_egress(tmp_path, action, answer, gap):
     root, context = _fixture(tmp_path, 'activation')
     (root / f'firewall-{action}-fault').write_text(answer)
-    # The fixture rollback requires the restored firewall first; that order cannot hold when the firewall stays unrestored.
     rollback = root / 'roles/transport-egress/tasks/rollback.yml'
     _write(rollback, yaml.safe_load(rollback.read_text())[1:])
     result = _run(root)
@@ -568,7 +547,6 @@ def test_interrupted_prior_site_transaction_is_compensated_in_rescue_order_then_
     assert (root / 'frontend.conf').read_bytes() == b'accepted frontend'
     assert (root / 'state').read_text() == 'accepted-running'
     events = (root / 'events').read_text().splitlines()
-    # Candidate transports quiesce first, but only when the outer route is open.
     assert events == (['quiesce', 'ingress-restore', 'resume'] if outer == 'open' else ['ingress-restore'])
     (root / 'events').write_text('')
     again = _run(root)
@@ -590,7 +568,6 @@ def test_check_mode_refuses_an_interrupted_prior_site_transaction_without_mutati
     assert (_journal_state(root), (root / 'frontend.conf').read_bytes(), (root / 'state').read_text()) == before
     assert (root / 'nginx-state/nginx.service/site.json').exists()
     assert all(Path(value['paths'][0]).read_bytes() == (b'accepted ingress' if value['owner'] == 'public-tls' else b'changed ingress') for value in context['owners'])
-    # Adoption alone records no event, so the message above catches it; these catch the outer helper or quiesce running in check mode.
     assert not (root / 'status-ran').exists() and (root / 'events').read_text() == ''
 
 
@@ -605,11 +582,9 @@ def test_pending_only_journal_refuses_dry_run_with_its_own_category_and_one_depl
     assert dry.returncode != 0
     assert 'interrupted-nginx-publication' in dry.stdout and 'interrupted-protected-ingress-transaction' not in dry.stdout
     assert 'recovery was attempted when available' not in dry.stdout
-    # The refusal tells the operator the recovery deploy converges the whole graph unpreviewed.
     assert 'cannot preview' in dry.stdout and 'make source-drift passes' in dry.stdout
     assert (_journal_state(root), (root / 'frontend.conf').read_bytes(), (root / 'state').read_text()) == before
     assert not (root / 'status-ran').exists() and (root / 'events').read_text() == ''
-    # A deploy continues: the helper's begin recovers the recognized journal, then the block converges.
     deploy = _run(root)
     assert deploy.returncode == 0, deploy.stdout + deploy.stderr
     assert 'interrupted-nginx-publication' not in deploy.stdout
@@ -655,10 +630,8 @@ def test_unsafe_outer_helper_is_refused_before_status_runs_and_the_journal_is_re
 @pytest.mark.parametrize('state', ['record', 'dangling-record', 'record-directory', 'state-symlink', 'state-file',
                                    'state-mode-755', 'state-mode-777', 'state-foreign-owner'])
 def test_missing_outer_helper_with_route_state_present_or_unjudgeable_refuses_before_adoption_and_retains_the_journal(tmp_path, state):
-    # The helper's own status refuses a state directory that is not a root-owned 0700 directory, so such a directory cannot prove the route closed.
     root, context = _fixture(tmp_path, 'none', state_owner=os.geteuid() + 1 if state == 'state-foreign-owner' else None)
     _interrupt(root, 'open')
-    # The helper was deleted after egress began, so the outer route's own durable state is the only evidence of an open route.
     (root / 'libexec/transport_runtime_outer.py').unlink()
     runtime = root / 'ripdpi-state/transport-runtime'
     if state == 'state-symlink':
@@ -671,7 +644,6 @@ def test_missing_outer_helper_with_route_state_present_or_unjudgeable_refuses_be
         runtime.rmdir()
         runtime.write_text('')
     elif state == 'state-foreign-owner':
-        # Owned by the test user while the retargeted judgement expects another owner, as a directory not owned by root would be.
         _outer_state(root)
     elif state.startswith('state-mode-'):
         _outer_state(root).chmod(int(state.rsplit('-', 1)[1], 8))
@@ -688,9 +660,7 @@ def test_missing_outer_helper_with_route_state_present_or_unjudgeable_refuses_be
     result = _run(root)
     assert result.returncode != 0
     assert 'egress-outer-helper-missing' in result.stdout
-    # The refusal names the helper set and its directory, not one helper.
     assert 'transport_runtime_*.py' in result.stdout and '/usr/local/libexec/ripdpi-transport-egress' in result.stdout
-    # No status helper ran, nothing was adopted and so no compensation of any kind was attempted.
     assert 'no accepted-generation recovery was attempted' in result.stdout
     assert not (root / 'status-ran').exists() and (root / 'events').read_text() == ''
     assert (_journal_state(root), (root / 'frontend.conf').read_bytes(), (root / 'state').read_text()) == before
@@ -726,7 +696,6 @@ def test_malformed_prior_site_journal_fails_closed_before_capture_and_is_retaine
     assert all(Path(value['paths'][0]).read_bytes() == (b'accepted ingress' if value['owner'] == 'public-tls' else b'changed ingress') for value in context['owners'])
     events = (root / 'events').read_text().splitlines()
     assert 'ingress-restore' not in events and 'ingress-begin' not in events and 'stage' not in events
-    # An unreadable decision refuses before adoption, quiescence or compensation.
     assert events == []
     assert (root / 'state').read_text() == ('candidate-running' if outer == 'open' else 'accepted-running')
 
@@ -750,7 +719,6 @@ def test_interrupted_transaction_detection_matches_the_production_contract():
         "Adopt the interrupted transaction as this block's sole compensation owner",
         'Refuse to capture while an interrupted protected ingress transaction awaits compensation']
     detect, pending, pending_refuse, admit, locate, recovery, outer, unreadable, state_dir, record, missing, adopt, refuse = steps
-    # The playbook-side journal path must stay the helper's own state root.
     spec = importlib.util.spec_from_file_location('site_nginx_contract', HELPER)
     helper = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(helper)
@@ -758,10 +726,8 @@ def test_interrupted_transaction_detection_matches_the_production_contract():
     assert detect['ansible.builtin.stat']['path'] == JOURNAL and 'when' not in detect
     assert pending['ansible.builtin.stat'] == {'path': str(helper.STATE_ROOT / 'nginx.service' / 'pending.json'), 'follow': False}
     assert pending['ansible.builtin.stat']['path'] == PENDING and 'when' not in pending
-    # A pending-only journal refuses dry-run with its own category; deploys continue to the helper's begin.
     assert pending_refuse['when'] == ['ansible_check_mode', 'not _transport_ingress_interrupted.stat.exists', '_transport_ingress_pending.stat.exists']
     assert pending_refuse['ansible.builtin.fail']['msg'].startswith('interrupted-nginx-publication:') and 'no_log' not in pending_refuse
-    # The outer route helper is the one the commit task already addresses.
     commit = yaml.safe_load((ROOT / 'ansible/playbooks/tasks/transport-ingress-commit.yml').read_text())
     assert '--finish-egress' in commit[0]['ansible.builtin.command']['argv']
     assert '--finish-firewall' in commit[0]['ansible.builtin.command']['argv']
@@ -770,7 +736,6 @@ def test_interrupted_transaction_detection_matches_the_production_contract():
     assert recovery['ansible.builtin.include_tasks'] == 'transport-ingress-recover-commit.yml'
     assert recovery['when'] == ['_transport_ingress_interrupted.stat.exists', 'not ansible_check_mode']
     assert locate['ansible.builtin.stat'] == {'path': OUTER_HELPER, 'follow': False}
-    # The status helper runs as root only after the role's one shared admission of its ancestry and file.
     assert admit['ansible.builtin.include_role'] == {'name': 'transport-egress', 'tasks_from': 'helper-authority'}
     assert admit['when'] == ['_transport_ingress_interrupted.stat.exists', 'not ansible_check_mode']
     prepare = yaml.safe_load((EGRESS_TASKS / 'runtime-prepare.yml').read_text())
@@ -782,16 +747,12 @@ def test_interrupted_transaction_detection_matches_the_production_contract():
     assert outer['no_log'] is True and outer['failed_when'] is False and outer['changed_when'] is False
     for step in (locate, outer, adopt):
         assert 'not ansible_check_mode' in step['when'] and '_transport_ingress_interrupted.stat.exists' in step['when']
-    # Dry-run reports the category only; adoption never happens in check mode.
     assert set(adopt['ansible.builtin.set_fact']) == {'transport_site_transaction_active', '_transport_egress_transaction_started'}
     assert unreadable['when'] == '_transport_ingress_interrupted_outer.rc | default(0) != 0'
     assert 'regex_findall' in unreadable['ansible.builtin.fail']['msg'] and 'no_log' not in unreadable
-    # A skipped status must never read as a closed route: with the helper missing, only the outer route's own durable state may prove it closed.
-    # That state is the helper's own, and its sole open-route record is outer.json.
     assert re.search(r"^STATE = Path\('([^']+)'\)", (RUNTIME_FILES / 'transport_runtime_accept.py').read_text(), re.M).group(1) == OUTER_STATE
     transaction = (RUNTIME_FILES / 'transport_runtime_transaction.py').read_text()
     assert "read_private(root / 'outer.json', uid)" in transaction
-    # The helper's own status runs as root and refuses any state directory that is not a root-owned 0700 directory, so only such a directory may be judged.
     transaction_class = next(node for node in ast.parse(transaction).body
                              if isinstance(node, ast.ClassDef) and node.name == 'Transaction')
     constructor = next(node for node in transaction_class.body
@@ -811,7 +772,6 @@ def test_interrupted_transaction_detection_matches_the_production_contract():
     assert missing['when'] == absent_helper + [stat_state + '.exists',
         f"not ({stat_state}.isdir and {stat_state}.uid == 0 and {stat_state}.mode == '0700') or _transport_ingress_interrupted_outer_record.stat.exists"]
     assert missing['ansible.builtin.fail']['msg'].startswith('egress-outer-helper-missing:') and 'no_log' not in missing
-    # The remedy names the whole helper set the next deploy's admission checks, its directory and the admission contract, not one helper.
     admitted = ast.literal_eval(re.search(r'helper_names = (\([^)]*\))', (EGRESS_TASKS / 'helper-authority.yml').read_text()).group(1))
     assert sorted([path.name for path in RUNTIME_FILES.glob('transport_runtime_*.py')] + ['transport_semantics.py']) == sorted(admitted)
     for text in ('transport_runtime_*.py', 'transport_semantics.py', str(Path(OUTER_HELPER).parent), 'deployed revision', 'root-owned regular file with one link, not group- or world-writable',
@@ -821,7 +781,6 @@ def test_interrupted_transaction_detection_matches_the_production_contract():
     assert all('failed_when' not in step and 'ignore_errors' not in step for step in (state_dir, record, missing))
     assert refuse['when'] == '_transport_ingress_interrupted.stat.exists' and 'no_log' not in refuse
     assert steps[-1] is refuse
-    # The rescue's ingress restore is itself gated on adoption, so a refused dry-run never restores.
     restore = yaml.safe_load((ROOT / 'ansible/playbooks/tasks/transport-ingress-restore.yml').read_text())
     assert [value['when'] for value in restore] == ['transport_site_transaction_active | default(false) | bool']
 
@@ -847,7 +806,6 @@ def test_actual_ingress_declaration_has_exact_candidate_paths_and_optional_secre
     for name in names:
         (assets / name).write_text('public asset path fixture')
     enabled = mode in ('enabled', 'operator-site')
-    # The site journal refuses a publication path it did not declare, so an operator tree is declared file by file.
     operator = ['404.html', 'assets/site.css', 'index.html', 'notes/first.html'] if mode == 'operator-site' else []
     for name in operator:
         (root / 'operator-site/site' / name).parent.mkdir(parents=True, exist_ok=True)
@@ -864,7 +822,6 @@ def test_actual_ingress_declaration_has_exact_candidate_paths_and_optional_secre
     if enabled:
         variables['nginx_xhttp'] = {'server_name': 'primary.example.invalid', 'fallback_server_name': 'alternate.example.invalid', 'fallback_enabled': True}
         variables['reality_self_steal'] = {'cert_pem': 'synthetic certificate path identity', 'key_pem': 'synthetic key path identity'}
-    # Disabled/subscription mode deliberately supplies no optional secret map.
     expected_xhttp = ['/etc/nginx/sites-available/vpn-xhttp.conf', '/etc/nginx/sites-enabled/vpn-xhttp.conf', '/etc/nginx/sites-enabled/default']
     expected_self = ['/etc/nginx/sites-available/reality-self-steal.conf', '/etc/nginx/sites-enabled/reality-self-steal.conf', '/etc/nginx/sites-enabled/default', '/etc/nginx/reality-self-steal/current'] + ['/var/www/reality-self-steal/' + name for name in sorted(set(names) | set(operator))]
     if enabled:
@@ -875,7 +832,6 @@ def test_actual_ingress_declaration_has_exact_candidate_paths_and_optional_secre
             'notes/reading-an-open-weight-model-card.html', 'notes/serving-mixture-of-experts-models.html',
             'notes/tokenizer-efficiency-for-chinese-text.html', 'notes/index.html', 'models.html',
             'glossary.html', 'feed.xml', 'robots.txt', 'sitemap.xml', '.well-known/security.txt']]
-        # Regression: an operator page outside the bundled layout was undeclared, and the site journal refused it.
         expected_xhttp += ['/var/www/public-site/notes/first.html'] if operator else []
     if enabled:
         expected_xhttp += ['/etc/nginx/tls/' + name + suffix for name in ['primary.example.invalid', 'alternate.example.invalid'] for suffix in ['.fullchain.pem', '.key']]
@@ -883,7 +839,6 @@ def test_actual_ingress_declaration_has_exact_candidate_paths_and_optional_secre
         release = hashlib.sha256(''.join(hashlib.sha256(authority[key].encode()).hexdigest() for key in ['cert_pem', 'key_pem']).encode()).hexdigest()
         expected_self += ['/etc/nginx/reality-self-steal/releases/' + release + '/' + name for name in ['fullchain.pem', 'privkey.pem']]
     source = yaml.safe_load((ROOT / 'ansible/playbooks/tasks/transport-ingress-begin.yml').read_text())[:4]
-    # The real task file lives in playbooks/tasks; its relative include resolves from there.
     _write(root / 'playbooks/tasks/begin.yml', source)
     _write(root / 'playbooks/play.yml', [{'hosts': 'localhost', 'connection': 'local', 'gather_facts': False, 'become': False, 'vars': {**variables, 'expected_xhttp': sorted(expected_xhttp), 'expected_self': sorted(expected_self)},
                               'tasks': [{'ansible.builtin.import_tasks': 'tasks/begin.yml'}, {'ansible.builtin.assert': {'that': ["_transport_ingress_request.owners[0].paths | sort == expected_xhttp", "_transport_ingress_request.owners[2].paths | sort == expected_self", "_transport_ingress_request.owners[1].paths | sort == ['/etc/nginx/conf.d/vpn-public-acme.conf', '/etc/vpn-public-tls/config.json']"]}, 'no_log': True}]}])
@@ -936,7 +891,6 @@ def test_public_pages_and_assets_are_staged_by_actual_ansible_without_direct_pub
     canonical = urlsplit(_canonical_href(base64.b64decode(by_path['/var/www/public-site/index.html']['content_b64']).decode()))
     assert canonical.scheme == 'https' and canonical.netloc == 'new-origin.example.invalid'
     assert canonical.path == '/' and not canonical.query and not canonical.fragment
-    # Candidate-only: no task in this producer can write /var/www or /etc/hosts.
     assert all('ansible.builtin.copy' not in value and 'ansible.builtin.template' not in value for value in tasks)
     enabled = (source_role / 'tasks/enable.yml').read_text()
     assert '/etc/hosts' not in enabled and 'unsafe_writes' not in enabled and 'getent' not in enabled
@@ -945,17 +899,14 @@ def test_public_pages_and_assets_are_staged_by_actual_ansible_without_direct_pub
 @pytest.mark.parametrize('committed', [False, True])
 def test_rescue_rolls_forward_commit_and_never_compensates_after_lost_ack(tmp_path, committed):
     root, context = _fixture(tmp_path, 'none')
-    # Run the production rescue resolver through Ansible and the real journal API.
     recovery = yaml.safe_load((ROOT / 'ansible/playbooks/tasks/transport-ingress-recover-commit.yml').read_text())
     recovery[0]['ansible.builtin.command'] = {
         'argv': [sys.executable, str(root / 'ingress_driver.py'), str(root), 'recover-commit', str(HELPER)]}
     _write(root / 'tasks/transport-ingress-recover-commit.yml', recovery)
     commit = yaml.safe_load((root / 'tasks/transport-ingress-commit.yml').read_text())
     if committed:
-        # The helper completed but its response never reached the controller.
         commit = [commit[0], {'ansible.builtin.fail': {'msg': 'lost commit acknowledgement'}}]
     else:
-        # The subprocess dies after deciding commit; retry must complete it.
         marker = "import json,sys;from pathlib import Path;p=Path(sys.argv[1]);v=json.loads(p.read_text());v.update(phase='committing',finish_egress=False,finish_firewall=True,revocation=None);p.write_text(json.dumps(v))"
         commit = [{'ansible.builtin.command': {'argv': [sys.executable, '-c', marker, str(root / 'nginx-state/nginx.service/site.json')]}, 'changed_when': False},
                   {'ansible.builtin.fail': {'msg': 'lost commit acknowledgement'}}]

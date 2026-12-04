@@ -1,25 +1,4 @@
 ---
-# Tactical Cloudflare-fronted nginx vhost. ADR docs/decisions/0001-cdn-not-filtered-path-baseline.md
-# is the boundary: CDN is NOT the filtered-path baseline. This role exists for
-# operators who deliberately want browser-shaped XHTTP via a CDN PoP
-# outside the filtered path, accepting the trade-offs that ADR documents.
-#
-# Posture:
-#   * separate nginx server block on cdn_front.port (default 8443).
-#     The plain nginx-xhttp role's vhost stays on its own port for
-#     direct connections; cdn-front is for the CDN-proxied path.
-#   * Cloudflare → cdn-front (8443) → 127.0.0.1:10085 (Xray XHTTP
-#     localhost inbound) — same upstream as nginx-xhttp, different
-#     ingress.
-#   * real-IP restoration from CF-Connecting-IP so Xray's logs +
-#     graylist see the visitor's IP, not the Cloudflare egress.
-#   * origin firewall lockdown: nftables only accepts cdn_front.port
-#     traffic from Cloudflare prefixes when origin_firewall is true.
-#   * a daily systemd timer refreshes the CF prefix list from
-#     https://www.cloudflare.com/ips-v{4,6}.
-#
-# Off by default. Read docs/decisions/0001-cdn-not-filtered-path-baseline.md before enabling.
-
 cdn_front:
   port: "{{ cdn_front_port }}"
   server_name: "{{ nginx_xhttp.server_name }}"
@@ -28,11 +7,6 @@ cdn_front:
   xhttp_path: "{{ xray.xhttp_path }}"
   cf_prefix_dir: /etc/cdn-front
   origin_firewall: true
-  # Optional Cloudflare Authenticated Origin Pulls (AOP). When the
-  # PEM at this path exists, nginx requires the client to present
-  # Cloudflare's AOP cert. Distribute the cert via secrets — do not
-  # commit. Empty path → AOP disabled.
   aop_cert_path: ""
 
-# Direct calls enable the role; site dispatch supplies its exact predicate.
 cdn_front_role_enabled: true

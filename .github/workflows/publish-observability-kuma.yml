@@ -2,7 +2,6 @@ name: publish-observability-kuma
 
 on:
   push:
-    # A branch publishes through workflow_dispatch only.
     branches: [main]
     paths:
       - 'images/observability-kuma/**'

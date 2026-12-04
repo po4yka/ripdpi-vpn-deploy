@@ -1,5 +1,3 @@
-# Asserts on the Vultr server resources and inventory-facing outputs.
-
 mock_provider "vultr" {}
 
 variables {
@@ -19,7 +17,6 @@ variables {
   ]
 }
 
-# Shared test state exercises an actual mock apply followed by a plan.
 run "create_node" {
   command = apply
 
@@ -66,7 +63,6 @@ run "os_change_refuses_in_place_reinstall" {
   expect_failures = [vultr_instance.vpn]
 }
 
-# A migrated tfvars file lists the existing key alone; the plan must not touch the node.
 run "single_key_list_keeps_node" {
   command = plan
 
@@ -80,8 +76,6 @@ run "single_key_list_keeps_node" {
   }
 }
 
-# Adding a key (for example the CI key) after the first entry updates cloud-init and
-# baseline only. The provider receives the first key, so the node stays.
 run "second_key_keeps_node" {
   command = plan
 

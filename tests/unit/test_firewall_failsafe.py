@@ -22,7 +22,6 @@ def test_failsafe_drops_inbound_and_accepts_only_the_management_path():
     assert "tcp dport 2222 ip saddr { 203.0.113.7/32 } accept" in rules
     assert "tcp dport 2222 ip6 saddr { 2001:db8::7/128 } accept" in rules
     assert "tailscale0" not in result
-    # No listener port, forward or output chain: only SSH and control traffic is admitted.
     assert [rule for rule in rules if "dport" in rule and "2222" not in rule] == [
         "udp sport 67 udp dport 68 accept", "ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept"]
     assert result.count("chain ") == 1

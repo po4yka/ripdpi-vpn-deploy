@@ -69,7 +69,6 @@ class Adapter:
 
 @pytest.fixture
 def area(tmp_path):
-    # /private/var on macOS has symlink aliases; the publisher requires canonical paths.
     tmp_path = tmp_path.resolve()
     live = tmp_path / 'live'
     live.mkdir()
@@ -284,8 +283,6 @@ def test_real_sigkill_during_preparation_can_retry_without_foreign_cleanup(area,
     assert not (state / 'preparation.json').exists()
     assert not (state / 'pending.json').exists()
     if stage == 'staged-0':
-        # No persisted inode claim exists for this scratch directory. Retaining
-        # it cannot block a retry and must not authorize speculative cleanup.
         assert orphan.stat().st_ino == orphan_inode
         assert (transaction.storage_path(live / 'config') / ('staged-' + orphan.name[1:] + '-0')).read_text() == 'B'
 

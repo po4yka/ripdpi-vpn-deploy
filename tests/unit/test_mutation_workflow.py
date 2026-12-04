@@ -113,8 +113,6 @@ def test_runner_preserves_repository_inputs_and_original_source(tmp_path, monkey
     for key, value in parent_environment.items():
         monkeypatch.setenv(key, value)
     if missing_input:
-        # GNU tar uses 2 for fatal copy errors, the same code the normalized mutation wrapper
-        # uses for survivors. A setup error must never become a finding.
         tar = binary / "tar"
         tar.write_text("#!/bin/sh\nexit 2\n")
         tar.chmod(0o755)

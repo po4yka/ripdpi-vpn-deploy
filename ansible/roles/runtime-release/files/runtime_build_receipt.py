@@ -579,7 +579,7 @@ def _atomic_write(
         try:
             os.unlink(temporary, dir_fd=directory)
         except FileNotFoundError:
-            pass  # A concurrent cleanup may already have removed this private name.
+            pass
         raise
     published = os.fstat(descriptor)
     os.close(descriptor)
@@ -592,7 +592,7 @@ def _atomic_write(
         try:
             os.unlink(temporary, dir_fd=directory)
         except FileNotFoundError:
-            pass  # Replacement consumed the private name before the later failure.
+            pass
         raise
 
 
@@ -1068,7 +1068,7 @@ def _ensure_directory(path: Path, uid: int, mode: int) -> int:
             os.mkdir(path.name, mode=mode, dir_fd=parent)
             os.fsync(parent)
         except FileExistsError:
-            pass  # The existing leaf is opened and fully validated below.
+            pass
         try:
             descriptor = os.open(path.name, _directory_flags(), dir_fd=parent)
         except OSError as error:
@@ -1158,15 +1158,12 @@ def _settle_build_group(
 def _drain_build_group(
     process_group: int, command: subprocess.Popen | None = None
 ) -> None:
-    # The caller is either the live guardian, detached from this group, or its
-    # supervisor holding that guardian unreaped. The numeric identity is reserved.
     for group_signal in (signal.SIGTERM, signal.SIGKILL):
         try:
             os.killpg(process_group, group_signal)
         except ProcessLookupError:
             break
         except PermissionError:
-            # A zombie-only Darwin group is unknown until it disappears.
             pass
         deadline = time.monotonic() + 2
         while True:
@@ -1196,7 +1193,6 @@ def _guardian_read(descriptor: int, timeout: float) -> bytes | None:
 
 
 def _guardian_write(descriptor: int, message: bytes) -> bool:
-    # All protocol records are one byte, below PIPE_BUF and the 64-byte bound.
     try:
         return os.write(descriptor, message) == 1
     except BrokenPipeError:
@@ -1211,7 +1207,7 @@ def _guardian_release(control: int) -> bool:
             return False
         message = _guardian_read(control, remaining)
         if message == b"C":
-            continue  # Cancellation queued before the owner's release is valid.
+            continue
         if message in (b"R", b"", None):
             return message == b"R"
         raise UnsafeState("build-process-cleanup-failed")
@@ -1258,8 +1254,6 @@ def _guard_build_command(
         detached = True
         state = _settle_build_group(process_group, command, 2)
         if state != "gone":
-            # A positive observation after command success proves a descendant.
-            # Unknown never permits publication, even if termination succeeds.
             result = b"F"
             failure_known = failure_known or state == "present"
             cleanup_started = True
@@ -1267,24 +1261,18 @@ def _guard_build_command(
         elif command is not None:
             command.wait(timeout=2)
     except BaseException:
-        # Fatal errors must not bypass group cleanup or the failure report.
         result = b"E" if failure_known else b"U"
         if not detached:
-            # If S vanished before detach, there is no external group to join.
-            # Kill the still-owned group, including B; S (if alive) keeps B
-            # unreaped and reports the missing cleanup proof categorically.
             try:
                 os.killpg(process_group, signal.SIGKILL)
             except OSError:
-                pass  # Keep the failure result. Cleanup has not been confirmed.
+                pass
         elif not cleanup_started:
             try:
                 _drain_build_group(process_group, command)
             except BaseException:
-                pass  # The supervisor receives an explicit unconfirmed result.
+                pass
     _guardian_write(status, result)
-    # Keep the PID reserved until the supervisor releases us. On supervisor loss
-    # the guardian itself owns cleanup; no stale acknowledgement reaches a caller.
     exitcode = 1
     try:
         if _guardian_release(control):
@@ -1292,7 +1280,7 @@ def _guard_build_command(
         elif detached:
             _drain_build_group(process_group, command)
     except BaseException:
-        pass  # Publication was already refused for any unconfirmed result.
+        pass
     finally:
         os._exit(exitcode)
 
@@ -1309,8 +1297,6 @@ def _supervise_build(payload: int, control: int, status: int, directory: int) ->
         if len(encoded) > MAX_JOURNAL_BYTES:
             raise UnsafeState("build-step-failed")
         step, environment, deadline = json.loads(encoded)
-        # S has a private session. B is deliberately not its session leader and
-        # can later leave its own group without releasing that group's identity.
         with _build_cancellation():
             child_control, guardian_control = os.pipe()
             guardian_status, child_status = os.pipe()
@@ -1360,18 +1346,15 @@ def _supervise_build(payload: int, control: int, status: int, directory: int) ->
                 raise UnsafeState("build-process-cleanup-failed")
             exitcode = 0
     except BaseException:
-        # Fatal errors must not bypass cleanup while the guardian is unreaped.
         if guardian:
-            # Never poll/wait B before this fallback: its unreaped PID reserves
-            # the old group even when a startup or detach acknowledgement is lost.
             try:
                 _drain_build_group(guardian)
             except BaseException:
-                pass  # Lost detach/cleanup proof is always reported as unknown.
+                pass
             try:
                 os.kill(guardian, signal.SIGKILL)
             except ProcessLookupError:
-                pass  # The guardian can have exited. It is reaped below.
+                pass
         _guardian_write(status, b"E" if failure_known else b"U")
     finally:
         if guardian:
@@ -1469,13 +1452,9 @@ def _run_guarded_build(step: dict, environment: dict, directory: int) -> None:
         if child_status != -1:
             os.close(child_status)
         if process is not None and process.returncode is None:
-            # EOF requests cleanup in S, which retains and reaps B. The caller
-            # never probes or signals an old numeric build group.
             try:
                 process.wait(timeout=8)
             except subprocess.TimeoutExpired as error:
-                # Only this exact owned S is signalled. B observes control EOF
-                # and cleans its reserved old group; missing proof stays failure.
                 try:
                     process.kill()
                     process.wait(timeout=2)
@@ -1503,8 +1482,6 @@ def _build_cancellation() -> object:
             previous_handlers[handled_signal] = signal.getsignal(handled_signal)
             signal.signal(handled_signal, request_cancellation)
         except ValueError:
-            # Direct unit callers may exercise convergence from worker threads;
-            # only the CLI main thread owns process-signal cancellation.
             previous_handlers.clear()
             break
     try:
@@ -1524,8 +1501,6 @@ def _retained_cwd_options(directory: int) -> dict:
     linux_path = f"/proc/self/fd/{directory}"
     if os.path.isdir(linux_path):
         return {"cwd": linux_path}
-    # macOS cannot chdir to a directory descriptor through /dev/fd. This
-    # child-only fallback still changes directory through the retained fd.
     return {"cwd": None, "preexec_fn": lambda: os.fchdir(directory)}
 
 
@@ -1686,7 +1661,7 @@ def _create_backups(publications: list[dict]) -> None:
                     missing_ok=True,
                 )
             except Exception:
-                pass  # Preserve the primary backup-creation error.
+                pass
         raise
 
 
@@ -1984,7 +1959,7 @@ def _close_recovery_outputs(outputs: list[dict]) -> None:
         try:
             os.close(output["parent"])
         except OSError:
-            pass  # Descriptor state is already ambiguous after close failed.
+            pass
 
 
 def _rollback_output(output: dict) -> None:
@@ -2162,7 +2137,7 @@ def _close_publication_descriptors(publications: list[dict]) -> None:
             try:
                 os.close(item["parent"])
             except OSError:
-                pass  # The first close error remains authoritative.
+                pass
     if cleanup_error is not None:
         raise cleanup_error
 
@@ -2231,7 +2206,6 @@ def converge(receipt_root: Path, document: object) -> dict:
         try:
             journal_identity = _write_transaction_journal(directory, journal)
             journal_active = True
-        # Interrupts still reconcile a durable WAL; precommit outcomes re-raise them.
         except (Exception, KeyboardInterrupt, SystemExit) as primary:
             try:
                 entry = _read_transaction_journal(directory, descriptor["name"])
@@ -2242,7 +2216,7 @@ def converge(receipt_root: Path, document: object) -> dict:
                 try:
                     _close_publication_descriptors(publications)
                 except OSError:
-                    pass  # Durable-WAL reconciliation below is authoritative.
+                    pass
                 publications = []
                 try:
                     outcome, pending, _recovered_receipt = (
@@ -2275,12 +2249,11 @@ def converge(receipt_root: Path, document: object) -> dict:
             _publish_outputs(publications)
             _remove_directory_contents(stage_directory)
             _write_receipt_document(directory, receipt_name, next_receipt)
-        # Interrupts after publication use the receipt as the commit authority.
         except (Exception, KeyboardInterrupt, SystemExit) as primary:
             try:
                 _close_publication_descriptors(publications)
             except OSError:
-                pass  # Receipt/live reconciliation below is authoritative.
+                pass
             publications = []
             try:
                 outcome, pending, _recovered_receipt = _reconcile_transaction_locked(
@@ -2302,7 +2275,7 @@ def converge(receipt_root: Path, document: object) -> dict:
             try:
                 _close_publication_descriptors(publications)
             except OSError:
-                pass  # Receipt/live classification below is authoritative.
+                pass
             publications = []
             outcome, pending, _recovered_receipt = _reconcile_transaction_locked(
                 directory, receipt_name, descriptor["name"]
@@ -2344,9 +2317,6 @@ def converge(receipt_root: Path, document: object) -> dict:
                 cleanup_error = cleanup_error or error
         if cleanup_error is not None and committed_result is None:
             raise cleanup_error
-        # Once receipt and live identities classify as committed, lock/descriptor
-        # finalization errors are not durable recovery debt. cleanup_pending is
-        # emitted only by the readable-WAL classifier above.
 
 
 def _parser() -> argparse.ArgumentParser:

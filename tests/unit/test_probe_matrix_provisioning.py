@@ -28,8 +28,6 @@ def test_research_roles_are_tiered_and_wired_behind_explicit_toggles() -> None:
 
 
 def test_every_task_that_reads_the_probe_tls_key_hides_its_output() -> None:
-    # include_role vars carry no no_log, so the key must be staged by a no_log set_fact.
-    # An assert reports its expression text, never the value, so it keeps its readable failure.
     readers = []
     for path in sorted((ROOT / "ansible/roles/probe-matrix-target/tasks").glob("*.yml")):
         for task in yaml.safe_load(path.read_text()) or []:

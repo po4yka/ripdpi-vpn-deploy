@@ -1,5 +1,4 @@
 ---
-# The container cannot pass HTTP-01, so the scenario supplies a self-signed certificate at the role's variable paths.
 - name: Prepare a local certificate for the payload origin
   hosts: all
   become: true
@@ -29,7 +28,6 @@
       ansible.builtin.command:
         argv: [openssl, req, -x509, -newkey, "ec", -pkeyopt, "ec_paramgen_curve:prime256v1", -nodes, -days, "2",
                -subj, /CN=origin.example.test, -addext, subjectAltName=DNS:origin.example.test,
-               # Python 3.13 verifies with VERIFY_X509_STRICT, which needs key usage on this self-signed anchor.
                -addext, "keyUsage=critical,digitalSignature,keyCertSign", -addext, extendedKeyUsage=serverAuth,
                -keyout, /etc/ssl/payload-origin/privkey.pem, -out, /etc/ssl/payload-origin/fullchain.pem]
         creates: /etc/ssl/payload-origin/fullchain.pem

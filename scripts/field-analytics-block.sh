@@ -1,19 +1,4 @@
 #!/usr/bin/env bash
-# Block or unblock one protocol port on a staging node for the field-analytics
-# acceptance run (docs/how-to/field-analytics-acceptance.md).
-#
-#   ENV=staging PROVIDER=upcloud L4=tcp PORT=443 MODE=drop scripts/field-analytics-block.sh plan
-#   ... APPLY=1 scripts/field-analytics-block.sh block
-#   ENV=staging PROVIDER=upcloud APPLY=1 scripts/field-analytics-block.sh unblock
-#   ENV=staging PROVIDER=upcloud scripts/field-analytics-block.sh show
-#
-# The block lives in its own nftables table, inet ripdpi_acceptance, whose
-# input hook runs before the firewall role's table. unblock deletes that whole
-# table, so it never edits the managed ruleset. MODE=drop silently drops the
-# packets; MODE=rst answers TCP with a reset (TCP only). SOURCE limits the
-# block to one client address or prefix, so other clients keep the path.
-# Without APPLY=1, block and unblock print what they would send and contact
-# nothing. A production environment is refused.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -46,7 +31,6 @@ ruleset() {
       || die "SOURCE must be an IP address or prefix"
     if [[ "$source" == *:* ]]; then match="ip6 saddr $source $match"; else match="ip saddr $source $match"; fi
   fi
-  # Delete-then-add keeps a second block run idempotent: the table holds exactly one rule.
   printf 'table inet %s\ndelete table inet %s\n' "$TABLE" "$TABLE"
   printf 'table inet %s {\n  chain input {\n    type filter hook input priority -10; policy accept;\n    %s counter %s\n  }\n}\n' \
     "$TABLE" "$match" "$verdict"

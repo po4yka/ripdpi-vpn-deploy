@@ -10,8 +10,6 @@ import subprocess
 import urllib.request
 
 
-# These checks inspect the whole repository, including executable documentation
-# and test contracts. Do not infer individual pytest dependencies from filenames.
 ALWAYS = {
     "gitleaks", "actionlint", "zizmor", "task-contract", "shellcheck",
     "python-validators", "unit-tests", "pytest-required",
@@ -28,9 +26,6 @@ CHECKS = {
     "contract": {"contract-sync"},
     "engine": {"engine-interop"},
 }
-# Edges name downstream consumers, not upstream prerequisites. Selecting Ansible
-# includes every role and both full-stack scenarios: role cross-imports and
-# shared inventory make narrower per-role selection unsafe without another graph.
 CONSUMERS = {
     "ansible": {"native", "images"},
     "terraform": {"native"},
@@ -38,7 +33,7 @@ CONSUMERS = {
     "contract": {"ansible", "python-vpnd", "engine"},
 }
 PATHS = (
-    ("docs/", {"python-vpnd"}),  # vpnd packages the entire tracked Markdown directory.
+    ("docs/", {"python-vpnd"}),
     ("vpnd/", {"python-vpnd"}),
     ("ansible/roles/observability_control_plane/molecule/enabled/tasks/fixture-contract.yml", {"ansible", "engine"}),
     ("ansible/", {"ansible"}),
@@ -47,7 +42,7 @@ PATHS = (
     ("contract/", {"contract"}),
     ("images/", {"ansible"}),
     ("tools/probe-matrix-mtproto/", {"go"}),
-    ("tests/unit/", {"native"}),  # This directory also contains native tests.
+    ("tests/unit/", {"native"}),
     ("tests/bats/", {"shell"}),
     ("tests/snapshot/", {"ansible"}),
     ("tests/native/", {"native"}),
@@ -55,18 +50,14 @@ PATHS = (
     ("scripts/tests/", set()),
     ("tools/tasking/", set()),
     ("openspec/", set()),
-    # Agent instructions and skills; the common pytest and task-contract checks read them.
     (".agents/", set()),
     (".claude/", set()),
     (".github/skills/", set()),
 )
 COMMON_ONLY = {"README.md", "CHANGELOG.md", "CONTRIBUTING.md", "LICENSE", "AGENTS.md", "CLAUDE.md"}
 NATIVE_TEST_INPUTS = {"tests/conftest.py", "tests/pytest-durations.json.gz"}
-# Folder notes are read only by the common pytest checks; docs/ notes ship with vpnd.
 INSTRUCTION_NAMES = {"AGENTS.md", "CLAUDE.md"}
 ALL_CHECKS = ALWAYS | set().union(*CHECKS.values())
-# Job names of each selectable check as the Actions API reports them; a matrix or
-# reusable workflow appends its own part. Used only to reuse a selective PR run.
 JOB_NAMES = {
     "ansible": "ansible-lint + syntax-check", "molecule": "molecule (",
     "molecule-full-stack": "molecule full-stack (", "molecule-failure-scenarios": "molecule failure (",
@@ -83,8 +74,6 @@ JOB_NAMES = {
 }
 
 
-# Mentions in these paths are prose, data or stubs, never a CI consumer of a script.
-# templates/ops-repo/ is copied into the private ops repository and runs only there.
 MENTION_INERT = ("docs/", "openspec/", ".agents/", ".claude/", "tests/snapshot/", "tests/fixtures/", "tests/stubs/",
                  "templates/ops-repo/")
 TOKEN = re.compile(r"[\w-]+(?:\.[\w-]+)*")
@@ -116,13 +105,10 @@ def portable_unit_tests(repo):
     units = {path.relative_to(root).as_posix(): path.read_text(errors="replace")
              for path in sorted((root / "tests/unit").glob("*.py"))}
     makefile = (root / "Makefile").read_text(errors="replace")
-    # Only test_*.py modules can be portable; conftest or package files load for every test.
     reachable = {path for path, text in units.items()
                  if not Path(path).name.startswith("test_") or "native" in Path(path).name
                  or "native_runtime" in text or Path(path).name in makefile}
     texts = [units[path] for path in reachable]
-    # Other consumers that can name a test module: native suites, integration
-    # helpers, scripts and CI definitions.
     for directory in ("tests/native", "tests/integration", "scripts", ".github"):
         texts += [path.read_text(errors="replace") for path in sorted((root / directory).rglob("*"))
                   if path.is_file() and path.suffix in {".py", ".sh", ".yml", ".yaml", ".json", ".j2"}]
@@ -164,21 +150,19 @@ def script_graph(repo):
     files, jobs, targets, variables, make_global = {}, {}, {}, {}, set()
 
     def make_words(lines):
-        # A comment that says "make" is prose, not a command.
         return words("\n".join(line for line in lines
                                 if MAKE_CALL.search(line) and not line.lstrip().startswith("#")))
 
     for path in tracked:
         if not path or path.endswith((".md", "/.gitignore")) or path.startswith(MENTION_INERT):
             continue
-        # Root configuration and repository settings name scripts only in comments or local hooks.
         if path != "Makefile" and ("/" not in path or (
                 path.startswith(".github/") and not path.startswith((".github/workflows/", ".github/actions/")))):
             continue
         try:
             lines = (root / path).read_text(errors="replace").split("\n")
         except OSError:
-            continue  # deleted in the working tree, or a directory symlink
+            continue
         if path == "Makefile":
             rules, define = [], False
             for line in lines:
@@ -195,11 +179,10 @@ def script_graph(repo):
                 elif (found := MAKE_RULE.match(line)) and not line.startswith(".PHONY"):
                     rules = [targets.setdefault(name, (set(), set())) for name in found.group(1).split()]
                     for rule in rules:
-                        # The rest of the line holds prerequisites, a target variable or an inline recipe.
                         rule[0].update(words(found.group(2)))
                         rule[1].update(words(found.group(2)))
                 elif found := MAKE_VARIABLE.match(line):
-                    rules = []  # a tab-indented continuation of this value is not a recipe
+                    rules = []
                     variables.setdefault(found.group(1), set()).update(words(line))
                 else:
                     make_global.update(words(line))
@@ -230,7 +213,7 @@ def script_graph(repo):
                 if path not in portable:
                     components.add("native")
             elif path.startswith("tests/") and path.count("/") == 1:
-                components.add("native")  # shared helpers that native suites import
+                components.add("native")
             else:
                 for prefix, found in PATHS:
                     if path.startswith(prefix):
@@ -246,7 +229,6 @@ def script_graph(repo):
             seen.add(entry)
             if kind == "file":
                 name = Path(item).parent.name if item.startswith(".github/actions/") else Path(item).name
-                # Only an identifier can be imported; a package is imported by its directory name.
                 module = Path(item).parent.name if name == "__init__.py" else (
                     Path(name).stem if re.fullmatch(r"[A-Za-z_]\w*\.py", name) else None)
                 if name in make_global:
@@ -266,7 +248,7 @@ def script_graph(repo):
                 pending += [("variable", other) for other, found in variables.items() if item in found]
                 pending += [("target", other) for other, (found, _) in targets.items() if item in found]
             else:
-                components.add("python-vpnd")  # vpnd runs Make targets by name
+                components.add("python-vpnd")
                 pending += [("target", other) for other, (_, found) in targets.items() if item in found]
                 for job, (_, found) in jobs.items():
                     if item in found and not consume(job=job):
@@ -312,8 +294,6 @@ def plan(paths, portable_tests=frozenset(), script_consumers=None):
                 components.update(consumers)
                 break
         else:
-            # CI, Make/toolchain configuration, scripts and shared fixtures
-            # intentionally have no narrow rule. New paths also fail closed.
             return full_plan("Shared or unmapped changed path", len(paths))
     pending = list(components)
     while pending:
@@ -368,9 +348,6 @@ def reused_plan(repo, sha, api):
     if subprocess.run(["git", "cat-file", "-e", f"{head}^{{commit}}"], cwd=repo,
                       capture_output=True, timeout=30).returncode != 0:
         git("fetch", "--no-tags", "--quiet", "origin", head)
-    # The PR run tested head merged with the main of its time. When the previous
-    # main tip is already in head, every such merge has head's tree, whatever the
-    # branch protection settings are.
     git("merge-base", "--is-ancestor", f"{sha}^", head)
     if git("rev-parse", f"{head}^{{tree}}") != git("rev-parse", f"{sha}^{{tree}}"):
         return None
@@ -387,7 +364,6 @@ def reused_plan(repo, sha, api):
                 break
         if not listed or total != len(listed):
             continue
-        # A full plan runs every job; one skipped job means the PR used a selection.
         covered, missing = all(job.get("conclusion") == "success" for job in listed), set()
         if not covered and all(job.get("conclusion") in {"success", "skipped"} for job in listed):
             try:
@@ -401,7 +377,7 @@ def reused_plan(repo, sha, api):
                        for name, prefix in JOB_NAMES.items()}
             missing = {name for name, on in needed.items()
                        if on and name not in ALWAYS and results[name] != {"success"}}
-            covered = missing != ALL_CHECKS - ALWAYS  # otherwise the run covered nothing
+            covered = missing != ALL_CHECKS - ALWAYS
         if covered:
             return {
                 "mode": "reused", "reason": f"Main tree matches successful PR CI run {run['id']}",
@@ -414,7 +390,6 @@ def reused_plan(repo, sha, api):
 def plan_from_git(repo, event, base, sha="", api=None):
     result = event_plan(repo, event, base, sha, api)
     if event == "pull_request":
-        # Native lanes run on main only: the push after the merge repeats them.
         result["checks"].update(dict.fromkeys(CHECKS["native"], False))
         result["reason"] += "; native lanes run on the main push"
     return result
@@ -426,7 +401,7 @@ def event_plan(repo, event, base, sha, api):
             reused = reused_plan(repo, sha, api)
         except (OSError, ValueError, KeyError, TypeError, AttributeError, http.client.HTTPException,
                 subprocess.SubprocessError):
-            reused = None  # An API, network or history failure keeps full CI.
+            reused = None
         if reused:
             return reused
     if event != "pull_request":
@@ -434,8 +409,6 @@ def event_plan(repo, event, base, sha, api):
     if re.fullmatch(r"[0-9a-f]{40}", base) is None or base == "0" * 40:
         return full_plan("Missing or invalid PR base revision")
     try:
-        # The checkout is GitHub's tested PR merge commit. Its base must be an
-        # ancestor; otherwise selecting a subset could omit integration changes.
         subprocess.run(
             ["git", "merge-base", "--is-ancestor", base, "HEAD"], cwd=repo,
             check=True, capture_output=True, timeout=30,
@@ -447,20 +420,16 @@ def event_plan(repo, event, base, sha, api):
     except (OSError, subprocess.SubprocessError):
         return full_plan("PR history unavailable or incompatible with the checkout")
     try:
-        # The working tree is the tested merge commit; a deleted path is absent
-        # from it and therefore keeps its native consumers.
         portable = portable_unit_tests(repo)
     except OSError:
         portable = frozenset()
-    # NUL delimiters preserve whitespace/newlines. --no-renames includes both
-    # old and new paths, so moving a file cannot lose its previous consumers.
     paths = [os.fsdecode(path) for path in changed.split(b"\0") if path]
     consumers = None
     if any(path.startswith("scripts/") for path in paths):
         try:
             consumers = script_graph(repo)
         except (OSError, ValueError, subprocess.SubprocessError):
-            consumers = None  # scripts then keep full CI
+            consumers = None
     return plan(paths, portable, consumers)
 
 

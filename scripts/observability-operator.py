@@ -62,7 +62,6 @@ STATUS_UNITS = {
     ),
     "kuma": ("observability-kuma.service", "nginx.service"),
 }
-# The protocol-liveness adapter is opt-in; its disabled role leaves no unit file behind.
 OPTIONAL_STATUS_UNITS = frozenset({"observability-protocol-liveness-adapter.timer"})
 CONTROL_PLANE_ALERTING_UNITS = frozenset({
     "observability-alertmanager.service", "observability-telegram-relay.service",
@@ -98,7 +97,6 @@ ROLE_GUARD_TASKS = {
 }
 ROLE_GUARD_OUTPUT_LIMIT = 64 * 1024
 ROLE_GUARD_TIMEOUT_SECONDS = 900
-# Bounded, fixed-charset task names; templated or unusual names report as unnamed-task.
 FAILED_TASK_HEADER = re.compile(rb"(?:TASK|RUNNING HANDLER) \[(?:([A-Za-z0-9_ .:/+-]{1,120})|[^\r\n]*)\] \*+\r?\n?\Z")
 FAILED_TASK_LINE = re.compile(rb"(?:fatal|failed): \[([a-z0-9][a-z0-9-]{0,63})(?: -> [^\]\r\n]*)?\]")
 FAILED_TASK_LIMIT = 4
@@ -545,7 +543,6 @@ def _render_local(component: str, variables: Path, secrets: Path) -> int:
             render_template(template, context)
         return len(templates)
     except Exception:
-        # Jinja and YAML errors may include supplied secret values.
         raise OperatorError("local template render rejected") from None
 
 
@@ -596,7 +593,6 @@ def _bounded_role_guard_command(
         try:
             os.killpg(process.pid, signal.SIGKILL)
         except ProcessLookupError:
-            # The owned Ansible process group already exited completely.
             pass
         process.wait()
         process.stdout.close()
@@ -621,7 +617,6 @@ def _failed_task_command(
     assert process.stdout is not None
     try:
         line_start = True
-        # Bounded reads keep a long module-result line from being buffered whole.
         while chunk := process.stdout.readline(4096):
             if line_start:
                 header = FAILED_TASK_HEADER.match(chunk)
@@ -633,7 +628,6 @@ def _failed_task_command(
                 elif failed and task is not None:
                     failures.append((task, failed[1].decode("ascii")))
                 elif chunk.startswith(b"...ignoring") and failures:
-                    # ignore_errors: the preceding failure did not fail the run.
                     failures.pop()
             line_start = chunk.endswith(b"\n")
         returncode = process.wait()
@@ -1022,7 +1016,6 @@ def maintenance_silence(
     except fleet_inspection.InspectionError:
         raise OperatorError("known-hosts rejected") from None
     if request is not None:
-        # A silence for a node this collector does not monitor would match nothing.
         try:
             topology = json.loads(base64.b64decode(host["variables"]["observability_topology_b64"]))
             monitored = {node["node_id"] for node in topology["nodes"]}
@@ -1356,7 +1349,6 @@ def main(argv: list[str] | None = None) -> int:
             if args.receipt is not None and (
                 os.path.lexists(args.receipt) or not args.receipt.parent.is_dir()
             ):
-                # Refuse before the notification is sent, not after it is delivered.
                 raise OperatorError("receipt path rejected")
         silence_request = None
         if args.command in {"silence-create", "silence-delete"}:

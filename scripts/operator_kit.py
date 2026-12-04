@@ -55,12 +55,10 @@ def selected(plan):
         backup = plan["backup"]
         fields(backup, ("ciphertext", "recipient"),
                ("identity", "sha256", "bucket", "object", "rclone", "rclone_sha256"))
-        # An alias or hard link must not include working credentials or output.
         for field in ("identity", "ciphertext"):
             if field in backup and os.path.lexists(backup[field]):
                 info = Path(backup[field]).stat()
                 require((info.st_dev, info.st_ino) not in identities, "excluded-kit-authority")
-        # Any PEM private key (OpenSSH, PKCS#1, SEC1, PKCS#8), as operator-kit.py refuses in snapshots.
         require(all(b"AGE-SECRET-KEY-" not in data and not re.search(rb"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----", data)
                     for data in files.values()), "plaintext-working-key-in-kit")
     return files, authorities

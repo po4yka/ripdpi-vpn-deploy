@@ -53,7 +53,6 @@ printf '%s\t64500\t203.0.113.0/24\tTEST\tTEST\n' "$1"
     assert result.returncode == 0, result.stderr
     calls = (tmp_path/'calls').read_text()
     assert 'admin@203.0.113.77' in calls and 'unexpected-primary-address' not in calls
-    # The node report is private, outside the repository, and its name has no address.
     [report] = (tmp_path/'.local/state/vpn-provision/reports').iterdir()
     assert report.stat().st_mode & 0o777 == 0o600 and '203.0.113.77' not in report.name
     assert not (tmp_path/'reports').exists()

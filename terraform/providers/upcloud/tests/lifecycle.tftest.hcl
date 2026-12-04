@@ -1,7 +1,3 @@
-# A mock apply followed by plans: the login block is creation-time identity.
-# The provider replaces the server on any login change, so a plan must keep the
-# stored login unless the username or the key type and body change.
-
 mock_provider "upcloud" {}
 
 variables {

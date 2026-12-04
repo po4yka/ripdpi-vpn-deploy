@@ -668,7 +668,6 @@ def test_rotate_can_return_only_exact_typed_pre_mutation_role_guard_refusal(
         str(unrelated),
         "--confirm",
     )
-    # Only the failing task header and host alias; never task output or secrets.
     assert result.returncode == 2
     assert result.stderr == (
         "observability-operator: ansible command failed; failed-task="
@@ -1432,7 +1431,6 @@ def _run_drill_program(
     monkeypatch.setattr(time, "monotonic", lambda: next(monotonic))
     monkeypatch.setattr(time, "sleep", lambda _: pytest.fail("unexpected drill sleep"))
     module = _operator_module()
-    # The token reader is a tested filesystem boundary; this test owns routing.
     gateway = module._gateway_program("operator") + "\nread_gateway_token = lambda *args: '" + "a" * 64 + "'\n"
     monkeypatch.setattr(module, "_gateway_program", lambda owner: gateway)
     program = module._drill_program("operator", "c" * 40)
@@ -1494,8 +1492,6 @@ def test_drill_refuses_active_alert_without_expected_receiver_evidence(
                 }
             ],
         )
-    # The resolve POST is unreachable when routing evidence is absent.
-    # The helper raises before returning its local call list.
 
 
 @pytest.mark.parametrize(
@@ -1658,8 +1654,6 @@ def test_gateway_token_reader_requires_private_regular_anchored_file(
 
     def fixture_fstat(fd):
         value = actual_fstat(fd)
-        # This test exercises no-follow/mode/type checks on a user-owned fixture.
-        # Root identity is tested separately; no production UID guard is changed.
         return SimpleNamespace(
             st_uid=0,
             st_mode=value.st_mode,
@@ -1668,7 +1662,6 @@ def test_gateway_token_reader_requires_private_regular_anchored_file(
         )
 
     monkeypatch.setattr(os, "fstat", fixture_fstat)
-    # macOS pytest ancestors may be writable; anchor at fixture root for traversal.
     actual_open = os.open
 
     def fixture_open(path, flags, *args, **kwargs):
@@ -1945,7 +1938,6 @@ def test_make_drill_forwards_the_receipt_path_literally(operator, receipt):
     )
     assert not marker.exists()
     assert result.returncode != 0
-    # An existing file and a path under a missing directory both refuse before any transport.
     assert "receipt path rejected" in result.stderr
     assert path.read_text() == "{}"
     assert _calls(operator) == []

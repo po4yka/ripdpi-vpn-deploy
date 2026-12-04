@@ -37,8 +37,6 @@ def _assert_proxy_logs_private(retained, private_values):
         assert "request" not in record, "customer request fields reached a Naive log"
         assert not record.get("logger", "").startswith("http.log.error")
         if "remote_ip" in record:
-            # Caddy's own local reload API logs its POST independently of the
-            # customer HTTP server. No other request metadata gets this exception.
             assert (
                 record.get("logger") == "admin.api"
                 and record.get("method") == "POST"
@@ -54,8 +52,6 @@ def _assert_failed_connect_privacy(binary, config, context, port, auth, marker):
     control = config.with_name("connect-error-control-" + uuid.uuid4().hex + ".log")
     descriptor = os.open(control, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     os.close(descriptor)
-    # A double dot fails Go's domain-name validation locally. No external DNS
-    # service or routable upstream is needed for this real Bad Gateway error.
     target = "bad..invalid:443"
 
     def reload_config():
@@ -80,8 +76,6 @@ def _assert_failed_connect_privacy(binary, config, context, port, auth, marker):
                 response += block
         headers, separator, body = response.partition(b"\r\n\r\n")
         assert separator, "failed CONNECT did not finish its HTTP response"
-        # The pinned fork sends 200 before dialing (CONNECT Fast Open). A 200
-        # acknowledges the request; the independent control proves the 502 error.
         assert int(headers.split(b"\r\n", 1)[0].split()[1]) == 200
         assert b"Padding:" in headers, "the real forward proxy did not handle CONNECT"
         assert body in (b"", b"0\r\n\r\n"), "failed CONNECT returned tunnel data"
@@ -406,8 +400,6 @@ def test_exact_naive_composite_accepts_tcp_and_disables_http3(tmp_path):
         marker = "native-private-connect-marker"
         _assert_failed_connect_privacy(binary, config, context, port, auth, marker)
 
-        # Minimal standards-compliant HTTP/2 frames avoid a separate client
-        # dependency. Literal HPACK fields use no dynamic table or Huffman data.
         def hpack_string(value):
             value = value.encode()
             assert len(value) < 127
@@ -442,7 +434,6 @@ def test_exact_naive_composite_accepts_tcp_and_disables_http3(tmp_path):
                     ("user-agent", marker),
                 )
             )
-            # HEADERS with END_HEADERS, no END_STREAM: a CONNECT tunnel remains open.
             reset.sendall(
                 b"PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
                 + frame(4, 0, b"")
@@ -461,7 +452,7 @@ def test_exact_naive_composite_accepts_tcp_and_disables_http3(tmp_path):
                     assert block, "HTTP/2 tunnel closed before the reset fixture"
                     received += block
                 assert received == payload
-                reset.sendall(frame(3, 1, struct.pack("!I", 8)))  # RST_STREAM CANCEL
+                reset.sendall(frame(3, 1, struct.pack("!I", 8)))
                 assert (
                     accepted.recv(1) == b""
                 ), "stream reset did not close the real upstream"
@@ -658,8 +649,6 @@ def test_naive_unacknowledged_revocation_is_adopted_by_actual_unit():
         for authority in (config, base / "server.key", base / "server.fullchain.pem"):
             authority.chmod(0o640)
             os.chown(authority, 0, account.pw_gid)
-        # The canonical unit's root prestart executes the real admission helper;
-        # this private fixture must install its dependency just like the role.
         for name in ("device_revocation_barrier.py", "transport_runtime_transaction.py"):
             shutil.copyfile(ROOT / "ansible/roles/runtime-release/files" / name, base / name)
             (base / name).chmod(0o500)
@@ -677,8 +666,6 @@ def test_naive_unacknowledged_revocation_is_adopted_by_actual_unit():
         )
         unit_file.chmod(0o644)
         run(["setcap", "cap_net_bind_service=+ep", str(binary)])
-        # Actual root validation creates the inode that formerly prevented the
-        # canonical dedicated-user service from starting. Preserve its bytes.
         run([str(binary), "validate", "--config", str(config)])
         access_log = base / "logs/access.log"
         assert access_log.stat().st_uid == 0
@@ -696,8 +683,6 @@ def test_naive_unacknowledged_revocation_is_adopted_by_actual_unit():
         assert access_log.stat().st_gid == account.pw_gid
         assert access_log.stat().st_mode & 0o777 == 0o600
         assert json.loads(run(prepare_log))["changed"] is False
-        # Neither preparation nor its read-only preflight follows an unexpected
-        # inode or repairs unsafe directory metadata.
         prior_log = access_log.read_bytes()
         access_log.unlink()
         target = base / "foreign.log"
@@ -782,7 +767,6 @@ def test_naive_unacknowledged_revocation_is_adopted_by_actual_unit():
         previous_pid = run(
             ["systemctl", "show", unit, "--property=MainPID", "--value"]
         ).strip()
-        # Disk publication survives while the old actual process still runs.
         values["naive_secrets"]["clients"] = []
         config.write_text(template.render(**values))
         assert (
@@ -824,7 +808,6 @@ def test_naive_unacknowledged_revocation_is_adopted_by_actual_unit():
         )
         assert b"actual decoy remains" in decoy
         assert json.loads(run(argv))["changed"] is False
-        # An interrupted acknowledgement cannot turn unchanged publication into acceptance.
         (base / "receipt/activated.json").unlink()
         assert json.loads(run(argv))["changed"] is True
         assert json.loads(run(argv))["changed"] is False
@@ -840,8 +823,6 @@ def test_naive_unacknowledged_revocation_is_adopted_by_actual_unit():
             assert receipt.read_bytes() == malformed
         receipt.write_bytes(valid_receipt)
         assert json.loads(run(argv))["changed"] is False
-        # An atomic same-byte binary replacement leaves the old executable inode
-        # in the live process. A current digest receipt must still adopt it.
         prior_pid = run(
             ["systemctl", "show", unit, "--property=MainPID", "--value"]
         ).strip()

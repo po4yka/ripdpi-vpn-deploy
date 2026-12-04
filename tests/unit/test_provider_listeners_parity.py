@@ -8,16 +8,11 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PROVIDERS = ("upcloud", "hetzner", "vultr", "scaleway")
 
-# The rotation-sensitive fixed ports inside `legacy_public_listeners`.
-# nginx-xhttp's port is a variable on every root and is checked against the
-# Ansible default separately.
 EXPECTED_FIXED_LISTENERS = [
     ('"xray"', '"tcp"', "443"),
     ('"public-site-http"', '"tcp"', "80"),
     ('"hysteria"', '"udp"', "443"),
 ]
-# The legacy set opens no AmneziaWG port. The examples show the published
-# example port, which production validation refuses, as the entry to replace.
 EXAMPLE_AMNEZIAWG_LISTENER = ('"amneziawg"', '"udp"', "51820")
 
 _ENTRY = re.compile(
@@ -58,8 +53,6 @@ def test_nginx_xhttp_listener_port_matches_ansible_default() -> None:
             group_vars[path.name] = document["nginx_xhttp_public_port"]
 
     assert group_vars, "nginx_xhttp_public_port disappeared from group_vars"
-    # all.yml default 8443; direct-only cohorts override to 443. Anything
-    # else would silently desync the four provider roots.
     assert set(group_vars.values()) <= {8443, 443}
 
 

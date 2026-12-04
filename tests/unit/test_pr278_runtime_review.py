@@ -165,8 +165,6 @@ def test_active_split_hop_requests_forwarding_when_site_toggle_is_false(tmp_path
     helper_install["ansible.builtin.copy"]["src"] = str(
         ANSIBLE / "roles/baseline/files/baseline_sysctl.py"
     )
-    # Only the privileged kernel boundary is replaced; real role inclusion,
-    # expression evaluation, file publication/removal and ordering all execute.
     forwarding[-1]["ansible.builtin.command"] = {"argv": [sys.executable, "-c", "pass"]}
     role = tmp_path / "roles/baseline/tasks"
     role.mkdir(parents=True)
@@ -192,7 +190,6 @@ def test_active_split_hop_requests_forwarding_when_site_toggle_is_false(tmp_path
     assert again.returncode == 0 and "changed=0" in again.stdout, (
         again.stdout + again.stderr
     )
-    # Without the active split-hop caller, baseline retains only other workloads.
     result = execute(
         tmp_path,
         [
@@ -207,7 +204,6 @@ def test_active_split_hop_requests_forwarding_when_site_toggle_is_false(tmp_path
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert override.exists() is bool(awg)
-    # The egress node's Tailnet SSH relay is a routing workload: IPv4 only.
     relay = {"baseline_forwarding_tailnet_ssh_relay_active": True}
     result = execute(
         tmp_path,

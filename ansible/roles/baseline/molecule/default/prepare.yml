@@ -1,7 +1,4 @@
 ---
-# Stock cloud-image account fixture. It runs once before converge, so the
-# idempotence rerun does not create the account again for the role to remove.
-
 - name: Prepare a stock cloud-image account
   hosts: all
   become: true
@@ -20,7 +17,6 @@
           ubuntu ALL=(ALL) NOPASSWD:ALL
         mode: "0440"
 
-    # A provider can create the node with a usable root password.
     - name: Give root a usable password hash as a provider image does
       ansible.builtin.command:
         cmd: usermod -p '$6$moleculefixture$notarealhash' root

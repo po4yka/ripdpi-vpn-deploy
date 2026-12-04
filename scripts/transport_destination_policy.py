@@ -14,20 +14,15 @@ import sys
 IPV4_DENY = ("0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8",
              "169.254.0.0/16", "172.16.0.0/12", "192.168.0.0/16", "198.18.0.0/15", "224.0.0.0/4",
              "240.0.0.0/4")
-# NAT64 and 6to4 embed an IPv4 address, so they can reach the private IPv4 ranges.
 IPV6_DENY = ("::/128", "::1/128", "64:ff9b::/96", "2002::/16", "fc00::/7", "fe80::/10", "ff00::/8")
-# The direct gateway answers normalizer lookups here over DNS-over-HTTPS; it is
-# the one loopback resolver the denied 127.0.0.0/8 prefix admits.
 LOCAL_DNS_FORWARDER = "127.0.0.2"
 _NETWORKS = tuple(ipaddress.ip_network(value) for value in (*IPV4_DENY, *IPV6_DENY))
 MAX_DENY_BYTES = 33554432
 MAX_DENY_NAMES = 500000
 MAX_DENY_RANGES = 200000
 MAX_ALLOW_NAMES = 256
-# Comment lines do not count as entries, so bound them before splitlines allocates.
 MAX_DENY_COMMENT_LINES = 4096
 _LABEL = rb"(?!-)[a-z0-9_-]{1,63}(?<!-)"
-# Feed lines are A-labels. A full canonical_name call per line costs seconds on the smallest node.
 _DENY_NAME = re.compile(rb"(?:" + _LABEL + rb"\.)*" + _LABEL)
 
 
@@ -49,13 +44,8 @@ def canonical_name(value: str) -> str:
     if not isinstance(value, str) or not value or len(value) > 254:
         raise PolicyError("invalid-name")
     try:
-        # Normalize case before the codec so patch-level Unicode handling cannot
-        # give uppercase deviation characters a different admission policy.
-        # Do not casefold: that would erase the sharp-s identity before checking.
         requested = value.rstrip(".").lower()
         name = requested.encode("idna").decode("ascii").lower()
-        # The stdlib codec uses IDNA2003. Never let its compatibility mappings
-        # silently select a different DNS identity. ASCII A-labels stay explicit.
         if not requested.isascii() and name.encode("ascii").decode("idna").lower() != requested:
             raise PolicyError("invalid-name")
     except UnicodeError:
@@ -77,7 +67,6 @@ def _suffixes(name: str):
 
 
 def _deny_lines(data: bytes, limit: int):
-    # CRLF counts twice here, which still bounds the allocation.
     if data.count(b"\n") + data.count(b"\r") > 2 * limit + MAX_DENY_COMMENT_LINES:
         raise PolicyError("oversized-deny-data")
     for line in data.splitlines():
@@ -109,7 +98,6 @@ def _parse_ranges(data: bytes) -> dict[int, tuple[tuple[int, ...], tuple[int, ..
             network = ipaddress.ip_network(line.decode("ascii"), strict=False)
         except ValueError:
             raise PolicyError("invalid-deny-data") from None
-        # Lookups normalize mapped addresses to IPv4, so such a range could never match.
         if network.version == 6 and network.network_address.ipv4_mapped is not None:
             raise PolicyError("invalid-deny-data")
         intervals[network.version].append((int(network.network_address), int(network.broadcast_address)))
@@ -196,8 +184,6 @@ class DestinationPolicy:
             candidates = [value for value in candidates if not self.deny.address_denied(value)]
         if not candidates:
             raise PolicyError("destination-denied")
-        # Stable family ordering never inherits host gai.conf authority. Preserve
-        # IPv6 opportunity even when the bounded dial set has many IPv4 answers.
         ipv4 = sorted((value for value in candidates if value.version == 4), key=int)
         ipv6 = sorted((value for value in candidates if value.version == 6), key=int)
         return tuple(str(value) for pair in zip_longest(ipv4, ipv6) for value in pair if value is not None)
@@ -207,7 +193,6 @@ def _refuse_fully_denied_answer(deny: DenyList, name: str) -> None:
     try:
         answers = {normalize_address(item[4][0]) for item in socket.getaddrinfo(name, None)}
     except (OSError, UnicodeError, PolicyError):
-        # An unresolved name cannot show a range match; runtime acceptance still decides.
         return
     if answers and all(deny.address_denied(value) for value in answers):
         raise PolicyError("destination-denied")

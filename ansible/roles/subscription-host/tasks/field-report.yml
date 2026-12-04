@@ -1,6 +1,4 @@
 ---
-# Anonymous client field-report ingest. Reports are aggregated and discarded;
-# the cohort tokens come from the SOPS key field_report.
 - name: Require bounded field-report ingest settings and cohort tokens
   ansible.builtin.assert:
     that:
@@ -25,7 +23,6 @@
       - subscription_field_report.server_refs | reject('match', '^[A-Za-z0-9_-]{1,64}\Z') | list | length == 0
       - field_report is mapping
       - field_report.cohort_token | default('') is match('^[A-Za-z0-9_-]{22,64}\Z')
-      # The example value fits the token grammar but is public; issue one with rotate-cohort-token.sh.
       - field_report.cohort_token | default('') is not match('(?i)REPLACE_WITH_')
       - >-
         field_report.previous_cohort_token | default(none) is none or
@@ -52,8 +49,6 @@
     quiet: true
   when: subscription_field_report.network_hint.enabled | bool
 
-# The dataset is never fetched at deploy time: scripts/refresh-ip-asn-dataset.sh stores the reviewed copy on the
-# controller, and this task refuses any other bytes before the host changes.
 - name: Verify the pinned network-hint dataset on the controller
   ansible.builtin.stat:
     path: "{{ role_path }}/../../../.cache/ip-asn/ip2asn-combined-{{ subscription_field_report.network_hint.dataset_version }}.tsv.gz"
@@ -170,8 +165,6 @@
   diff: false
   notify: Restart vpn-field-report
 
-# The ingest listens only on this socket file, which belongs to the nginx user: a loopback TCP port
-# would be open to every local process, including the transport daemons that relay client traffic.
 - name: Install field-report ingest socket
   ansible.builtin.template:
     src: vpn-field-report.socket.j2
@@ -203,12 +196,8 @@
   loop:
     - vpn-field-report.socket
     - vpn-field-report.service
-  # A fresh check-mode host has no unit to start yet; the planned install above shows the change.
   when: not (ansible_check_mode and (_subscription_field_report_unit.changed or _subscription_field_report_socket.changed))
 
-# The ingest writes its aggregate in its own state directory and has no write access to the shared
-# textfile directory; node_exporter follows this root-owned link. force replaces the regular file
-# that an earlier ingest version wrote here.
 - name: Link the field-report aggregate into the node_exporter textfile directory
   ansible.builtin.file:
     src: /var/lib/vpn-field-report/vpn_field_report.prom

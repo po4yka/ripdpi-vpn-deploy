@@ -1,5 +1,4 @@
 ---
-# Retire the field-report ingest. Aggregates are not retained.
 - name: Inspect field-report ingest unit
   ansible.builtin.stat:
     path: /etc/systemd/system/vpn-field-report.service

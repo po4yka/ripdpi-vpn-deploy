@@ -1,7 +1,4 @@
 ---
-# Profile: P0 REALITY with an operator-owned loopback TLS target.
-# Public listeners remain identical to vpn-p0-minimal: Xray TCP only, plus SSH from allowed CIDRs.
-
 vpn:
   enable_destination_filter: true
   enable_xray_reality: true

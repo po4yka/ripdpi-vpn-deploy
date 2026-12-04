@@ -78,7 +78,6 @@ def review_plan(plan, manifest, *, existing=None):
             if change['actions'] != ['no-op']:
                 summary.append({'output': name, 'actions': change['actions']})
         if server is None:
-            # Empty plans may omit changes only after state already proved the node.
             if existing is None or changes:
                 raise ValueError
             server = existing

@@ -3,18 +3,10 @@ name: scorecard
 on:
   branch_protection_rule:
   schedule:
-    - cron: '0 5 * * 1'   # Monday 05:00 UTC
+    - cron: '0 5 * * 1'
   push:
     branches: [main]
 
-# Permissions follow the official OSSF Scorecard template +
-# workflow-restrictions:
-#   https://github.com/ossf/scorecard-action#installation
-#   https://github.com/ossf/scorecard-action#workflow-restrictions
-# Top-level MUST be read-only — Scorecard's publishing webapp rejects
-# results from workflows that have any global write permission
-# ("workflow verification failed: global perm is set to write").
-# Write scopes are at job level only.
 permissions:
   contents: read
   actions: read
@@ -23,11 +15,6 @@ jobs:
   analysis:
     name: scorecard analysis
     runs-on: ubuntu-24.04
-    # OSSF Scorecard targets public OSS supply-chain trust. On private repos
-    # GITHUB_TOKEN's graphql scope can't run the queries Scorecard expects
-    # (`ListCommits` returns "Resource not accessible by integration") and
-    # the public registry rejects publishes. Skip until the repo is public;
-    # the workflow self-activates on that transition.
     if: ${{ github.event.repository.visibility == 'public' }}
     permissions:
       contents: read
@@ -44,11 +31,7 @@ jobs:
         with:
           results_file: results.sarif
           results_format: sarif
-          # Public registry only accepts public-repo results; this job
-          # already gates on visibility.
           publish_results: true
-          # Optional: set SCORECARD_TOKEN for richer checks (BranchProtection,
-          # Webhooks). Falls back to GITHUB_TOKEN when absent.
           repo_token: ${{ secrets.SCORECARD_TOKEN || secrets.GITHUB_TOKEN }}
 
       - name: Upload Scorecard results to code scanning

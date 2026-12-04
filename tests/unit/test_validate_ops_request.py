@@ -12,7 +12,6 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/validate-ops-request.py"
 RECIPIENT = "age1" + "qpzry9x8gf2tvdw0s3jn54khce6mua7l" * 2
 RECIPIENT = RECIPIENT[:62]
-# A hybrid ML-KEM-768 with X25519 recipient has the same shape: 1952 Bech32 characters after age1pq1.
 HYBRID_RECIPIENT = "age1pq1" + "qpzry9x8gf2tvdw0s3jn54khce6mua7l" * 61
 
 
@@ -83,7 +82,6 @@ BASE = "schema_version: 1\nrequest_id: bad-one\n"
     ("operation: deploy\ntargets: [node-a]\nparameters:\n  tags: all\n", "parameters.tags is not accepted by deploy"),
     ("operation: none\ntargets: []\nreason: '{{ lookup(\"env\", \"HOME\") }}'\n", "request.reason contains template or shell syntax"),
     ("operation: none\ntargets: []\nreason: run $(id)\n", "request.reason contains template or shell syntax"),
-    # Built at run time so repository secret scanning does not report the synthetic token.
     ("operation: none\ntargets: []\nreason: key " + "tskey" + "-auth-k1234-abcd\n", "request.reason looks like a secret"),
     ("operation: none\ntargets: []\nreason: " + "A" * 44 + "\n", "request.reason looks like a secret"),
     ("operation: none\ntargets: []\nreason: AGE-SECRET-KEY-1QQQ\n", "request.reason looks like a secret"),

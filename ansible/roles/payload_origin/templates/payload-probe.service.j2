@@ -5,11 +5,9 @@ After=network.target
 [Service]
 Type=simple
 DynamicUser=true
-# -s -E keep user site and environment paths out; the script directory supplies payload_probe_content.
 ExecStart=/usr/bin/python3 -s -E /usr/local/lib/payload-origin/serve-payload-probe.py --host 127.0.0.1 --port {{ payload_origin_probe_port | int }}
 Restart=on-failure
 RestartSec=2
-# Loopback only: nginx is the one client, and the canary opens no outbound connection.
 IPAddressAllow=localhost
 IPAddressDeny=any
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX

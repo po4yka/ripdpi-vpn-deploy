@@ -5,11 +5,9 @@ import sys
 from ..runner.make import goal, target, target_with
 from . import StopSignals, confirm_async, render_summary, require_deploy_inputs, require_review
 
-# The operator reviews the saved plan between these two groups.
 PLAN_TARGETS = ("check-prereqs", "validate", "decrypt", "init", "plan")
 DECRYPT_STEP = PLAN_TARGETS.index("decrypt")
 APPLY_TARGETS = ("apply", "inventory", "wait")
-# The Makefile refuses any command-line variable for these goals.
 BARE_GOALS = {"check-prereqs"}
 
 
@@ -24,7 +22,6 @@ def plan_steps(ctx, args):
         else target(ctx, "deploy")
     )
     steps += [target(ctx, "verify"), target(ctx, "smoke-test")]
-    # Last: it refuses until every node has a receipt, which must not skip smoke-test.
     if args.tag_on_success:
         steps.append(target(ctx, "tag-known-good"))
     return steps
@@ -43,7 +40,6 @@ def build_plan_summary(ctx, args):
 
 
 async def run(ctx, args):
-    # Before `make apply` can create a server that `make deploy` then refuses.
     require_deploy_inputs(ctx)
     print(
         "Deploy wizard for an enrolled node\nBundles: validate → decrypt → plan → apply → inventory → wait → preflight → site → verify.",

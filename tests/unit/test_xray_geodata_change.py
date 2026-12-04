@@ -31,8 +31,6 @@ def test_cached_geodata_is_compared_to_active_authority_without_publication(tmp_
     assert len(tasks) == len(names)
     for task in tasks:
         if "ansible.builtin.copy" in task:
-            # Only ownership is isolated to the portable test user. Actual copy
-            # modules, candidate selection and check mode remain production code.
             task["ansible.builtin.copy"].update(
                 owner=pwd.getpwuid(os.getuid()).pw_name,
                 group=grp.getgrgid(os.getgid()).gr_name,
@@ -69,7 +67,6 @@ def test_cached_geodata_is_compared_to_active_authority_without_publication(tmp_
             "transport_runtime_geodata_candidate_dir": str(candidate),
             "geodata": {"install_dir": str(installed),
                         "geoip_sha256": desired["geoip.dat"], "geosite_sha256": desired["geosite.dat"]},
-            # A cached candidate reports no new staging, even before activation.
             "_geodata_pair": {"changed": False},
             "expected_asset_change": active in {"older", "missing", "mode"},
             "expected_receipt_change": active in {"receipt", "receipt-missing"},

@@ -89,7 +89,6 @@ def test_tailnet_sets_accept_only_exact_host_prefixes_on_existing_ssh_port() -> 
     rendered = _render()
     ansible_rendered_lines = _render_with_ansible_whitespace().splitlines()
     rendered_lines = rendered.splitlines()
-    # Ansible renders with trim_blocks; a stripping tag joins the previous rule to the next emitted line.
     assert (
         "\n{%- if vpn.enable_tailnet_management | default(false) %}\n"
         not in TEMPLATE.read_text()

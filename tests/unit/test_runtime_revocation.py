@@ -70,7 +70,6 @@ def test_revoke_commit_lost_ack_cannot_be_compensated_to_old_credentials(area):
         tx.compensate_latest(adapter)
     assert not adapter.events
     assert (live / 'config').read_text() == 'B'
-    # A later ordinary candidate may compensate to the revoked baseline.
     base.apply(area, 'C')
     with base.transaction.Transaction(state, uid=os.getuid()) as tx:
         tx.compensate_latest(adapter)
@@ -136,7 +135,6 @@ def test_recovered_retirement_retains_omitted_absence_candidates(area):
     retired = candidates('B') + [{'path': str(live / 'obsolete'), 'absent': True}]
     with base.transaction.Transaction(state, uid=os.getuid(), revocation=AUTH) as tx:
         tx.apply(retired, adapter)
-    # A role retry cannot rediscover the name from its retired membership file.
     with base.transaction.Transaction(state, uid=os.getuid(), revocation=AUTH) as tx:
         assert not tx.apply(candidates('B'), adapter)['changed']
 
@@ -168,7 +166,7 @@ def test_outer_route_failure_after_consumer_commit_never_restores_revoked_genera
         outer.main()
     invoke('begin')
     revoke(area)
-    adapter.stop()  # Canonical outer rescue quiesces before asking to restore.
+    adapter.stop()
     adapter.events.clear()
     with pytest.raises(RuntimeError, match='revocation-rollback-forbidden'):
         invoke('restore')
@@ -180,7 +178,7 @@ def test_outer_route_failure_after_consumer_commit_never_restores_revoked_genera
         invoke('finish', {**AUTH, 'intent_sha256': 'b' * 64})
     assert revoke(area)['status'] == 'accepted'
     invoke('finish')
-    invoke('finish')  # Lost finish acknowledgement is an unchanged retry.
+    invoke('finish')
     assert not (state / 'outer.json').exists()
     assert adapter.running and 'restore' not in adapter.events
 

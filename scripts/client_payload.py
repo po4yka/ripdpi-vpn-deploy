@@ -176,7 +176,6 @@ def _materialize(client, o, *, documents=None, source_paths=None, private_only=F
     sources = source_paths if source_paths is not None else paths(o['hosts'])
     if not isinstance(sources, list) or len(sources) != len(o['hosts']) or any(not isinstance(p, str) or not p for p in sources):
         raise ValueError('invalid-private-input-selection')
-    # Native Xray and --xhttp-only output carry the XHTTP transport alone.
     xhttp_transport_only = xhttp_only or o['format'] == 'xray'
     loaded = {} if documents is None else dict(documents)
     outbounds, snell_tags, awg, extras = [], [], [], {}
@@ -225,9 +224,8 @@ def _materialize(client, o, *, documents=None, source_paths=None, private_only=F
                 awg_context = host_context(cohort)
                 awg.append(awg_export(document, awg_context, client, host, None, ip))
                 binding = resolve_binding(document, awg_context, client, host)
-                # A placeholder export still consumes the enrolled peer identity.
                 bindings.append({**binding.identity, 'peer_public_key': binding.peer['public_key']})
-    owners.append((len(outbounds), len(awg), None))  # end of the per-host endpoints; selectors follow
+    owners.append((len(outbounds), len(awg), None))
     if o['format'] == 'native':
         if not any(native.values()):
             raise ValueError('no-native-device-delivery')
@@ -357,7 +355,6 @@ def _xhttp_outbounds(document, profile, xray, credential, ip, host_tag, fingerpr
     tuning = xhttp_tuning(xray)
     if native and xray.get('version') != 'v26.10.31':
         raise ValueError('unsupported-native-xhttp-version')
-    # No unsupported field may silently disappear in a recipient importer.
     if not native and mode not in ('auto', 'stream-up'):
         raise ValueError('unsupported-recipient-xhttp-mode')
     outbounds = []
@@ -428,8 +425,6 @@ def _snell_outbounds(client, document, profile, ip, host_tag):
 
 def _native_xray_config(outbounds):
     """Return the native Xray configuration for XHTTP-only outbounds."""
-    # Each endpoint has its own local SOCKS listener. Native Xray has no
-    # recipient UI selector; routing pins each listener to exactly one path.
     if len(outbounds) > 16 or len({outbound['tag'] for outbound in outbounds}) != len(outbounds):
         raise ValueError('invalid-native-xhttp-endpoint-set')
     native_out, inbounds, rules = [], [], []
@@ -458,9 +453,6 @@ def _singbox_payload(outbounds, snell_tags, per_app_bypass, per_app_via_tun):
         selectors.append(dict(type='selector', tag='snell-evaluation', outbounds=snell_tags, default=snell_tags[0], interrupt_exist_connections=False))
     selectors.append(dict(type='selector', tag='select', outbounds=automatic + (['auto'] if automatic else ['direct']) + (['snell-evaluation'] if snell_tags else []), default='auto' if automatic else 'direct', interrupt_exist_connections=False))
     if automatic:
-        # The RIPDPI bundle keeps the vendored contract cadence until the paired
-        # client fixtures change; the standard artifact probes every half hour so
-        # sing-box never opens one session per transport in a synchronous burst.
         selectors.append(dict(type='urltest', tag='auto', outbounds=automatic, url='https://www.gstatic.com/generate_204',
                               interval='30m', tolerance=50))
     selectors += [dict(type='direct', tag='direct'), dict(type='block', tag='block')]
@@ -491,7 +483,6 @@ def _ripdpi_section(o, automatic, awg, extras, topology, failover_policies, fiel
     if field_reports[0] is not None:
         section['field_report'] = field_reports[0]
     if health is not None:
-        # Every publication path can attach the operator's current health snapshot.
         served = {}
         for (out_start, awg_start, host), (out_end, awg_end, _) in zip(owners, owners[1:]):
             served.update({v['tag']: (host, bundle_health.profile_for(v['tag'], False)) for v in outbounds[out_start:out_end]})
@@ -526,7 +517,6 @@ def share_uri(payload):
     return _reality_uri(reality[0])
 
 
-# Every field INCY links carry; any other field refuses instead of disappearing.
 _INCY_FIELDS = {
     'reality': {'': {'type', 'tag', 'server', 'server_port', 'uuid', 'tls', 'flow'},
                 'tls': {'enabled', 'server_name', 'utls', 'reality'}, 'utls': {'enabled', 'fingerprint'},
@@ -582,7 +572,6 @@ def incy_links(payload):
                     raise ValueError('unsupported-incy-field')
                 query.update({'obfs': 'salamander', 'obfs-password': v['obfs']['password']})
             if 'server_ports' in v:
-                # The producer validated one low:high range and an s/m/h interval.
                 (ports,), interval = v['server_ports'], v['hop_interval']
                 query.update(mport=ports.replace(':', '-'),
                              mportHopInt=str(int(interval[:-1]) * {'s': 1, 'm': 60, 'h': 3600}[interval[-1]]))

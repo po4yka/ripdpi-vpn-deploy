@@ -1,6 +1,6 @@
 ## Context
 
-`scripts/bootstrap_readiness.py` is the only production caller that uses `StrictHostKeyChecking=accept-new`; deployment, inspection and liveness already use a pinned key with strict checking. The disposable CI lane on UpCloud pins the first contact: `scripts/ci-ssh-seed.py` builds a private image that holds a host key pair, `terraform/providers/upcloud/ci-ssh-seed.tf` imports it as encrypted storage and attaches it, and `terraform/shared/bootstrap-ssh-seed.py` installs the key at first boot after it checks the digest. The `ci_ssh_seed` variable is valid only for `ci-staging-*` environments. See proposal.md for the motivation.
+`scripts/bootstrap_readiness.py` is the only first-contact caller that uses `StrictHostKeyChecking=accept-new`; deployment, inspection and liveness already use a pinned key with strict checking. The post-deploy read scripts `scripts/probing-summary.sh`, `scripts/sub-reads.sh` and `scripts/field-analytics-block.sh` also use `accept-new`; `SEC-1796398642018725` owns them. The disposable CI lane on UpCloud pins the first contact: `scripts/ci-ssh-seed.py` builds a private image that holds a host key pair, `terraform/providers/upcloud/ci-ssh-seed.tf` imports it as encrypted storage and attaches it, and `terraform/shared/bootstrap-ssh-seed.py` installs the key at first boot after it checks the digest. The `ci_ssh_seed` variable is valid only for `ci-staging-*` environments. See proposal.md for the motivation.
 
 ## Goals / Non-Goals
 

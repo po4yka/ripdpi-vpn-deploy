@@ -47,7 +47,7 @@ class AdmissionRefused(ValueError):
     """The node address must not enter a client bundle."""
 
 
-Evidence = tuple  # (address, vantage key bytes, checked_at, outcome)
+Evidence = tuple
 
 
 def signed_bytes(record: dict) -> bytes:
@@ -57,7 +57,6 @@ def signed_bytes(record: dict) -> bytes:
 
 
 def outcome(probes: dict) -> str:
-    # ICMP never decides. A completed handshake alone is no pass: a cut after the first TLS record keeps it working.
     stages = (probes['tcp'], probes['tls'], probes['bulk'])
     if stages == ('pass', 'pass', 'pass'):
         return 'pass'
@@ -85,7 +84,6 @@ def verify(record: object, keys: set[bytes], validator, now: dt.datetime) -> Evi
 
     if not isinstance(record, dict) or any(validator.iter_errors(record)):
         raise AdmissionRefused(INVALID)
-    # JSON Schema accepts 443.0 as an integer; RFC 8785 signers never emit it.
     if type(record['schema_version']) is not int or type(record['port']) is not int:
         raise AdmissionRefused(INVALID)
     probes, signature = record['probes'], record['signature']
@@ -139,12 +137,10 @@ def decide(evidence: list[Evidence], address: str) -> None:
         node = ipaddress.ip_address(address)
     except ValueError:
         raise AdmissionRefused(INVALID) from None
-    # Only the newest result of each vantage for each address counts.
     latest: dict[tuple[bytes, object], tuple[dt.datetime, str]] = {}
     for seen, key, checked, result in evidence:
         if (key, seen) not in latest or checked > latest[key, seen][0]:
             latest[key, seen] = (checked, result)
-    # Two independent control points close a /24 even when another vantage passed; IPv6 is judged per address.
     block = ipaddress.ip_network(f'{node}/24', strict=False) if node.version == 4 else ipaddress.ip_network(node)
     failed = {key for (key, seen), (_, result) in latest.items() if result == 'fail' and seen in block}
     if len(failed) >= 2:
@@ -171,7 +167,7 @@ def recorded_asn(records: Path, address: str) -> int:
         try:
             seen = ipaddress.ip_address(fields[0])
         except ValueError:
-            continue  # not a probe-asn record line
+            continue
         if seen == node and len(fields) >= 2:
             value = fields[1]
             asn = int(value) if value.isascii() and value.isdigit() and int(value) > 0 else None
@@ -191,7 +187,7 @@ def tier_warning(address: str, env) -> str | None:
     try:
         spec.loader.exec_module(tiers)
         entries = tiers.load(TIERS)
-    except (OSError, SystemExit):  # load() exits with a diagnostic that names a local path
+    except (OSError, SystemExit):
         raise AdmissionRefused(TIERS_INVALID) from None
     entry = next((e for e in entries if e['asn'] == asn), {'family': 'unlisted', 'tier': 'unmeasured'})
     text = {'asn': asn, 'family': entry['family']}

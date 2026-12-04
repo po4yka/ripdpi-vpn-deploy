@@ -62,7 +62,6 @@ def native_tools(snell_binary):
     info = command([naive, "build-info"])
     assert b"v2.11.7" in info and b"c096d6a00cb2" in info
     directory = Path("/usr/local/libexec") / ("device-probe-test-" + uuid4().hex)
-    # A fresh disposable host may lack the shared parent; never rely on an earlier suite creating it.
     directory.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
     directory.mkdir(mode=0o700)
     binaries = {name: shutil.which(name) for name in ("ip", "curl", "systemctl")}
@@ -101,8 +100,6 @@ def owned_origin(tmp_path, native_tools):
 @contextmanager
 def service(binary, args, config_path, cert):
     name = "device-probe-test-" + uuid4().hex + ".service"
-    # systemd-run owns the actual process, so worker witness reads the real PID
-    # and health. A fixture executable is never substituted for this service.
     command(["systemd-run", "--quiet", "--unit", name, "--property=Type=simple",
              "--property=RuntimeMaxSec=180", "--property=StandardOutput=null", "--property=StandardError=null",
              "--setenv=SSL_CERT_FILE=" + str(cert), str(binary), *args, str(config_path)])
@@ -232,7 +229,6 @@ def test_actual_xray_profile_issue_revoke_and_last_device(native_tools, owned_or
     runtime = MeasuredRuntime(binaries=native_tools, ca_file=cert)
     with service(native_tools["xray"], ["run", "-config"], path, cert) as unit:
         profile["witness"].update(config_path=str(path), unit=unit)
-        # Type=simple is active before REALITY's asynchronous target discovery.
         wait_for_native_access(runtime, profile, origin, tmp_path)
         assert_access(runtime, profile, origin, "accepted")
         survivor_id = str(uuid4())
@@ -262,7 +258,6 @@ def test_actual_hysteria_issue_revoke_and_last_device(native_tools, owned_origin
               "auth": {"type": "userpass", "userpass": {"device0": "private-hy-password", "survivor": "survivor-hy-password"}},
               "bandwidth": {"up": "100 mbps", "down": "200 mbps"}}
     path = tmp_path / "server.yaml"
-    # The authority reader consumes the exact canonical YAML mapping shape.
     def publish():
         import yaml
         text = yaml.safe_dump({name: value for name, value in server.items() if name != "auth"}, sort_keys=False)
@@ -429,8 +424,6 @@ def revocation_service(engine, binaries):
 
 def barrier_call(helper, action, unit, payload, *, killed=False):
     if killed:
-        # Execute real activation, then SIGKILL the controller before its barrier
-        # receipt. No binary, unit state, credential result or receipt is mocked.
         source = ("import os,signal,sys;sys.path.insert(0," + repr(str(helper.parent)) + ")\n"
                   "import device_revocation_barrier as barrier\n"
                   "original=barrier.run\n"
@@ -520,7 +513,6 @@ def test_actual_native_revocation_interruption_fences_restart_and_resumes(
             assert_access(runtime, survivor, origin, "accepted")
         fence = json.loads((state / "revocation.json").read_bytes())
         assert fence["receipt"] is None
-        # A fresh unattended start cannot reactivate even the retained old file.
         command(["systemctl", "stop", unit])
         restarted = subprocess.run(["systemctl", "start", unit], capture_output=True, timeout=20, check=False)
         assert restarted.returncode != 0
@@ -565,8 +557,6 @@ def test_actual_awg_issued_peer_revoked_peer_and_ambiguous_controls(native_tools
               "AllowedIPs = " + ", ".join(peer["allowed_ips"].values())]
     config_path.write_text("\n".join(lines) + "\n")
     config_path.chmod(0o600)
-    # A direct real foreground TUN owner is registered with systemd. The worker
-    # still creates its independent client TUN and namespace for every attempt.
     with service(native_tools["awg-go"], ["-f"], Path(interface), cert) as unit:
         deadline = time.monotonic() + 5
         while True:
@@ -585,8 +575,6 @@ def test_actual_awg_issued_peer_revoked_peer_and_ambiguous_controls(native_tools
         command(["ip", "link", "set", interface, "up"])
         profile["witness"].update(config_path=str(config_path), unit=unit)
         runtime = MeasuredRuntime(binaries=native_tools, ca_file=cert, namespace_root=tmp_path / "netns")
-        # ip-netns consumes /etc/netns; use the real owned namespace resolver
-        # location rather than an injected fixture path for native traffic.
         runtime.namespace_root = Path("/etc/netns")
         assert assert_access(runtime, profile, origin, "accepted")["fresh_handshake"]
         command([native_tools["awg"], "set", interface, "peer", peer["public_key"], "remove"])
@@ -596,8 +584,6 @@ def test_actual_awg_issued_peer_revoked_peer_and_ambiguous_controls(native_tools
         broken["control"]["body_sha256"] = "0" * 64
         assert worker.run_request(broken, runtime=runtime)["profiles"][0]["state"] == "unknown"
         command([native_tools["awg"], "setconf", interface, config_path])
-        # Retained old authority must be observed accepted, never denied by a
-        # synthetic local removal document or an earlier failed attempt.
         assert_access(runtime, profile, origin, "accepted")
         wrong = copy.deepcopy(profile)
         wrong["config"]["text"] = wrong["config"]["text"].replace(

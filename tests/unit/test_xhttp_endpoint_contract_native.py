@@ -147,12 +147,10 @@ def test_pinned_endpoints_preserve_peer_origin_privacy_and_rejected_candidate(pr
         if primary_port == 443:
             assert "Location: https://owned.example/" in named
         else:
-            # Port 80 serves the site itself; a redirect to another port would point at the second listener.
             assert re.search(r"HTTP/1\.1 200\b", named) and "Location:" not in named
             assert f'content="{origin}/"' in named
         unknown = plain("192.0.2.90")
         assert re.search(r"HTTP/1\.1 404\b", unknown) and "Location:" not in unknown
-        # Text-mode subprocess output has no CR: the header block ends at the first empty line.
         site_404 = get(stack, primary_port, "/no-such-page").split("\n\n", 1)[1]
         assert site_404 and unknown.split("\n\n", 1)[1] == site_404
         exported = exported_outbound(stack)
@@ -181,8 +179,6 @@ def test_pinned_endpoints_preserve_peer_origin_privacy_and_rejected_candidate(pr
         assert before == {str(path): path.read_bytes() for path in stack.ingress.rglob("*") if path.is_file()}
         stack.run_driver(client)
         assert re.search(r"HTTP/(?:1\.1|2) 200\b", get(stack, primary_port, "/"))
-        # An actual unauthenticated QUIC exchange invokes Hysteria's owned proxy.
-        # It must reach the verified primary HTTPS listener and keep ordinary 404 semantics.
         hosts = stack.file("masquerade-hosts", "127.0.0.1 localhost\n192.0.2.90 owned.example\n", "h")
         stack.start_hysteria(masquerade_origin=origin, hosts=hosts)
         public_log = stack.library / "vpn-xhttp.access.log"
@@ -241,8 +237,6 @@ def test_exported_distinct_alternate_survives_primary_outage_and_rejects_wrong_t
 
 
 def measurement(stack, client):
-    # Unit startup acknowledgement precedes SOCKS bind. Admission is outside the
-    # measured transfer; no authenticated request is retried or discarded.
     deadline = time.monotonic() + 5
     while not fixture.command(['ip', 'netns', 'exec', stack.namespace, 'ss', '-Hntl',
                                'sport', '=', str(client)]).strip():
@@ -280,7 +274,6 @@ def test_exact_native_format_compares_bounded_pool_idle_reconnect_and_restoratio
         stack.run_driver(baseline_client)
         baseline_measurement = measurement(stack, baseline_client)
         baseline_resources = client_resources(stack, baseline_unit, 8443)
-        # Stop only the fixture-owned baseline client before measuring the candidate.
         fixture.command(['systemctl', 'stop', baseline_unit])
         stack.values['xray']['xhttp_tuning'] = dict(profile='bounded-pool', max_connections=connections)
         candidate = exported_outbound(stack, 'alternate', native=True)
@@ -291,9 +284,8 @@ def test_exact_native_format_compares_bounded_pool_idle_reconnect_and_restoratio
         time.sleep(.5)
         stack.run_driver(candidate_client)
         measured = measurement(stack, candidate_client)
-        time.sleep(3)  # An idle pool must deliver without replacing the process.
+        time.sleep(3)
         idle = measurement(stack, candidate_client)
-        # Delay only this disconnected namespace. Both profiles see the same fault.
         fixture.command(['ip', 'netns', 'exec', stack.namespace, 'tc', 'qdisc', 'add', 'dev', 'lo', 'root',
                          'netem', 'delay', '2ms', 'rate', '20mbit'])
         constrained = measurement(stack, candidate_client)
@@ -308,7 +300,6 @@ def test_exact_native_format_compares_bounded_pool_idle_reconnect_and_restoratio
         fixture.command(['systemctl', 'restart', candidate_unit])
         time.sleep(.5)
         reconnect = measurement(stack, candidate_client)
-        # Real candidate parser refusal preserves the accepted baseline file.
         accepted = stack.library / 'frontend.json'
         before = accepted.read_bytes()
         invalid = json.loads(before)
@@ -326,7 +317,6 @@ def test_exact_native_format_compares_bounded_pool_idle_reconnect_and_restoratio
         time.sleep(.5)
         stack.run_driver(baseline_client)
         restored = measurement(stack, baseline_client)
-        # Only technical aggregate observations are emitted, never profiles or credentials.
         print(json.dumps(dict(mode=mode, configured_connections=connections, baseline=baseline_measurement, candidate=measured,
                               baseline_resources=baseline_resources, candidate_resources=resources,
                               idle=idle, constrained=constrained, constrained_baseline=constrained_baseline,

@@ -52,8 +52,6 @@ SUITES = (
 )
 
 
-# Core suites run as two CI plans. CI medians in 2026-11: completion 12.4 minutes,
-# lifecycle 8.4, hopping 0.8. Each plan starts on a fresh runner with its own preflight.
 CORE_PLANS = {"completion": "core-1", "lifecycle": "core-2", "hopping": "core-2"}
 
 
@@ -324,7 +322,6 @@ def dhcpv6_diagnostics(log):
             raise ValueError("duplicate-diagnostic-field")
         return value
 
-    # A bounded scan also refuses truncated overlong lines and duplicate probes.
     try:
         with log.open("rb") as stream:
             for _ in range(65536):
@@ -574,7 +571,6 @@ def engines():
         if data[:4] != b"\x7fELF":
             raise RuntimeError("engine-not-native")
         result[name] = hashlib.sha256(data).hexdigest()
-    # Compare executable bytes against independently checksum-admitted archives.
     import importlib.util
     import zipfile
 
@@ -648,7 +644,6 @@ def main():
     plan = os.environ.get("TRANSPORT_NATIVE_PLAN", "all")
     commands = suite_commands(plan)
     executions = commands
-    # The DHCPv6 preflight fails fast before the plan that owns hopping.
     if plan in {"all", CORE_PLANS["hopping"]}:
         executions = [("dhcpv6-preflight", ["tests/native/transport_acceptance/test_dhcpv6.py"], []), *commands]
     evidence["plan"] = plan
@@ -691,12 +686,9 @@ def main():
                     evidence["case_cleanup"] = "unconfirmed"
                     retain_diagnostic(Path(private) / (name + ".log"), output.with_suffix("." + name + ".log"))
                     raise RuntimeError("native-suite-timeout:" + name) from None
-                # Hopping owns the one-record observation. An early failure has no
-                # canonical result, so retain that failed attempt instead.
                 if name == "hopping" or (name == "dhcpv6-preflight" and result.returncode):
                     evidence["dhcpv6_diagnostics"] = dhcpv6_diagnostics(Path(private) / (name + ".log"))
                 if result.returncode:
-                    # Keep diagnostics on this isolated machine only, with private modes.
                     if report.exists():
                         if name != "dhcpv6-preflight":
                             evidence["suites"][name] = case_results(report)

@@ -1,12 +1,4 @@
 ---
-# Verify naive molecule scenario.
-# Asserts:
-#   1. native JSON configuration is present at expected path (/etc/naive/caddy.json).
-#   2. native JSON configuration contains expected NaiveProxy upstream (forward_proxy) block.
-#   3. xcaddy version matches the pinned value from defaults/main.yml.
-#   4. the digest-bound operator-supplied fixture remains executable.
-# Live xcaddy build is outside this scenario and requires separate evidence.
-
 - name: Verify naive role
   hosts: all
   become: true

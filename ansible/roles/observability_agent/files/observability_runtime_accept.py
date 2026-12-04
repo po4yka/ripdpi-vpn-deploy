@@ -44,7 +44,6 @@ def fields():
 
 
 def validate_binary(path, uid):
-    # Runtime executables are larger than the publisher's metadata-node ceiling.
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     try:
         info = os.fstat(fd)
@@ -70,7 +69,6 @@ def guard():
     if not STATE.exists():
         return
     startup = read_private(STATE / 'startup.json', 0)
-    # A startup without file publication is still a queue transaction.
     pending = read_private(STATE / 'pending.json', 0)
     saved = read_private(STATE / 'queue-snapshot.json', 0)
     if pending is not None and (saved is None or saved.get('phase') not in {'retained', 'restored', 'aborted'}):
@@ -235,8 +233,6 @@ class Sender:
                     os.close(fd)
                 return
             except (OSError, ValueError, KeyError, subprocess.SubprocessError, Refusal) as error:
-                # The live native writer may atomically replace metadata during
-                # admission. Quiescent capture still rejects identity changes.
                 if isinstance(error, Refusal) and str(error) != 'queue-entry-changed':
                     raise
                 if time.monotonic() >= deadline:

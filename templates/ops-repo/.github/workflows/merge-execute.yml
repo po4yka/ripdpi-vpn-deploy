@@ -1,11 +1,3 @@
-# Runs merged requests once (W7). After a push to main, the route job claims every pending
-# `none`, `dry-run` and `deploy` request on the protected ops-receipts branch with the
-# executor deploy key. A `deploy` request is claimed only when its merged inputs equal those
-# its pull-request preview dry-ran; otherwise it is recorded as failed and needs a new
-# request. The dry-run job dry-runs each claimed dry-run target in deploy-check; the deploy
-# job dry-runs and then deploys each claimed deploy target in deploy, one at a time; the
-# record job writes each request's outcome and a receipt. Other mutating operations stay
-# unclaimed until their execution lands; the summary names them.
 name: merge-execute
 
 on:
@@ -20,10 +12,8 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # One run ID across re-run attempts, so a re-run record job matches the route claim.
   RUN_ID: ${{ github.run_id }}
   RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-  # The operator's merge to main is the approval; the actor is the identity that merged.
   APPROVER: ${{ github.actor }}
   OPS_REMOTE: git@github.com:${{ github.repository }}.git
 
@@ -34,8 +24,8 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-      actions: read  # find each deploy request's preview run
-      pull-requests: read  # find the pull request that merged each deploy request
+      actions: read
+      pull-requests: read
     outputs:
       dry_run_pairs: ${{ steps.claim.outputs.dry_run_pairs }}
       deploy_pairs: ${{ steps.claim.outputs.deploy_pairs }}
@@ -92,7 +82,6 @@ jobs:
           requests, lines = [], ["### Merged requests"]
           for item in call("pending"):
               request_id = item["request_id"]
-              # One refused request is reported and never blocks the others.
               if "refused" in item:
                   lines.append(f"- {request_id}: refused ({item['refused']})")
                   print(f"::warning::{request_id}: {item['refused']}")
@@ -105,7 +94,6 @@ jobs:
                   unpreviewed, preview = None, []
                   if operation == "deploy":
                       try:
-                          # The preview of a pull request merged early may still run; it takes about 15 minutes.
                           proof = call("previewed", "--request", request_id, "--repository", os.environ["REPOSITORY"],
                                        "--wait", "2400")
                           preview = ["--preview-run", str(proof["preview_run"])]
@@ -119,7 +107,6 @@ jobs:
                       lines.append(f"- {request_id}: none; recorded")
                       continue
                   if unpreviewed:
-                      # The deploy never runs; its failure receipt tells the operator to merge a new request.
                       record(request_id, "failure", "deploy")
                       lines.append(f"- {request_id}: deploy refused ({unpreviewed}); merge a new request after its preview")
                       print(f"::warning::{request_id}: {unpreviewed}")
@@ -234,14 +221,12 @@ jobs:
           tags: tag:ci-deploy
           version: "1.104.4"
       - name: Refuse a repeated deploy attempt
-        # A re-run may follow a deploy that already changed hosts; reconcile it and merge a new request.
         run: test "$GITHUB_RUN_ATTEMPT" = 1 || { echo "a deploy runs once per workflow run"; exit 1; }
       - name: Dry-run, then deploy the merged configuration
         env:
           TARGET: ${{ matrix.item.target }}
           SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
           CI_SSH_PRIVATE_KEY: ${{ secrets.CI_SSH_PRIVATE_KEY }}
-          # Read-only state identity: the promotion proof binds target and sentinel to their state digests.
           TF_VAR_state_passphrase: ${{ secrets.STATE_PASSPHRASE }}
           AWS_ACCESS_KEY_ID: ${{ secrets.STATE_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.STATE_SECRET_ACCESS_KEY }}
@@ -254,7 +239,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
-      actions: read  # read each host job's conclusion
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -302,7 +287,6 @@ jobs:
           failed = 0
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
               for item in json.loads(os.environ["REQUESTS"]):
-                  # A request succeeds only when every one of its target jobs succeeded.
                   found = conclusions.get((item["job"], item["request"]), [])
                   outcome = "success" if found and all(c == "success" for c in found) else "failure"
                   done = subprocess.run([python, "public/scripts/ops_execution.py", "record", "--root", "ops",

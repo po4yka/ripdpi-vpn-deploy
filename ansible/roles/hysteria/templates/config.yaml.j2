@@ -27,10 +27,6 @@ auth:
     {{ client.name | to_json }}: {{ client.password | to_json }}
 {% endfor %}
 
-# Salamander obfuscation: disabled by default. Enable only if vanilla
-# Hysteria is being classified on the target network — turning it on
-# trades a vanilla-H2 fingerprint for a high-entropy UDP fingerprint,
-# which can itself be a signal.
 {% if hysteria.salamander_enabled | default(false) %}
 obfs:
   type: salamander
@@ -51,7 +47,6 @@ bandwidth:
 
 masquerade:
 {% if hysteria_masquerade_dir %}
-  # The node serves its own published site bundle.
   type: file
   file:
     dir: {{ hysteria_masquerade_dir | to_json }}
@@ -64,10 +59,7 @@ masquerade:
 {% endif %}
 {% endif %}
 {% if hysteria_masquerade_tcp | bool %}
-  # The same site answers over TCP, as a real HTTP/3 origin does.
 {% if hysteria.acme is not defined %}
-  # CertMagic treats a bound TCP/80 as its own challenge server, so this
-  # listener exists only without native ACME; HTTP-01 keeps the port then.
   listenHTTP: ":80"
   forceHTTPS: true
 {% endif %}
@@ -75,7 +67,6 @@ masquerade:
 {% endif %}
 
 {% if hysteria_traffic_stats_enabled | default(false) | bool %}
-# Loopback-only aggregate traffic source for the role's exporter; never a public listener.
 trafficStats:
   listen: {{ hysteria_traffic_stats_listen | to_json }}
   secret: {{ hysteria_traffic_stats_secret | to_json }}
@@ -87,7 +78,6 @@ quic:
   initConnReceiveWindow:   20971520
   maxConnReceiveWindow:    20971520
 
-# The single outbound preserves recipient TCP/UDP destinations through admission.
 outbounds:
   - name: guarded-direct
     type: socks5

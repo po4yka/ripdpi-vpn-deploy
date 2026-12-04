@@ -66,7 +66,7 @@ def new_output(destination):
                     if (current.st_dev, current.st_ino) == (created.st_dev, created.st_ino):
                         os.unlink(path.name, dir_fd=parent)
                 except FileNotFoundError:
-                    pass  # An absent owned artifact needs no further cleanup.
+                    pass
         finally:
             try:
                 if descriptor is not None:

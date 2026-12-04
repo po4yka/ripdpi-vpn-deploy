@@ -1,5 +1,4 @@
 ---
-# Run the role with AWG enabled and unusable inputs; it must refuse before it creates its prefix.
 - name: Attempt the role with a refused AWG configuration
   block:
     - name: Include the role with a throwaway prefix

@@ -2,7 +2,6 @@ package terraform.policy.firewall
 
 import future.keywords.in
 
-# Provider selectors are either singletons or inclusive hyphen/colon ranges.
 valid_selector(selector) {
   text := sprintf("%v", [selector])
   regex.match("^[1-9][0-9]*$", text)
@@ -17,8 +16,6 @@ valid_selector(selector) {
   to_number(bounds[1]) <= 65535
 }
 
-# Omitted selectors mean all ports on these edges. Unknown/malformed selectors
-# conservatively match management too, so exposure checks refuse uncertain rules.
 port_contains(selector, port) {
   not valid_selector(selector)
 }
@@ -89,7 +86,6 @@ world_cidr(cidr) {
   {null, ""}[cidr]
 }
 
-# UpCloud accepts omitted destination selectors as all ports.
 upcloud_port_contains(rule, port) {
   start := object.get(rule, "destination_port_start", "")
   end := object.get(rule, "destination_port_end", start)
@@ -124,7 +120,6 @@ vultr_is_world(rule) {
   not net.cidr_is_valid(vultr_cidr(rule))
 }
 
-# Hetzner defaults an omitted source set to unrestricted sources.
 hcloud_is_world(rule) {
   world_cidr(rule.source_ips[_])
 }

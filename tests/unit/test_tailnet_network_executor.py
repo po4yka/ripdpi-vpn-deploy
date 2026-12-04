@@ -393,13 +393,7 @@ def test_expiry_serializes_with_forward_mark_and_rolls_back_true(tmp_path, monke
 
     worker = threading.Thread(target=reconcile)
     worker.start()
-    # reconcile reads the receipt without the store lock, which is safe only in
-    # the single-threaded daemon: a replacement between its open and fstat
-    # leaves a zero-link inode that private_fd refuses. Wait until that read is
-    # complete and the timer is at the provider lock before the receipt changes.
     assert observed.wait(timeout=2)
-    # The timer has observed the expired forward but cannot cross the provider
-    # lock while the controller persists its successful publication marker.
     value.guard(
         "mark-applied",
         {
@@ -1344,7 +1338,7 @@ def test_forward_guard_requires_only_the_stated_listener_family(family, valid):
     spec.loader.exec_module(c)
     state = _provider_return_path_state()
     rules = state["resources"][1]["instances"][0]["attributes"]["firewall_rule"]
-    rules.pop(2)  # the IPv6 listener accept
+    rules.pop(2)
     state["outputs"]["public_listeners"]["value"][0]["family"] = family
     if valid:
         assert c.validate_provider_return_path(state, {"port": 2222}) is False
@@ -1523,8 +1517,6 @@ def test_controller_freezes_one_inventory_host_for_guest_provider_and_proof(
     observed = {}
 
     def execute(request, adapter, *, guest, selected_host=None, **_kwargs):
-        # A regression that omits selected_host would force a second inventory
-        # read here and bind the provider/proof to node B.
         chosen = selected_host or select_hosts()[0]
         observed.update(
             host=chosen,
@@ -1835,7 +1827,6 @@ def test_daemon_partial_client_is_bounded_and_remains_reachable(tmp_path, monkey
         str(root),
         "--socket",
     ]
-    # AF_UNIX bind fails only after the daemon has persisted its PID identity.
     prebind = subprocess.run(
         [*command, str(runtime / ("x" * 120))], env=env, capture_output=True, text=True
     )
@@ -1924,9 +1915,6 @@ def test_controller_two_invocations_reject_unarmed_or_changed_executor(
     monkeypatch.setattr(controller, "guard", ping)
     assert not controller._live_executor(Path("/private/executor.sock"), first)
 
-    # A first controller can die after spawning but before arming.  The next
-    # invocation must reject that live orphan rather than borrowing its
-    # provider capability.
     daemon = tmp_path / "daemon.json"
     daemon.write_text(
         json.dumps(

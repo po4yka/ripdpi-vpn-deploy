@@ -1,5 +1,3 @@
-# Asserts on the Hetzner server resources and inventory-facing outputs.
-
 mock_provider "hcloud" {
   mock_resource "hcloud_server" {
     defaults = { id = "1001", ipv4_address = "203.0.113.10", ipv6_address = "2001:db8::10" }
@@ -29,7 +27,6 @@ variables {
   ]
 }
 
-# Shared test state exercises an actual mock apply followed by a plan.
 run "create_node" {
   command = apply
 
@@ -53,7 +50,6 @@ run "unchanged_identity" {
   }
 }
 
-# A migrated tfvars file lists the existing key alone; the plan must not touch the node.
 run "single_key_list_keeps_node" {
   command = plan
 
@@ -67,8 +63,6 @@ run "single_key_list_keeps_node" {
   }
 }
 
-# Adding a key (for example the CI key) after the first entry updates cloud-init and
-# baseline only. The provider receives the first key, so the node stays.
 run "second_key_keeps_node" {
   command = plan
 
@@ -82,7 +76,6 @@ run "second_key_keeps_node" {
   }
 }
 
-# The comment and the trailing newline are metadata: the registered key keeps its text.
 run "edited_comment_keeps_identity" {
   command = plan
 

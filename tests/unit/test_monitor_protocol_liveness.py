@@ -125,8 +125,6 @@ def _decision(path: Path, decision: str) -> None:
 
 
 def _run(env: dict[str, str], config: Path, state: Path) -> subprocess.CompletedProcess[str]:
-    # Inject only the transport in this test process. Production still admits
-    # the real HTTPS origin and has no environment flag to allow plaintext.
     launcher = '''
 import os,runpy,sys
 from pathlib import Path

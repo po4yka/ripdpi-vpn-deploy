@@ -7,9 +7,6 @@ locals {
   }
 }
 
-# hcloud_firewall is an allowlist-only model: any inbound traffic that does
-# not match an explicit rule is implicitly dropped by Hetzner's edge. There
-# is no need for an explicit default-deny rule — the safety net is built in.
 resource "hcloud_firewall" "vpn" {
   name   = "${var.server_name}-vpn"
   labels = local.base_labels
@@ -32,7 +29,6 @@ resource "hcloud_firewall" "vpn" {
     }
   }
 
-  # Typed listener contract shared with Ansible through rendered inventory.
   dynamic "rule" {
     for_each = local.public_listener_rules
     content {
@@ -52,8 +48,6 @@ resource "hcloud_firewall" "vpn" {
   }
 }
 
-# The server owns membership from creation. Forget the former standalone
-# attachment without invoking its delete operation, which detaches the firewall.
 removed {
   from = hcloud_firewall_attachment.vpn
 

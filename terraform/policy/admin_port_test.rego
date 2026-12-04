@@ -1,7 +1,5 @@
 package terraform.policy.admin_port
 
-# -- bad input: world-open SSH should deny --
-
 test_deny_upcloud_ssh_world_open_ipv4 {
   result := deny with input as {
     "variables": {"ssh_port": {"value": 22}},
@@ -91,8 +89,6 @@ test_deny_scaleway_ssh_world_open {
   count(result) == 1
 }
 
-# -- good input: SSH restricted to specific CIDR should pass --
-
 test_allow_upcloud_ssh_restricted_cidr {
   result := deny with input as {
     "variables": {"ssh_port": {"value": 22}},
@@ -162,8 +158,6 @@ test_allow_scaleway_ssh_restricted_cidr {
   }
   count(result) == 0
 }
-
-# -- custom ssh_port: the pinned port must follow var.ssh_port, not literal 22 --
 
 test_deny_vultr_custom_ssh_port_world_open {
   result := deny with input as {

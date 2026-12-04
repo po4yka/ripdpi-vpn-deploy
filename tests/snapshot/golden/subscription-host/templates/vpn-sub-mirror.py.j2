@@ -18,8 +18,6 @@ import uuid
 from pathlib import Path
 
 DEST = Path("/var/lib/vpn-subscription")
-# The tree that vpn-sub-mirror-fetch.service pulled as the mirror user. That
-# unit holds the mirror credentials; this process only copies its result.
 INCOMING = Path("/var/lib/vpn-sub-mirror/incoming")
 
 GENERATION_ROOT = DEST / ".vpn-sub-mirror-generations"
@@ -80,8 +78,6 @@ def _fsync_path(path: Path, flags: int) -> None:
     try:
         os.fsync(descriptor)
     except OSError as exc:
-        # Local macOS fixture filesystems reject directory fsync. Linux hosts
-        # must acknowledge every durability boundary before publication.
         if not (sys.platform != "linux" and exc.errno == errno.EINVAL):
             raise
     finally:
@@ -122,8 +118,6 @@ def _remove_stage_tree(path: Path) -> None:
             raise MirrorError("unsafe generation root during stage cleanup")
         if not shutil.rmtree.avoids_symlink_attacks:
             raise MirrorError("safe stage cleanup is unavailable")
-        # The fd-relative implementation removes child symlinks as links and
-        # refuses a replaced root rather than resolving it through a pathname.
         shutil.rmtree(path.name, dir_fd=descriptor)
         try:
             os.fsync(descriptor)
@@ -146,11 +140,6 @@ def _prepare_generation_root() -> None:
             raise MirrorError(f"unexpected generation-root entry: {child.name}")
         _private_directory(child)
         if child.name.startswith(STAGE_PREFIX):
-            # A pull can be interrupted before _validate_and_harden converts
-            # rsync/restic's 0755/0644 payload nodes to private modes. Its
-            # root is still this publisher's 0700 stage, so reclaim it with
-            # the stage-only no-follow cleaner rather than applying the
-            # immutable generation payload contract to untrusted pull data.
             _remove_stage_tree(child)
 
 
@@ -222,15 +211,12 @@ def _pull_into(stage: Path) -> None:
         for name in files:
             if (Path(root) / name).is_symlink():
                 raise MirrorError("fetched payload contains symlink")
-            # O_NOFOLLOW still refuses a link swapped in after the check; O_NONBLOCK keeps a FIFO from blocking.
             descriptor = os.open(Path(root) / name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
             with os.fdopen(descriptor, "rb") as reader:
                 if not stat.S_ISREG(os.fstat(reader.fileno()).st_mode):
                     raise MirrorError("fetched payload contains non-regular entry")
                 with open(target / name, "xb") as writer:
                     shutil.copyfileobj(reader, writer)
-    # The fetch unit replaces the whole directory by rename. A fetch that was
-    # started by hand during this copy would leave a mix of two pulls here.
     current = _lstat(INCOMING)
     if (current.st_dev, current.st_ino) != (metadata.st_dev, metadata.st_ino):
         raise MirrorError("fetched payload changed during the copy")

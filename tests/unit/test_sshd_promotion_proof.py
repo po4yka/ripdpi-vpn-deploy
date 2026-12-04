@@ -314,7 +314,6 @@ def test_fixed_evaluator_gets_only_controlled_executor_environment(tmp_path, mon
     assert environment["PATH"] == module.EXECUTOR_PATH
     assert environment["LANG"] == environment["LC_ALL"] == "C"
     assert "SSH_AUTH_SOCK" not in environment
-    # macOS may inject its own locale encoding marker into every child.
     assert set(environment) - {"__CF_USER_TEXT_ENCODING"} <= {"PATH", "HOME", "LANG", "LC_ALL"}
 
 
@@ -376,7 +375,6 @@ def test_disposable_executor_inputs_are_private_and_forwarded_as_exact_snapshots
         '"path":os.environ["PATH"],"colima":shutil.which("colima")}))\n'
     )
     monkeypatch.setattr(module, 'EVALUATOR', evaluator)
-    # The caller path may change after load; evaluation uses only its snapshots.
     paths['binding'].write_text('FOREIGN_REPLACEMENT')
     monkeypatch.setenv('PATH', str(tmp_path / 'untrusted'))
     result = module.evaluate(liveness, executor=loaded['_executor_files'])

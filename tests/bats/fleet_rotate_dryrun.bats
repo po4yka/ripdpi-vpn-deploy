@@ -1,11 +1,4 @@
 #!/usr/bin/env bats
-# Dry-run tests for scripts/fleet-rotate.sh.
-#
-# Verifies that --dry-run exits 0 and is hermetic:
-#   - plan id appears in output
-#   - both rotation entries (upcloud, hetzner) appear in output
-#   - STUB_LOG has no tofu apply, sops --encrypt, gh release create,
-#     or audit-log entries
 
 load 'test_helper/bats-support/load'
 load 'test_helper/bats-assert/load'

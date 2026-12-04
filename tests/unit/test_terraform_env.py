@@ -100,7 +100,6 @@ def test_non_init_refuses_to_create_missing_workspace(tmp_path: Path) -> None:
     ]
 
 
-# Operations roots live under terraform/ops; they hold no VPN node.
 @pytest.mark.parametrize(("provider", "root"), [
     ("scaleway", "terraform/providers/scaleway"),
     ("egress-proxy", "terraform/ops/egress-proxy"),
@@ -211,7 +210,6 @@ def test_failed_cohort_rewrite_leaves_no_destination(tmp_path: Path, source: str
     )
     assert result.returncode != 0
     assert "missing" in result.stderr
-    # A rerun must not refuse, and blue-green.sh must not adopt blue's server_name.
     assert sorted(path.name for path in folder.iterdir()) == ["prod.tfvars"]
 
     (folder / "prod.tfvars").write_text('server_name = "blue"\nzone = "de-fra1"\n')

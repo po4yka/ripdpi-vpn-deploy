@@ -1,7 +1,5 @@
 package terraform.policy.secondary_ip
 
-# -- bad input: secondary IP without opt-in should deny --
-
 test_deny_upcloud_two_public_ifaces_no_opt_in {
   result := deny with input as {
     "variables": {"additional_public_ip": {"value": false}},
@@ -77,8 +75,6 @@ test_allow_scaleway_honeypot_ip_with_opt_in {
   }
   count(result) == 0
 }
-
-# -- good input: secondary IP with opt-in should pass --
 
 test_allow_upcloud_two_public_ifaces_with_opt_in {
   result := deny with input as {

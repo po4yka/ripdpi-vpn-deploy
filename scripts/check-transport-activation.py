@@ -59,7 +59,6 @@ def tcp_reserve(hosts: list[str], cohorts: list[str]) -> list[str]:
             tcp.add(host)
     if not udp:
         missing.append('config: no selected profile enables Hysteria2, so there is no active UDP member to fail over from')
-    # An address-wide block takes out every endpoint of one node; the reserve must sit on another node.
     elif not any(reserve != member for reserve in tcp for member in udp):
         missing.append('config: no REALITY or XHTTP reserve on a node other than the Hysteria2 node')
     return missing + ['evidence: automatic recovery to a TCP reserve was accepted on a device']

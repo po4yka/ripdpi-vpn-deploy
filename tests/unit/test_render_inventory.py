@@ -187,9 +187,6 @@ def test_render_inventory_matches_fixture(tmp_path, provider_firewall, nat_range
     fixture.write_text(json.dumps(data))
     _build_terraform_stub(stub_bin, fixture)
 
-    # The script checks for the tfvars file before invoking terraform.
-    # Create a minimal placeholder (content is irrelevant — only existence matters
-    # because our terraform stub ignores it).
     tfvars_path = REPO_ROOT / "terraform" / "providers" / "upcloud" / "environments" / "prod.tfvars"
     tfvars_existed = tfvars_path.exists()
     tfvars_original = tfvars_path.read_bytes() if tfvars_existed else None
@@ -220,12 +217,10 @@ def test_render_inventory_matches_fixture(tmp_path, provider_firewall, nat_range
             cwd=str(REPO_ROOT),
         )
     finally:
-        # Restore generated.ini.
         if had_generated and original_content is not None:
             generated_ini.write_bytes(original_content)
         elif not had_generated and generated_ini.exists():
             generated_ini.unlink()
-        # Restore prod.tfvars.
         if not tfvars_existed and tfvars_path.exists():
             tfvars_path.unlink()
         elif tfvars_existed and tfvars_original is not None:
@@ -241,8 +236,6 @@ def test_render_inventory_matches_fixture(tmp_path, provider_firewall, nat_range
             f"stdout: {result.stdout[:1000]}\nstderr: {result.stderr[:500]}"
         )
 
-    # The script prints "wrote ...\n--\n" before the inventory content.
-    # Extract just the inventory portion (everything after "--\n").
     stdout = result.stdout
     separator = "--\n"
     if separator in stdout:
@@ -523,7 +516,6 @@ def test_wait_bounds_connected_ssh_and_kills_its_descendants(tmp_path):
             try:
                 os.killpg(group, signal.SIGKILL)
             except ProcessLookupError:
-                # Deadline/cancellation cleanup may already have removed this group.
                 pass
         process.communicate()
 
@@ -539,8 +531,6 @@ def test_wait_interruption_kills_only_its_ssh_process_group(tmp_path, interrupt)
                                stderr=subprocess.PIPE, text=True, start_new_session=True)
     pids_file = Path(environment["WAIT_SSH_PIDS"])
     try:
-        # Synchronize at the SSH boundary; setup may use the 15s readiness budget.
-        # The actual interruption-to-cleanup bound below remains three seconds.
         deadline = time.monotonic() + 20
         while not pids_file.exists() and process.poll() is None and time.monotonic() < deadline:
             time.sleep(0.02)
@@ -561,7 +551,6 @@ def test_wait_interruption_kills_only_its_ssh_process_group(tmp_path, interrupt)
             try:
                 os.killpg(group, signal.SIGKILL)
             except ProcessLookupError:
-                # Deadline/cancellation cleanup may already have removed this group.
                 pass
         process.communicate()
 
@@ -610,7 +599,6 @@ runpy.run_path(sys.argv[0], run_name="__main__")
             try:
                 os.killpg(group, signal.SIGKILL)
             except ProcessLookupError:
-                # Deadline/cancellation cleanup may already have removed this group.
                 pass
         process.communicate()
 
@@ -802,7 +790,6 @@ def test_failed_optional_address_read_stops_before_the_inventory_changes(tmp_pat
     root, env = _isolated_inventory_repo(tmp_path)
     bindir = tmp_path / "bin"
     (bindir / "tofu").rename(bindir / "terraform.real")
-    # Only the full output listing fails, as it does for an unreadable state.
     _make_stub(bindir, "tofu",
                'case "$*" in *"output -json") echo "state lock failed" >&2; exit 1 ;; esac\n'
                f'exec "{bindir}/terraform.real" "$@"')

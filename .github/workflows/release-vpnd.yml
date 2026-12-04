@@ -28,7 +28,6 @@ jobs:
         env:
           TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: bash scripts/validate-vpnd-release-tag.sh "$TAG" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
-      # Tag creation is not restricted, so a tag alone does not prove review.
       - name: Require the release commit on main
         run: git merge-base --is-ancestor "$GITHUB_SHA" refs/remotes/origin/main
   build:
@@ -98,14 +97,12 @@ jobs:
         with:
           pattern: vpnd-*
           path: runners
-      # Every runner builds the same wheel and sdist; publish them only when all four agree.
       - name: Require identical Python packages from every runner
         shell: bash
         run: |
           set -euo pipefail
           for package in 'vpnd-*-py3-none-any.whl' 'vpnd-[0-9]*.tar.gz'; do
             mapfile -t copies < <(compgen -G "runners/vpnd-*/$package")
-            # 4 is the build matrix size; change both together.
             test "${#copies[@]}" -eq 4 \
               || { echo "::error::expected 4 copies of $package, found ${#copies[@]}"; exit 1; }
             test "$(sha256sum "${copies[@]}" | awk '{print $1}' | sort -u | wc -l)" -eq 1 \

@@ -53,10 +53,6 @@ class Findings:
 
 
 def walk_for_placeholders(data, path: str, f: Findings) -> None:
-    # Walks values that came out of a decrypted secrets blob; we must never
-    # let the value or any prefix of it reach the message buffer (it ends
-    # up in stdout / journal / log file, defeating the SOPS-at-rest model).
-    # Findings carry only the field path + a fixed diagnostic.
     if isinstance(data, str):
         if PLACEHOLDER_RE.search(data):
             f.add(path, "placeholder still present (run bootstrap-secrets / sops to fill)")
@@ -80,8 +76,6 @@ def main() -> int:
     try:
         data = yaml.safe_load(path.read_text())
     except yaml.YAMLError as exc:
-        # This script gates deploys; a malformed secrets file must produce a
-        # diagnosis, not a traceback. Never echo file content (may be secret).
         print(f"invalid YAML in {path}: {type(exc).__name__} — fix the file and re-run", file=sys.stderr)
         return 2
     except OSError as exc:
@@ -115,8 +109,6 @@ def main() -> int:
     for index, client in enumerate(xray.get("clients") or []):
         sid = client.get("short_id", "")
         if not re.fullmatch(r"[0-9a-fA-F]{2,16}", sid):
-            # short_id is a per-device credential; report only its length
-            # and whether it parsed as hex, never the value itself.
             kind = "non-hex" if not re.fullmatch(r"[0-9a-fA-F]*", sid) else "wrong-length"
             f.add(f"xray.clients[{index}].short_id",
                   f"{kind} (length={len(sid)}; want 2-16 hex)")

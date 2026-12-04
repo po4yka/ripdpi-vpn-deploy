@@ -204,7 +204,6 @@ class Storage:
         code = encrypted_command([config['rclone'], '--config', '/dev/null', 'copyto', str(archive),
                                   'kit:' + config['bucket_name'] + '/' + name,
                                   '--ignore-times', '--transfers', '1', '--checkers', '1',
-                                  # Verified ciphertext is at most 257 MiB; use one upload request.
                                   '--b2-upload-cutoff', '512Mi', '--b2-chunk-size', '10Mi',
                                   '--b2-upload-concurrency', '1', '--retries', '2', '--low-level-retries', '2',
                                   '--contimeout', '10s', '--timeout', '30s', '--stats', '30s',

@@ -182,7 +182,6 @@
         msg: Complete admitted private egress candidate differs from the installed generation.
       changed_when: _transport_egress_candidate_changed | bool
       when: ansible_check_mode
-    # Runs without a candidate difference too: a changed canary must meet unchanged data.
     - name: Acquire and admit pinned deny data before quiescence
       ansible.builtin.include_tasks: destination-deny.yml
       when: not ansible_check_mode
@@ -319,8 +318,6 @@
             (_transport_egress_namespace_policy.stdout | from_json).changed | default(false) | bool
           no_log: true
           when: transport_egress_warp_enabled | bool
-        # The WARP gateway Requires= the vendor unit, which stays masked until guarded activation;
-        # every unit checked here is named, so dependency start jobs are not part of this syntax check.
         - name: Verify actual published unit syntax
           ansible.builtin.command:
             argv: '{{ [''systemd-analyze'', ''verify'']

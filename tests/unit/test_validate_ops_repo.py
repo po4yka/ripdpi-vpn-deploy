@@ -59,7 +59,7 @@ def test_pin_must_name_the_public_repository(ops: Path) -> None:
     assert "upstream.lock: repository must be" in run(ops).stderr
 
 
-PEM = "-----BEGIN {} PRIVATE " + "KEY-----\nsynthetic"  # split so secret scanners skip this fixture
+PEM = "-----BEGIN {} PRIVATE " + "KEY-----\nsynthetic"
 
 
 @pytest.mark.parametrize("marker", ["AGE-SECRET-KEY-1SYNTHETIC", PEM.format("OPENSSH"), PEM.format("ENCRYPTED")])

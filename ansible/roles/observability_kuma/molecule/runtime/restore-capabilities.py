@@ -13,7 +13,7 @@ import tempfile
 
 def main():
     status = dict(line.split(':', 1) for line in Path('/proc/self/status').read_text().splitlines() if ':' in line)
-    expected = (1 << 0) | (1 << 2)  # CAP_CHOWN | CAP_DAC_READ_SEARCH
+    expected = (1 << 0) | (1 << 2)
     for field in ('CapEff', 'CapPrm', 'CapBnd'):
         assert int(status[field].strip(), 16) == expected, field
     assert int(status['NoNewPrivs'].strip()) == 1
@@ -39,8 +39,6 @@ def main():
         info = path.stat()
         assert (info.st_uid, info.st_gid) == (1000, 1000)
         assert stat.S_IMODE(info.st_mode) == (0o700 if path.is_dir() else 0o600)
-    # This would succeed with CAP_DAC_OVERRIDE: verify the actual kernel
-    # enforces the permission boundary after the final ownership handoff.
     try:
         fd = os.open(destination / 'forbidden-after-handoff', os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     except PermissionError:

@@ -1,6 +1,4 @@
 ---
-# DNS-Morph bridge — see defaults/main.yml for rationale.
-
 - name: Preflight DNS-Morph before standalone role changes
   ansible.builtin.import_tasks: preflight.yml
 
@@ -255,8 +253,6 @@
   when: not ansible_check_mode
 
 - name: Render bridge config
-  # Carries the signing key; repo-wide secret-render discipline keeps the
-  # rendered content out of verbose dry-run output (no_log) and diff mode.
   ansible.builtin.template:
     src: dns-morph-bridge.yaml.j2
     dest: "{{ dns_morph_bridge.config_dir }}/dns-morph-bridge.yaml"

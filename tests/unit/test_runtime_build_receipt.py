@@ -624,7 +624,7 @@ with counter.open('a') as stream:
     def run() -> None:
         try:
             results.append(helper.converge(receipt_root, descriptor))
-        except Exception as error:  # test thread preserves the exact failure
+        except Exception as error:
             failures.append(error)
 
     threads = [threading.Thread(target=run) for _ in range(2)]
@@ -2264,8 +2264,6 @@ def test_transient_empty_group_eperm_does_not_reject_a_real_successful_build(
             raise PermissionError(errno.EPERM, "exiting empty group")
         real_killpg(group, group_signal)
 
-    # The isolated private supervisor loads the same implementation with this
-    # syscall fault; the actual copy command and transaction still run for real.
     fault_source = trusted_root / "fault-helper.py"
     fault_source.write_text(
         HELPER.read_text()
@@ -2755,7 +2753,7 @@ def test_re_sessioned_descendant_is_outside_foreground_group_contract(
             try:
                 os.kill(int(escaped_pid_path.read_text()), signal.SIGKILL)
             except ProcessLookupError:
-                pass  # The detached test process may already have exited.
+                pass
 
 
 def test_cancellation_observed_after_spawn_reaps_before_lock_release(
@@ -2870,7 +2868,7 @@ def test_cli_interrupt_terminates_and_reaps_the_build_process_group(
         try:
             os.killpg(process_group, signal.SIGKILL)
         except ProcessLookupError:
-            pass  # The production cleanup should already have removed the group.
+            pass
 
 
 @pytest.mark.parametrize("value", ["", "A" * 64, "0" * 63, "0" * 65])

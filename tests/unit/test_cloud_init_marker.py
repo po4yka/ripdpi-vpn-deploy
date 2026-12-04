@@ -94,9 +94,6 @@ def bootstrap_owner(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
 
 @pytest.fixture
 def ssh_config() -> Iterator[Path]:
-    # The production helper intentionally rejects writable ancestors such as
-    # /tmp.  Anchor its filesystem tests below HOME so Linux pytest tmp roots
-    # do not turn that fail-closed check into a platform-dependent failure.
     with tempfile.TemporaryDirectory(
         prefix=".bootstrap-sshd-test-", dir=Path.home()
     ) as directory:
@@ -105,7 +102,6 @@ def ssh_config() -> Iterator[Path]:
         config = root / "etc" / "ssh"
         fragments = config / "sshd_config.d"
         fragments.mkdir(parents=True)
-        # BSD files inherit their parent group, which can differ from our EGID.
         os.chown(fragments, -1, os.getegid())
         main = config / "sshd_config"
         main.write_bytes(b"# packaged main\nInclude /etc/ssh/sshd_config.d/*.conf\n")
@@ -801,8 +797,6 @@ def _publish_boundary_child_status(
             bootstrap_owner.PUBLISH_BOUNDARY_HOOK = terminate
             bootstrap_owner.normalize(ssh_config, port)
         except Exception:
-            # A pre-boundary refusal must terminate this fork.  Letting it
-            # return into pytest would duplicate the remainder of the suite.
             os._exit(92)
         os._exit(91)
     waited, status = os.waitpid(child, 0)

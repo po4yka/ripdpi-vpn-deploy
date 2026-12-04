@@ -1,16 +1,10 @@
 ---
-# A borrowed REALITY target shows the target's certificate on TCP/443. A listener
-# that presents the operator certificate on the same address then gives one scan
-# two unrelated names, and a target outside the node's network fails the
-# address comparison a censor makes. Production refuses both layouts unless the
-# operator recorded why the node keeps them.
 - name: Refuse two unrelated TLS identities on one production address
   vars:
     _tls_identity_borrowed: >-
       {{ (vpn.enable_xray_reality | default(true) | bool)
          and not (vpn.enable_reality_self_steal | default(false) | bool)
          and not (vpn_subscription_only | default(false) | bool) }}
-    # shortcut: only the two transports the 2026-11-15 audit named; add a row when another role serves the operator certificate.
     _tls_identity_operator_listeners: >-
       {{ (['Hysteria on UDP/' ~ (hysteria_port | default(443))]
           if (vpn.enable_hysteria | default(true) | bool) else [])

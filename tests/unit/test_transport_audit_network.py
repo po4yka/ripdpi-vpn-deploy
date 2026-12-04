@@ -61,7 +61,6 @@ def test_tunnel_stop_preserves_the_final_interface_guard():
     route_output = output_chain(policy)
     assert "meta nfproto ipv6" in route_output and "admin-prohibited" in route_output
     assert f'oifname != {{ "lo", "{values["split_hop_ingress"]["wg_interface"]}" }} drop' in guard
-    # Fail-closed state follows systemd units, not a wg-quick stop hook (tests/unit/test_split_hop_native.py runs it).
     config = render_template(INGRESS / "templates/split-hop-ingress.conf.j2", values)
     assert "PostDown" not in config
     named = {task["name"]: task for task in ingress_enable_tasks()}
@@ -83,8 +82,6 @@ def test_strict_overlay_only_profile_admits_only_scoped_udp(address, enabled, up
     values["split_hop_egress_secrets"]["node_a_public_ip"] = address
     values["split_hop_egress"]["peer_listen_port"] = 51821
     values["firewall_egress_policy"] = "strict"
-    # Unrelated overlay route facts must not move explicitly admitted DHCPv6
-    # traffic onto an overlay interface or grant global server destinations.
     values["ansible_facts"] = {
         "default_ipv6": {"interface": "tailscale0"},
         "interfaces": [uplink, "tailscale0"],
@@ -140,7 +137,6 @@ def test_family_scope_moves_device_forwarding_and_guard_onto_the_tunnel():
     for comment in ("split-hop-ingress-boundary-v6", "split-hop-ingress-boundary-v4"):
         guard = next(line for line in rendered.splitlines() if comment in line)
         assert "meta skuid { 971, 972, 990, 991 }" in guard
-    # An explicit role retirement selector also withdraws the family shape.
     values["split_hop_ingress_role_enabled"] = False
     plain = render_template(FIREWALL, values)
     assert "split-hop-family-boundary-v6" not in plain
@@ -170,8 +166,6 @@ def test_first_policy_unit_check_mode_predicts_files_without_systemd(tmp_path):
         "owner": str(os.getuid()), "group": str(os.getgid()),
     }
     loader = dict(named["Load and retain the ingress boundary before tunnel activation"])
-    # Keep the production conditions. Any attempted service action fails locally
-    # before systemd is called, including on hosts that have no service manager.
     loader.pop("ansible.builtin.systemd_service")
     loader["ansible.builtin.fail"] = {"msg": "systemd-mutation-sentinel"}
     loader["register"] = "policy_loader_result"
@@ -204,8 +198,6 @@ def test_retirement_check_mode_does_not_inspect_pre_convergence_rules(tmp_path):
     refusal = next(dict(task) for task in tasks
                    if task["name"] == "Refuse standalone retirement while the canonical firewall retains ingress")
     marker = tmp_path / "unexpected-live-inspection"
-    # Keep the production command action and check-mode selection. If inspection
-    # runs, the owned sentinel fails without reading host firewall state.
     refusal["ansible.builtin.command"] = {"argv": [sys.executable, "-c",
         "from pathlib import Path; import sys; Path(sys.argv[1]).touch(); sys.exit(97)", str(marker)]}
     refusal["register"] = "retirement_refusal"

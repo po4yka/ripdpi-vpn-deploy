@@ -26,14 +26,10 @@ TIMEOUT_SECONDS = 60
 GENERATIONS = 'generations'
 KEEP_GENERATIONS = 2
 MANIFEST = 'manifest.json'
-# domain-list-community rule types.
 PLAIN, REGEX, DOMAIN, FULL = 0, 1, 2, 3
-# GeoIP entry field that makes a clean-looking list match everything else.
 INVERSE_MATCH = 3
 MAPPED_IPV4 = ipaddress.ip_network('::ffff:0:0/96')
-# The server destination filter admits deny files up to this size.
 BLOCK_MAX_BYTES = 32 << 20
-# Bounds the profile that every client downloads.
 MAX_BLOCK_RULES = 10000
 BLOCK_NAME = re.compile(r'[a-z0-9_-]+(\.[a-z0-9_-]+)*')
 
@@ -108,7 +104,6 @@ def _entries(data, parse_item):
                     items.append(parse_item(value))
                 elif inner == INVERSE_MATCH and value:
                     raise Refused('feed-unbounded-rule')
-            # Clients may pick another duplicate than the one admitted here.
             if tag is None or tag in tags:
                 raise ValueError('tag')
             tags[tag] = items
@@ -214,7 +209,6 @@ def _deny_lines(block, key):
     try:
         body = download(block[f'{key}_url'], BLOCK_MAX_BYTES)
     except Refused as refusal:
-        # Name the deny source, not the routing feed, in the refusal category.
         raise Refused(str(refusal).replace('feed-', 'block-', 1)) from refusal
     if hashlib.sha256(body).hexdigest() != block[f'{key}_sha256']:
         raise Refused('block-digest-mismatch')
@@ -258,7 +252,6 @@ def block_rules(config, sites, addresses):
         scheme, _, value = rule.partition(':')
         if scheme == 'geosite':
             continue
-        # A keyword or regular expression could route deny names direct unseen.
         if scheme not in ('domain', 'full'):
             raise Refused('block-unbounded-direct')
         (domains if scheme == 'domain' else exact).add(_host(value))
@@ -268,13 +261,11 @@ def block_rules(config, sites, addresses):
 
     deny = set(_deny_lines(block, 'domains'))
     rules = {f'domain:{name}' for name in deny if any(suffix in domains for suffix in _suffixes(name))}
-    # A deny entry above a direct rule: block only what that rule sends direct.
     rules.update(f'domain:{value}' for value in domains if any(suffix in deny for suffix in _suffixes(value)))
     rules.update(f'full:{value}' for value in exact if any(suffix in deny for suffix in _suffixes(value)))
     allow = {name for name in map(_allow_name, block.get('allow_domains', [])) if name}
 
     def allowed(rule):
-        # Block rules cannot carry exceptions, so a rule above an allowed name is dropped.
         name = rule.partition(':')[2]
         return any(suffix in allow for suffix in _suffixes(name)) or any(
             value.endswith('.' + name) for value in allow)
@@ -283,7 +274,6 @@ def block_rules(config, sites, addresses):
     if not all(BLOCK_NAME.fullmatch(rule.partition(':')[2]) for rule in names):
         raise Refused('block-malformed')
 
-    # Literal DirectIp rules are the operator's local networks; only feed ranges are checked.
     starts, ends = {}, {}
     for version, (low, high) in _intervals(
             [network for tag in _tags(profile['DirectIp'], 'geoip') for network in addresses[tag]]).items():
@@ -370,18 +360,15 @@ def publish(config, profile, payloads, digests, counts, now):
     root, token = config['root'], config['token']
     generations = os.path.join(root, GENERATIONS)
     os.makedirs(generations, mode=0o750, exist_ok=True)
-    # A run killed at its timeout cannot clean up after itself.
     for name in os.listdir(generations):
         if name.startswith('.stage-'):
             shutil.rmtree(os.path.join(generations, name), ignore_errors=True)
-    # The setgid root and the unit's UMask keep generations readable by nginx's group only.
     stage = os.path.join(generations, f'.stage-{os.getpid()}')
     os.mkdir(stage)
     try:
         profile = dict(profile)
         for key, name in (('Geositeurl', 'geosite.dat'), ('Geoipurl', 'geoip.dat')):
             profile[key] = f"{config['base_url']}/{name}"
-        # INCY reloads the lists when this timestamp grows.
         profile['LastUpdated'] = str(now)
         for name in FILES:
             _write(stage, name, payloads[name])
@@ -401,7 +388,6 @@ def publish(config, profile, payloads, digests, counts, now):
         os.unlink(link)
     os.symlink(os.path.relpath(target, root), link)
     os.replace(link, os.path.join(root, token))
-    # A rotated token stops resolving as soon as the new one is live.
     for name in os.listdir(root):
         if name != token and os.path.islink(os.path.join(root, name)):
             os.unlink(os.path.join(root, name))
@@ -429,14 +415,12 @@ def refresh(config, now=None):
     counts = _counts(config, sites, addresses)
     profile = served_profile(config, sites, addresses)
     previous = _current(config['root'])
-    # A new policy or block result must be republished even when the feed did not move.
     identity = hashlib.sha256(
         json.dumps([profile, config['base_url']], sort_keys=True).encode()).hexdigest()
     digests['profile'] = identity
     if previous.get('digests') == digests:
         return 'unchanged'
     check_drift(config, previous, counts)
-    # INCY reloads only when the timestamp grows, even after a clock step.
     stamp = max(int(time.time()) if now is None else now, previous.get('published', 0) + 1)
     publish(config, profile, payloads, digests, counts, stamp)
     return 'published'

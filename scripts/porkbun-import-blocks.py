@@ -63,7 +63,6 @@ def _desired(plan: dict) -> dict[str, tuple]:
     for change in plan.get("resource_changes", []):
         if change.get("type") != "porkbun_dns_record":
             continue
-        # Records adopted earlier stay unchanged while a new domain is adopted.
         if change["change"]["actions"] == ["no-op"]:
             continue
         match = ADDRESS.fullmatch(change.get("address", ""))

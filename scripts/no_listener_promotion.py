@@ -14,7 +14,6 @@ import json
 
 KIND = "no-public-listener"
 TARGET_FIELDS = {"inventory_alias", "public_service_address_sha256", "deployable_digest"}
-# site.yml defaults Hysteria and AmneziaWG to on, so each transport must be explicitly off.
 CLIENT_TRANSPORTS = ("enable_xray_reality", "enable_nginx_xhttp", "enable_hysteria", "enable_amneziawg")
 CONTRACT = "terraform_public_listeners_b64"
 

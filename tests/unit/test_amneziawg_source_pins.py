@@ -54,8 +54,6 @@ def test_amneziawg_molecule_vars_model_the_immutable_pin_contract():
         ).read_text()
     )
     vars_ = converge[0]["vars"]
-    # The real role checks the resolved local fixture commits. Do not label
-    # synthetic source/build inputs with the unrelated upstream release pins.
     assert vars_["amneziawg_go_version"] == "molecule-fixture-v1"
     assert vars_["amneziawg_go_commit"] == "{{ molecule_awg_go_head.stdout | trim }}"
     assert vars_["amneziawg_tools_version"] == "molecule-fixture-v1"

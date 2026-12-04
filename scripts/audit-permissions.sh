@@ -1,14 +1,4 @@
 #!/usr/bin/env bash
-# Local-filesystem permission audit. Runs on the operator workstation
-# to catch the common ways secrets leak through file mode:
-#   * age private key not 0600
-#   * SOPS file world-readable
-#   * SSH private key not 0600
-#   * stray plaintext *.secrets.yaml on disk (left by a crashed sops editor)
-#
-# Exit 1 on any finding.
-#
-# Run via `make audit-permissions`.
 set -euo pipefail
 
 CONFIG_DIR="${HOME}/.config/vpn-provision"
@@ -16,7 +6,6 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 findings=0
 
 stat_mode() {
-  # cross-platform mode: macOS stat -f vs GNU stat -c
   if stat -c %a "$1" >/dev/null 2>&1; then
     stat -c %a "$1"
   else
@@ -60,8 +49,6 @@ echo
 echo "[3] Stray plaintext"
 shopt -s nullglob
 strays=()
-# Check explicit and default locations together. A later invocation can use a
-# different runtime directory from an interrupted decrypt.
 runtime_suffix="vpn-provision-$(id -u)"
 seen_runtime_dirs=()
 for runtime_dir in "${VPN_RUNTIME_DIR:-}" "${XDG_RUNTIME_DIR:-}" "${RUNTIME_DIR:-}" \
@@ -84,8 +71,6 @@ for p in /tmp/vpn-*.secrets.yaml \
          "${TMPDIR:-/tmp}"/vpn-blue-green.*/*.yaml /tmp/vpn-blue-green.*/*.yaml \
          "$CONFIG_DIR"/*.secrets.yaml \
          "$REPO_ROOT"/secrets/*.secrets.yaml; do
-  # The example schema is fine; anything else under secrets/ that's not
-  # the example is suspect.
   case "$p" in
     */prod.secrets.example.yaml|*/staging.secrets.example.yaml) continue ;;
     */README*) continue ;;

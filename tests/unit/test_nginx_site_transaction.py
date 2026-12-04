@@ -119,7 +119,6 @@ def test_old_owned_paths_union_new_declared_paths_and_durable_restore(fixture):
     tx.site_authorize(state, document, receipt)
     tx.apply(new, {k:v for k,v in document['files'][0].items() if k != 'path'}, [])
     tx.persist(state / 'nginx-xhttp.activated.json', receipt)
-    # A new invocation reconstructs authority exclusively from the private journal.
     tx.site_transaction('restore', changed)
     assert old.read_bytes() == b'accepted' and not new.exists()
 
@@ -258,7 +257,6 @@ def test_commit_refuses_candidate_file_receipt_mismatch(fixture):
     state = install_accepted(tx, context)
     tx.site_transaction('begin', context)
     path = publish_candidate(tx, context)
-    # Even an earlier authorized version is not the adopted current receipt.
     tx.apply(path, tx.read_site(state)['files'][str(path)], [])
     with pytest.raises(tx.TransactionError, match='^foreign-publication$'):
         tx.site_transaction('commit', context)
@@ -275,7 +273,6 @@ def test_fresh_package_default_link_is_removed_and_rollback_retains_original_abs
     for value in context['owners']:
         value['paths'].append(str(enabled))
     tx.site_transaction('begin', context)
-    # Actual package-shaped files arrive after begin, before one-shot publication.
     available.parent.mkdir(mode=0o755)
     available.write_bytes(b'distribution default configuration')
     available.chmod(0o644)
@@ -526,7 +523,6 @@ def test_begin_recovers_a_pending_only_publication_under_the_unit_lock_then_capt
     held = []
     recover = tx.recover
     def under_lock(pending, unit):
-        # A second descriptor cannot take the exclusive lock while begin holds it.
         descriptor = os.open(state / 'lock', os.O_RDWR)
         try:
             with pytest.raises(BlockingIOError):
@@ -578,7 +574,6 @@ def test_begin_with_an_open_site_journal_never_recovers_a_pending_journal(fixtur
     tx, context, commands = fixture
     state = install_accepted(tx, context)
     tx.site_transaction('begin', context)
-    # Recovery of this unrecognized journal would raise manual-recovery-required.
     tx.persist(state / 'pending.json', {'request': desired(tx, context)})
     before = {p: tx.capture(p) for p in state.iterdir() if p.name != 'lock'}
     with pytest.raises(tx.TransactionError, match='^recovery-required$'):
@@ -615,8 +610,6 @@ def test_explicit_already_absent_retirement_reaches_active_runtime_adoption(fixt
     monkeypatch.setattr(tx, 'service_state', lambda unit: {'active': True, 'exists': True, 'unit_file_state': 'disabled'})
     class AdoptionBoundary(BaseException):
         pass
-    # Observe actual publisher selection before any platform-specific runtime
-    # operation. Real nginx reload/listener retirement remains a native proof.
     def adoption(unit):
         assert unit == 'nginx.service'
         raise AdoptionBoundary()
@@ -654,7 +647,7 @@ def test_typed_prune_accounts_for_owned_release_pairs_already_absent(fixture, mo
     monkeypatch.setattr(tx, 'inactive_absence_receipt', lambda unit, value: {**value, 'active': False, 'boot_id': '00000000-0000-0000-0000-000000000000', 'inactive_after_ticks': 0})
     assert tx.publish(owner)['status'] in {'committed', 'unchanged'}
     assert not list(root.glob('*/*'))
-    assert tx.private_json(receipt_path) is None  # Inactive changed publication claims no live adoption.
+    assert tx.private_json(receipt_path) is None
     assert tx.publish(owner) == {'status': 'unchanged', 'changed': False}
     assert all(row['kind'] == 'absent' for row in tx.private_json(receipt_path)['files'].values())
 
@@ -717,7 +710,6 @@ def test_sigkill_commit_boundary_recovers_one_generation(fixture, boundary):
         try:
             tx.site_transaction('commit', context, finish_egress=True)
         finally:
-            # A forked worker must never unwind into the parent pytest runner.
             failed = sys.exc_info()[0] is not None
             if failed:
                 import traceback
@@ -797,7 +789,7 @@ def test_commit_decision_freezes_exact_ingress_authority(fixture):
     tx.command = refused
     with pytest.raises(tx.TransactionError):
         tx.site_transaction('commit', context, finish_egress=True)
-    candidate.write_bytes(b'accepted')  # Previously allowed bytes are no longer accepted after the decision.
+    candidate.write_bytes(b'accepted')
     tx.command = lambda argv: pytest.fail('egress must not finish after ingress drift')
     with pytest.raises(tx.TransactionError, match='foreign-publication'):
         tx.site_transaction('recover-commit', context)
@@ -973,7 +965,6 @@ def test_sigkill_releases_kernel_lock_but_surviving_issuer_retains_exclusion(fix
     program = ('import fcntl,os,sys,time;fd=os.open(sys.argv[1],os.O_RDWR);'
                'fcntl.flock(fd,fcntl.LOCK_EX);print("locked",flush=True);time.sleep(60)')
     coordinator = subprocess.Popen([sys.executable, '-c', program, str(state / 'lock')], stdout=subprocess.PIPE, text=True)
-    # This process represents the external PID1-owned issuer boundary, not a real ACME claim.
     issuer = subprocess.Popen([sys.executable, '-c', 'import time;time.sleep(60)'])
     try:
         assert select.select([coordinator.stdout], [], [], 10)[0]

@@ -23,7 +23,6 @@ class SubUrls:
 
 
 def urlencode(value):
-    # Match percent_encoding NON_ALPHANUMERIC, including punctuation urllib preserves.
     return "".join(
         chr(b) if (48 <= b <= 57 or 65 <= b <= 90 or 97 <= b <= 122) else f"%{b:02X}"
         for b in value.encode("utf-8")
@@ -116,10 +115,8 @@ async def run(ctx, args):
     out = Path(args.out) if args.out else ctx.root / "share" / args.client
     if not args.out and out.resolve() != ctx.root.resolve() / "share" / args.client:
         raise ValueError("the default share output must stay inside its own directory")
-    # Token input keeps default signals, so read it before any plaintext exists.
     token = None if ctx.explain else read_token(args)
     if ctx.secrets_file.is_file():
-        # Existing plaintext belongs to the operator: use it and leave it.
         return await publish(ctx, args, out, token)
     error = None
     with StopSignals() as stop:
@@ -130,7 +127,6 @@ async def run(ctx, args):
             stop.check()
         except (Exception, asyncio.CancelledError) as outcome:
             error = stop.outcome(outcome)
-        # This command decrypted the plaintext, so it removes it on every exit.
         await stop.cleanup(ctx, error)
     return 0
 
@@ -170,9 +166,6 @@ async def publish(ctx, args, out, token):
     )
 
     def emit():
-        # Only a directory that this command creates is made private: an
-        # existing --out (a checkout, a home directory) keeps its mode. The
-        # bundle files are 0600 in either case.
         try:
             out.mkdir(parents=True, mode=0o700)
             out.chmod(0o700)

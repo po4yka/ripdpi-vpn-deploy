@@ -235,7 +235,6 @@ def _atomic_write(path: Path, payload: bytes) -> bool:
             try:
                 temporary.unlink()
             except FileNotFoundError:
-                # Atomic replacement or concurrent cleanup may have consumed this name.
                 pass
     return True
 

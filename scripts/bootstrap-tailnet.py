@@ -86,7 +86,6 @@ def _output_path(value):
     path = Path(value)
     if any(part in (".", "..") for part in path.parts) or os.path.lexists(path):
         raise BootstrapError("output-path-unavailable")
-    # Freeze the physical parent; the publisher reopens and compares its inode.
     parent = path.parent.resolve(strict=True)
     for directory in (parent, *parent.parents):
         info = directory.lstat()
@@ -191,7 +190,6 @@ def load_inputs(environment, directory):
                 or config["provider"] not in SECTION_PROVIDERS[config["inventory_section"]]
                 or not isinstance(config["environment"], str)
                 or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,63}", config["environment"])
-                # The egress node and payload origin are production only; they have no disposable cleanup authority.
                 or (config["inventory_section"] in {"egress", "payload-origin"} and config["environment"] != "prod")):
             raise BootstrapError("target-invalid")
         build_environment = config["build_environment"]
@@ -217,8 +215,6 @@ def load_inputs(environment, directory):
             raise BootstrapError("known-hosts-invalid")
         config["output"] = str(_output_path(config["output"]))
         child = deploy.execution_environment(ROOT, directory)
-        # Read only the declared base variables from the caller, not ambient
-        # provider capabilities, Git routing, Ansible plugins, tags, or auth keys.
         for name in ("PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE"):
             if name in environment:
                 child[name] = environment[name]
@@ -241,7 +237,6 @@ def load_inputs(environment, directory):
                 or variables.get("env") != config["environment"]
                 or json.loads(variables.get("vpn_build_environment", "")) != build_environment):
             raise BootstrapError("inventory-target-mismatch")
-        # Observer-only guest firewall additions; absent keeps the plain foundation.
         observer = variables.get("observability_kuma_guest_firewall")
         if observer is not None:
             if config["inventory_section"] != "observability-kuma" or not isinstance(observer, str):
@@ -324,8 +319,6 @@ def _probe(inputs, host, *, preinstall=False):
     source = _source_bytes(inputs, ROOT / "scripts/tailnet_bootstrap_probe.py")
     parser = b"fragment_parser = None\n"
     if preinstall:
-        # Reuse the canonical fragment grammar without installing guest code
-        # or duplicating its validator in the read-only preflight.
         helper = _source_bytes(inputs, ROOT / "scripts/tailnet-network-guest.py")
         parser = (b"shared = {'__name__': 'tailnet_preflight_fragment'}\nexec(" + repr(helper).encode()
                   + b", shared)\nfragment_parser = shared['canonical_fragment']\n")
@@ -398,25 +391,15 @@ def _require_source(inputs):
 def _install(inputs):
     from bootstrap_readiness import run_command
     _require_source(inputs)
-    # Extra vars also override localhost during delegation. Scope connection
-    # settings to this one-node group so local validation stays local.
     install_ssh = list(inputs.ssh)
-    # Match SSH recovery's bounded connection setup, without replaying commands.
     install_ssh[install_ssh.index('ConnectionAttempts=1')] = 'ConnectionAttempts=3'
-    # About 60 fresh logins made this playbook most of a bootstrap. Its tasks
-    # share one run-owned master, closed before any strict call below can prove
-    # a fresh login. Control sockets need a short /tmp path (104 bytes on macOS).
     with tempfile.TemporaryDirectory(prefix="vb-ssh-", dir="/tmp") as control:
         shared = deploy.multiplexed(install_ssh, Path(control).resolve())
         status, output = _run_installer(inputs, shared, run_command)
     if status:
-        # Ansible receives only public bootstrap inputs and keeps sensitive
-        # status tasks under no_log. Preserve its failure context on stderr
-        # without changing the controller's structured stdout contract.
         import sys
         sys.stderr.buffer.write(output)
         sys.stderr.buffer.flush()
-    # This strict status call is the first fresh login after the master closed.
     if status or _installed(inputs) != "ready":
         raise BootstrapError("bootstrap-installation-failed")
 
@@ -443,8 +426,6 @@ def _run_installer(inputs, shared, run_command):
             timeout = min(timeout, int(plan['console_lease']['request']['expires_at']-time.time()-360))
             if timeout < 30:
                 raise BootstrapError('console-install-budget-insufficient')
-    # Preserve both child streams in the bounded stdout capture. The fixed
-    # shell forwards argv as separate arguments; it never evaluates path data.
     command = ["/bin/sh", "-c", 'exec "$@" 2>&1', "bootstrap-installer", *command]
     try:
         return run_command(command, timeout=timeout, environment=inputs.environment,
@@ -588,8 +569,6 @@ def run(inputs, auth_key, *, pending_hook=None):
     _verify_inputs(inputs)
     _require_source(inputs)
     deploy.require_recovery_foundation(inputs.ssh, generation, inputs.environment)
-    # The guest arms before all access writes. If an enroll reply is lost,
-    # status may reconcile it; otherwise autonomous recovery retains authority.
     pending = None
     try:
         try:
@@ -610,14 +589,11 @@ def run(inputs, auth_key, *, pending_hook=None):
             raise BootstrapError("bootstrap-confirmation-uncertain")
     except (Exception, KeyboardInterrupt, SystemExit):
         if pending is not None:
-            # The durable timer remains authoritative when this best-effort
-            # reconciliation cannot observe or roll back pending state.
             with suppress(Exception):
                 state = _rpc(inputs, "status", binding=binding)
                 if state.get("status") == "pending":
                     _rpc(inputs, "rollback", capability=pending)
         raise
-    # Publication failure cannot turn a confirmed transaction into a logout.
     _publish(inputs, configured, contexts, parent_identity)
     return {"status": "configured", "changed": True, "vpn_acceptance": "not-performed"}
 

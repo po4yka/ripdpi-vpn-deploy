@@ -7,7 +7,7 @@
     xray_api_listen: 127.0.0.1:10086
     vpn_service_address: 127.0.0.1
     vpn:
-      enable_xray_reality: true     # → probes systemctl is-active xray
+      enable_xray_reality: true
       enable_nginx_xhttp: false
       enable_hysteria: false
       enable_amneziawg: false
@@ -58,12 +58,12 @@
         finalmask: false
     watchdog:
       interval: "5min"
-      fail_threshold: 1            # first failed probe → alert
+      fail_threshold: 1
       state_file: /var/lib/vpn-watchdog/state
       alerts_per_hour_max: 4
       kicks_per_hour_max: 3
       provider: ntfy
-      ntfy_url: "http://127.0.0.1:18080"   # local stub listener
+      ntfy_url: "http://127.0.0.1:18080"
       node_alias: molecule-node
       reality_probe_client: watchdog
       reality_probe_timeout: 15
@@ -107,9 +107,6 @@
         state: present
         update_cache: true
 
-    # Stub ntfy listener: a 30-line http.server that records every POST
-    # body to /tmp/ntfy-stub.log. Started via systemd-run so it survives
-    # the play; killed by destroy.
     - name: Drop stub ntfy listener
       ansible.builtin.copy:
         dest: /usr/local/sbin/ntfy-stub.py

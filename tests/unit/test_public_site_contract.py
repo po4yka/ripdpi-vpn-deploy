@@ -81,7 +81,6 @@ def test_both_decoy_site_files_load_in_one_nginx() -> None:
     rendered = [renderer.render_template(t, renderer.merge_render_vars())
                 for t in (TEMPLATE, SELF_STEAL_TEMPLATE)]
     assert len({_log_format_name(text) for text in rendered}) == 2
-    # nginx refuses a duplicate log_format name across included site files.
     assert renderer.validate_nginx("\n".join(rendered), "both decoy sites") is None
 
 
@@ -113,7 +112,6 @@ def test_hysteria_string_values_roundtrip_through_yaml(value: str) -> None:
 
 
 def test_share_route_survives_a_deploy_with_an_empty_upload_list() -> None:
-    # share_bundles selects uploads only; retained bundles stay on disk and must stay reachable.
     variables = renderer.merge_render_vars()
     variables["vpn"]["share_bundles"] = []
     rendered = renderer.render_template(
@@ -154,8 +152,6 @@ def test_subscription_routes_inherit_the_complete_no_store_header_baseline() -> 
 
 def test_primary_and_fallback_vhosts_share_the_hardened_tls_http_identity() -> None:
     rendered = _render(fallback=True)
-    # Two named servers and one default server for each of the two TLS ports. nginx
-    # negotiates the protocol from the default server, so all four carry one policy.
     assert rendered.count("ssl_protocols       TLSv1.2 TLSv1.3;") == 4
     assert rendered.count("ssl_ecdh_curve      X25519:prime256v1:secp384r1;") == 4
     assert len(re.findall(r"ssl_ciphers +ECDHE-[A-Z0-9:-]+;", rendered)) == 4
@@ -202,7 +198,6 @@ def test_hsts_requires_same_hostname_public_https_443(
         r'add_header Strict-Transport-Security "max-age=(\d+)" always;', rendered
     )
     assert [int(age) for age in ages] == expected
-    # Every TLS response, including error pages, clears or refreshes the policy.
     assert len(ages) == rendered.count("ssl_certificate_key ")
 
 
@@ -529,7 +524,6 @@ def test_model_news_toggle_owns_link_location_and_sitemap_entry() -> None:
         conf = renderer.render_template(TEMPLATE, {**variables, "nginx_xhttp": {**variables["nginx_xhttp"], "fallback_enabled": True}})
         served = conf.count("location = /news.html {\n        root /var/lib/model-news;")
         if present is None:
-            # An operator-owned tree replaces the bundled pages, so only nginx matters.
             assert served == 0
             continue
         assert ('href="/news.html"' in header) is present
@@ -682,7 +676,6 @@ def test_discovery_files_publish_every_canonical_page_with_lastmod() -> None:
     for path in july:
         assert f"<loc>https://notes.example.test{path}</loc><lastmod>2026-07-16</lastmod>" in sitemap
     assert sitemap.count("<lastmod>") == len(november) + len(july)
-    # The refreshed page has no stable modification date to publish.
     assert "<url><loc>https://notes.example.test/news.html</loc></url>" in sitemap
 
     robots = renderer.render_template(SITE_TEMPLATES / "robots.txt.j2", variables)
@@ -712,8 +705,6 @@ def test_site_copy_is_neutral_and_has_no_vpn_or_admin_surface() -> None:
 def test_hysteria_masquerade_uses_the_owned_site_identity() -> None:
     variables = renderer.merge_render_vars()
     rendered = renderer.render_template(HYSTERIA_TEMPLATE, variables)
-    # Scalar strings render JSON-quoted (to_json) so fragment-bearing
-    # URLs cannot break YAML structure.
     assert f'url: "https://{variables["nginx_xhttp"]["server_name"]}:8443"' in rendered
     assert "bing.com" not in rendered
 
@@ -795,8 +786,6 @@ def test_nginx_role_activates_validated_site_immediately() -> None:
     helper = (
         REPO_ROOT / "ansible/roles/nginx-xhttp/files/nginx_transaction.py"
     ).read_text()
-    # The complete candidate validates before any current authority is published,
-    # and activation occurs synchronously in that publication task.
     publication_source = next(
         node
         for node in ast.parse(helper).body
@@ -930,7 +919,6 @@ def test_xhttp_locations_answer_upstream_errors_with_the_site_404() -> None:
         assert {"400", "401", "403", "404", "405", "408", "409", "413", "429", "500", "501", "502", "503",
                 "504"} <= set(statuses.split())
         assert "add_header" not in body
-        # An idle stream-up upload or downlink outlives nginx's 60 s and the former 300 s limits.
         for directive in ("client_body_timeout", "proxy_read_timeout", "proxy_send_timeout"):
             (seconds,) = re.findall(rf"{directive} (\d+)s;", body)
             assert int(seconds) >= 3600
@@ -951,23 +939,18 @@ def test_each_tls_port_has_a_default_server_that_hides_the_certificate_and_the_t
     for port, block in defaults.items():
         assert f"listen [::]:{port} ssl http2 default_server;" in block
         assert "server_name _;" in block
-        # No SNI or a foreign SNI: no certificate leaves the node.
         assert "ssl_reject_handshake on;" in block
         assert "ssl_certificate" not in block
-        # The right SNI with another Host: the site 404, never the upstream or the site tree.
         assert re.search(r"location / \{\s*return 404;", block)
         assert "error_page 404 /404.html;" in block and "root /var/www/public-site;" in block
         assert "proxy_pass" not in block and variables["xray"]["xhttp_path"] not in block
         assert "try_files" not in block
         assert "access_log off;" in block
-    # A named server never claims the default role, or the certificate would answer an address scan.
     assert rendered.count("ssl http2 default_server;") == 2 * len(ports)
 
 
 def test_xhttp_path_without_trailing_slash_is_an_ordinary_404() -> None:
     rendered = _render(fallback=True)
-    # A prefix location with proxy_pass redirects the slashless path with a 301;
-    # the exact match in each server block answers 404 through the site error page.
     exact = re.findall(r"location = (/\S+) \{\n(.*?)\n    \}", rendered, flags=re.DOTALL)
     prefixes = re.findall(r"location (/\S+)/ \{", rendered)
     assert len(prefixes) == 2 and len(set(prefixes)) == 1
@@ -1108,7 +1091,6 @@ def test_a_declared_live_page_is_served_from_its_own_directory_with_the_generati
         assert "public-site-live" not in renderer.render_template(template, variables)
     variables["public_site_live"] = {"/srv/bundle": {"digest": digest, "page": "radar.html"}}
     conf = renderer.render_template(TEMPLATE, variables)
-    # Both HTTPS servers and the TCP/80 server that serves the site itself.
     assert conf.count(block) == 3
     assert renderer.render_template(self_steal, variables).count(block) == 1
     variables["public_site_live"] = {"/srv/other": {"digest": digest, "page": "radar.html"}}
@@ -1120,7 +1102,6 @@ BUNDLE_FIXTURE = REPO_ROOT / "tests/fixtures/public-site-identity"
 
 
 def _run_preflight(tmp_path: Path, variables: dict, *, check: bool = False) -> subprocess.CompletedProcess:
-    # The task file finds the script relative to playbook_dir, as site.yml does.
     plays = tmp_path / "ansible" / "playbooks"
     plays.mkdir(parents=True)
     (tmp_path / "scripts").symlink_to(REPO_ROOT / "scripts")
@@ -1145,7 +1126,6 @@ def _bundled_copy(tmp_path: Path) -> Path:
 
 @pytest.mark.parametrize(("key", "vpn"), [
     ("nginx_xhttp_public_site_dir", {"enable_nginx_xhttp": True}),
-    # A UDP node serves the bundle only through the Hysteria masquerade.
     ("hysteria_public_site_dir", {"enable_nginx_xhttp": False, "enable_hysteria": True}),
 ])
 @pytest.mark.parametrize("check", [False, True], ids=["deploy", "dry-run"])
@@ -1166,7 +1146,6 @@ def test_preflight_admits_independent_content_and_warns_about_a_short_runway(tmp
                  "public_site_canonical_url": "https://platen.example.org"}
     result = _run_preflight(tmp_path, variables, check=True)
     assert result.returncode == 0, result.stdout + result.stderr
-    # The fixture schedule ended in March 2026.
     assert (f"the site bundle {tmp_path / 'bundle'} for https://platen.example.org publishes its last article in 0 days"
             in " ".join(result.stdout.split()))
 
@@ -1201,7 +1180,6 @@ def test_operator_tree_publishes_no_dot_path_except_well_known(tmp_path: Path) -
         (site / directory).mkdir(parents=True)
     for name in ("index.html", "404.html", ".git/config", ".well-known/security.txt", ".htpasswd", "img/.cache/x", "img/a.png"):
         (site / name).write_text(name)
-    # Unpublished paths are outside the content and file-type checks.
     (site / ".git" / "packed").write_bytes((REPO_ROOT / "ansible/roles/nginx-xhttp/files/public-site/404.html").read_bytes())
     (site / ".git" / "link").symlink_to("config")
     result, staged = _run_site_staging(tmp_path, {"env": "prod", "nginx_xhttp_public_site_dir": str(site.parent)})
@@ -1268,8 +1246,6 @@ def _port_80_servers(*, port: int, fallback_port: int = 2083, acme: bool = False
                                 "fallback_server_name": "alternate.example.invalid"}
     rendered = renderer.render_template(TEMPLATE, variables)
     if acme:
-        # Managed TLS moves the primary server to the public TLS owner's file; the renderer
-        # cannot evaluate the site template's alias branch, so drop that server here.
         name_line = f"server_name {name};"
         rendered = "".join("\nserver {" + block for block in rendered.split("\nserver {")[1:]
                            if re.search(r"listen 80\b", block) and name_line not in block)

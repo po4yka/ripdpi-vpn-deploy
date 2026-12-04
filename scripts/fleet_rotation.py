@@ -54,7 +54,6 @@ def load_plan(path):
         config = health["config"]
         if not isinstance(config, str) or not config or len(config) > 4096 or any(ord(c) < 32 for c in config):
             raise RotationError("invalid-plan")
-        # Lexical absolute identity: dry-run never follows or opens health inputs.
         health["config"] = os.path.abspath(os.path.join(path.parent, config))
         nodes, rotations = health["nodes"], plan["rotations"]
         if (not isinstance(nodes, list) or not 1 <= len(nodes) <= 100
@@ -147,12 +146,9 @@ class Journal:
             raise RotationError("invalid-journal") from None
 
     def write(self, value):
-        # Re-admit any prior authority before replacing its name.
         previous = b"null\n"
         if self.path.exists() or self.path.is_symlink():
             previous = read_regular(self.path, private=True)
-        # Retain the last complete journal until the replacement is durable.
-        # A crash or sync failure leaves this private marker as a replay fence.
         pending = os.open(self.pending_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         with os.fdopen(pending, "wb") as handle:
             handle.write(previous)
@@ -170,8 +166,6 @@ class Journal:
             os.unlink(self.pending_path)
             self.sync_directory()
         except BaseException:
-            # If final directory synchronization failed after unlink, retain a
-            # visible refusal marker as well as the durable prior publication.
             if not self.pending_path.exists():
                 try:
                     descriptor = os.open(self.pending_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
@@ -181,13 +175,13 @@ class Journal:
                         os.fsync(handle.fileno())
                     self.sync_directory()
                 except OSError:
-                    pass  # The original error still refuses the invocation.
+                    pass
             raise
         finally:
             try:
                 os.unlink(name)
             except FileNotFoundError:
-                pass  # Successful os.replace already consumed the temporary file.
+                pass
 
     def sync_directory(self):
         directory = os.open(self.directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -223,8 +217,6 @@ def validate_state(state, plan):
 
 def execute_rotation(entry, root, lock):
     provider, environment = entry["current"].split(":", 1)
-    # Only real execution reads the private migration plan; dry-run remains
-    # independent of every migration/credential input referenced by the fleet.
     from device_migration_io import load_plan as load_migration_plan
     try:
         migration = load_migration_plan(entry["migration_plan"])
@@ -240,7 +232,6 @@ def execute_rotation(entry, root, lock):
                      SOPS_FILE=migration["source"]["secrets_file"], GREEN_SOPS_FILE=entry["green_sops_file"],
                      BLUE_COHORT=migration["source"]["cohort"], GREEN_COHORT=migration["target"]["cohort"],
                      DEVICE_MIGRATION_PLAN=entry["migration_plan"], DEVICE_MIGRATION_APPROVAL=entry["migration_approval"])
-    # The existing script keeps every interactive provider/deploy/pivot gate.
     child = subprocess.Popen([str(Path(root) / "scripts/blue-green.sh")], env=child_env,
                              start_new_session=True, pass_fds=(lock,))
     try:
@@ -274,7 +265,6 @@ def audit(root, action, plan, entry=None):
 
 
 def operator_confirm(prompt):
-    # Do not buffer later answers that belong to blue-green's inherited stdin.
     print(prompt + " [yes/NO]: ", end="", flush=True)
     answer = bytearray()
     while len(answer) <= 32:
@@ -333,7 +323,6 @@ def block_hints(path):
             lines.append("  hint: one blocked-network alert has unprintable fields; read it in the alert panel")
             continue
         protocol, network, country, stages, hint = fields
-        # The alert action points the operator at stall_shape; print it under the same plain-text rule.
         stall = annotations.get("stall_shape", "")
         stall = stall.strip() if isinstance(stall, str) else stall
         if stall and stall != "none":

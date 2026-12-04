@@ -20,7 +20,7 @@ def test_plaintext_left_in_the_runtime_directory_is_a_finding(tmp_path):
     (tmp_path / "tmp").mkdir()
     assert _audit(tmp_path).returncode == 0
     left = runtime / "vpn-prod.secrets.yaml"
-    candidate = runtime / ".vpn-prod.secrets.Ab12Cd"  # an interrupted decrypt's private candidate
+    candidate = runtime / ".vpn-prod.secrets.Ab12Cd"
     for path in (left, candidate):
         path.write_text("synthetic: value\n")
     result = _audit(tmp_path)

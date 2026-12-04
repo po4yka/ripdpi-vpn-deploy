@@ -58,8 +58,6 @@ def portfolio(monkeypatch):
     fixture = TaskctlFixture()
     fixture.setUp()
     subprocess.run(["git", "init", "-q", str(fixture.root)], check=True)
-    # Only the upstream planning validator is mocked; allocation, validation,
-    # locking and file IO below use the production implementations.
     monkeypatch.setattr(taskctl, "tool_binary", lambda root, name: Path(name))
     monkeypatch.setattr(taskctl, "run_command", lambda command, **kwargs: subprocess.CompletedProcess(
         command, 0, json.dumps({"schemaName": "ripdpi-deploy-change", "artifacts": [

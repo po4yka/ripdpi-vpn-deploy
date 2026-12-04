@@ -65,7 +65,6 @@ def test_admission_task_refuses_before_mutation(tmp_path, destinations, port, ac
             'ansible_python_interpreter': sys.executable,
             'ansible_facts': {'default_ipv4': {'interface': 'eth0'}},
             'vpn': {'enable_tailnet_management': True},
-            # The egress playbook's templated contract, so the integer port survives templating.
             'firewall_tailnet_ssh_relay': egress_vars['firewall_tailnet_ssh_relay'],
             'egress_ssh_relay_destinations': destinations,
             'egress_ssh_relay_port': port,
@@ -87,7 +86,6 @@ def test_admission_task_refuses_before_mutation(tmp_path, destinations, port, ac
 
 
 @pytest.mark.parametrize('override,observed,accepted', [
-    # The Molecule AWG fixture puts 8.8.8.8 on a dummy link, so the re-gathered default_ipv4 is lo.
     ('eth0', 'lo', True), ('', 'eth0', True), ('', 'lo', False)])
 def test_admission_uses_the_pinned_ipv4_uplink_of_the_molecule_scenario(tmp_path, override, observed, accepted):
     scenario = yaml.safe_load((ROLE / 'molecule/default/converge.yml').read_text())[0]['vars']
@@ -135,7 +133,6 @@ def test_render_forwards_and_masquerades_only_the_relay_match(awg):
     pinned = render_template(template, {**variables, 'firewall_dhcpv4_uplink_interface': 'ens3'}).splitlines()
     assert [line for line in pinned if 'tailnet-ssh-relay' in line] == [
         rule.replace('oifname "eth0"', 'oifname "ens3"') for rule in (forward, nat)]
-    # The relay adds exactly these two rules; every other line keeps its AWG/Hysteria shape.
     assert [line for line in lines if line not in inert.splitlines()] == [
         '    # CI public SSH relay: Tailnet clients reach only the listed node SSH addresses.', forward,
         *([] if awg else ['table inet nat {', '  chain postrouting {', '    type nat hook postrouting priority 100;']),

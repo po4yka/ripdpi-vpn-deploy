@@ -30,8 +30,6 @@ def load(path, name):
 
 @pytest.fixture
 def receiver_root():
-    # Production refuses writable ancestors, including sticky /tmp. Keep the
-    # real receiver checks intact by placing its fixture beneath a safe home.
     parent = Path.home()
     assert parent.is_absolute(), "receiver fixture requires an absolute home"
     for ancestor in (parent, *parent.parents):
@@ -138,7 +136,6 @@ def setup(tmp_path, monkeypatch):
 
 @pytest.mark.parametrize("policy_value,expected", [(None, "dualstack"), ("ipv4-only", "ipv4-only")])
 def test_generation_metadata_carries_the_awg_ipv6_policy(setup, policy_value, expected):
-    # The node engine accepts an AWG IPv6 refusal only when the generation declares the IPv4-only policy.
     s = setup
     if policy_value is not None:
         s["config"]["policies"][0]["awg_ipv6"] = policy_value
@@ -705,7 +702,6 @@ def test_local_runtime_version_pin_is_checked_before_parser_or_ssh(setup):
 
 @pytest.mark.parametrize(("profiles", "expected", "refusal"), [
     (["p1-xhttp"], {"sing_box": "1.14.3", "xray": "26.10.31"}, None),
-    # The p1 probe never runs sing-box, so a stale sing-box pin cannot refuse it.
     (["p1-xhttp"], {"sing_box": "1.13.16", "xray": "26.10.31"}, None),
     (["p0-reality", "p2-hysteria2"], {"sing_box": "1.14.3", "xray": "26.10.31"}, None),
     (["p1-xhttp"], {"sing_box": "1.14.3", "xray": "26.3.27"}, "local-runtime-pin-mismatch"),

@@ -37,10 +37,7 @@ SCHEMA_PATH = REPO_ROOT / "contract" / "protocol-liveness.schema.json"
 PROFILES = set(json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))["$defs"]["profile"]["enum"])
 VERDICTS = {"ok", "throttled", "stalled", "reset", "blocked", "unknown", "error"}
 ALIVE = {"ok", "throttled"}
-# Delivery failures with a healthy control: a post-handshake stall, a torn-down flow, or nothing moved.
 BLOCKED = {"stalled", "reset", "blocked"}
-# Control and profiles share one payload origin, so only a delivered control makes profile failures evidence;
-# a stalled origin must stay indeterminate instead of closing every policy at once.
 CONTROL_REACHED = ALIVE
 REMOTE_COMMAND = ["sudo", "-n", "/usr/local/sbin/vpn-protocol-liveness"]
 RUNTIME_KEYS = {"sing_box", "xray", "awg", "awg_toolchain"}
@@ -153,7 +150,6 @@ def semantic_errors(config: dict) -> list[str]:
 
 def remote_probe_deadline(config: dict, sentinel: dict) -> int:
     policy = next(policy for policy in config["policies"] if policy["id"] == sentinel["policy"])
-    # SSH connection and fixed remote startup must not consume the probe budget.
     return probe_deadline(config.get("probe_timeout_seconds", 15), policy["required_profiles"]) + 20
 
 
@@ -282,7 +278,6 @@ def validate_report(raw: str, sentinel: dict, config: dict, now: int) -> tuple[d
             return None, f"{sentinel['id']}: invalid positive proof evidence"
         if (name == "p2-amneziawg" and policy.get("awg_ipv6") == "ipv4-only"
                 and verdict == "blocked" and profile.get("error_kind") == "policy_refused"):
-            # An IPv4-only policy accepts the server's explicit IPv6 refusal, never a timeout or other failure.
             families = profile.get("family_results")
             ipv4, ipv6 = (families.get("ipv4"), families.get("ipv6")) if isinstance(families, dict) else (None, None)
             if (family != "dualstack" or not isinstance(families, dict) or set(families) != {"ipv4", "ipv6"}
@@ -367,8 +362,6 @@ def aggregate(config: dict, reports: dict[str, dict], errors: list[str]) -> dict
             degraded = True
         if any(variant["verdict"] != "ok" for name in required
                for variant in profile_results[name].get("variants") or []):
-            # A working alternate preserves delivery, but cannot certify the
-            # independently failed primary or another required endpoint.
             degraded = True
         if not control_alive or any(verdict in {"unknown", "error"} for verdict in profile_verdicts):
             errors.append(f"{sentinel_id}: indeterminate protocol evidence")
@@ -453,7 +446,6 @@ def record_state(payload: dict, config: dict, config_path: Path, state_dir: Path
     try:
         previous = json.loads(state_path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
-        # Missing or malformed advisory state is equivalent to no prior evidence.
         pass
     config_hash = hashlib.sha256(config_path.read_bytes()).hexdigest()
     same_candidate = (

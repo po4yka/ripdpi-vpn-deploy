@@ -1,9 +1,6 @@
 # Managed by Ansible role `nginx-xhttp`. Direct (no CDN) baseline.
-# CDN-fronted variant lives in docs/decisions/0001-cdn-not-filtered-path-baseline.md as opt-in.
-# Keep the status column and omit request URIs, including alternate encodings.
 log_format vpn_public '- - - [$time_local] "$request_method - $server_protocol" $status $body_bytes_sent "-" "-"';
 
-# The original URI is still available when the final location is an error page.
 map $request_uri $vpn_public_loggable {
     ~^/routing/ 0;
     ~^/REPLACE_WITH_PRIVATE_XHTTP_PATH(?:/|\?|$) 0;
@@ -38,8 +35,6 @@ server {
     add_header X-Content-Type-Options "nosniff" always;
 
 
-    # Without this exact match nginx answers the path without its trailing
-    # slash with a 301, which tells a probe that the prefix is routed.
     location = /REPLACE_WITH_PRIVATE_XHTTP_PATH {
         access_log off;
         error_log /dev/null crit;
@@ -58,12 +53,9 @@ server {
         proxy_set_header X-Forwarded-For $remote_addr;
         proxy_set_header Forwarded "";
 
-        # Upstream refusals and an absent upstream answer as the ordinary site
-        # 404, so a probe sees one identity whether or not Xray is running.
         proxy_intercept_errors on;
         error_page 400 401 403 404 405 408 409 413 429 500 501 502 503 504 =404 /404.html;
 
-        # Streaming-friendly
         client_max_body_size 0;
         client_body_timeout 3600s;
         proxy_buffering off;
@@ -77,7 +69,6 @@ server {
     error_page 404 /404.html;
 
     location = /404.html {
-        # The server's URI filter also applies after this redirect.
         internal;
     }
 
@@ -87,14 +78,11 @@ server {
         try_files $uri =404;
     }
 
-    # Refreshed by model-news.timer outside the published site tree; the page
-    # uses the bundled identity, so an operator-owned site never serves it.
     location = /news.html {
         root /var/lib/model-news;
         try_files $uri =404;
     }
 
-    # Public site for ordinary browser and scanner requests.
     location / {
         try_files $uri $uri/ =404;
     }
@@ -103,13 +91,11 @@ server {
     error_log  /var/log/nginx/vpn-xhttp.error.log warn;
 }
 
-# Plain HTTP for the primary host (so the host looks like a normal website)
 server {
     listen 80;
     listen [::]:80;
     server_name vpn.example.com;
     server_tokens off;
-    # A client can send any bearer path over HTTP; never log it.
     access_log off;
     error_log /dev/null crit;
     root /var/www/public-site;
@@ -123,10 +109,6 @@ server {
     }
 }
 
-# A handshake without SNI or with a foreign name, such as a scan of the node
-# address, is refused before any certificate is sent, so the address does not
-# disclose the hostname. A request that carries the right SNI and another Host
-# gets the site's ordinary 404 page and never reaches the XHTTP path.
 server {
     listen 8443 ssl http2 default_server;
     listen [::]:8443 ssl http2 default_server;
@@ -153,9 +135,6 @@ server {
     }
 }
 
-# Any other Host, such as the node address, gets the site's ordinary 404 page.
-# This file is the only owner of the default server: its transaction retires the
-# packaged default site, which the earlier managed-TLS publication does not.
 server {
     listen 80 default_server;
     listen [::]:80 default_server;

@@ -93,8 +93,6 @@ def test_omitted_transport_toggles_preserve_canonical_probe_authority(omitted):
         assert render_template(ROLE / 'templates' / name, actual) == render_template(
             ROLE / 'templates' / name, canonical)
 
-    # Evaluate the real role's selection/retirement conditions as well as renders.
-    # The values here are typed booleans, matching the canonical toggle contract.
     environment = Environment(undefined=StrictUndefined, autoescape=True)
     environment.filters['bool'] = bool
     conditions = []

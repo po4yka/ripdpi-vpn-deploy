@@ -87,7 +87,7 @@ def test_canonical_fixture_renders_watchdog_through_shared_shape(alternate: bool
     reality = [outbound for outbound in config['outbounds']
                if outbound['streamSettings']['security'] == 'reality']
     assert [outbound["settings"]["vnext"][0]["port"] for outbound in reality] == expected_ports
-    assert len(config['outbounds']) == len(expected_ports) + 1  # REALITY plus XHTTP.
+    assert len(config['outbounds']) == len(expected_ports) + 1
     assert all(
         outbound["settings"]["vnext"][0]["users"][0]["flow"] == "xtls-rprx-vision"
         for outbound in reality
@@ -201,7 +201,6 @@ def test_installed_ansible_rotation_uses_shared_shape_from_playbook_context(
     for key in ("owner", "group", "mode", "validate"):
         template_args.pop(key, None)
 
-    # Keep the source task's ../roles and ../templates relationships intact.
     fixture_ansible = tmp_path / "ansible"
     fixture_playbooks = fixture_ansible / "playbooks"
     fixture_playbooks.mkdir(parents=True)

@@ -58,10 +58,6 @@ def test_exact_pair_wire_warm_adoption_and_canonical_retirement(tmp_path):
         spec.loader.exec_module(lab)
         original_source_root = lab.SOURCE_ROOT
         lab.SOURCE_ROOT = ROOT / ".cache/four-transport-sources"
-        # The lab's disconnected-root assertion applies to its own namespaces;
-        # this source lane retains external access only to acquire pinned engines.
-        # Join only the network namespace: ip-netns exec also isolates mounts,
-        # which hides nested namespace handles from the real systemd manager.
         shutil.copyfile(
             ROOT / "ansible/roles/runtime-release/files/runtime_build_receipt.py",
             "/lab/runtime_build_receipt.py",
@@ -89,8 +85,6 @@ def test_exact_pair_wire_warm_adoption_and_canonical_retirement(tmp_path):
             )
         finally:
             lab.command("ip", "netns", "delete", namespace)
-        # Publish the actual fixed executables, shared units, private configs and
-        # membership through the production consumer while real clients stay up.
         shape = tuple(lab.PINS["wire_shapes"][0][key]
                       for key in ("jc", "jmin", "jmax", "s1", "s2", "h1", "h2", "h3", "h4"))
 
@@ -156,8 +150,6 @@ def test_exact_pair_wire_warm_adoption_and_canonical_retirement(tmp_path):
                 assert (foreign_queue.stat().st_ino, foreign_queue.read_bytes()) == queue_before
 
             baseline = acquire('baseline')
-            # Rehearse legacy adoption with actual build publications and native
-            # traffic. Membership alone never fabricates executable authority.
             for project, outputs in (('amneziawg-go', baseline[:1]), ('amneziawg-tools', baseline[1:])):
                 descriptor = lab.descriptor('baseline')
                 descriptor['name'] = project

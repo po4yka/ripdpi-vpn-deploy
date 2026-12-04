@@ -66,9 +66,6 @@ jobs:
             --zone "$SELECTED_ZONE" --mode "$SELECTED_MODE" \
             --work-dir "$RUNNER_TEMP/deployment-private" \
             --artifact-dir "$RUNNER_TEMP/deployment-artifact"
-      # A cancelled or timed-out step is killed about ten seconds after its first
-      # signal, before a destroy can finish. This step runs even then and completes
-      # the teardown that the stopped run recorded as owed.
       - name: Finish provider cleanup after a stopped run
         if: always() && steps.source.outcome == 'success'
         timeout-minutes: 20

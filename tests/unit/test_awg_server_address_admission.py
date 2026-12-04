@@ -44,7 +44,6 @@ def collision(version, kind="device", *, same_instance=False):
         first["peers"].append({"name": "routed", "address_kind": "routed",
                                "public_key": public_key(key(30)), "preshared_key": key(31),
                                "allowed_ips": {family: prefix}})
-    # Every regression input passes the complete public structural contract.
     schema = json.loads((ROOT / "secrets/schema.json").read_text())
     jsonschema.Draft202012Validator(schema).validate(source)
     return source

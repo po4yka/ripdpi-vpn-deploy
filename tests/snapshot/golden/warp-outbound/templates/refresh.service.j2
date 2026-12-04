@@ -18,7 +18,6 @@ RestrictRealtime=true
 RestrictSUIDSGID=true
 SystemCallArchitectures=native
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
-# Namespace and nft ownership are the purpose of this root lifecycle job.
 RestrictNamespaces=net mnt
 CapabilityBoundingSet=CAP_NET_ADMIN CAP_SYS_ADMIN CAP_DAC_OVERRIDE
 ReadWritePaths=/run /var/lib/ripdpi /etc/ripdpi/transport-egress

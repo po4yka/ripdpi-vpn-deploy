@@ -112,8 +112,6 @@ def _validate_hysteria(document: dict) -> None:
     _string(bandwidth, "up")
     _string(bandwidth, "down")
     masquerade = _mapping(document, "masquerade")
-    # The same source is installed beside this helper; repository execution
-    # selects its canonical scripts location instead of maintaining a copy.
     shared = Path(__file__).with_name("transport_semantics.py")
     if not shared.is_file():
         shared = Path(__file__).resolve().parents[4] / "scripts" / "transport_semantics.py"
@@ -125,7 +123,6 @@ def _validate_hysteria(document: dict) -> None:
         if 'ech' in document:
             raise ValueError('Hysteria native ACME does not admit ECH')
     if masquerade.get("type") == "file":
-        # Only the tree that the public-site publisher owns may be served.
         site = _mapping(masquerade, "file")
         if ("proxy" in masquerade or set(site) != {"dir"} or not isinstance(site["dir"], str)
                 or not re.fullmatch(r"/var/lib/public-site/[0-9a-f]{64}/current", site["dir"])):
@@ -150,7 +147,6 @@ def _validate_hysteria(document: dict) -> None:
     if "acl" in document or "resolver" in document:
         raise ValueError("Hysteria recipient authority override is invalid")
     if "trafficStats" in document:
-        # The per-user API must stay on loopback behind a strong node-local secret.
         stats = _mapping(document, "trafficStats")
         listen = stats.get("listen")
         if (

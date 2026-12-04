@@ -156,7 +156,6 @@ def test_renderer_accepts_shared_textfile_directory_and_publishes_collector_read
 ) -> None:
     shared = tmp_path / "textfile"
     shared.mkdir()
-    # A macOS /tmp child can inherit an unrelated group, which clears SGID.
     os.chown(shared, -1, os.getgid())
     shared.chmod(0o3775)
     assert stat.S_IMODE(shared.stat().st_mode) == 0o3775
@@ -186,7 +185,6 @@ def test_renderer_accepts_shared_textfile_directory_and_publishes_collector_read
     assert output_stat.st_gid == shared.stat().st_gid
     assert output_stat.st_mode & stat.S_IRGRP
     if os.geteuid() == 0:
-        # Exercise the collector's group-read contract with a distinct uid.
         reader = (
             "import os,sys; "
             "os.setgroups([int(sys.argv[2])]); "
@@ -332,8 +330,6 @@ def test_collector_adapter_state_alerts_match_relabeled_ingest_node(tmp_path: Pa
         },
     )
     (tmp_path / "rules.yml").write_text(rules, encoding="utf-8")
-    # The ingress relay replaces the adapter's node label with the collector's
-    # certificate-bound identity before Prometheus stores the sample.
     states = [("source-revision", "mismatch"), ("tsdb-capacity", "stale")]
     series = [
         {"series": f'vpn_observability_evidence_state{{node="vpn-p0",role="{role}",state="{state}"}}', "values": "1x6"}
@@ -535,8 +531,6 @@ def test_generated_alert_scope_matches_finite_silence_authority(environment) -> 
     gateway.validate_silence(silence, {"environment": environment, "max_ttl_seconds": 14400}, now.timestamp())
     for group in document["groups"]:
         for rule in group["rules"]:
-            # Alertmanager exact-match silence labels use the same environment
-            # that this gateway admitted; only the target varies by rule result.
             labels = {**rule["labels"], "node": "vpn-p0"}
             assert all(labels[key] == value for key, value in silence["matchers"].items())
 

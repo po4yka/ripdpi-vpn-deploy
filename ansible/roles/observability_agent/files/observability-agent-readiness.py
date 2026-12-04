@@ -32,7 +32,6 @@ def identity() -> tuple[int, str]:
     pid = int(properties["MainPID"])
     if properties["ActiveState"] != "active" or pid <= 0:
         raise ValueError("sender_not_active")
-    # The start-time field prevents a recycled PID from passing the second check.
     start = (PROC / str(pid) / "stat").read_text().rsplit(")", 1)[1].split()[19]
     return pid, start
 
@@ -53,8 +52,6 @@ def owns_listener(pid: int, runtime: str, port: int) -> None:
             match = re.fullmatch(r"socket:\[(\d+)\]", target)
             if match:
                 sockets.add(match[1])
-    # net/tcp includes all namespace sockets, so its inode MUST also be held by
-    # this exact MainPID. Namespace membership alone is not ownership proof.
     with (process / "net/tcp").open() as stream:
         table = stream.read(4 * 1024 * 1024 + 1)
     if len(table) > 4 * 1024 * 1024:
@@ -94,5 +91,4 @@ if __name__ == "__main__":
             raise ValueError("invalid_readiness_arguments")
         ready(sys.argv[1], sys.argv[2])
     except (OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError):
-        # No command arguments, process environment, or response body is logged.
         raise SystemExit("managed_sender_not_ready") from None

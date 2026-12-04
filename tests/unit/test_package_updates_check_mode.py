@@ -28,8 +28,6 @@ def test_fresh_host_check_mode_defers_binary_validation_until_install() -> None:
     ]
 
 
-# Release-file fields of the Ubuntu pockets. Every pocket has the release
-# codename; only the archive (suite) field names the pocket.
 UBUNTU_POCKETS = {
     pocket: {
         "origin": "Ubuntu",
@@ -83,5 +81,4 @@ def test_upgrade_timer_gets_a_fixed_per_host_delay_without_a_new_calendar_time()
     timer = stagger["ansible.builtin.copy"]["content"].splitlines()
 
     assert timer == ["[Timer]", "RandomizedDelaySec=12h", "FixedRandomDelay=true"]
-    # Restarting the timer or moving OnCalendar can start an upgrade during the deploy.
     assert not any(task.get("ansible.builtin.systemd_service", {}).get("state") for task in tasks)

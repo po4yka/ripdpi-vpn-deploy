@@ -30,7 +30,6 @@ def discover(declared):
         tcp.update(int(match.group(1)) for line in config.splitlines() if (match := re.fullmatch(r'port ([0-9]+)', line)))
         if not tcp:
             raise ValueError('ssh-authority-unavailable')
-    # Recovery and existing control listeners are identified by actual owning process, not guessed ports.
     listeners = capture(['ss', '-H', '-l', '-n', '-p', '-t', '-u'])
     for line in listeners.splitlines():
         fields = line.split()

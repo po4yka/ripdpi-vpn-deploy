@@ -55,9 +55,6 @@ if [[ "${INACTIVE:-0}" == 1 ]]; then exit 3; fi
 def test_xray_rotation_never_restarts_or_signals_the_service():
     import yaml
 
-    # Regression: a postrotate restart dropped every client session at each
-    # daily rotation. Xray appends through a held descriptor, so the policy
-    # truncates in place and runs no script on any profile.
     renders = {"defaults": merge_render_vars()}
     for profile in sorted((REPO_ROOT / "ansible" / "group_vars").glob("vpn-*.yml")):
         variables = merge_render_vars()

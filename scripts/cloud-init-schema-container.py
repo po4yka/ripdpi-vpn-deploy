@@ -167,13 +167,12 @@ def _feed_and_wait(
                 except BlockingIOError:
                     continue
                 except BrokenPipeError:
-                    break  # Match communicate: the child may close its input early.
+                    break
                 offset += written
     finally:
         try:
             stream.close()
         except BrokenPipeError:
-            # The child may close stdin early; preserve its exit status after cleanup.
             pass
     remaining = deadline - time.monotonic()
     if remaining <= 0:
@@ -207,7 +206,6 @@ def _stop_container(name: str, process: subprocess.Popen[bytes]) -> bool:
             == 0
         )
     except (OSError, subprocess.TimeoutExpired):
-        # Inspect remains bounded; absence cannot confirm an in-flight request.
         removed = False
     if removed:
         return signaled and reaped
@@ -222,7 +220,6 @@ def _stop_container(name: str, process: subprocess.Popen[bytes]) -> bool:
         )
     except (OSError, subprocess.TimeoutExpired):
         return False
-    # One absent lookup cannot exclude a creation already submitted to the daemon.
     return False
 
 

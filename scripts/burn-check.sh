@@ -1,47 +1,4 @@
 #!/usr/bin/env bash
-# External reachability probe for the current VPN VPS IP.
-#
-# By default it opens one TCP connection to port 443 from this workstation and
-# exits non-zero when that fails. It gives the node address to no other party,
-# so it is safe to run from cron.
-#
-# --third-party asks check-host.net to test TCP/443 from the vantage points in
-# NODES. That service then holds the node address, and each of its vantage
-# points opens a connection to the node, so use it only for a manual check
-# during an incident. NODES alone never enables it.
-#
-# --udp-probe also runs an external UDP/443 (Hysteria2/QUIC) edge probe. Its
-# packet has one fixed shape, so do not send it on a schedule. This
-# closes a silent-failure gap: on several cloud providers, inbound
-# UDP/443 is silently dropped at the provider-edge firewall even when the
-# instance's own nftables shows ACCEPT and the listener is bound. On-host
-# checks (`nft list`, `ss -ulnp`) cannot see this; only an external probe can.
-# The probe sends an unauthenticated QUIC Version-Negotiation trigger and
-# treats any reply as proof the datagram reached the server. It is always
-# NON-FATAL (WARN only) — a no-response is ambiguous (edge drop vs. Hysteria2
-# silently ignoring an unauthenticated probe) and is disambiguated server-side
-# with `tcpdump -i any udp port 443`.
-#
-# Usage:
-#   scripts/burn-check.sh                      # direct TCP probe only
-#   scripts/burn-check.sh --udp-probe
-#   NODES="<vantage-a>,<vantage-b>" FAIL_THRESHOLD=2 scripts/burn-check.sh --third-party
-#
-# Required env:
-#   PROVIDER (default: upcloud)
-#   ENV      (default: prod)
-#
-# Optional env:
-#   TCP_PORT            (default: 443)   — TCP port of the REALITY listener
-#
-# Optional env (UDP/443 Hysteria2 edge probe, with --udp-probe):
-#   ENABLE_HYSTERIA     (default: true)  — set false to skip the UDP probe (WARN)
-#   HYSTERIA_SALAMANDER (default: false) — set true when Salamander obfs is on;
-#                                          external probing is then impossible
-#                                          (obfs mangles the probe) so it skips
-#   HYSTERIA_PORT       (default: 443)   — UDP port Hysteria2 listens on
-#   UDP_PROBE_TIMEOUT   (default: 5)     — seconds to wait for a QUIC reply
-# IP optionally selects an explicit public IPv4 address instead of the primary node.
 set -euo pipefail
 
 PROVIDER="${PROVIDER:-upcloud}"
@@ -67,7 +24,6 @@ else
   FAIL_THRESHOLD=1
 fi
 
-# UDP/443 (Hysteria2) external edge probe — see header. Always non-fatal.
 ENABLE_HYSTERIA="${ENABLE_HYSTERIA:-true}"
 HYSTERIA_SALAMANDER="${HYSTERIA_SALAMANDER:-false}"
 HYSTERIA_PORT="${HYSTERIA_PORT:-443}"
@@ -161,7 +117,6 @@ ipaddress.IPv4Address(sys.argv[1])
 PY
 
 if (( ! THIRD_PARTY )); then
-  # One vantage point, in the result shape of the third-party service below.
   RESULT="$(TCP_IP="$IP" TCP_PORT="$TCP_PORT" python3 - <<'PY'
 import json, os, socket
 
@@ -175,8 +130,6 @@ print(json.dumps({"operator": [[result]]}))
 PY
 )"
 else
-# check-host.net rest API: GET /check-tcp?host=<ip>:<port>&node=<n1>&node=<n2>…
-# returns a request_id; results are polled at /check-result/<request_id>.
 NODE_PARAMS="$(echo "$NODES" | tr ',' '\n' | sed 's/^/\&node=/' | tr -d '\n')"
 if ! REQ="$(curl -fsS --connect-timeout 5 --max-time 20 -H 'Accept: application/json' \
   "https://check-host.net/check-tcp?host=${IP}:${TCP_PORT}${NODE_PARAMS}")"; then
@@ -191,7 +144,6 @@ if ! REQUEST_ID="$(echo "$REQ" | jq -er '.request_id | select(type == "string" a
   exit 2
 fi
 
-# Poll up to 30s for results
 for _ in $(seq 1 15); do
   sleep 2
   if ! RESULT="$(curl -fsS --connect-timeout 5 --max-time 20 -H 'Accept: application/json' \
@@ -205,18 +157,11 @@ for _ in $(seq 1 15); do
     echo "check-host.net returned an invalid result payload" >&2
     exit 2
   fi
-  # Result is a map of node→[[result_object]] or null while pending. If every
-  # node has a non-null array we're done.
   PENDING="$(echo "$RESULT" | jq '[to_entries[] | select(.value == null)] | length')"
   [[ "$PENDING" == "0" ]] && break
 done
 fi
 
-# Count nodes whose first result didn't include an "address" field success.
-# A successful check-tcp result looks like: {"address":"…","time":0.123}.
-# Failures look like {"error":"Connection refused"} or {"error":"Connection timed out"}.
-# Nodes still reporting null are PENDING, not failed — a slow API must not
-# page the operator as a burn verdict.
 if ! TOTAL="$(echo "$RESULT" | jq -er 'length')"; then
   API_ERROR=1
   echo "check-host.net result count is invalid" >&2
@@ -248,10 +193,6 @@ fi
 echo "burn-check: ${PROVIDER}/${ENV} ${IP}:${TCP_PORT}  →  ${TOTAL} vantage points probed, ${FAILS} failed"
 echo "$RESULT" | jq -r 'to_entries[] | "  \(.key): \(.value // "pending")"'
 
-# ---------------------------------------------------------------------------
-# External UDP/443 (Hysteria2/QUIC) edge-reachability probe. Always non-fatal:
-# UDP_OK is "" (not measured / skipped), 0 (no response), or 1 (reachable).
-# ---------------------------------------------------------------------------
 if (( ! UDP_PROBE )); then
   :
 elif [[ "$ENABLE_HYSTERIA" != "true" ]]; then
@@ -261,11 +202,6 @@ elif [[ "$HYSTERIA_SALAMANDER" == "true" ]]; then
 elif ! command -v python3 >/dev/null 2>&1; then
   echo "WARN: python3 not found — skipping UDP/443 edge probe" >&2
 else
-  # Send an unauthenticated QUIC Version-Negotiation trigger (long header, a
-  # 0x?a?a?a?a 'force VN' version, padded to QUIC's 1200-byte minimum). A
-  # compliant QUIC server (quic-go, which Hysteria2 uses) replies with a
-  # Version-Negotiation packet — no TLS, auth, or obfs key required — so any
-  # datagram back proves UDP/443 was delivered end-to-end to the listener.
   set +e
   UDP_MARK="$(UDP_IP="$IP" UDP_PORT="$HYSTERIA_PORT" UDP_TIMEOUT="$UDP_PROBE_TIMEOUT" python3 - <<'PY'
 import os, socket, sys

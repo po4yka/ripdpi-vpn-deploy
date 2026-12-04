@@ -68,7 +68,6 @@ def check(config, *, proc=Path('/proc/meminfo'), usage=shutil.disk_usage, run=su
         raise ValueError('private-backup-storage')
     if usage(backup).free < config['data_allowance_bytes']:
         raise ValueError('backup-capacity')
-    # These are existing-runtime checks, not package installation authority.
     for command in (['/usr/bin/docker', 'info', '--format', '{{.ServerVersion}}'], ['/usr/sbin/nginx', '-v'], ['/usr/bin/age', '--version']):
         run(command, capture_output=True, check=True, timeout=10)
 

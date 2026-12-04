@@ -8,19 +8,15 @@ table inet split_hop_ingress {
     type route hook output priority mangle; policy accept;
     meta nfproto ipv6 ct direction original meta skuid { {{ _uids | join(', ') }} } reject with icmpv6 type admin-prohibited
     meta nfproto ipv4 ct state new ct direction original meta skuid { {{ _uids | join(', ') }} } ct mark set {{ split_hop_ingress.fwmark }}
-    # Replies and ICMP errors A sends for marked flows keep the ordinary route.
     ct direction original ct mark {{ split_hop_ingress.fwmark }} meta mark set ct mark
   }
   chain tunnel_down {
-    # Loaded in the tunnel-down state; the tunnel unit flushes it once up. A rerouted local connect
-    # ignores the unreachable route error and retries until timeout, so refuse it here.
     type filter hook output priority mangle - 1; policy accept;
     meta nfproto ipv4 ct state new ct direction original meta skuid { {{ _uids | join(', ') }} } fib daddr type != local meta l4proto tcp reject with tcp reset
     meta nfproto ipv4 ct state new ct direction original meta skuid { {{ _uids | join(', ') }} } fib daddr type != local reject with icmp type admin-prohibited
   }
 {% if _forwarded %}
   chain prerouting {
-    # Forwarded device originals take the tunnel route; their replies keep conntrack state.
     type filter hook prerouting priority mangle; policy accept;
     meta nfproto ipv4 ct state new ct direction original iifname { {% for name in _forwarded %}"{{ name }}"{{ ', ' if not loop.last }}{% endfor %} } fib daddr type != local ct mark set {{ split_hop_ingress.fwmark }}
     ct direction original ct mark {{ split_hop_ingress.fwmark }} meta mark set ct mark
@@ -33,14 +29,10 @@ table inet split_hop_ingress {
   }
 {% endif %}
   chain mss_clamp {
-    # Rerouted sockets chose their MSS from the public route; fit the tunnel MTU.
-    # The output route chain has already rerouted marked packets. Keep this
-    # mutation out of POSTROUTING: the transport-egress kernel audit refuses it there.
     type filter hook output priority filter; policy accept;
     ct direction original ct mark {{ split_hop_ingress.fwmark }} oifname != "lo" tcp flags syn tcp option maxseg size set rt mtu
   }
   chain egress_guard {
-    # OUTPUT retains its original interface after marking; check final egress here.
     type filter hook postrouting priority 0; policy accept;
     meta nfproto ipv4 ct direction original meta skuid { {{ _uids | join(', ') }} } oifname != { "lo", "{{ _wg }}" } drop
   }

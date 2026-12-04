@@ -14,9 +14,6 @@
   no_log: true
   diff: false
 
-# Share bundles are static files named by the same token, so the deny list does
-# not stop them. Remove the bundle of every revoked token in the same run. This
-# also covers the retained-publisher flow, which does not ingest bundles.
 - name: List published share bundle directories for revocation
   ansible.builtin.find:
     paths: /var/www/subscription-host/share

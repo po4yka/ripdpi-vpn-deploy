@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Install the local recurring AWG/NAT lane from one exact repository commit.
 set -euo pipefail
 
 usage() {
@@ -223,9 +222,6 @@ systemctl daemon-reload
 systemd-analyze verify \
   /etc/systemd/system/ripdpi-real-vps-awg-nat.service \
   /etc/systemd/system/ripdpi-real-vps-awg-nat.timer
-# Only a completely installed generation may version an incompatible prior
-# manifest. Retained v4 evidence must pass the canonical executable semantics
-# before the periodic executor can be enabled.
 systemctl disable --now ripdpi-real-vps-awg-nat.timer
 if ! archive_legacy_latest || ! "$RUNNER" prepare-retained-state \
   --state-dir /var/lib/ripdpi-real-vps-awg-nat/evidence \

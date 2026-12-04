@@ -12,10 +12,8 @@ ExecStart=/usr/local/libexec/vpn-routing-lists-refresh
 TimeoutStartSec=300
 UMask=0027
 
-# Hardening
 CapabilityBoundingSet=
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
-# A feed redirect cannot reach private services; the DNS stub stays on loopback.
 IPAddressDeny=link-local 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 fc00::/7
 NoNewPrivileges=true
 PrivateTmp=true

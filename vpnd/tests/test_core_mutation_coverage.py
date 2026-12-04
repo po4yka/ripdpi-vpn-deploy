@@ -41,7 +41,6 @@ def inventory():
                     "provider": "upcloud",
                     "ansible_host": "203.0.113.8",
                     "vpn_host_address": "192.0.2.1",
-                    # A rotated client address never selects the host.
                     "vpn_service_address": "192.0.2.2",
                 },
                 "second": {"env": "test", "provider": "upcloud", "ansible_host": "192.0.2.2"},
@@ -216,19 +215,15 @@ def test_owned_child_tree_is_reaped_after_capture_setup_error(tmp_path, monkeypa
         monkeypatch.setattr(process.selectors, "DefaultSelector", original_selector)
         for child in children:
             if child.returncode is None:
-                # The unreaped leader still reserves this owned group ID.
                 try:
                     os.killpg(child.pid, signal.SIGKILL)
                 except ProcessLookupError:
-                    # A completed cleanup may already have removed the group.
                     pass
                 child.kill()
                 child.wait(timeout=3)
         if pids.exists():
             for pid in map(int, pids.read_text().splitlines()[1:]):
                 if running(pid):
-                    # The controlled descendants sleep throughout this short
-                    # test; teardown removes any survivor of broken cleanup.
                     os.kill(pid, signal.SIGKILL)
 
 
@@ -298,7 +293,6 @@ def test_closed_capture_pipes_do_not_block_live_leader_cancellation(tmp_path, mo
         stopped.set()
         if worker.is_alive() and pids.exists():
             leader = int(pids.read_text().splitlines()[0])
-            # A blocked wait keeps this live, owned leader/group ID reserved.
             os.killpg(leader, signal.SIGKILL)
             worker.join(timeout=3)
 
@@ -331,7 +325,6 @@ def test_cancellation_signals_once_when_reaping_exceeds_a_wait_slice(monkeypatch
         assert pid == children[0].pid and sig == signal.SIGKILL
         signals.append(pid)
         if len(signals) > 1:
-            # Darwin rejects signaling a group containing only an unreaped zombie.
             raise PermissionError(1, "Operation not permitted")
         original_killpg(pid, sig)
 
@@ -451,6 +444,5 @@ def test_fatal_worker_exception_reaches_the_caller_before_the_deadline(monkeypat
                     if not future.done():
                         future.set_exception(WorkerFailure("teardown recovery"))
 
-            # Recovery happens after the failure assertion, never to satisfy it.
             loops[0].call_soon_threadsafe(recover)
             caller.join(timeout=3)

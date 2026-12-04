@@ -52,8 +52,6 @@ LIVENESS_CONFIG="${LIVENESS_CONFIG:-}"
 SOPS_FILE="${SOPS_FILE:-}"
 SOPS_AGE_KEY_FILE="${SOPS_AGE_KEY_FILE:-}"
 OPERATOR_PATH="${OPERATOR_PATH:-}"
-# Optional: the notification service for scheduled alerts, and the DNS-over-HTTPS
-# resolver for the reputation and ASN checks. Neither has a public default here.
 NTFY_URL="${NTFY_URL:-}"
 DOH_URL="${DOH_URL:-}"
 
@@ -78,7 +76,6 @@ if [[ -n "$REALITY_TARGET_VANTAGE" ]]; then
     exit 2
   fi
 fi
-# cron cuts a line at %, and the job line runs in a shell.
 for name in PROVIDER ENV WARM_SPARE_ENV; do
   [[ -z "${!name}" || "${!name}" =~ ^[A-Za-z0-9._-]+$ ]] || {
     echo "${name} must use only letters, digits, dot, underscore, or hyphen" >&2
@@ -99,8 +96,6 @@ build_operator_path() {
     printf '%s' "$OPERATOR_PATH"
     return
   fi
-  # Order is significant: the validated operator Python must precede Apple's
-  # dependency-minimal /usr/bin/python3 in cron's lookup path.
   for command_name in python3 sops age lego tofu ansible-playbook jq make curl ssh logger openssl git gtimeout timeout whois dig host; do
     command_path="$(command -v "$command_name" 2>/dev/null || true)"
     [[ "$command_path" == /* ]] || continue
@@ -126,8 +121,6 @@ payload_throttle_log_dir() {
 }
 
 ensure_log_dir() {
-  # Chmod only the leaf directory we own; a custom XDG_STATE_HOME keeps the
-  # permissions its owner chose.
   local dir
   dir="$(payload_throttle_log_dir)"
   mkdir -p "$dir"
@@ -224,9 +217,6 @@ EOF
     echo "watch-spare and monitor-protocol-liveness omitted: set WARM_SPARE_ENV or LIVENESS_CONFIG" >&2
   fi
   if [[ -n "$PAYLOAD_THROTTLE_HOST" ]]; then
-    # Owner-only state directory instead of a predictable name in
-    # world-writable /tmp. The directory is created by ensure_log_dir on the
-    # real install path only, so a --dry-run never mutates the filesystem.
     printf -v log_dir_q '%q' "$(payload_throttle_log_dir)"
     cat <<EOF
 7 4 * * *      cd ${repo_q} && make probe-payload-throttle HOST=${payload_host_q} >>${log_dir_q}/payload-throttle.log 2>&1
@@ -251,7 +241,6 @@ EOF
     }
     printf -v identity_q '%q' "$STATE_IDENTITY_SOPS_FILE"
     printf -v passphrase_q '%q' "$STATE_PASSPHRASE_SOPS_FILE"
-    # The state key pair and passphrase exist only in the nested exec-env children.
     printf -v backup_q '%q' "PROVIDER=${PROVIDER} ENV=${env_q} make backup-state"
     printf -v inner_q '%q' "sops exec-env ${passphrase_q} ${backup_q}"
     cat <<EOF
@@ -266,7 +255,6 @@ EOF
       echo "SELF_STEAL_SOPS_FILE and SELF_STEAL_DNS_ENV_FILE must both name existing files" >&2
       return 1
     }
-    # cron runs from the repository and turns % into a newline.
     [[ "$SELF_STEAL_SOPS_FILE" == /* && "$SELF_STEAL_DNS_ENV_FILE" == /* &&
        "$SELF_STEAL_SOPS_FILE$SELF_STEAL_DNS_ENV_FILE" != *%* ]] || {
       echo "SELF_STEAL_SOPS_FILE and SELF_STEAL_DNS_ENV_FILE must be absolute paths without %" >&2
@@ -274,7 +262,6 @@ EOF
     }
     printf -v steal_q '%q' "$SELF_STEAL_SOPS_FILE"
     printf -v steal_dns_q '%q' "$SELF_STEAL_DNS_ENV_FILE"
-    # The DNS key exists only in the exec-env child; the command string is quoted twice.
     printf -v renewal_q '%q' "make renew-self-steal-cert SELF_STEAL_SOPS_FILE=${steal_q}"
     cat <<EOF
 27 4 * * *     cd ${repo_q} && SOPS_AGE_KEY_FILE=${age_key_q} ./scripts/cron-log.sh vpn-self-steal-renewal sops exec-env ${steal_dns_q} ${renewal_q}
@@ -295,8 +282,6 @@ strip_block() {
   '
 }
 
-# Both the previous and current installer invoke one Make goal per entry. Nested
-# sops commands quote spaces, so unescape them before reading the goal name.
 managed_features() {
   awk -v b="$MARKER_BEGIN" -v e="$MARKER_END" '
     $0 == b { inside = 1; next }
@@ -324,8 +309,6 @@ if (( ! REMOVE )); then
   fi
 fi
 
-# Collect the entire table before starting a writer. A failed read can return
-# partial stdout. Vixie cron, Cronie and macOS report an absent table on stderr.
 work="$(mktemp -d "${TMPDIR:-/tmp}/vpn-crontab.XXXXXXXX")"
 trap 'rm -rf -- "$work"' EXIT
 if LC_ALL=C crontab -l > "$work/current" 2> "$work/error"; then

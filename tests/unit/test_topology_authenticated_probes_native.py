@@ -72,7 +72,7 @@ def test_secure_smoke_and_watchdog_hysteria_auth_sni_ca_and_obfs(salamander):
         stack.start()
         stack.start_hysteria(salamander=salamander)
         cert = canary(stack)
-        request(stack, cert)  # Direct control is independent of transport proof.
+        request(stack, cert)
         values = copy.deepcopy(stack.values)
         values.update(vpn_service_address="192.0.2.90", hysteria_config_dir=str(stack.library))
         values["watchdog"].update(hysteria_probe_client="native-device", hysteria_probe_socks_port=31110)
@@ -80,7 +80,6 @@ def test_secure_smoke_and_watchdog_hysteria_auth_sni_ca_and_obfs(salamander):
         private = yaml.safe_load(render_template(
             ROOT / "ansible/roles/watchdog/templates/hysteria-probe.yaml.j2", values))
         assert private["tls"]["insecure"] is False
-        # Render the actual smoke task's private client as well.
         play = yaml.safe_load((ROOT / "ansible/playbooks/smoke-test.yml").read_text())[0]
         def find(tasks):
             for task in tasks:
@@ -172,7 +171,6 @@ def test_cohort_only_reality_delivers_every_listener_and_rejects_wrong_uuid():
         stack.unit('health-reality', [stack.xray, 'run', '-config', str(path)], 'x')
         for inbound in document['inbounds']:
             request(stack, cert, inbound['port'])
-        # A real invalid identity must fail despite a positive direct control.
         for index, outbound in enumerate(document['outbounds']):
             outbound['settings']['vnext'][0]['users'][0]['id'] = '11111111-2222-4333-8444-555555555555'
             document['inbounds'][index]['port'] += 100
@@ -201,9 +199,6 @@ def test_stopped_exact_client_times_out_and_watchdog_cleanup_kills_its_owner():
         client = stack.file('stalled-health.yaml', render_template(
             ROOT / 'ansible/roles/watchdog/templates/hysteria-probe.yaml.j2', values))
         source = (ROOT / 'ansible/roles/watchdog/templates/vpn-watchdog.sh.j2').read_text()
-        # Execute the unchanged production cleanup and request functions against
-        # the exact live QUIC client, not a process pretending to be a client.
-        # The production defaults keep the slice valid under set -u; an empty bulk URL keeps the zero-body canary.
         defaults = source[source.index('# Loaded by systemd EnvironmentFile='):source.index('mkdir -p')]
         cleanup = source[source.index('cleanup_reality_client()'):source.index('# A stable private directory')]
         round_trip = source[source.index('socks_listener_ready()'):source.index('probe_reality_listeners()')]
@@ -240,7 +235,6 @@ if kill -0 "$owned_pid" 2>/dev/null; then exit 42; fi
             try:
                 os.killpg(process.pid, signal.SIGKILL)
             except ProcessLookupError:
-                # Successful cleanup may already have removed the owned group.
                 pass
             process.wait(timeout=5)
         stack.close()

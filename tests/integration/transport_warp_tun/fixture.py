@@ -63,8 +63,6 @@ def worker(target, *args):
         except Exception:
             failures.append(True)
         finally:
-            # Control exceptions remain uncaught in the child, but any abnormal
-            # worker exit must also make a successful parent scope fail.
             if not returned:
                 if not failures:
                     failures.append(True)
@@ -228,7 +226,6 @@ def main():
                             'settings':{'auth':'password','udp':True,'ip':'10.250.254.2','accounts':[{'user':'gateway-warp','pass':secret['warp_gateway_password']}]}}],
                             'outbounds':[{'protocol':'freedom','settings':{'domainStrategy':'ForceIP','finalRules':[{'action':'allow'}]}}]}, gids['w'])
                         def start_gateway():
-                            # Enter namespace while privileged, then drop identity before the genuine binary.
                             script = 'import os,sys;os.setgroups([]);os.setgid(int(sys.argv[1]));os.setuid(int(sys.argv[2]));os.execv(sys.argv[3],sys.argv[3:])'
                             result = subprocess.Popen(['ip','netns','exec',gateway_ns,sys.executable,'-c',script,str(gids['w']),str(uids['w']),str(target),'run','-config',str(cfg)],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
                             processes.append(result);time.sleep(.3)

@@ -26,7 +26,6 @@ def test_malformed_yaml_exits_two_with_diagnosis_not_traceback(tmp_path: Path) -
     assert result.returncode == 2
     assert "Traceback" not in result.stderr
     assert "invalid YAML" in result.stderr
-    # The diagnostic must never echo file content (may be secret material).
     assert "unclosed" not in result.stderr
 
 
@@ -41,8 +40,6 @@ def test_mixed_case_placeholder_is_reported_without_its_value(tmp_path):
 
 
 def test_certificates_are_left_to_the_enabled_authority_check(tmp_path: Path) -> None:
-    # Regression: a self-signed placeholder for a role the node disables failed every
-    # verify; check-certs.sh owns certificates and selects only enabled authorities.
     import textwrap
 
     key = tmp_path / "k.pem"
@@ -63,6 +60,5 @@ def test_certificates_are_left_to_the_enabled_authority_check(tmp_path: Path) ->
     result = _run(doc)
 
     assert "invalid YAML" not in result.stderr and "Traceback" not in result.stderr
-    # The gate still runs its other checks on this document.
     assert "backup.restic_password" in result.stdout
     assert "cert_pem" not in result.stdout

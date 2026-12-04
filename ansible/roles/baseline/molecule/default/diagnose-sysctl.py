@@ -61,7 +61,6 @@ def main():
                 env={**os.environ, "LC_ALL": "C"},
             )
             if result.returncode:
-                # stdout contains key=value and is deliberately never emitted.
                 message = result.stderr[:65536]
                 failed.append(
                     {

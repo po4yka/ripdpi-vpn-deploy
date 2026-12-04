@@ -31,7 +31,6 @@ def source_lab(correction, tmp_path, monkeypatch):
     shutil.copyfile(AREA / 'sources.json', directory / 'sources.json')
     apt = directory / 'ubuntu.sources'
     shutil.copyfile(AREA / 'ubuntu.sources', apt)
-    # Relocate only container-owned absolute inputs for this portable test.
     source = (AREA / 'acceptance.py').read_text()
     source = source.replace('ROOT = Path("/lab")', f'ROOT = Path({str(directory)!r})')
     source = source.replace('"/etc/apt/sources.list.d/ubuntu.sources"', repr(str(apt)))
@@ -47,7 +46,6 @@ def source_lab(correction, tmp_path, monkeypatch):
         selected = canonical / pair / 'go'
         shutil.copytree(original, selected)
         build.prepare(selected, commit, directory / 'awg-source-correction')
-        # These executable bytes exercise receipt identity only, never AWG.
         shutil.copyfile(sys.executable, selected / 'amneziawg-go')
         (selected / 'amneziawg-go').chmod(0o755)
         receipts[pair] = build.publish(selected, commit, directory / 'awg-source-correction')

@@ -148,7 +148,6 @@ def issue(documents, nodes, name, hosts, issued_at, *, identity=None):
                 raise ValueError('missing-device-snell-variant')
             for variant in variants:
                 if variant['id'] in selected:
-                    # Variant credentials must be distinct, including on the same device.
                     variant['users'].append({'name': name, 'userkey': secrets.token_urlsafe(32)})
         if 'naive' in kinds:
             doc['naive_secrets']['clients'].append({'name': name, 'username': name, 'password': identity['naive_password']})

@@ -24,7 +24,6 @@ import yaml
 
 LEGO_VERSION = '5.6.0'
 RENEW_BEFORE = datetime.timedelta(days=30)
-# Let's Encrypt is shortening certificate lifetimes; keep this below them.
 MIN_NEW_LIFETIME = datetime.timedelta(days=40)
 SELF_STEAL = '["reality_self_steal"]'
 RENEWED = '-self-steal-renewed-'
@@ -65,7 +64,6 @@ def not_after(cert_pem):
 
 
 def dns_names(cert_pem):
-    # `-ext` is missing from the LibreSSL in macOS; `-text` works in both.
     text = run(['openssl', 'x509', '-noout', '-text'], data=cert_pem.encode()).decode().splitlines()
     for index, line in enumerate(text):
         if line.strip().startswith('X509v3 Subject Alternative Name'):
@@ -96,7 +94,6 @@ def renew(sops_file, lego_path, *, now=None):
     expiry = not_after(current_cert)
     if expiry - now > RENEW_BEFORE:
         return {'state': 'not-due', 'days_remaining': (expiry - now).days}
-    # A renewed document that is not deployed yet already holds the next pair.
     pending = renewed_documents(sops_file)
     if pending:
         return {'state': 'awaiting-deploy', 'output': str(pending[-1]), 'days_remaining': (expiry - now).days}
@@ -112,7 +109,6 @@ def renew(sops_file, lego_path, *, now=None):
     if not env.get('VULTR_API_KEY'):
         raise RenewalError('dns-credential-required')
     lego_env = {**env,
-                # Vultr publishes records slowly; the default 60s wait fails.
                 'VULTR_PROPAGATION_TIMEOUT': '600', 'VULTR_POLLING_INTERVAL': '10'}
     issued = lego_path / 'certificates'
     candidate = None
@@ -123,7 +119,6 @@ def renew(sops_file, lego_path, *, now=None):
         cert_pem = (issued / (server_name + '.crt')).read_text()
         key_pem = (issued / (server_name + '.key')).read_text()
         check_pair(cert_pem, key_pem, server_name, now)
-        # sops picks the document format from the extension, so the candidate keeps it.
         with tempfile.NamedTemporaryFile(dir=output.parent, prefix='.renewal-', suffix='.' + suffix,
                                          delete=False) as handle:
             candidate = Path(handle.name)
@@ -135,7 +130,6 @@ def renew(sops_file, lego_path, *, now=None):
     finally:
         if candidate is not None:
             candidate.unlink(missing_ok=True)
-        # The issued key is plaintext; SOPS is its only durable home.
         shutil.rmtree(issued, ignore_errors=True)
     return {'state': 'renewed', 'output': str(output), 'not_after': not_after(cert_pem).isoformat(),
             'next': 'review and deploy the P0 node with this SOPS document (make dry-run, then make deploy)'}
@@ -154,7 +148,6 @@ def main():
     args = parser.parse_args()
     try:
         args.lego_path.mkdir(mode=0o700, parents=True, exist_ok=True)
-        # One renewal at a time: the pending check, issuance and cleanup share lego state.
         with open(args.lego_path / 'renewal.lock', 'a') as lock:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             result = renew(args.sops_file.resolve(), args.lego_path)

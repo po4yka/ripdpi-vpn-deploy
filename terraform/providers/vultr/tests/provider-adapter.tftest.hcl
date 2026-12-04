@@ -1,4 +1,3 @@
-# Canonical listeners stay provider-neutral; API port ranges use Vultr syntax.
 mock_provider "vultr" {}
 
 variables {

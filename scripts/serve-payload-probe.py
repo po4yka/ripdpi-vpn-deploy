@@ -57,7 +57,6 @@ class Handler(BaseHTTPRequestHandler):
         try:
             self.connection.shutdown(socket.SHUT_RDWR)
         except OSError:
-            # A closed client connection already satisfies the deadline shutdown.
             pass
 
     def finish(self):
@@ -65,7 +64,6 @@ class Handler(BaseHTTPRequestHandler):
         super().finish()
 
     def respond(self, upload=False, head=False):
-        # Keep-alive lets a client reuse one connection; every request gets its own deadline.
         if self.served:
             self.deadline.cancel()
             self.arm()
@@ -103,7 +101,6 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 self.send_error(400)
             except OSError:
-                # The deadline or peer can close the socket before the error reply.
                 pass
 
     def do_GET(self):
@@ -126,8 +123,6 @@ def main():
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error("invalid port")
-    # An existing HTTPS reverse proxy owns external TLS. Four workers and each
-    # connection's total deadline also bound work at this optional local helper.
     with Server((args.host, args.port), Handler) as server:
         server.serve_forever()
 

@@ -23,9 +23,6 @@ def prepare(root):
         if not source.exists():
             raise ValueError("mutation source input is missing")
         patterns.append(path.as_posix() + ("/*" if source.is_dir() else ""))
-    # Offline distribution acceptance deliberately seals out mutation tooling;
-    # instrumented source imports mutmut and cannot satisfy that artifact gate.
-    # Keep those tests in the complete ordinary/package lanes.
     ignored = []
     for name in ("test_delivery_installer.py", "test_delivery_builder.py"):
         if (root / "vpnd/tests" / name).exists():
@@ -42,9 +39,6 @@ def prepare(root):
     ]
     if any(not (root / path).exists() for path in copied):
         raise ValueError("required mutation input is missing")
-    # The projected src layout changes checkout-relative resource anchors.
-    # Use the same package resource layout as the distribution build instead;
-    # mutmut copies it beside the instrumented modules before executing tests.
     data = root / "vpnd/src/vpnd/data"
     data.mkdir(parents=True, exist_ok=True)
     shutil.copy2(root / "vpnd/templates/recipient.html", data / "recipient.html")
@@ -56,9 +50,6 @@ def prepare(root):
     if source_alias.exists():
         raise ValueError("scratch root source projection already exists")
     source_alias.symlink_to("vpnd/src", target_is_directory=True)
-    # PYTHONPATH must exist before interpreter startup: otherwise Python
-    # caches a None importer for the future src directory and falls through
-    # to the repository's data-only vpnd namespace during stats collection.
     (root / "mutants/src").mkdir(parents=True, exist_ok=True)
     generated_package = root / "mutants/vpnd"
     generated_package.mkdir(parents=True, exist_ok=True)

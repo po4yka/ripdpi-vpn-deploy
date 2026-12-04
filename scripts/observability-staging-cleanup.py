@@ -957,7 +957,6 @@ def _run_tf(
         completed = subprocess.run(
             [str(TF_WRAPPER), *arguments],
             cwd=ROOT,
-            # This controller owns its prevent_destroy override; the wrapper refuses other callers.
             env={**environment, "VPN_DESTROY_OVERRIDE_OWNER": "1"},
             stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE,
@@ -974,8 +973,6 @@ def _run_tf(
 
 
 def _state_pull(provider: str) -> bytes:
-    # The decrypted bytes that `state pull` returns are the frozen identity; an
-    # existing workspace without state reads as an empty state document.
     try:
         raw = tofu_state.pull(provider, "staging", env=_filtered_environment(provider))
     except tofu_state.StateError as exc:
@@ -1174,9 +1171,6 @@ def _account_identity(provider: str, project: str | None) -> str:
         account = value.get("account") if status == 200 else None
         observed = account.get("username") if isinstance(account, dict) else None
     elif provider == "hetzner":
-        # HCloud exposes no stable account-id endpoint.  Bind the exact ambient
-        # account authority by a domain-separated credential fingerprint, then
-        # prove authority over every frozen resource before planning.
         token = _filtered_environment(provider).get("HCLOUD_TOKEN", "")
         observed = hashlib.sha256(
             b"hcloud-account-binding\0" + token.encode()
@@ -1461,8 +1455,6 @@ def execute_run(
             directory = Path(temporary).resolve()
             os.chmod(directory, 0o700)
             try:
-                # Recover prior phases, then finish every remaining account,
-                # state and plan check before issuing another delete.
                 for scope in manifest["providers"]:
                     provider = scope["provider"]
                     phase = next(
@@ -1482,9 +1474,6 @@ def execute_run(
                             continue
                         if phase == "absent" or observed != "present":
                             raise CleanupError("provider recovery state ambiguous")
-                        # The previous apply was interrupted before any provider
-                        # resource disappeared. Retry only while the complete
-                        # frozen state is still byte-identical.
                         validate_manifest(manifest, now=current)
                         raw = _state_pull(provider)
                         validate_state_binding(raw, scope)
@@ -1526,7 +1515,6 @@ def execute_run(
                     _verify_account(scope)
                     verify_provider_absence(scope, _live_absence_status)
 
-                # Re-read immutable inputs after every external operation.
                 manifest_after, manifest_after_raw = _read_private(
                     manifest_path, "cleanup manifest"
                 )
@@ -1547,9 +1535,6 @@ def execute_run(
                 )
                 _publish_fresh(receipt_path, receipt)
                 _audit_cleanup()
-                # The redacted terminal receipt is authoritative. A leftover
-                # internal progress file is safe to inspect/remove later and
-                # must not downgrade already verified provider absence.
                 with contextlib.suppress(CleanupError):
                     _remove_private(progress_file)
                 return receipt

@@ -422,7 +422,6 @@ def test_rotate_accepts_one_exact_alias(alias):
     assert f"--limit {alias}" in ansible.rotate(fake_ctx(), alias).explain()
 
 
-# The alias grammar is a copy of the play guard's; tests/unit/test_operator_verb_scope.py compares them.
 @pytest.mark.parametrize(
     "alias",
     ["", "node-a,node-b", "node-a node-b", "-node-a", ".node", "_node", "node-a:&vpn", "vpn*", "node/b",
@@ -582,15 +581,12 @@ def test_capture_timeout_terminates_real_make_child_and_grandchild(tmp_path):
                 try:
                     await capture
                 except asyncio.CancelledError:
-                    # Teardown requested cancellation and waited for owned
-                    # process cleanup before accepting its acknowledgement.
                     pass
             if pids.exists():
                 for pid in pids.read_text().splitlines():
                     try:
                         os.kill(int(pid), signal.SIGKILL)
                     except ProcessLookupError:
-                        # Successful cancellation already removed this child.
                         pass
 
     asyncio.run(exercise())
@@ -695,15 +691,12 @@ def test_owned_capture_reserves_exited_leader_until_pipe_cleanup(tmp_path):
                 try:
                     await task
                 except asyncio.CancelledError:
-                    # Teardown requested cancellation and waited for owned
-                    # process cleanup before accepting its acknowledgement.
                     pass
             if pids.exists():
                 for pid in pids.read_text().splitlines():
                     try:
                         os.kill(int(pid), signal.SIGKILL)
                     except ProcessLookupError:
-                        # Successful cancellation already removed this child.
                         pass
 
     asyncio.run(exercise())
@@ -825,7 +818,6 @@ def test_repeated_cancellation_joins_worker_before_caller_cleanup(monkeypatch, w
             task.cancel("first cancellation")
             await cancelling.wait()
             task.cancel("second cancellation")
-            # The cancellation callback runs before this ordered acknowledgement.
             delivered = loop.create_future()
             loop.call_soon(delivered.set_result, None)
             await delivered
@@ -987,7 +979,6 @@ async def _cancel_latency(cmd, started):
     return time.monotonic() - begin
 
 
-# The poll interval is 50 ms; a 1 s interval would delay cancellation by about 1 s.
 @pytest.mark.parametrize("method", ["run", "capture"])
 def test_cancelling_a_silent_child_returns_promptly(tmp_path, method):
     started = tmp_path / "started"

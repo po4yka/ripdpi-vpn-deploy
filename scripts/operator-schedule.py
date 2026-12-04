@@ -27,7 +27,6 @@ from recovery_io import document, module, digest, Journal, unique
 JOBS = ('drift', 'backup')
 FIELDS = {'schema_version', 'id', 'expires_at', 'state_directory', 'maintenance_config',
           'backup_config', 'backup_profile', 'jobs'}
-# Time for the drift child to finish deferred plaintext cleanup after its own deadline.
 CLEANUP_GRACE_SECONDS = 300
 
 
@@ -89,7 +88,6 @@ def prepare(config_path, output):
     kit_root = Path(kit['kit']).resolve()
     if state.is_relative_to(kit_root) and not state.is_relative_to(kit_root / 'runtime'):
         raise MaintenanceError('schedule-runtime-must-be-excluded-from-backup')
-    # Use ordinary preparation to discover inventory, site and probe dependencies.
     with tempfile.TemporaryDirectory(prefix='schedule-prepare-', dir=state) as scratch:
         scratch = Path(scratch)
         operation = scratch / 'operation'
@@ -117,7 +115,6 @@ def recheck(plan):
 
 def backup_code():
     """Digest each repository module the scheduled backup process executes."""
-    # operator-context loads operator-kit by path; lazy loads inside functions serve drift only.
     pending, digests = ['operator-schedule', 'operator-context', 'operator-kit'], {}
     while pending:
         relative = f'scripts/{pending.pop()}.py'
@@ -135,7 +132,6 @@ def backup_code():
         for statement in tree.body:
             if isinstance(statement, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 continue
-            # A module() call at import time executes another repository script.
             names += [node.args[0].value for node in ast.walk(statement)
                       if isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
                       and node.func.id == 'module' and node.args and isinstance(node.args[0], ast.Constant)]
@@ -253,14 +249,11 @@ def run(plan, config_path, job):
                 backup['identity'] = str(copy_input(backup['identity'], 'working-age.key'))
                 write_document(directory / 'backup-config.json', backup)
                 profile = copy_input(plan['backup_profile'], 'profile.sops.json')
-                # Make would add the Makefile and fleet configuration to the bound code.
                 command = [sys.executable, str(ROOT / 'scripts/operator-context.py'), '--profile=' + str(profile),
                            '--config=' + str(directory / 'backup-config.json'),
                            '--output=' + str(directory / 'backup.json')]
             limit = budget(plan, job)
             if job == 'drift':
-                # The drift child cancels itself at the limit and cleans node plaintext; its
-                # stages run in separate sessions that a kill of the child would orphan.
                 limit += CLEANUP_GRACE_SECONDS
             code = encrypted_command(command, directory / 'command.log.age', plan['log_recipient'],
                 environment=command_environment({'PATH': plan['path']}), cwd=ROOT, timeout=limit)
@@ -307,7 +300,6 @@ def status(plan):
                 with private_lock(state / f'{job}.lock'):
                     result = {**result, 'phase': 'interrupted'}
             except BlockingIOError:
-                # The overlap lock is held, so the recorded run is still active.
                 pass
         last = result.get('last_success_at')
         age = datetime.now(timezone.utc).timestamp() - stamp(last) if last else None
@@ -319,7 +311,6 @@ def status(plan):
 
 def render(plan, config_path, system):
     config_path = Path(config_path).absolute()
-    # Cron treats percent as input redirection even inside shell quotes.
     for value in (str(config_path), str(ROOT), plan['python'], plan['path']):
         if any(char in value for char in ('\n', '\r', '%')):
             raise MaintenanceError('unsafe-scheduler-path')
@@ -355,7 +346,6 @@ def install(plan, config_path, *, remove=False):
         recheck(plan)
     if system == 'Darwin':
         parent = Path.home() / 'Library/LaunchAgents'
-        # Never change the permissions of a pre-existing user directory.
         parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         domain = f'gui/{os.getuid()}'
         for filename, contents in rendered.items():
@@ -376,7 +366,6 @@ def install(plan, config_path, *, remove=False):
             elif remove:
                 continue
             else:
-                # LaunchAgents is commonly 0755; publish through a private staging directory.
                 with tempfile.TemporaryDirectory(prefix='.operator-', dir=parent) as scratch:
                     private_directory(scratch)
                     staged = Path(scratch) / filename

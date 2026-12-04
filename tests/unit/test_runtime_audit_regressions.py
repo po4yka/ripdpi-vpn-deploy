@@ -238,8 +238,6 @@ def test_forwarding_contract_applies_after_baseline_and_removes_legacy_override(
             "/etc/sysctl.d/": str(directory) + "/",
         },
     )
-    # This forwarding-contract test exercises the actual configuration modules.
-    # Ordered helper installation/execution has separate native sysctl coverage.
     selected = [
         task
         for task in selected
@@ -428,8 +426,6 @@ def test_config_rollback_preserves_original_on_validation_or_activation_failure(
     activation_success,
     monkeypatch,
 ):
-    # Portable real journal/inode boundary model; vendor forwarding is exercised
-    # independently by the isolated native rollback lane.
     tmp_path = private_authority_path
     import base64
     sys.path.insert(0, str(ANSIBLE/'roles/runtime-release/files'))
@@ -652,8 +648,6 @@ def test_observability_early_validation_failure_reverts_binary_before_retry(
             "Reconcile control-plane lifecycle with runtime rollback",
         )
         role, prefix = "observability_control_plane", "_observability_prometheus"
-    # Sender acquisition stages without changing current. Collector acquisition
-    # still publishes before this boundary and requires its outer compensation.
     if component == "sender":
         (root / "current").unlink()
         if had_previous:
@@ -787,7 +781,6 @@ def test_realm_role_defaults_preserve_standalone_tls_without_p2(
     }
     variables["vpn"]["enable_hysteria"] = base_enabled
     if override is not None:
-        # Explicit complete role overrides retain the existing caller contract.
         variables["hysteria_realm"] = yaml.safe_load(
             (role / "defaults/main.yml").read_text()
         )["hysteria_realm"]
@@ -893,8 +886,6 @@ def test_agent_molecule_distinguishes_activation_from_preflight_through_outer_re
         "Configure observability agent when feature is enabled",
     )
     inner_refusal = named(outer["block"], "Refuse failed observability generation activation")
-    # Only exercise exception propagation here; native systemd restoration stays
-    # in Molecule. Stale readiness facts must never make preflight count as it.
     outer["block"] = [
         (
             inner_refusal

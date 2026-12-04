@@ -64,24 +64,15 @@ REJECTS_PER_WINDOW = {{ policy_ratelimit.rejects_per_window | default(5) }}
 WINDOW_SECONDS = {{ policy_ratelimit.window_seconds | default(60) }}
 BAN_SECONDS = {{ policy_ratelimit.ban_seconds | default(300) }}
 TEXTFILE_DIR = pathlib.Path("{{ policy_ratelimit.textfile_dir | default('/var/lib/node_exporter/textfile') }}")
-# After this many tailed lines with zero matched events, flip the
-# dead-contract gauge so a broken token/sink contract is observable
-# instead of looking like "the cohort is quiet".
 DEAD_CONTRACT_MIN_LINES = {{ policy_ratelimit.dead_contract_min_lines | default(5000) }}
 
 MAX_SOURCES = {{ policy_ratelimit.max_sources | default(4096) }}
 
-# The source precedes the access status and all destination text.
 SOURCE_RE = re.compile(
     r"^(?:\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}(?:\.\d+)?\s+)?"
     r"from\s+(?:(?:tcp|udp):)?(?:\[([0-9A-Fa-f:.]+)\]|([0-9]+(?:\.[0-9]+){3})):\d+(?=\s|$)"
 )
-# A connection routed to the blackhole outbound: "[<inbound> <sep> block]".
-# Separator is one of " -> ", " >> ", " ==> " (app/dispatcher/default.go),
-# so match the bracketed detour ending in the `block` tag, separator-agnostic.
 BLOCK_RE = re.compile(r"\[[^\]]*\bblock\]")
-# A VLESS-layer rejection: access status word "rejected" (common/log/access.go
-# AccessRejected). Space-bounded to avoid matching it inside an email/host.
 REJECT_RE = re.compile(r"(?:^| )rejected(?: |$)")
 
 logging.basicConfig(
@@ -106,7 +97,6 @@ def classify_line(line: str) -> str | None:
     return None
 
 
-# A client sharing the operator's egress IP must not ban public SSH (fail2ban ignoreip parity).
 {% set _allowed_ssh = allowed_ssh_cidrs | default([]) %}
 {% set _tailnet_sources = (tailnet_management | default({})).approved_sources | default([]) %}
 MANAGEMENT_NETWORKS = tuple(ipaddress.ip_network(cidr, strict=False) for cidr in (
@@ -153,7 +143,6 @@ class RateLimiter:
         self.reported_errors = 0
 
     def expire(self, now: float) -> None:
-        # Ordered by last observation, so idle expiry is bounded by expired sources.
         while self.history:
             ip, events = next(iter(self.history.items()))
             if events and now - events[-1] <= self.window_seconds:
@@ -191,7 +180,7 @@ class RateLimiter:
         while dq and now - dq[0] > self.window_seconds:
             dq.popleft()
         if len(dq) >= self.rejects_per_window:
-            del self.history[ip]  # do not retain empty source keys
+            del self.history[ip]
             self.bans += 1
             return ip
         return None
@@ -321,7 +310,7 @@ def tail(path: pathlib.Path):
                         fh.seek(0, 2)
                         first_open = False
                 elif metadata.st_size < fh.tell():
-                    fh.seek(0)  # copytruncate rotation
+                    fh.seek(0)
                 line = fh.readline()
                 yield line or None, True
                 if not line:

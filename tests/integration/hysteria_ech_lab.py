@@ -80,7 +80,6 @@ def binaries(cache):
 
 @contextmanager
 def socket_ceilings(receive, send):
-    # Linux 6.8 exposes these host-wide bounds only in the initial netns.
     assert (os.uname().sysname == "Linux" and os.geteuid() == 0
             and os.environ.get("TRANSPORT_NATIVE_ISOLATED") == "1"), "isolated-linux-root-required"
     keys = ("net.core.rmem_max", "net.core.wmem_max")
@@ -109,7 +108,6 @@ def namespace():
     try:
         assert libc.unshare(0x40000000) == 0, "owned-network-namespace-required"
         command(["ip", "link", "set", "lo", "up"])
-        # Every mode sees the same bounded technical path, never a live interface.
         command(
             [
                 "tc",
@@ -134,8 +132,6 @@ def namespace():
 
 @contextmanager
 def lossy_measurement():
-    # UDP delivers datagrams without retransmission. Random loss is a throughput
-    # input, not a deterministic single-datagram functional acceptance condition.
     command(["tc", "qdisc", "change", "dev", "lo", "root", "netem",
              "delay", "5ms", "loss", "0.1%"])
     try:
@@ -191,8 +187,6 @@ def tcp_transfer(port, expected, timeout=8):
                 if result.split(b"\r\n\r\n", 1)[-1] == expected:
                     return
         except OSError:
-            # Owned clients may still be starting; the finite deadline below
-            # still requires the complete authenticated response payload.
             pass
         time.sleep(0.05)
     raise AssertionError("authenticated-tcp-delivery-refused")

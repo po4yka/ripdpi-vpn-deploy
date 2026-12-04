@@ -141,7 +141,6 @@ def test_ingress_is_only_the_bounded_authenticated_write_path() -> None:
         "if ($request_method != POST) { return 405; }",
         'if ($args != "") { return 400; }',
         "if ($observability_remote_write_node != $1) { return 403; }",
-        # The relay maps the certificate-bound id from the private ingress label to node.
         f"rewrite ^ /api/v1/write?extra_label={INGRESS}=$observability_remote_write_node break;",
         "proxy_pass http://127.0.0.1:19091;",
         'proxy_set_header Host "127.0.0.1:19091";',
@@ -155,11 +154,8 @@ def test_ingress_is_only_the_bounded_authenticated_write_path() -> None:
         "/-/reload",
         "proxy_set_header Authorization",
         "127.0.0.1:9090",
-        # A rewrite regex resets location captures, so $1 would be empty here.
         f"extra_label={INGRESS}=$1",
-        # A public label name could be repeated by a payload ahead of the ingress copy.
         "extra_label=ingress_node=",
-        # vmagent appends extra labels, so a direct node label would be duplicated.
         "extra_label=node=",
     ):
         assert forbidden not in rendered
@@ -193,7 +189,6 @@ def test_ingress_requires_relay_and_relay_writes_only_to_loopback_prometheus() -
         "-remoteWrite.flushInterval": "1s",
         "-memory.allowedBytes": "33554432",
         "-remoteWrite.relabelConfig": "/etc/observability-control-plane/relay-relabel.yml",
-        # Two enrolled identities, 2200 unique series for each hour for each of them.
         "-remoteWrite.maxHourlySeries": "4400",
         "-maxLabelsPerTimeseries": "16",
         "-maxLabelNameLen": "64",
@@ -326,14 +321,11 @@ def test_relay_keeps_allowed_series_and_only_allowed_labels() -> None:
 @pytest.mark.parametrize(
     ("ingress", "name", "expected_node"),
     [
-        # Only the collector's own agent (vpn-p2) sends probes, and its series keep the probed node.
         ("vpn-p2", "vpn_protocol_probe_success", "vpn-path"),
         ("vpn-p2", "vpn_protocol_probe_duration_seconds_bucket", "vpn-path"),
         ("vpn-p0", "vpn_protocol_probe_success", None),
-        # Only the configured subscription host (vpn-p0) sends field reports; node is its identity.
         ("vpn-p0", "vpn_field_report_attempts_total", "vpn-p0"),
         ("vpn-p2", "vpn_field_report_attempts_total", None),
-        # Families about the sender itself come from every node, always under its own identity.
         ("vpn-p0", "vpn_awg_handshake_fresh_peers", "vpn-p0"),
         ("vpn-p0", "vpn_hysteria_online_connections", "vpn-p0"),
         ("vpn-p2", "vpn_observability_evidence_state", "vpn-p2"),
@@ -360,7 +352,6 @@ def test_relay_accepts_each_family_only_from_its_owner(ingress: str, name: str, 
 @pytest.mark.parametrize(
     "payload",
     [
-        # A payload copy of the old public ingress label name comes first, as vmagent orders it.
         [("ingress_node", "vpn-p2")],
         [("ingress_node", "vpn-p2"), ("node", "vpn-path"), ("node", "vpn-other")],
     ],
@@ -370,7 +361,6 @@ def test_an_enrolled_node_cannot_send_probes_by_spoofing_the_collector(payload: 
     series = [("__name__", "vpn_protocol_probe_success"), ("job", "node-exporter"), ("protocol", "xhttp"),
               ("vantage", "sentinel-a"), *payload, (INGRESS, "vpn-p0")]
     assert _relabel(_relay_rules(), series) is None
-    # The same spoof on an allowed family is stored only under the sender's certificate identity.
     other = [(key, "vpn_awg_handshake_fresh_peers" if key == "__name__" else value) for key, value in series]
     assert _relabel(_relay_rules(), other)["node"] == "vpn-p0"
 
@@ -382,7 +372,6 @@ def test_the_ingress_label_name_is_private_and_shared_by_ingress_and_relay() -> 
     values["observability_control_plane"]["tls"] = {"server_key_pem": "fixture-key-b"}
     route_b = render_template(ROLE / "templates/observability-remote-write.conf.j2", values)
     label_a, label_b = (re.search(r"extra_label=([a-z0-9_]+)=", route).group(1) for route in (route_a, route_b))
-    # The name follows the private key, so the public templates do not reveal it.
     assert label_a != label_b and "ingress_node" not in (label_a, label_b)
     relay = _relay_rules()
     assert {"action": "labelmap", "regex": INGRESS, "replacement": "node"} in relay
@@ -398,7 +387,6 @@ def test_relay_allowlist_matches_the_sender() -> None:
     relay = yaml.safe_load(
         render_template(ROLE / "templates/observability-prometheus-relay-relabel.yml.j2", values)
     )
-    # The identity rewrite and owner rules come first; the allowlist starts at the job rule.
     relay = relay[next(index for index, rule in enumerate(relay) if rule.get("source_labels") == ["job"]):]
 
     def inner(regex: str) -> str:
@@ -535,8 +523,6 @@ def test_enabled_role_refuses_missing_pins_and_mtls_before_mutation(
     )
 
     assert result.returncode != 0
-    # The failed assert is intentionally no_log because it checks credential
-    # material; its recap proves the refusal happened before any host mutation.
     assert "changed=0" in result.stdout
 
 
@@ -561,7 +547,6 @@ def test_enabled_role_requires_relay_pins_in_the_receiver_contract(
         version="3.15.1", urls=archive, sha256=digest,
         archive_members={"amd64": "prometheus", "arm64": "prometheus"},
     )
-    # A complete private mapping can omit the budget; zero would mean no limit in vmagent.
     del role["relay_series_per_node"]
     if series_per_node is not None:
         role["relay_series_per_node"] = series_per_node
@@ -588,7 +573,6 @@ def test_enabled_role_requires_relay_pins_in_the_receiver_contract(
 
     assert result.returncode != 0
     assert "changed=0" in result.stdout
-    # A pinned relay passes the receiver contract and stops at the next producer-scope check.
     accepted = relay_pinned and series_per_node in (None, 2200)
     assert ("Enabled collector requires mode-matched alerting" in result.stdout) is accepted
 
@@ -1010,7 +994,6 @@ def _tls_fixture_server(
             try:
                 tls_connection.close()
             except OSError:
-                # The client may abort the oversized request before server cleanup.
                 pass
             listener.close()
 

@@ -288,7 +288,6 @@ def test_site_playbook_runs_xray_for_reality_or_xhttp() -> None:
     playbook = yaml.safe_load(SITE_PLAYBOOK.read_text())[0]
     roles = {role["role"]: role for role in site_roles(playbook)}
     from scripts.template_render import render_fragment
-    # Xray reads its geodata directory on XHTTP-only nodes too, so geodata must not retire there.
     for name in ("xray", "geodata"):
         enabled = roles[name]["vars"][f"{name}_role_enabled"]
         for reality, xhttp, subscription in [(False, False, False), (True, False, False),
@@ -364,8 +363,6 @@ def _run_xray_tasks(
     """Execute source tasks locally; only paths and service effects are sandboxed."""
     executable = shutil.which("ansible-playbook")
     assert executable, "real Ansible is required for restore-point regressions"
-    # Retain the production include_role and helper installation tasks, but give
-    # the isolated role only temporary destinations and the real helper source.
     role = tmp_path / "roles/xray"
     (role / "tasks").mkdir(parents=True)
     (role / "files").mkdir()
@@ -374,8 +371,6 @@ def _run_xray_tasks(
     libexec = tmp_path / "libexec"
     libexec.mkdir()
     helper = libexec / "vpn-xray-validate"
-    # Check-mode rollback runs on an already-deployed host: provision its
-    # existing helper before the play, then let the real role reconcile it.
     shutil.copyfile(helper_source, helper)
     helper.chmod(0o755)
     helper_tasks = yaml.safe_load(
@@ -452,8 +447,6 @@ def test_operator_rollback_uses_the_same_native_acceptance_owner(filename, actio
     assert repr(action) in command["ansible.builtin.command"]["argv"]
     assert command["no_log"] is True and command["diff"] is False
     assert command["check_mode"] is False
-    # Complete pinned native publication and recovery are exercised by the
-    # isolated transport acceptance suite, including these operator entry points.
 
 
 @pytest.mark.parametrize(
@@ -551,8 +544,6 @@ def test_rotation_preserves_immediate_restore_point(
         assert json.loads(trace.read_text())["assets"] == str(
             tmp_path / "runtime assets"
         )
-    # Rendering and native admission stage authority without publishing it.
-    # Real service/protocol adoption is exercised in the separate native lane.
     if scenario == 'first-config':
         assert not current.exists()
     else:

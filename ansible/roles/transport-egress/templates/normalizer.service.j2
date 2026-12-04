@@ -8,7 +8,6 @@ Type=exec
 User={{ transport_egress_normalizer_user }}
 Group={{ transport_egress_normalizer_user }}
 LoadCredential=config:{{ transport_egress_config_dir }}/normalizer.json
-# Every process start resets native mapping state before fresh in-memory pools exist.
 ExecStartPre=+/usr/bin/python3 -Es {{ transport_egress_libexec_dir }}/generation.py prepare --config {{ transport_egress_config_dir }}/generation.json --normalizer-config {{ transport_egress_config_dir }}/normalizer.json
 ExecStart=/usr/bin/python3 -Es {{ transport_egress_libexec_dir }}/transport_egress_normalizer.py --config %d/config
 Restart=no

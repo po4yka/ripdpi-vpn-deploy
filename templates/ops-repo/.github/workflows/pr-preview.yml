@@ -1,14 +1,3 @@
-# Previews an ops pull request before the operator merges it (W7). The trusted
-# base runs: the pull request head is checked out only as data under pr/, never
-# over the trusted tree, and its commits are fetched into ops/ locally. Request
-# validation and the untrusted-input classifier run before any secret; only a
-# "preview" verdict releases the read-only plan credentials, and the plan uses
-# the base configuration with the validated boolean toggles applied.
-# A dry-run or deploy request gets a dry-run preview of the base configuration in
-# deploy-check: the runner joins the Tailnet as tag:ci-deploy, reaches public SSH
-# through the egress node's routes and management SSH through the Tailnet range,
-# and reports only the play recap and the names of the changed tasks. Other host
-# operations (verify, acceptance) get no credentialed preview yet.
 name: pr-preview
 
 on:
@@ -186,7 +175,6 @@ jobs:
           PORKBUN_API_KEY: ${{ secrets.PORKBUN_API_KEY }}
           PORKBUN_SECRET_API_KEY: ${{ secrets.PORKBUN_SECRET_API_KEY }}
           HTTPS_PROXY: http://${{ vars.EGRESS_PROXY_HOST }}:3128
-          # Provider downloads go direct; provider APIs and the state backend use the proxy.
           NO_PROXY: registry.opentofu.org,github.com,objects.githubusercontent.com,release-assets.githubusercontent.com
         run: |
           provider="${TARGET%%/*}"
@@ -208,7 +196,6 @@ jobs:
           grep -E 'Terraform policy check' "$RUNNER_TEMP/plan.log" >> "$GITHUB_STEP_SUMMARY" || true
           rm -f "$TF_PLAN_FILE"
   dry-run:
-    # The name records the exact base the dry-run used; merge-execute deploys only that tree.
     name: dry-run (${{ matrix.target }} @ ${{ github.event.pull_request.base.sha }})
     needs: classify
     if: needs.classify.outputs.verdict == 'preview' && needs.classify.outputs.dry_run_targets != '[]'

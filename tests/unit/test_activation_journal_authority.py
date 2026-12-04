@@ -28,8 +28,6 @@ def test_nginx_unknown_or_foreign_pending_refuses_before_mutation(case, monkeypa
         root = Path(temporary)
 
         def fixture_parent(path, *, missing=False):
-            # Portable model of the owned tree; actual root ancestor authority
-            # is exercised without mocks by the native publication test.
             assert Path(path).is_relative_to(root)
             info = Path(path).stat()
             assert info.st_uid == os.geteuid() and not info.st_mode & 0o022
@@ -157,7 +155,6 @@ def test_self_steal_prune_is_owned_bounded_and_logically_stable(monkeypatch):
         assert len(expanded["files"]) == 2
         assert all(row["kind"] == "absent" for row in expanded["files"])
         assert request["files"] == [] and module.fingerprint(request) == fingerprint
-        # A release published after logical disable construction is included.
         later = releases / ("c" * 64)
         later.mkdir(mode=0o700)
         (later / "privkey.pem").write_bytes(b"synthetic later key")
@@ -200,8 +197,6 @@ def test_self_steal_seventy_rotations_compact_only_owned_empty_hashdirs(monkeypa
                 Path(row["path"]).unlink()
             module.compact_empty_releases(document)
             assert list(releases.iterdir()) == [target]
-        # Pre-existing empty scaffolds from interrupted old pruning remain bounded
-        # but do not consume the retained-pair quota, and are safely compacted.
         for index in range(100, 180):
             (releases / f"{index:064x}").mkdir(mode=0o700)
         module.expand_release_prune(document)
@@ -263,7 +258,6 @@ def test_nginx_prior_links_are_recoverable_or_refused_before_publication(monkeyp
         prior = {str(target): module.capture(target)}
         module.validate_previous(document, prior)
         assert prior[str(target)]["target"] == "../available/site"
-        # Recovery can restore the exact captured representation.
         target.unlink()
         module.apply(target, prior[str(target)], [])
         assert os.readlink(target) == "../available/site"

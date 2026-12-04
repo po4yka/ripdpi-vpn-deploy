@@ -133,8 +133,6 @@ def prerequisites():
     if os.geteuid() != OWNER_UID:
         raise ConfigError("root-required")
     safe(path("var/backups/vpn-restic"), private=True)
-    # Restic's encrypted config can be read-only/public-readable; its parent
-    # repository is private, and the password must itself remain private.
     read(path("var/backups/vpn-restic/config"))
     read(path("etc/restic/password"), private=True)
     read(path("usr/bin/restic"), limit=128 * LIMIT)
@@ -365,8 +363,6 @@ def prepare_inventory(inventory, alias, directory):
     snapshot_file = directory / "inventory-source.ini"
     private_file(snapshot_file, data)
     host = select_target(snapshot_file, alias)
-    # The strict selector above owns host validation. This pass retains only
-    # membership metadata from the exact same immutable bytes, not host values.
     section, cohorts = "", set()
     for line in data.decode().splitlines():
         line = line.strip()
@@ -381,8 +377,6 @@ def prepare_inventory(inventory, alias, directory):
 
 
 def canonical_variables(root, cohorts):
-    # Full-site static role imports expose this default even without running
-    # the AWG role. The backup restore template requires its interface name.
     result = [str(root / "ansible/roles/amneziawg/defaults/main.yml")]
     for name in ("all", "vpn", *sorted(cohorts)):
         if not re.fullmatch(r"all|vpn|vpn-[a-z0-9][a-z0-9-]*", name):
@@ -430,8 +424,6 @@ def materialized_bytes(secrets):
     import fleet_inspection
     original = Path(secrets).expanduser().absolute()
     try:
-        # macOS's canonical TMPDIR crosses root-owned /var -> /private/var.
-        # Check the original aliases too, before resolving to the strict intake.
         for parent in reversed(original.parents):
             info = parent.lstat()
             sticky_root = info.st_uid == 0 and info.st_mode & stat.S_ISVTX

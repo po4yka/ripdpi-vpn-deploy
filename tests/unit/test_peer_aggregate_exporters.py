@@ -186,7 +186,6 @@ def test_hysteria_exporter_reports_failure_metric(tmp_path: Path, traffic_api: s
 def test_awg_exporter_unit_writes_no_core_dump() -> None:
     from scripts.template_render import merge_render_vars, render_template
 
-    # The root process holds CAP_NET_ADMIN on the device socket; a core file would keep its memory on disk.
     unit = render_template(ROOT / "ansible/roles/amneziawg/templates/awg-handshake-exporter.service.j2", merge_render_vars())
     assert "LimitCORE=0" in unit.splitlines()
 

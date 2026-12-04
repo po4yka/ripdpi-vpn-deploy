@@ -80,8 +80,6 @@ def test_neighbor_discovery_preserves_dad_and_global_sources_on_the_link() -> No
     )
     assert "nd-neighbor-advert" in neighbor_rule
     assert "ip6 hoplimit 255 accept" in neighbor_rule
-    # RFC 4861 NS uses :: for DAD and may use a global address otherwise.
-    # Restricting either NS or NA to fe80::/10 would break those packets.
     assert "saddr" not in neighbor_rule
     assert "meta l4proto ipv6-icmp" in neighbor_rule
     assert (
@@ -307,7 +305,6 @@ def test_awg_forwarding_refuses_canonical_private_destinations():
     defaults = yaml.safe_load(
         (REPO_ROOT / "ansible/roles/firewall/defaults/main.yml").read_text()
     )
-    # One recipient boundary for every transport, including forwarded AWG.
     assert defaults["firewall_awg_destination_deny_v4"] == list(IPV4_DENY)
     assert defaults["firewall_awg_destination_deny_v6"] == list(IPV6_DENY)
     vars_ = ctr.merge_render_vars()
@@ -523,7 +520,6 @@ def test_awg_separate_ipv6_uplink_pins_each_family_to_its_interface():
     vars_["vpn"] = {**vars_["vpn"], "enable_amneziawg": True}
     vars_["firewall_awg_uplink_interface"] = "eth0"
     same = ctr.render_template(TEMPLATE, vars_)
-    # Naming the IPv4 uplink again keeps today's ruleset byte for byte.
     assert ctr.render_template(TEMPLATE, {**vars_, "firewall_awg_uplink6_interface": "eth0"}) == same
     rendered = ctr.render_template(TEMPLATE, {**vars_, "firewall_awg_uplink6_interface": "eth1"})
     forward = rendered[rendered.index("  chain forward {") : rendered.index("  chain output {")]

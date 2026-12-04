@@ -433,8 +433,6 @@ def test_listener_replacement_during_canary_cannot_certify_or_restart_server(tmp
 
 
 def test_invalid_nginx_config_alerts_without_restarting_nginx(tmp_path):
-    # A restart runs ExecStartPre nginx -t and stops a nginx that still serves
-    # its last valid in-memory configuration.
     result = _run_watchdog(tmp_path, nginx_xhttp=True, nginx_config_invalid=True)
 
     assert result.returncode != 0
@@ -500,7 +498,6 @@ def test_bulk_canary_cut_after_one_record_fails_although_the_zero_body_canary_pa
     assert result.returncode != 0
     assert "FAIL  xray REALITY TCP/443 round-trip" in result.stdout
     assert "bulk canary rc=28 moved status/down/up 200 16384 131072" in result.stdout
-    # A failed client round trip alone never restarts a healthy server.
     assert not (tmp_path / "recovery.log").exists()
 
 
@@ -516,7 +513,6 @@ def test_bulk_canary_body_is_the_payload_origin_body():
 
 
 def test_bulk_canary_curl_failure_fails_even_with_full_byte_counts(tmp_path):
-    # A transfer that curl reports as failed (here an HTTP/2 stream error after the body) is not delivery.
     result = _run_watchdog(tmp_path, bulk_url=BULK_URL, bulk_rc=92)
 
     assert result.returncode != 0

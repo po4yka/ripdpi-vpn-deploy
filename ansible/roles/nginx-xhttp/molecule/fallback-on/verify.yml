@@ -34,7 +34,6 @@
         executable: /bin/bash
       changed_when: false
 
-    # Primary frontend (must keep passing)
     - name: Primary site listens on 8443 and proxies to localhost XHTTP
       ansible.builtin.shell:
         cmd: |
@@ -44,7 +43,6 @@
         executable: /bin/bash
       changed_when: false
 
-    # Fallback frontend
     - name: Fallback site listens on the distinct fallback port
       ansible.builtin.shell:
         cmd: |
@@ -57,7 +55,6 @@
       ansible.builtin.shell:
         cmd: |
           set -o pipefail
-          # Two proxy_pass lines to the same upstream: primary + fallback.
           test "$(grep -c 'proxy_pass http://127.0.0.1:10085;' /etc/nginx/sites-available/vpn-xhttp.conf)" -eq 2
           test "$(grep -c 'client_max_body_size 0;' /etc/nginx/sites-available/vpn-xhttp.conf)" -eq 2
         executable: /bin/bash
@@ -80,7 +77,6 @@
         executable: /bin/bash
       changed_when: false
 
-    # State-level
     - name: nginx.service is active
       ansible.builtin.command:
         cmd: systemctl is-active nginx.service

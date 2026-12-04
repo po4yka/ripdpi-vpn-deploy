@@ -138,7 +138,6 @@ def operate(action, unit, payload):
             return {'changed': fence['receipt'] is None}
         if action == 'begin':
             if fence['receipt'] is None:
-                # The role installs its boot admission before this durable fence.
                 run(['systemctl', 'daemon-reload'])
                 stop(unit)
             return {'changed': fence['receipt'] is None}
@@ -154,7 +153,6 @@ def operate(action, unit, payload):
                           and os.path.samefile('/proc/' + current['MainPID'] + '/exe',
                               '/usr/local/bin/sing-box-snell' if unit == 'snell.service' else '/usr/local/bin/caddy-naive')))):
                 return {'changed': False}
-            # Lost acknowledgements recheck actual loaded runtime and exact bytes.
             activate(unit, wanted, payload.get('activation'))
             if verify(tx, wanted) != nodes:
                 raise Refusal('revocation-service-authority-changed')

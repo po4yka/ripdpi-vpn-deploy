@@ -52,7 +52,6 @@ def run_native_package_install(tmp_path, failed_calls):
 def test_native_package_pins_retry_the_snapshot_until_it_serves_them(tmp_path, failed_calls):
     result, calls = run_native_package_install(tmp_path, failed_calls)
     assert result.returncode == 0, result.stderr
-    # The live archive keeps only the newest build, so every call, retries included, stays on the snapshot.
     assert calls and all("--snapshot 20261101T120000Z" in call for call in calls)
     assert all("APT::Update::Error-Mode=any" in call for call in calls if call.endswith(" update"))
     install = calls[-1].split()
@@ -70,7 +69,6 @@ def test_native_package_install_fails_after_bounded_snapshot_outage(tmp_path):
 
 
 def test_runner_apt_installs_refresh_lists_through_the_shared_action():
-    # The runner image's packages.microsoft.com source has answered 403 and failed apt-get update.
     apt_update = "./.github/actions/apt-update"
     checked = 0
     for workflow in sorted((ROOT / ".github/workflows").glob("*.yml")):
@@ -82,7 +80,7 @@ def test_runner_apt_installs_refresh_lists_through_the_shared_action():
                     continue
                 checked += 1
                 if "Dir::Etc::sourceparts=-" in script:
-                    continue  # the step isolates its own sources, as the cloud-init job does
+                    continue
                 assert "apt-get update" not in script, (workflow.name, name)
                 assert any(s.get("uses") == apt_update for s in steps[:index]), (workflow.name, name)
     assert checked >= 9
@@ -164,8 +162,6 @@ def test_combined_validators_preserve_every_check_and_required_context():
 
 def test_taskctl_consumers_checkout_verifiable_terminal_history():
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]
-    # The real workspace-status integration follows archive receipts to their
-    # immutable source commits. A shallow checkout must not bypass that proof.
     for name in ("task-contract", "unit-tests"):
         checkout = next(step for step in jobs[name]["steps"]
                         if step.get("uses", "").startswith("actions/checkout@"))
@@ -187,5 +183,4 @@ def test_disk_reserving_lanes_free_the_hosted_toolchains_before_setup():
     for path in ("/usr/share/dotnet", "/usr/local/lib/android", "/opt/ghc", "/opt/hostedtoolcache/CodeQL"):
         assert path in script
     assert 'sudo rm -rf -- "$path"' in script and "hostedtoolcache/Python" not in script
-    # Parallel removal must still fail the step when one removal fails.
     assert 'wait "$pid"' in script

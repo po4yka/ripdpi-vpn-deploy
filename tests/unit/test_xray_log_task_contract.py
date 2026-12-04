@@ -28,9 +28,6 @@ def test_actual_ansible_log_task_passes_only_valid_flags_and_keeps_helper_error(
         == "Provision xray log directory and files without following links"
     )
     captured = tmp_path / "failed-result.json"
-    # '/' is deliberately refused before mutation by the real helper. This
-    # exercises argument parsing and the command error path without requiring
-    # root or weakening its ancestor-ownership checks on the local test host.
     variables = {
         "role_path": str(ROLE),
         "xray_log_path": "/",

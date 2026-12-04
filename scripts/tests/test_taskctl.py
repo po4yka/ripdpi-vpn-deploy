@@ -44,7 +44,6 @@ DEPLOY_EVIDENCE_CATEGORIES = (
 
 class TaskctlFixture(TestCase):
     def setUp(self) -> None:
-        # Scope configuration isolation to these synthetic repository fixtures.
         environment = {key: value for key, value in os.environ.items()
                        if not key.startswith("GIT_CONFIG_")}
         environment.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
@@ -1846,8 +1845,6 @@ class TaskctlHistoryTest(TaskctlFixture):
     def test_validate_and_verify_reject_an_uncommitted_unmapped_transfer(
         self,
     ) -> None:
-        # Once committed, an unmapped transfer can never be archived, so the
-        # pre-commit validate and a plain verify must refuse it first.
         source_task = "ANS-1786234567890101"
         self.add_active_spec_task(status="review", done=True, task_id=source_task)
         verification_path = (
@@ -1916,7 +1913,6 @@ class TaskctlHistoryTest(TaskctlFixture):
         verification_path.write_text(blocked, encoding="utf-8")
         self.commit_all("restore blocked live evidence")
 
-        # Without a range nothing changed, so the slow history scan is skipped.
         taskctl.validate_repository(self.root, base=None, upstreams=False)
         with self.assertRaisesRegex(
             taskctl.ContractError,
@@ -2374,7 +2370,6 @@ class TaskctlHistoryTest(TaskctlFixture):
             "source_revision": base,
         }
         self.add_shared_evidence_mapping(source_verification, **mapping)
-        # A cure recorded only by the source task is not accepted.
         with self.assertRaisesRegex(
             taskctl.ContractError, "shared live mapping does not match owner record"
         ):
@@ -2394,8 +2389,6 @@ class TaskctlHistoryTest(TaskctlFixture):
         self.add_shared_evidence_mapping(owner_verification, **mapping)
         self.commit_all("cure the transfer with a complete mapping")
         taskctl.command_verify(verify)
-        # Only a transfer already on the trusted base may be cured; a reviewed
-        # range must map its own transfer.
         taskctl.validate_repository(self.root, base=transfer, upstreams=False)
         with self.assertRaisesRegex(
             taskctl.ContractError,
@@ -2403,7 +2396,6 @@ class TaskctlHistoryTest(TaskctlFixture):
         ):
             taskctl.validate_repository(self.root, base=base, upstreams=False)
 
-        # The terminal-history path accepts the cure through closure and purge.
         change = f"{source_task.casefold()}-change"
         archive = self.root / "openspec/changes/archive" / f"2026-08-09-{change}"
         (self.root / "openspec/changes" / change).rename(archive)
@@ -2511,7 +2503,6 @@ class TaskctlHistoryTest(TaskctlFixture):
         openspec.parent.mkdir(parents=True)
         openspec.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
         openspec.chmod(0o755)
-        # Only a transfer with no mapping row at all may be cured later.
         with self.assertRaisesRegex(
             taskctl.ContractError, "does not map every source requirement"
         ):
@@ -4401,7 +4392,6 @@ class TaskctlFederationTest(TaskctlFixture):
         self.write_config(self.root, "po4yka/ripdpi-vpn-deploy", ["po4yka/RIPDPI"])
         self.write_config(self.peer, "po4yka/RIPDPI", ["po4yka/ripdpi-vpn-deploy"])
         self.write_federation_contract(self.peer)
-        # Exercise the actual peer-owned CLI and its native history validator.
         (self.peer / "scripts/tasks").mkdir(parents=True)
         (self.peer / "scripts/tasks/taskctl.py").write_bytes(Path(taskctl.__file__).read_bytes())
         entrypoint = self.peer / "taskctl"
@@ -4518,8 +4508,6 @@ class TaskctlFederationTest(TaskctlFixture):
         )
 
     def assert_peer_resolution_refuses(self, task_id: str, diagnostic: str) -> None:
-        # Specific evidence failures belong to the owning CLI. Federation must
-        # reject its nonzero result without exposing arbitrary peer output.
         result = subprocess.run(
             (str(self.peer / "taskctl"), "export", "--json", "--resolve-task", task_id),
             cwd=self.peer, text=True, capture_output=True, check=False,
@@ -4774,8 +4762,6 @@ class TaskctlFederationTest(TaskctlFixture):
         with self.assertRaisesRegex(taskctl.ContractError, "blocker .* was dropped"):
             taskctl.federation_payload(self.root, self.peer)
 
-        # Cancelling the dependent keeps its historical dependency, without
-        # treating the cancelled prerequisite as satisfied for any live task.
         taskctl.command_close_prepare(
             argparse.Namespace(
                 root=self.root,

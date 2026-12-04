@@ -122,7 +122,6 @@
                         try:
                             process.wait(timeout=0.1)
                         except subprocess.TimeoutExpired:
-                            # The outer deadline kills this diagnostic's entire process group.
                             pass
 
                 report = {'status_refusal': 'unclassified', 'controller_refusal': 'unclassified',
@@ -167,7 +166,6 @@
                                     break
                     report['diagnostic'] = 'available'
                 except Exception:
-                    # Unknown or unavailable evidence must never replace the original refusal.
                     pass
                 encoded = json.dumps(report, separators=(',', ':'))
                 print(encoded if len(encoded) <= 2048 else '{"diagnostic":"unavailable"}')

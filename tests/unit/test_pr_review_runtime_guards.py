@@ -194,8 +194,6 @@ def test_naive_failure_closes_leaf_and_directory_without_truncation(
         assert stat.S_IMODE(metadata.st_mode) == mode
     original_lstat = Path.lstat
 
-    # This portable fault model supplies trusted ancestry. Native coverage below
-    # and the canonical Naive tests exercise actual root/service identities.
     def trusted_ancestor(path):
         value = original_lstat(path)
         if path in directory.parents:
@@ -642,7 +640,6 @@ def test_actual_independent_policy_role_provisions_reader_group_without_gid_drif
     unit_path = Path("/etc/systemd/system") / unit
     script = Path("/usr/local/bin/policy-ratelimit.py")
     assert not os.path.lexists(unit_path) and not os.path.lexists(script)
-    # This bounded direct-role proof owns only a fresh canonical policy service.
     before = subprocess.run(
         ["systemctl", "show", unit, "--property=LoadState", "--value"],
         capture_output=True,
@@ -653,7 +650,6 @@ def test_actual_independent_policy_role_provisions_reader_group_without_gid_drif
     name = "p2-policy-group-" + uuid.uuid4().hex[:10]
     base = Path("/var/lib") / name
     base.mkdir(mode=0o700)
-    # The shared textfile exporter tree is an existing role prerequisite.
     (base / "metrics").mkdir(mode=0o700)
     defaults = yaml.safe_load(
         (ROOT / "ansible/roles/policy-ratelimit/defaults/main.yml").read_text()

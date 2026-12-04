@@ -146,7 +146,6 @@ def test_https_upload_download_tcp_udp_dns_and_independent_rejection(profile, ob
         assert (
             response.stdout.encode() == payload.read_bytes()
         ), "authenticated-HTTPS-byte-completion-refused"
-        # Meaningful bidirectional TCP/UDP, beyond handshakes or activity counters.
         source = (
             ROOT / "tests/integration/transport_destination_boundary/driver.py"
         ).read_text()

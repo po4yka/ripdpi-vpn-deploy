@@ -19,7 +19,6 @@ from transport_runtime_probe import ProbeRefused, child, private_file, run
 from transport_runtime_transaction import Transaction, Refusal, identity, node, read_private, validate_claim
 
 STATE = Path('/var/lib/ripdpi/transport-runtime')
-# Validation load stalls systemd and netns tools on small, slow-disk hosts.
 SYSTEM_COMMAND_SECONDS = 30
 UNIT_ROOT = Path('/run/systemd/system')
 NAMESPACE_ROOT = Path('/run/netns')
@@ -458,8 +457,6 @@ def recover_validation(tx):
     namespace = NAMESPACE_ROOT / value['namespace']['name']
     directory = STAGING_ROOT / value['directory']['name']
     if not unit.exists() and value['boot_id'] != boot_id():
-        # /run authority and its processes cannot survive a proven reboot.
-        # A new manager's same-named unit is foreign and must remain untouched.
         state = unit_state(unit.name)
         if (state['LoadState'] != 'not-found' or state['FragmentPath'] or state['MainPID'] != '0'
                 or state['ActiveState'] != 'inactive'):
@@ -483,8 +480,6 @@ def recover_validation(tx):
     if value['phase'] != 'cleaning':
         value = {**value, 'phase': 'cleaning'}
         tx.record('validation.json', value)
-    # A process death during cleanup permits only recorded absence on retry.
-    # A replacement or added inode still refuses before the first deletion.
     inspect_lease(tx)
     if unit.exists():
         fd = tx.parent(UNIT_ROOT)
@@ -565,8 +560,6 @@ def validate_hysteria(binary, raw, certificate, key, unit, timeout, client_name,
     unit_path = UNIT_ROOT / (token + '.service')
     tx.parent(UNIT_ROOT)
     tx.parent(STAGING_ROOT)
-    # Unique, not yet active resources have no cleanup authority until the
-    # complete exact lease is durable. Unclaimed preparation cannot collide.
     directory = Path(tempfile.mkdtemp(prefix=token + '-', dir=STAGING_ROOT))
     gid = grp.getgrnam('hysteria').gr_gid
     os.chown(directory, 0, gid)
@@ -627,9 +620,6 @@ HTTPServer(('192.0.2.80', 18080), Canary).serve_forever()
 '''
             resources.enter_context(child(['/usr/sbin/ip', 'netns', 'exec', token,
                                            '/usr/bin/python3', '-c', canary_source]))
-            # Empty dependency assignments do not reset systemd's graph.
-            # Preserve the service sandbox, but keep candidate admission from
-            # pulling the production normalizer into its owned namespace.
             dependencies = ('After=', 'Before=', 'BindsTo=', 'Requires=', 'Wants=',
                             'Requisite=', 'PartOf=', 'Upholds=')
             validation_unit = '\n'.join(line for line in unit.splitlines()
@@ -660,7 +650,6 @@ HTTPServer(('192.0.2.80', 18080), Canary).serve_forever()
                      'namespace': {'name': token, 'identity': identity((NAMESPACE_ROOT / token).lstat())},
                      'directory': {'name': directory.name, 'identity': identity(directory.lstat())},
                      'files': {name: node(directory / name, tx.uid) for name in files}}
-            # Unit content is independently checked through its SHA256 authority.
             claim['unit']['sha256'] = unit_info['sha256']
             for name in files:
                 fd = os.open(directory / name, os.O_RDONLY | os.O_NOFOLLOW)

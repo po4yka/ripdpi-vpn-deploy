@@ -83,7 +83,6 @@ def test_real_success_and_boundary_resume(rotation, plan, tmp_path, monkeypatch)
 def test_repeated_journal_key_refuses_resume(rotation, plan, tmp_path, monkeypatch):
     run(rotation, plan, tmp_path, monkeypatch, answers=(True, False))
     path = journal_path(tmp_path)
-    # The repeated key carries the same value, so only the duplicate-key guard can refuse it.
     path.write_text(path.read_text().rstrip()[:-1] + ',"next_idx":1}\n')
     original = path.read_bytes()
     monkeypatch.setattr(rotation, "healthy_survivors", lambda *_: pytest.fail("health before journal check"))
@@ -292,7 +291,6 @@ def liveness(rotation, tmp_path, monkeypatch):
     key.chmod(0o600)
     inventory = tmp_path / "inventory.ini"
     inventory.write_text("[vpn]\nnode-c provider=hetzner env=spare ansible_host=100.64.0.1 "
-                         # Liveness binds the client address, never the distinct host address.
                          "vpn_service_address=192.0.2.9 vpn_host_address=192.0.2.8 ansible_user=deploy ansible_port=2222\n"
                          f"[vpn:vars]\nansible_ssh_private_key_file={key}\n")
     monkeypatch.setenv("FLEET_INVENTORY", str(inventory))
@@ -510,7 +508,6 @@ def test_cli_positive_execution_preserves_child_prompts_and_journal(plan, livene
 def test_cli_signal_retains_inflight_and_reaps_child(plan, liveness, tmp_path):
     child, program, environment = cli_fixture(tmp_path, plan, liveness)
     child_pid = tmp_path / "child-pid"
-    # Publish the pid with a rename: the test signals once the file exists, and an empty file is a race.
     child.write_text(f"#!{sys.executable}\nimport os,time\n"
                      f"open({str(child_pid)!r}+'.tmp','w').write(str(os.getpid()))\n"
                      f"os.replace({str(child_pid)!r}+'.tmp',{str(child_pid)!r})\ntime.sleep(60)\n")

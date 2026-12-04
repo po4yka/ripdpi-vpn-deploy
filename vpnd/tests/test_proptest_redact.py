@@ -49,7 +49,6 @@ secret_shapes = st.one_of(
             max_size=60,
         ),
     ),
-# A link payload must not also spell the secrets path that the tests pass.
 ).filter(lambda value: "/tmp/vpn-" not in value and "/nonexistent" not in value)
 path = st.lists(
     st.sampled_from(["runtime", "space dir", "O'Brien", "данные", "line\nbreak", "tab\tpath"]),
@@ -105,9 +104,7 @@ def test_redact_masks_every_macos_runtime_spelling(linked_runtime, prefix, env, 
     printed = {
         "configured": linked_runtime + name,
         "resolved": os.path.realpath(linked_runtime) + name,
-        # A shell that joins "$TMPDIR/" (with its trailing slash) and the directory name.
         "doubled": head + "//" + tail + name,
-        # A decrypt temporary file beside the plaintext.
         "runtime": linked_runtime + f"/.vpn-{env}.secrets.tmp",
     }[spelling]
     assert redact_secrets(prefix + printed + suffix, linked_runtime + name) == (
@@ -115,8 +112,6 @@ def test_redact_masks_every_macos_runtime_spelling(linked_runtime, prefix, env, 
     )
 
 
-# Original proptest seeds aed5d54c835bc73723993ccb8c74718eab32fde0570748a14a1f3501922a97f3
-# and f64d329836cd234aaa193c97be4d731753d12941dbb15d811a15017f9d6a00f4 both shrink to ['', ''].
 @example(["", ""], False)
 @example(["", ""], True)
 @settings(max_examples=256)
@@ -175,8 +170,6 @@ def test_redaction_uses_lf_boundaries_and_preserves_historical_crlf():
         redact_secrets("before\n" + path + "\r\nafter\n", "/different/current")
         == "before\n" + marker + "\r\nafter\n"
     )
-    # Resolved-path removal precedes fallback scanning and removes a CR that
-    # belongs to the same LF-delimited line, matching the original algorithm.
     assert (
         redact_secrets("before\n" + path + "\r\nafter\n", path) == "before\n" + marker + "\nafter\n"
     )

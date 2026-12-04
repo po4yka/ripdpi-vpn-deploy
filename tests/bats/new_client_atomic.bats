@@ -1,5 +1,4 @@
 #!/usr/bin/env bats
-# Actual all-profile CLI transactions; only selected encryption failure is injected.
 REPO_ROOT="$(cd "$(dirname "$BATS_TEST_FILENAME")/../.." && pwd)"
 SCRIPT="${REPO_ROOT}/scripts/new-client.sh"
 

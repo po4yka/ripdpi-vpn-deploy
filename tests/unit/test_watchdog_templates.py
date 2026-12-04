@@ -22,7 +22,6 @@ NGINX_SITE = REPO_ROOT / "ansible" / "roles" / "nginx-xhttp" / "templates" / "si
 
 def _multi_cohort_vars() -> dict:
     vars_ = deepcopy(merge_render_vars())
-    # The budget literals below count one zero-body canary per probe; the bulk canary has its own test.
     vars_["watchdog_secrets"].pop("reality_probe_bulk_url", None)
     vars_["vpn_service_address"] = "192.0.2.50"
     vars_["vpn"]["enable_nginx_xhttp"] = False
@@ -331,7 +330,6 @@ def _run_nginx_403_detector(tmp_path, logs: dict[str, list[int]]) -> str:
         + block.replace("/var/log/nginx", str(tmp_path))
         + 'printf %s "${classes[nginx_403_spike]-}"\n'
     )
-    # The detector needs Bash 4 associative arrays; the reduced PATH would select macOS /bin/bash 3.2.
     result = subprocess.run([shutil.which("bash"), "-euo", "pipefail", "-c", script],
                             env={"ENABLE_NGINX_XHTTP": "true", "PATH": "/usr/bin:/bin"},
                             capture_output=True, text=True, check=True)
@@ -339,8 +337,6 @@ def _run_nginx_403_detector(tmp_path, logs: dict[str, list[int]]) -> str:
 
 
 def test_nginx_403_detector_counts_the_decoy_vhost_logs(tmp_path):
-    # A burst in the fallback log alone fires the class; the primary log is empty
-    # and the self-steal log does not exist.
     fired = _run_nginx_403_detector(tmp_path, {
         "vpn-xhttp.access.log": [],
         "vpn-xhttp-fallback.access.log": [403] * 60 + [200, 404],
@@ -717,7 +713,6 @@ def test_bulk_canary_doubles_each_probe_budget_and_reaches_the_script():
     variables["watchdog_secrets"]["reality_probe_bulk_url"] = "https://canary.example.test/__throttle_probe"
     unit = render_template(TEMPLATES / "vpn-watchdog.service.j2", variables)
     seconds = lambda text: int(text.split("TimeoutStartSec=", 1)[1].split("s", 1)[0])
-    # Two probes (the XHTTP frontend and its backend) each add one more request of the 15 s probe timeout.
     assert seconds(unit) - seconds(baseline) == 2 * 15
     environment = render_template(TEMPLATES / "vpn-watchdog.env.j2", variables)
     assert 'XRAY_REALITY_PROBE_BULK_URL="https://canary.example.test/__throttle_probe"' in environment
@@ -795,7 +790,7 @@ def test_reality_target_probe_requires_h2_over_a_trusted_tls13_handshake(tmp_pat
                 with server.wrap_socket(connection, server_side=True):
                     pass
             except (OSError, ssl.SSLError):
-                pass  # a refused handshake is the outcome under test; the client's exit code carries it
+                pass
 
     thread = threading.Thread(target=serve, daemon=True)
     thread.start()
@@ -821,6 +816,5 @@ def test_disable_retires_every_file_that_enable_installs():
                  if isinstance(task.get(module), dict) and "{{" not in str(task[module].get("dest", "{{"))}
     retire = next(task for task in _tasks(yaml.safe_load((tasks / "disable.yml").read_text()))
                   if "runtime_retire_paths" in (task.get("vars") or {}))
-    # A file left behind after disable keeps root-owned runtime authority that nothing else owns.
     assert "/usr/local/libexec/vpn-watchdog-bulk-body.py" in installed
     assert installed <= set(retire["vars"]["runtime_retire_paths"])

@@ -147,8 +147,6 @@ EOF
   [ ! -e "${BATS_TEST_TMPDIR}/.config/vpn-provision/test-env.secrets.yaml" ]
   [ "$(grep -Fc 'target: "mirror.example.com:8443"' "$encrypted")" -eq 1 ]
   [ "$(grep -Fc '    - "mirror.example.com"' "$encrypted")" -eq 1 ]
-  # The SOPS stub exposes only synthetic output. The first enrollment owns
-  # all device credentials, so bootstrap must leave every list empty.
   run python3 - "$encrypted" <<'PY'
 import sys
 from pathlib import Path

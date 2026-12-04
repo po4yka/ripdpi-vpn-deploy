@@ -26,8 +26,6 @@ def test_forwarded_loopback_query_cannot_recurse_but_local_authority_works(tmp_p
     if not all(shutil.which(p) for p in ("ip", "unbound", "unbound-checkconf", "nft")):
         pytest.skip("requires Unbound and namespace tooling")
     ns = "p2-dns-" + uuid.uuid4().hex[:8]
-    # The distro AppArmor profile admits configuration under /etc/unbound.
-    # Use an exact disposable role test file without changing that profile.
     config = Path("/etc/unbound") / (ns + ".conf")
     config.write_text(
         render_template(
@@ -55,8 +53,6 @@ def test_forwarded_loopback_query_cannot_recurse_but_local_authority_works(tmp_p
     try:
         cmd("ip", "netns", "add", ns)
         cmd("ip", "-n", ns, "link", "set", "lo", "up")
-        # Count every non-loopback output. Even a refused query must not launch
-        # resolver traffic; the isolated namespace has no reachable upstream.
         cmd(
             "ip",
             "netns",

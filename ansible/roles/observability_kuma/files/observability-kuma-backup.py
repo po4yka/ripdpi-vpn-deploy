@@ -52,7 +52,6 @@ def publish_manifest(directory, identity, manifest):
         json.dump(manifest, sink)
         sink.flush()
         os.fsync(sink.fileno())
-    # A partial staging file is forensic material, never a completed backup.
     os.rename(staging, destination)
     descriptor = os.open(directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
@@ -111,8 +110,6 @@ def record_restart_intent():
             sink.write(b'observability-kuma.service\n')
             sink.flush()
             os.fsync(sink.fileno())
-        # The lifecycle lock serializes writers in this root-private directory.
-        # Refuse retained intent, including a dangling link, without replacing it.
         try:
             RESTART_INTENT.lstat()
         except FileNotFoundError:
@@ -126,8 +123,6 @@ def record_restart_intent():
 
 
 def recover():
-    # ExecStopPost needs neither backup configuration nor loaded credentials.
-    # Keep intent on failed restoration so the next locked recovery retries it.
     try:
         marker = private_regular(RESTART_INTENT)
     except FileNotFoundError:
@@ -152,7 +147,6 @@ def backup(config, credentials):
         raise ValueError('private-storage-required')
     identity = time.strftime('%Y%m%dT%H%M%SZ', time.gmtime()) + '-' + uuid.uuid4().hex
     output = destination / (identity + '.tar.age')
-    # Stop the service, not just docker pause: the app must flush SQLite/WAL.
     active = subprocess.run(['/usr/bin/systemctl', 'is-active', '--quiet', 'observability-kuma.service'], check=False).returncode == 0
     previous_handler = signal.signal(signal.SIGTERM, interrupt_backup)
     try:
@@ -174,15 +168,12 @@ def backup(config, credentials):
                 if tar.poll() is None:
                     tar.kill()
                     tar.wait()
-        # Manifest preserves the matching pre-upgrade architecture image.
         manifest = {'schema_version': 1, 'image': config['image'], 'sha256': archive_digest(output),
                     'created_at': time.time(),
                     'recipient': private_regular(credentials / 'backup-recipient').read_text().strip(),
                     **tree_manifest(DATA)}
         publish_manifest(destination, identity, manifest)
     finally:
-        # Repeated TERM must not interrupt our own restoration; forced death is
-        # covered by the unit's separately executed, locked ExecStopPost.
         signal.signal(signal.SIGTERM, signal.SIG_IGN)
         try:
             recover()
@@ -211,9 +202,6 @@ def extract_private(stream, destination, *, container_owner=True):
                 fd = os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
                 with os.fdopen(fd, 'wb') as sink, archive.extractfile(member) as source:
                     shutil.copyfileobj(source, sink, 1024 * 1024)
-    # Keep every parent root-owned until all writes finish. The restore unit
-    # intentionally lacks CAP_DAC_OVERRIDE, so changing a mode-0700 parent to
-    # UID 1000 during extraction would prevent later child creation.
     if container_owner:
         for parent, _directories, files in os.walk(destination, topdown=False):
             for name in files:
@@ -250,12 +238,8 @@ def restore(config, credentials, identity):
             process.kill()
             process.wait()
     name = 'observability-kuma-restore-' + uuid.uuid4().hex
-    # Network none prevents all notifications, including native Telegram, even
-    # before login. No published port and no simultaneous reachable monitors.
     command(['/usr/bin/docker', 'run', '-d', '--name', name, '--label', 'vpn-deploy.owner=observability-kuma-restore', '--pull=never', '--network', 'none', '--env', 'UPTIME_KUMA_DB_TYPE=sqlite', '--user', '1000:1000', '--read-only', '--tmpfs', '/tmp:rw,nosuid,nodev,noexec,size=67108864', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges', '--memory', '536870912', '--memory-swap', '536870912', '--cpus', '0.25', '--pids-limit', '128', '--log-driver', 'none', '--mount', 'type=bind,src=' + str(target) + ',dst=/app/data', manifest['image']])
     try:
-        # Upstream healthcheck accepts startup HTTP error pages; require the
-        # actual application JSON instead. Local loopback needs no network.
         for attempt in range(30):
             result = subprocess.run(['/usr/bin/docker', 'exec', name, 'node', '-e', "fetch('http://127.0.0.1:3001/api/entry-page').then(async r=>{const j=await r.json();process.exit(r.status===200&&j.type==='entryPage'?0:1)}).catch(()=>process.exit(1))"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, check=False)
             if result.returncode == 0:

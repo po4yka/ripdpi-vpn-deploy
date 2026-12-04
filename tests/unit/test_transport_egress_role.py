@@ -281,7 +281,6 @@ def test_vendor_role_never_creates_registration_and_suppresses_autostart():
     tasks = yaml.safe_load((role/'tasks/activate.yml').read_text())[0]['block']
     registration = next(task for task in tasks if task['name'].startswith('Inspect retained registration'))
     assert registration['ansible.builtin.command']['argv'][-2:] == ['registration', 'show']
-    # Without a TTY warp-cli refuses every command until the flag is passed; acceptance is not retained.
     calls = [task['ansible.builtin.command']['argv'] for task in tasks
              if 'warp-cli' in task.get('ansible.builtin.command', {}).get('argv', [])]
     assert len(calls) == 5
@@ -291,7 +290,6 @@ def test_vendor_role_never_creates_registration_and_suppresses_autostart():
     assert prepare.index('masked: true') < prepare.index('- name: Install cloudflare-warp package')
     suppress = next(task for task in yaml.safe_load(prepare)
                     if task['name'].startswith('Suppress direct and maintainer-script vendor autostart'))
-    # A first install has no unit to stop; only an installed package is stopped before replacement.
     assert suppress['ansible.builtin.systemd_service']['state'] == \
         "{{ 'stopped' if _warp_before_version.rc == 0 else omit }}"
     mode = next(task for task in tasks if task['name'].startswith('Select tunnel_only'))
@@ -302,8 +300,6 @@ def test_vendor_role_never_creates_registration_and_suppresses_autostart():
 
 
 def test_namespace_owner_unit_publishes_its_netns_handle_in_the_host_mount_namespace():
-    # Any of these makes systemd run the unit in a private mount namespace, so the
-    # `ip netns add` bind mount never reaches the host and warp-svc cannot join it.
     unit = (ROOT / 'ansible/roles/warp-outbound/templates/namespace.service.j2').read_text()
     directives = {line.split('=', 1)[0] for line in unit.splitlines() if '=' in line and not line.startswith('#')}
     mount_sandboxing = {'ProtectSystem', 'ProtectHome', 'ProtectKernelTunables', 'ProtectKernelModules',
@@ -333,7 +329,6 @@ def test_vendor_resolver_has_canonical_directives_and_identical_publication_byte
     content = environment.get_template('resolv.conf.j2').render(
         transport_egress_input_config={'resolver': resolver})
     assert content == 'nameserver 1.1.1.1\nnameserver 8.8.8.8\noptions timeout:1 attempts:1\n'
-    # The vendor namespace cannot reach the host's loopback forwarder, so it keeps numeric upstreams.
     assert environment.get_template('resolv.conf.j2').render(
         transport_egress_input_config={'resolver': {**resolver, 'nameservers': ['127.0.0.2']}}) == content
     snapshot = load('snapshot')
@@ -389,7 +384,6 @@ def test_role_capture_paths_match_controller_accepted_authority():
     paths = yaml.safe_load((ROLE / 'defaults/main.yml').read_text())['transport_egress_snapshot_paths']
     assert len(paths) == len(set(paths))
     assert set(paths) == set(mod.managed_paths()) | {str(mod.ACCEPTED)}
-    # An absent optional file still has an explicit fingerprint in the receipt.
     assert mod.fingerprints({path: None for path in paths}) == mod.fingerprints(
         {path: None for path in mod.managed_paths()})
 
@@ -406,8 +400,6 @@ def test_optional_frontend_authority_retains_accepted_capture_and_restores_bytes
     if present:
         hosts.write_bytes(b'127.0.0.1 owned-origin.invalid\n')
         hosts.chmod(mode)
-    # The portable actor owns these exact temporary files; this exercises real
-    # serialization/publication/restore, not production root-ancestry admission.
     owned = {hosts, mod.ACCEPTED, mod.STATE}
     def safe_owned(path, missing=False):
         assert path in owned
@@ -549,7 +541,6 @@ def test_actual_gateway_identity_checks_every_uid_column(tmp_path, monkeypatch):
         proc.write_text('Pid:\t1234\nUid:\t'+'\t'.join(identities)+'\n')
         with pytest.raises(mod.Refusal, match='generation-process-identity'):
             controller.state('ripdpi-transport-direct.service')
-        # Identity mismatch must not inhibit exact owned-unit shutdown inspection.
         assert controller.state('ripdpi-transport-direct.service', check_identity=False)['MainPID'] == '1234'
 
 
@@ -753,7 +744,6 @@ def test_split_hop_family_scope_keeps_direct_gateway_on_ipv4():
         config = json.loads(_render_gateway('gateway.json.j2', backend, vpn=vpn))
         return config['dns']['queryStrategy'], config['outbounds'][0]['settings']['domainStrategy']
 
-    # The tunnel to Node B is IPv4-only; resolving AAAA would select an address the boundary refuses.
     assert strategies('direct', family) == ('UseIPv4', 'ForceIPv4')
     assert strategies('direct', {**family, 'split_hop_family_egress': False}) == ('UseIP', 'ForceIP')
     assert strategies('direct', {'split_hop_family_egress': True}) == ('UseIP', 'ForceIP')
@@ -944,7 +934,7 @@ def test_readiness_probe_failure_categories_never_print_child_values(monkeypatch
         calls.append(True)
         if len(calls) - 1 < probe_index:
             return SimpleNamespace(returncode=0)
-        now[0] = 2.0  # This exact failed child exhausts the one-second budget.
+        now[0] = 2.0
         if failure == 'timeout':
             raise subprocess.TimeoutExpired(['private-argument'], 1, stderr=b'private child value')
         if failure == 'preexec':
@@ -993,7 +983,7 @@ def test_requested_frontend_restart_retains_paired_processes_and_other_frontend(
     generation = {mod.NORMALIZER: 10, mod.GATEWAYS['direct']: 20,
                   'xray.service': 30, 'hysteria-server.service': 40}
     current = dict(generation)
-    current[target] = 0  # The requested frontend may already be down.
+    current[target] = 0
     actions, receipts = [], []
     monkeypatch.setattr(controller, 'state', lambda unit: {'ActiveState': 'active', 'MainPID': str(current[unit])})
     monkeypatch.setattr(controller, 'frontend_credentials', lambda: actions.append('credentials'))
@@ -1178,6 +1168,5 @@ def test_generation_units_have_one_publication_lane():
     assert names.index('Publish the complete validated candidate') < names.index('Verify actual published unit syntax')
     verify = next(task for task in publish if task['name'] == 'Verify actual published unit syntax')
     assert '_transport_egress_candidate_dir.path' in verify['ansible.builtin.command']['argv']
-    # Only WARP keeps a masked vendor dependency at this point; other egress stays fully recursive.
     assert "([''--recursive-errors=no''] if transport_egress_warp_enabled | bool else [])" in \
         (ROOT / 'ansible/roles/transport-egress/tasks/stage.yml').read_text()

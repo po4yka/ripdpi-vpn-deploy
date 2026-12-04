@@ -1,6 +1,4 @@
 ---
-# Optional vendor TUN backend for selected Xray routes. It never registers an
-# account or changes host DNS/routing; retained registration is required.
 warp_outbound:
   # false admits only the already installed exact canonical vendor package.
   install_warp_cli: true

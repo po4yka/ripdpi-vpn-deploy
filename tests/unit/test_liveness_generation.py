@@ -186,7 +186,6 @@ REFUSED_IPV6 = {"profile": "p2-amneziawg", "verdict": "blocked", "error_kind": "
     ("ipv4-only", "blocked", False),
 ])
 def test_ipv4_only_awg_policy_accepts_only_an_explicit_ipv6_refusal(engine, root, awg_ipv6, ipv4_verdict, committed):
-    # Regression: a family-scope node refuses recipient IPv6, so every new generation failed its initial probe.
     generation, stage = awg_candidate(root, awg_ipv6)
     awg = json.loads(json.dumps(REFUSED_IPV6))
     awg["family_results"]["ipv4"]["verdict"] = ipv4_verdict
@@ -532,7 +531,6 @@ def test_receipt_cli_distinguishes_absence_busy_and_corruption(engine, root, mon
     generation = str(uuid4())
     monkeypatch.setattr(engine, "ROOT", root)
     monkeypatch.setattr(engine.os, "geteuid", os.getuid)
-    # CLI authority is tested separately; this case exercises error classification.
     original_uid = engine.os.geteuid
     monkeypatch.setattr(engine.os, "geteuid", lambda: 0)
     def receipt(_root, _generation):

@@ -389,8 +389,6 @@ class GatewayHandler(BaseHTTPRequestHandler):
                     raise GatewayError("alerts-shape")
                 if body is not None and owner is not None:
                     validate_drill_alerts(alerts, self.server.policy["environment"])
-                    # Forward only the checked document: Alertmanager matches
-                    # field names case-insensitively, so raw bytes could differ.
                     body = json.dumps(alerts).encode()
                 if body is None and (
                     self.headers.get("Content-Length") not in (None, "0")
@@ -560,8 +558,6 @@ def main():
     except ValueError as exc:
         raise GatewayError("backend-context-value") from exc
     try:
-        # LoadCredential exposes this exact path read-only inside the service's
-        # mount namespace. A fresh context keeps the trust store dedicated.
         context.load_verify_locations(cafile=str(ca_path))
     except FileNotFoundError as exc:
         raise GatewayError("backend-ca-missing") from exc

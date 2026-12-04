@@ -125,8 +125,6 @@ def review(environment, *, runner=subprocess.run):
     raw, fingerprint = _read_config(config_path)
     _parse_config(raw)
     aliases = _exact_aliases(environment.get("ANSIBLE_LIMIT", ""))
-    # Resolve the exact canonical records once.  This validates the same strict
-    # inventory transport contract without starting an SSH or Ansible process.
     inspection.select_hosts(ROOT / "ansible/inventory/generated.ini", aliases)
     snapshot_directory, snapshot = _snapshot(raw)
     try:

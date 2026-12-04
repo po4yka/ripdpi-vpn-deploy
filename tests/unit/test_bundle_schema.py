@@ -55,9 +55,6 @@ def _ripdpi(doc):
     """Return the ripdpi object from a full bundle, or the doc if it is one."""
     return doc["ripdpi"] if isinstance(doc, dict) and "ripdpi" in doc else doc
 
-# Cross-repo drift pin. The client's SingBoxSubscriptionParser.RipdpiSchemaVersion
-# and its vendored schema's x-contract-version must equal this. Bumping it is a
-# coordinated, breaking change across both repos.
 CONTRACT_VERSION = 3
 
 
@@ -72,14 +69,11 @@ def example():
 
 
 def _validator(schema):
-    import jsonschema  # local import — present via requirements pin
+    import jsonschema
 
     return jsonschema.Draft202012Validator(schema)
 
 
-# ---------------------------------------------------------------------------
-# Schema shape and version pin
-# ---------------------------------------------------------------------------
 def test_schema_contract_version_pin(schema):
     assert schema["x-contract-version"] == CONTRACT_VERSION
     assert schema["properties"]["schema_version"]["const"] == CONTRACT_VERSION
@@ -113,9 +107,6 @@ def test_wire_profile_schema_rejects_trailing_newline(schema, example, field, va
     assert list(_validator(schema).iter_errors(bundle))
 
 
-# ---------------------------------------------------------------------------
-# Paired cohort-fingerprint golden (the client recomputes the same value)
-# ---------------------------------------------------------------------------
 def test_cohort_fingerprint_golden():
     golden = json.loads(GOLDEN.read_text())
     assert cohort_fingerprint(golden["params"]) == golden["fingerprint"]
@@ -149,9 +140,6 @@ def test_fingerprint_is_order_stable():
     assert cohort_fingerprint(a) == cohort_fingerprint(b)
 
 
-# ---------------------------------------------------------------------------
-# Required-field class
-# ---------------------------------------------------------------------------
 @pytest.mark.parametrize("drop", ["schema_version", "amneziawg", "hysteria_extras"])
 def test_dropping_required_top_level_fails(schema, example, drop):
     doc = copy.deepcopy(example)
@@ -176,9 +164,6 @@ def test_dropping_required_peer_field_fails(schema, example, drop):
     assert list(_validator(schema).iter_errors(doc))
 
 
-# ---------------------------------------------------------------------------
-# Version 3 rejects unknown fields at every level, including the top level.
-# ---------------------------------------------------------------------------
 def test_unknown_top_level_field_rejected(schema, example):
     doc = copy.deepcopy(example)
     doc["some_future_field"] = {"anything": 1}
@@ -187,13 +172,10 @@ def test_unknown_top_level_field_rejected(schema, example):
 
 def test_typo_in_awg_entry_rejected(schema, example):
     doc = copy.deepcopy(example)
-    doc["amneziawg"][0]["jcc"] = 4  # typo for jc
+    doc["amneziawg"][0]["jcc"] = 4
     assert list(_validator(schema).iter_errors(doc))
 
 
-# ---------------------------------------------------------------------------
-# Field-format class
-# ---------------------------------------------------------------------------
 @pytest.mark.parametrize("version", [1, 2, 4])
 def test_other_schema_versions_rejected(schema, example, version):
     doc = copy.deepcopy(example)
@@ -227,11 +209,6 @@ def test_bad_expires_rejected(schema, example):
     assert list(_validator(schema).iter_errors(doc))
 
 
-# ---------------------------------------------------------------------------
-# Realistic full bundle (sing-box document + ripdpi object) — the emit->parse
-# golden the client also consumes. Validates a populated outbounds list plus
-# i1..i5, salamander_upstream_tag, and a non-default topology.
-# ---------------------------------------------------------------------------
 def test_golden_full_ripdpi_validates(schema):
     ripdpi = _ripdpi(json.loads(GOLDEN_FULL.read_text()))
     errors = list(_validator(schema).iter_errors(ripdpi))
@@ -324,10 +301,6 @@ def test_golden_full_validates_via_cli():
     assert proc.returncode == 0, proc.stderr
 
 
-# ---------------------------------------------------------------------------
-# Local runtime materialization. The canonical schema remains redacted; the
-# explicit CLI mode validates and removes a local AWG key in memory first.
-# ---------------------------------------------------------------------------
 def _materialized_bundle(example):
     doc = copy.deepcopy(example)
     entry = doc["amneziawg"][0]
@@ -507,11 +480,6 @@ def test_runtime_mode_rejects_writable_parent(tmp_path, example):
     assert "ancestry is not owner-controlled" in proc.stderr
 
 
-# ---------------------------------------------------------------------------
-# Negative fixtures — the contract's strict half. Every fixture's ripdpi object
-# MUST be rejected by the schema (the client repo vendors the same files and
-# asserts the lenient parser handles each without throwing).
-# ---------------------------------------------------------------------------
 def _negative_files():
     return sorted(NEGATIVE_DIR.glob("neg-*.json"))
 
@@ -522,9 +490,6 @@ def test_negative_fixtures_present():
 
 @pytest.mark.parametrize("path", _negative_files(), ids=lambda p: p.name)
 def test_negative_fixture_is_rejected(path):
-    # Assert via the real validator so BOTH rejection classes are covered:
-    # schema violations AND a format-valid-but-wrong cohort_fingerprint (which
-    # the schema alone accepts — only _fingerprint_errors catches it).
     proc = subprocess.run(
         [sys.executable, str(VALIDATOR), str(path)],
         capture_output=True, text=True,
@@ -698,10 +663,6 @@ def test_full_bundle_hopping_matches_one_outbound(tmp_path, mode):
     assert "Traceback" not in result.stderr
 
 
-# ---------------------------------------------------------------------------
-# Client field report v2. Every report-*.json negative fixture is rejected for
-# its named reason, and diagnostics never echo the rejected value.
-# ---------------------------------------------------------------------------
 def _run_report_validator(path):
     return subprocess.run([sys.executable, str(REPORT_VALIDATOR), str(path)], capture_output=True, text=True)
 
@@ -725,14 +686,10 @@ REPORT_NEGATIVE_REASONS = {
     "report-attempts-below-5.json": "minimum constraint failed at /buckets/2/attempts\n",
     "report-app-version-patch.json": "pattern constraint failed at /client/app_version\n",
     "report-schema-version-1.json": "const constraint failed at /schema_version\n",
-    # Stall shape fields describe only a post-handshake stall and carry a byte bucket, never a byte count.
     "report-stall-field-without-stall-stage.json": "not constraint failed at /buckets/1\n",
     "report-stall-bytes-exact-count.json": "enum constraint failed at /buckets/3/stall_bytes_bucket\n",
-    # Python's $ also matches before a trailing newline; the contract keeps the ECMA-262 end-of-input anchor.
     "report-country-trailing-newline.json": "pattern constraint failed at /network/country\n",
-    # Draft 2020-12 counts 64500.0 as an integer; the contract admits only a JSON integer.
     "report-asn-float.json": "type constraint failed at /network/asn\n",
-    # network.source names the one identity a report carries (sim operator, server hint or none).
     "report-missing-source.json": "required constraint failed at /network\n",
     "report-unknown-source.json": "enum constraint failed at /network/source\n",
     "report-sim-without-operator.json": "required constraint failed at /network\n",
@@ -755,7 +712,6 @@ def test_report_schema_version_pin():
     assert schema["x-contract-version"] == 2
     assert schema["properties"]["schema_version"]["const"] == 2
     assert schema["x-latency-bounds-ms"] == [50, 100, 250, 500, 1000, 2500, 5000, "+Inf"]
-    # Shared with the RIPDPI client: these exact names and boundaries are the cross-repo stall vocabulary.
     assert schema["x-stall-bytes-bounds"] == [16384, 20480, 65536]
     bucket = schema["$defs"]["bucket"]["properties"]
     assert "post_handshake_stall" in bucket["failure_stage"]["enum"]
@@ -814,10 +770,6 @@ def test_report_diagnostics_never_echo_values_or_crash(tmp_path, doc):
     assert "Traceback" not in proc.stderr
 
 
-# ---------------------------------------------------------------------------
-# Client network hint v1: the subscription host's ASN answer for the request
-# source address. The same strict checker as the field report applies.
-# ---------------------------------------------------------------------------
 HINT_NEGATIVE_REASONS = {
     "hint-extra-property.json": ("additionalProperties", []),
     "hint-observed-at-minutes.json": ("pattern", ["observed_at"]),

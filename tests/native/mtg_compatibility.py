@@ -70,7 +70,6 @@ def failure_context(result):
     ):
         if marker in diagnostic and category not in categories:
             categories.append(category)
-    # Keep the first causal failure even when an always cleanup task runs last.
     label = failed[0] if failed else labels.get(tasks[-1].group(1), 'unknown-task') if tasks else 'no-task-label'
     helper = ROOT / 'ansible/roles/runtime-release/files/runtime_release_activate.py'
     allowed = set(re.findall(r'UnsafeState\("([a-z][a-z0-9-]+)"', helper.read_text()))
@@ -83,8 +82,6 @@ def failure_context(result):
 def command(argv, *, success=True, env=None):
     result = subprocess.run(argv, capture_output=True, text=True, timeout=90, env=env)
     if (result.returncode == 0) != success:
-        # Ansible and mtg can include synthetic credentials in errors. Keep the
-        # same categorical diagnostic contract as the production validator.
         raise RuntimeError('native-command-outcome-mismatch: ' + failure_context(result))
     return result
 
@@ -154,8 +151,6 @@ def publication_checks(directory, archive, arch, member):
             'tasks': tasks}]))
         return command(['ansible-playbook', '-i', 'localhost,', str(play)], success=success, env=env)
 
-    # Reproduce the old role exactly: the official archive is published as an
-    # executable binary, with the genuine shared installer's immutable receipt.
     run_play([{'name': 'Reproduce legacy raw archive publication',
         'ansible.builtin.include_role': {'name': 'runtime-release'},
         'vars': {**base_contract, 'runtime_release_version': upstream_version,
@@ -184,8 +179,6 @@ def publication_checks(directory, archive, arch, member):
                 or (install/'current').readlink() != legacy):
             raise RuntimeError('rejected-candidate-changed-legacy-authority')
 
-    # Reusing the upstream identity cannot repair immutable tarball bytes. The
-    # existing receipt remains authoritative and native execution must refuse.
     run_play([{'name': 'Attempt same-identity archive adoption',
         'ansible.builtin.include_role': {'name': 'runtime-release'},
         'vars': {**corrected, 'runtime_release_version': upstream_version}}])

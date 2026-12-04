@@ -77,7 +77,6 @@ def test_repeated_config_key_never_resolves_inventory(tmp_path, monkeypatch):
     controller = load_controller()
     path = tmp_path / "config.json"
     config(path)
-    # The repeated key carries the same value, so only the duplicate-key guard can refuse it.
     path.write_text(path.read_text()[:-1] + ', "mode": "log_only"}')
     called = []
     monkeypatch.setattr(controller.inspection, "select_hosts", lambda *_: called.append("inventory"))

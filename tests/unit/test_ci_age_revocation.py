@@ -33,14 +33,12 @@ def test_updatekeys_and_rotate_lock_out_the_ci_identity_and_its_retained_data_ke
     document = tmp_path / 'deploy.secrets.sops.json'
     document.write_text('{"token": "synthetic-value"}')
     assert sops('--encrypt', '-i', document.name, cwd=tmp_path, key=operator_key).returncode == 0
-    # The retained pre-revocation fixture: the CI stanza that wraps the original data key.
     retained = next(entry for entry in json.loads(document.read_text())['sops']['age'] if entry['recipient'] == ci)
     assert sops('--decrypt', document.name, cwd=tmp_path, key=ci_key).returncode == 0
 
     config.write_text(f'creation_rules:\n  - path_regex: \\.sops\\.json$\n    age: {operator}\n')
     assert sops('updatekeys', '-y', document.name, cwd=tmp_path, key=operator_key).returncode == 0
     assert sops('--decrypt', document.name, cwd=tmp_path, key=ci_key).returncode != 0
-    # updatekeys alone keeps the data key, so the retained stanza still opens the document.
     spliced = with_stanza(document, retained, tmp_path / 'before-rotate.sops.json')
     assert json.loads(sops('--decrypt', spliced.name, cwd=tmp_path, key=ci_key).stdout) == {'token': 'synthetic-value'}
 

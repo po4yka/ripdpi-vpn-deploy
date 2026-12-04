@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Download, verify and atomically install the Python vpnd release.
-# PREFIX defaults to /usr/local; ALLOW_ROOT=1 explicitly permits root.
-# Provenance follows the existing policy: gh verifies when available;
-# VPND_SKIP_ATTESTATION explicitly opts out. Python 3.12 is required.
 set -euo pipefail
 
 if [[ "$(id -u)" -eq 0 && "${ALLOW_ROOT:-0}" != 1 ]]; then
@@ -42,7 +38,6 @@ if [[ -z "${VPND_SKIP_ATTESTATION:-}" ]] && command -v gh >/dev/null 2>&1; then
 elif [[ -z "${VPND_SKIP_ATTESTATION:-}" ]]; then
   echo "warning: gh unavailable; build provenance was not verified" >&2
 fi
-# Extract only the verified installer file, never arbitrary archive paths.
 python3 - "$scratch/$asset" "$scratch/install.py" <<'PY'
 import pathlib, sys, tarfile
 with tarfile.open(sys.argv[1], 'r:gz') as archive:

@@ -103,7 +103,6 @@ def test_schedule_starts_on_the_start_date_and_keeps_every_interval_near_the_cad
     assert 4.5 <= min(intervals) and max(intervals) <= 13.5
     assert times == public_site.schedule("5d0c1e9a7b3f42688c1d2e0f9a4b6c7d", date(2026, 3, 2), 9, 40)
     assert times != public_site.schedule("00000000000000000000000000000000", date(2026, 3, 2), 9, 40)
-    # Pinned: a change of these values moves the dates of articles that a site already published.
     assert [int(moment.timestamp()) for moment in times[:4]] == [1772421049, 1773108017, 1774179362, 1774987726]
 
 
@@ -139,7 +138,6 @@ def test_archive_holds_each_generation_as_a_delta_dated_by_the_schedule(bundle: 
 
 def test_independent_content_is_admitted(bundle: Path) -> None:
     assert public_site.check(bundle, ORIGIN, []) == []
-    # Calibration, measured 2026-11-20: the fixture shares no 8-word sequence with the bundled site.
     reference = public_site.html_shingles([(str(path), path.read_bytes()) for path in GOLDEN.rglob("*.j2")])
     shares = [public_site.containment(public_site.shingles(public_site.page_of(body).words), reference)
               for name, body in public_site.bundle_files(bundle) if name.endswith(".html")]
@@ -165,7 +163,6 @@ def test_bundled_pages_with_one_paragraph_replaced_are_still_refused(tmp_path: P
         page.write_text(re.sub(r"<p>.*?</p>", "<p>" + "An unrelated sentence about ink and paper. " * 6 + "</p>",
                                page.read_text(), count=1, flags=re.DOTALL))
         shares.append(public_site.containment(public_site.shingles(public_site.page_of(page.read_bytes()).words), reference))
-    # Calibration, measured 2026-11-20: a partial copy keeps more than 0.7; the limit is 0.10.
     assert min(shares) > 0.7
     findings = public_site.check(copy, "https://notes.example.org", [])
     assert all(any(line.startswith(f"{page.name}: ") and "also in the bundled site" in line for line in findings)

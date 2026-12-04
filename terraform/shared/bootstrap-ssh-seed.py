@@ -53,12 +53,10 @@ def install(source: Path, destination: Path, expected: str) -> None:
             if stat.S_IMODE(target_info.st_mode) == 0o600 and matches(target, expected):
                 return
         except (ValueError, subprocess.SubprocessError):
-            # Replace an invalid preexisting image key with the verified seed key.
             pass
     private = key.read_bytes()
     if len(private) > 4096:
         raise ValueError("invalid key size")
-    # Private bytes never enter arguments, command output or cloud-init user_data.
     for name, data, mode in ((target.name, private, 0o600), (target.name + ".pub", public_key(key) + b"\n", 0o644)):
         fd, temporary = tempfile.mkstemp(prefix=".ci-seed-", dir=destination)
         try:

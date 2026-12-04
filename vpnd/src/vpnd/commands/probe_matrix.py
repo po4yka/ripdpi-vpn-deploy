@@ -42,7 +42,6 @@ def parse_duration(value):
     if not match:
         raise ValueError("duration must start with digits and use a known duration unit")
     result = int(match[1]) * {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400}[match[2]]
-    # Rust Instant uses signed nanosecond seconds; keep its representability bound.
     if not 0 < result < 2**63:
         raise ValueError("duration must be nonzero and fit the monotonic clock range")
     return result

@@ -86,7 +86,6 @@ def test_consumed_grant_remains_retired_after_gc_mirror_restore_ttl_change_and_c
         )
         assert service._read_fence(root) >= issued
         assert not (service.CONSUMED_BOOTSTRAP_DIR / digest).exists()
-    # A restored payload and arbitrarily extended mutable metadata are powerless.
     (service.SUBSCRIPTION_DIR / "bootstrap" / digest).write_text("{}")
     (service.SUBSCRIPTION_DIR / "bootstrap" / f"{digest}.meta").write_text(
         '{"expires":9999999999}'
@@ -248,7 +247,6 @@ def test_actual_http_consumption_capacity_and_retired_restore(service):
         ).write_bytes(b"restored old mirror")
         service.BOOTSTRAP_MAX_LIFETIME = 2592000
         assert get(token(issued)).status == 410
-        # A new grant still consumes after compaction; refusal is not the only result.
         service.time = SimpleNamespace(time=lambda: issued + 65)
         (
             service.SUBSCRIPTION_DIR / "bootstrap" / service._hash(token(issued + 64))

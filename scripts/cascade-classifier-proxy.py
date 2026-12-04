@@ -169,8 +169,6 @@ class ClassifierProxyHandler(socketserver.BaseRequestHandler):
                 return
             destination, port = _request_destination(connection)
             state, (family, sockaddr) = resolve_and_classify(server.dataset.networks(), destination, port)
-            # Classifier state does not authorize a private or own-management address.
-            # Check the exact sockaddr used for the actual literal connect.
             if not server.destination_policy.allows(sockaddr[0], port, "tcp"):
                 raise DatasetUnavailable("destination-denied")
             with socket.socket(family, socket.SOCK_STREAM) as outbound:
@@ -187,7 +185,6 @@ class ClassifierProxyHandler(socketserver.BaseRequestHandler):
             try:
                 connection.sendall(SOCKS_GENERAL_FAILURE)
             except OSError:
-                # The peer may already be gone; there is no further response channel.
                 pass
 
 

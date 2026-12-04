@@ -36,8 +36,6 @@
   when: _dns_morph_retire_fragment.stat.exists
   no_log: true
 
-# One query instead of service_facts: systemctl prints LoadState then SubState for each unit,
-# in argument order; the check refuses any other shape.
 - name: Inspect shared Unbound service before retiring its bridge fragment
   ansible.builtin.command:
     argv: [systemctl, show, '--property=LoadState,SubState', --value, unbound.service, systemd-resolved.service]

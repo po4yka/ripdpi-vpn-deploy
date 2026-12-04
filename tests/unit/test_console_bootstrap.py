@@ -51,7 +51,6 @@ def test_invalid_authority_refuses(guest, request_data, change):
 
 
 def test_invalid_authority_refuses_overlong_lease(guest, request_data):
-    # Compute at execution: collection may precede this test by over five minutes.
     request_data['expires_at'] = int(time.time()) + 1200
     with pytest.raises((guest.Refusal, ValueError)):
         guest.validate(request_data)

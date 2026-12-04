@@ -118,7 +118,6 @@ def test_native_and_go_lanes_remain_executable_and_dependency_gated():
     for variable in ("TRANSPORT_NATIVE_ISOLATED", "AWG_NATIVE_GO_SOURCE", "AWG_NATIVE_TOOLS_SOURCE", "PATH"):
         assert early_environment[variable] == environment[variable]
     assert "continue-on-error" not in early
-    # Early AWG and ECH gates run once, in the part that also starts the runtime suite.
     for step in native:
         if step.get("name", "").startswith(("Check native AWG", "Exercise ECH")):
             assert step["if"] == "matrix.part == 1"
@@ -168,8 +167,6 @@ def test_actual_native_staging_preserves_sources_and_scopes_cleanup(tmp_path, mi
     environment = {**os.environ, "GITHUB_WORKSPACE": str(workspace), "RUNNER_TEMP": str(runner),
                    "GITHUB_ENV": str(environment_file)}
     prefix = owned / "ripdpi-native-runtime"
-    # Execute the workflow shell. Only the privileged location, UID/GID and
-    # sudo boundary change; cp, symlinks, ownership, traps and rm stay real.
     sudo = f'''sudo() {{
       if [[ "$1" == chown ]]; then
         [[ "$2" == -hR && "$3" == 0:0 ]] || return 91
@@ -247,10 +244,9 @@ def test_local_and_ci_partition_native_tests_without_silent_skips():
     ]
     def collect(arguments):
         result = subprocess.run([sys.executable, '-m', 'pytest', *arguments, '--collect-only', '-q'],
-            cwd=ROOT, text=True, capture_output=True, check=True, timeout=180)  # Hang guard beside xdist workers.
+            cwd=ROOT, text=True, capture_output=True, check=True, timeout=180)
         return {line for line in result.stdout.splitlines()
                 if line.startswith('tests/unit/') and '::' in line}
-    # Four of these collect the whole tree; they are independent read-only processes.
     with ThreadPoolExecutor(max_workers=4) as pool:
         selected = list(pool.map(collect, commands))
     all_native, existing, transactions, endpoint_cases, awg_cases, ech_cases = selected[:6]
@@ -258,7 +254,6 @@ def test_local_and_ci_partition_native_tests_without_silent_skips():
     rta_groups, runtime_groups = partitions[:4], partitions[4:]
     assert transactions == set().union(*rta_groups)
     assert all(not left & right for index, left in enumerate(rta_groups) for right in rta_groups[index + 1:])
-    # pytest-split gives unmeasured cases the profile mean; bound the estimated imbalance.
     weights = json.loads((ROOT / "tests/native/transport_acceptance/recovery-durations.json").read_text())
     mean = sum(weights.values()) / len(weights)
     loads = [sum(weights.get(case, mean) for case in group) for group in rta_groups]
@@ -358,7 +353,6 @@ def test_make_test_unit_covers_both_suites_without_nested_make_noise(tmp_path):
 
     env = dict(os.environ)
     env.pop("PYTEST_ADDOPTS", None)
-    # Simulate a recursive CI gate, including GNU Make's directory chatter.
     env.update(MAKELEVEL="2", MAKEFLAGS="w")
     result = subprocess.run(
         ["make", "-f", str(ROOT / "Makefile"), "test-unit"],

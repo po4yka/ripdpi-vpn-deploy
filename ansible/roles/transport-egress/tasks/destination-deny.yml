@@ -39,8 +39,6 @@
         owner: root
         group: root
         mode: '0700'
-    # The snapshot transaction holds files up to 1 MiB. Digest-named files stay
-    # immutable, so restoring the unit and normalizer.json selects the old data.
     - name: Download pinned deny data
       ansible.builtin.get_url:
         url: '{{ item.url }}'

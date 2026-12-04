@@ -205,8 +205,6 @@ def test_actual_disabled_self_steal_then_enabled_xhttp_converges_twice():
         assert stat.S_ISDIR(
             site.lstat().st_mode
         ), "fixture cannot replace a foreign site root"
-        # Root copytree preserves bytes/modes/times, but not foreign uid/gid.
-        # Refuse those trees before any service or role mutation.
         for directory, folders, files in os.walk(site, followlinks=False):
             for path in [
                 Path(directory),
@@ -294,8 +292,6 @@ def test_actual_disabled_self_steal_then_enabled_xhttp_converges_twice():
         assert not absent_site.exists() and not absent_tls.exists()
         disk_witness = tx.private_json(self_receipt)
         assert disk_witness["active"] is False
-        # The role's first public-site writes notify a deferred reload.
-        # Wait for its actual pool before measuring the unchanged rerun.
         tx.wait_adoption("nginx.service")
         master = tx.nginx_master("nginx.service")
         workers = tx.nginx_workers(master)

@@ -60,7 +60,6 @@ def validate(paths: list[str], owners: dict[str, str] | None = None) -> list[str
                 and not trusted_shared
             ):
                 raise ValueError("retirement ancestor")
-        # Administrative unit masks are owner intent, not runtime artifacts.
         try:
             masked = (
                 path.parent
@@ -86,8 +85,6 @@ def validate(paths: list[str], owners: dict[str, str] | None = None) -> list[str
             count += 1
             permitted_uids = {os.geteuid()}
             if value in owners:
-                # A producer grant applies only to the declared regular file,
-                # never to a directory, symlink or recursively found child.
                 if current != path or not stat.S_ISREG(metadata.st_mode):
                     raise ValueError("retirement producer file")
                 if metadata.st_uid not in permitted_uids:

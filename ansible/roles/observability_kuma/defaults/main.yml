@@ -31,7 +31,6 @@ observability_kuma_recovery:
   readers: []
   operator_recipients: []
 observability_push_disable_kinds: [node, pipeline, delivery]
-# Include tasks_from: producers on VPN/collector hosts, not the observer role.
 observability_push:
   node_id: ""
   origin: ""

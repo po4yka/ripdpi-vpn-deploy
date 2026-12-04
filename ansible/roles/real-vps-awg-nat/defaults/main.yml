@@ -47,8 +47,6 @@ real_vps_awg_nat_awg_tools_source_bundle: ""
 real_vps_awg_nat_awg_tools_source_bundle_sha256: ""
 real_vps_awg_nat_awg_go_vendor_archive: ""
 real_vps_awg_nat_awg_go_vendor_archive_sha256: ""
-# Offline source inputs are copied as root:root 0600 and materialized below a
-# digest-keyed, read-only /opt/ripdpi-real-vps-awg-nat/toolchains directory.
 real_vps_awg_nat_apply_prerequisites: true
 real_vps_awg_nat_obfuscation:
   jc: 4

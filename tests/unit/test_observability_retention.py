@@ -90,7 +90,6 @@ def _rendered() -> dict[tuple[str, str], str]:
         ("Service logs", "time"): f"{rotations.pop()} daily rotations",
         ("Journal", "time"): journal["Journal"]["MaxRetentionSec"],
         ("Journal", "size"): journal["Journal"]["SystemMaxUse"],
-        # No raw report store exists; aggregates live only in the Prometheus TSDB.
         ("Field-report raw report", "time"): "none",
         ("Field-report aggregates", "time"): tsdb_time,
     }

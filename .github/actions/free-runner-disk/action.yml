@@ -21,6 +21,5 @@ runs:
           sudo rm -rf -- "$path" &
           pids+=("$!")
         done
-        # The trees are independent; removing them one after another took over a minute per job.
         for pid in "${pids[@]}"; do wait "$pid"; done
         df -h / | tail -1

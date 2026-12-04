@@ -244,7 +244,6 @@ def test_real_ansible_role_routes_check_or_local_promotion_request(tmp_path, loc
             "deployable_digest": "c" * 64,
         },
     }
-    # Exercise the published play, including its tag inheritance.
     final_play = yaml.safe_load((ROOT / "ansible/playbooks/site.yml").read_text())[-1]
     playbook = [dict(final_play, vars=variables)]
     (root / "ansible/playbooks/check.yml").write_text(yaml.safe_dump(playbook))
@@ -292,7 +291,6 @@ def planner(monkeypatch):
 
 @pytest.fixture
 def config():
-    # Secure ancestors on both macOS and Linux: /tmp is intentionally forbidden.
     with tempfile.TemporaryDirectory(
         prefix=".sshd-ownership-", dir=Path.home()
     ) as directory:
@@ -427,8 +425,6 @@ def test_packaged_main_is_normalized_only_when_every_publish_boundary_preserves_
     )
     assert configuration_records(packaged_config) == originals
 
-    # The core publishes this exact tuple and rolls it back in reverse. Every
-    # prefix is therefore both an apply boundary and a reverse rollback suffix.
     planner.assert_effective(plan, packaged_config, phase="before")
     for output in planner._effective_outputs(
         planner._capture(packaged_config)[0], {}, CONTEXTS
@@ -901,7 +897,6 @@ def test_baseline_plan_preserves_bootstrap_and_stages_complete_sftp_handoff(
     planner.assert_effective(plan, config, phase="before")
     with pytest.raises(planner.OwnershipError, match="effective-policy-changed"):
         planner.assert_effective(plan, config, phase="after")
-    # Fixture installation exercises the real parser; it is not transaction proof.
     for relative, pair in plan["files"].items():
         (config / relative).write_bytes(base64.b64decode(pair["after"]["data_b64"]))
         (config / relative).chmod(pair["after"]["mode"])

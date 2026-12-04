@@ -295,7 +295,6 @@ def test_firewall_retention_admits_distro_starter_without_executable_owned_autho
 
 @pytest.mark.parametrize('interface6,code', [('eth1', 0), (None, 1), ('eth0', 1)])
 def test_separate_ipv6_uplink_is_admitted_only_when_named(monkeypatch, interface6, code):
-    # Providers such as UpCloud route IPv4 via eth0 and IPv6 via a separate eth1.
     routes = {'4': [{'dev': 'eth0', 'prefsrc': '8.8.8.8'}],
               '6': [{'dev': 'eth1', 'prefsrc': '2001:4860:4860::8888', 'gateway': 'fe80::1'}]}
     defaults = []
@@ -317,7 +316,6 @@ def test_separate_ipv6_uplink_is_admitted_only_when_named(monkeypatch, interface
     (None, False, True), ('eth1', False, True), ('lo', False, False),
     ('awg0', False, False), ('shop0', True, False), ('bad name', False, False)])
 def test_uplink_names_are_admitted_without_firewall_role_defaults(tmp_path, uplink6, split_hop, admitted):
-    # The amneziawg role imports this task without the firewall role's defaults.
     import os, subprocess, sys, yaml
     tasks = yaml.safe_load((ROOT / 'ansible/roles/firewall/tasks/awg-uplink.yml').read_text())
     variables = {'ansible_python_interpreter': sys.executable, 'awg_uplink_required': True,

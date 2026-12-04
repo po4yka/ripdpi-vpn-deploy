@@ -189,7 +189,6 @@ def test_native_plan_approval_apply_and_bridge_free_restore(planner, monkeypatch
             return b''
         return real_command(argv, input_data=input_data)
     monkeypatch.setattr(planner, 'command', isolated_command)
-    # The adapter imports planner functions into its module namespace.
     monkeypatch.setattr(tailnet_firewall, 'inspect_legacy_policy', planner.inspect_legacy_policy)
     adapter.command = isolated_command
     real_command(['nft', '-f', '-'], input_data=MAIN)

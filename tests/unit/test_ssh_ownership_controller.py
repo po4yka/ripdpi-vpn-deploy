@@ -30,7 +30,6 @@ def configured(tmp_path, monkeypatch, request):
     host = ("node-a ansible_host=192.0.2.10 ansible_user=deploy ansible_port=2222 "
             "inspection_transport_host=100.64.0.10 inspection_host_key_alias=192.0.2.10")
     if request.param == "egress":
-        # The egress host carries its key and production pairing itself, with no group variables.
         inventory.write_text(f"[egress]\n{host} ansible_ssh_private_key_file={key} provider=egress-proxy env=prod "
                              "vpn_build_environment='\"prod\"'\n")
     else:
@@ -289,7 +288,6 @@ def test_egress_provider_and_section_must_pair_before_host_access(configured, mo
     ("config", "configuration-invalid"), ("contexts", "contexts-invalid")])
 def test_repeated_json_keys_refuse_before_host_access(configured, monkeypatch, document, category):
     operator, controller, config, data, contexts = configured
-    # The repeated key carries the same value, so only the duplicate-key guard can refuse it.
     if document == "config":
         config.write_text(json.dumps(data)[:-1] + ', "mode": "check"}')
     else:

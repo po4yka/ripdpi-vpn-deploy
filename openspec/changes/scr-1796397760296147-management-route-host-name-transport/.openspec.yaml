@@ -1,0 +1,3 @@
+schema: ripdpi-deploy-change
+created: 2026-12-04
+goal: SCR-1796397760296147 Measure the management route for a host-name transport

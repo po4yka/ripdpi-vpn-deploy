@@ -32,22 +32,18 @@ def main(argv: list[str]) -> int:
     url = os.environ.get("DOH_URL") or DEFAULT_URL
     try:
         parts = urllib.parse.urlsplit(url)
-        # Plain HTTP is admitted for a loopback resolver only: it never leaves the host.
         if parts.scheme != "https" and not (parts.scheme == "http" and parts.hostname in LOOPBACK):
             raise ValueError("resolver")
         query = urllib.parse.urlencode({"name": argv[2], "type": argv[1]})
         request = urllib.request.Request(
             f"{url}{'&' if parts.query else '?'}{query}", headers={"Accept": "application/dns-json"}
         )
-        # A redirect could leave HTTPS, and a proxy would read a plain loopback request.
         handlers = [NoRedirect()] + ([urllib.request.ProxyHandler({})] if parts.scheme == "http" else [])
         with urllib.request.build_opener(*handlers).open(request, timeout=5) as response:
             document = json.load(response)
-        # 0 is an answer and 3 is a name that does not exist; any other status is a failed lookup.
         if document["Status"] not in (0, 3):
             raise ValueError("status")
         answers = [
-            # TXT data is one or more quoted strings; resolvers differ on whether they keep the quotes.
             "".join(re.findall(r'"((?:[^"\\]|\\.)*)"', str(answer["data"]))) or str(answer["data"])
             for answer in document.get("Answer", [])
             if answer["type"] == RECORD_TYPES[argv[1]]

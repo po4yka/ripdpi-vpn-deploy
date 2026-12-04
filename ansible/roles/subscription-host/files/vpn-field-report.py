@@ -55,17 +55,11 @@ from pathlib import Path
 
 TOKEN = re.compile(r"^[A-Za-z0-9_-]{22,64}$")
 PLACEHOLDER_PREFIX = "replace_with_"
-# Candidate keys tracked per window for the top-N choice; bounds memory under a flood of distinct values.
 CANDIDATE_CAP = 4096
 OTHER = "other"
-# A report with network.source none, or with no country, has no identity to rank.
 UNKNOWN = "unknown"
-# The server handles one connection at a time, so each connection gets a total deadline: a client that
-# sends one byte inside every per-read timeout would otherwise hold the process. nginx buffers the whole
-# body before it connects, so a real request finishes far inside it.
 REQUEST_DEADLINE_SECONDS = 5
 STALL_FIELDS = ("stall_direction", "stall_end_mode", "stall_bytes_bucket")
-# Stall shapes may use at most this fraction (1/8) of max_series; the rest stays for attempts and failures.
 STALL_SHARE = 8
 
 
@@ -82,8 +76,6 @@ def load_validator(validator_path: str, schema_path: str):
 
 HINT_PEER_HEADER = "X-Network-Hint-Peer"
 COUNTRY = re.compile(rb"^[A-Z]{2}$")
-# The pinned build has 719149 lines, the longest 256 bytes, 55 MB in all. The bounds refuse a crafted
-# stream before it can grow one line or the whole read past the 128M unit memory limit.
 MAX_LINE_BYTES = 4096
 MAX_DATASET_BYTES = 256 << 20
 
@@ -103,7 +95,6 @@ class AsnTable:
             raise ValueError("network hint dataset does not match its pinned SHA-256")
         self.families = {4: (array("I"), array("I"), array("I"), bytearray()), 6: ([], [], array("I"), bytearray())}
         last_end = {4: -1, 6: -1}
-        # Stream the lines: the decompressed table is several times the 128M unit memory limit as one list.
         stream, total = gzip.GzipFile(fileobj=io.BytesIO(data)), 0
         while line := stream.readline(MAX_LINE_BYTES + 1):
             total += len(line)
@@ -212,7 +203,6 @@ class TopN:
 class Aggregate:
     def __init__(self, config: dict, bounds: list) -> None:
         self.server_refs = frozenset(config["server_refs"])
-        # Operators and ASNs rank separately, so many Wi-Fi ASNs cannot push every SIM operator into "other".
         self.asn = TopN(config["asn_top_n"], config["window_seconds"], config["top_n_min_reports"])
         self.operator = TopN(config["operator_top_n"], config["window_seconds"], config["top_n_min_reports"])
         self.country = TopN(config["country_top_n"], config["window_seconds"], config["top_n_min_reports"])
@@ -230,7 +220,6 @@ class Aggregate:
         self.capped_reports = 0
         self.max_series = config["max_series"]
         self.series = 0
-        # 1 or 0 when the network hint is configured: a dataset that fails to load turns off only the hint.
         self.hint_available: int | None = None
 
     def _network(self, network: dict) -> tuple[TopN | None, str | None]:
@@ -247,8 +236,6 @@ class Aggregate:
         network_label = ranking.label(network_key, now) if ranking else UNKNOWN
         country_key = network.get("country")
         country = self.country.label(country_key, now) if country_key else UNKNOWN
-        # One report adds at most max_attempts attempts: past it every bucket and histogram count is
-        # scaled down by the same factor, so one token holder's report cannot outweigh many devices.
         total = sum(bucket["attempts"] for bucket in report["buckets"])
         scale = (lambda count: count * self.max_attempts // total) if total > self.max_attempts else (lambda count: count)
         self.capped_reports += total > self.max_attempts
@@ -265,10 +252,7 @@ class Aggregate:
                 stage = bucket["failure_stage"]
                 self._bump(self.failures, (protocol, stage, network_label), (protocol, stage, OTHER), attempts)
                 if stage == "post_handshake_stall":
-                    # The stall shape fields are optional in the contract; an absent one counts as unknown.
                     shape = tuple(bucket.get(field, UNKNOWN) for field in STALL_FIELDS)
-                    # Stall shapes are diagnostic detail: their own small cap keeps a report from spending the
-                    # shared budget that attempts and failures need, and overflow folds into one set per protocol.
                     self._bump(self.stalls, (protocol, *shape, network_label),
                                (protocol, UNKNOWN, UNKNOWN, UNKNOWN, OTHER), attempts,
                                cap=self.max_series // STALL_SHARE)
@@ -284,8 +268,6 @@ class Aggregate:
         self.reports += 1
 
     def _bump(self, table: dict, key: tuple, overflow: tuple, value: int, cap: int | None = None) -> None:
-        # Past the series budget a new label set folds into its protocol's "other" set,
-        # so the export stays under the node scrape sample limit whatever clients send.
         if key not in table and (self.series >= self.max_series or (cap is not None and len(table) >= cap)):
             key = overflow
         if key not in table:
@@ -325,7 +307,6 @@ class Aggregate:
                [((("protocol", p), ("server_ref", r)), v) for (p, r), v in sorted(self.endpoint_attempts.items())])
         family("vpn_field_report_endpoint_failures_total", "counter", "Failed client attempts by protocol and endpoint.",
                [((("protocol", p), ("server_ref", r)), v) for (p, r), v in sorted(self.endpoint_failures.items())])
-        # Reports carry bucket counts only, so the histogram has no _sum series.
         lines.extend(["# HELP vpn_field_report_latency_seconds Client connect latency by protocol.",
                       "# TYPE vpn_field_report_latency_seconds histogram"])
         for protocol, counts in sorted(self.latency.items()):
@@ -363,7 +344,6 @@ class Ingest:
         self.current, self.previous, self.previous_until = tokens
         self.aggregate = Aggregate(config, bounds)
         self.hint, self.asn_table = config.get("network_hint"), asn_table
-        # A request from a fleet node came through the tunnel: its ASN names the hosting network, never the device's.
         self.fleet = fleet
         if self.hint:
             self.aggregate.hint_available = int(asn_table is not None)
@@ -371,7 +351,6 @@ class Ingest:
     def token_ok(self, header: str | None, now: float) -> bool:
         scheme, _, value = (header or "").partition(" ")
         presented = value.strip().encode() if scheme == "Bearer" else b""
-        # Compare against both slots every time so timing does not reveal which one matched.
         current = hmac.compare_digest(presented, self.current)
         previous = self.previous is not None and hmac.compare_digest(presented, self.previous)
         return current or (previous and now < self.previous_until)
@@ -394,7 +373,6 @@ class Ingest:
             report = json.loads(read_body(length))
         except (ValueError, RecursionError):
             return 400
-        # The whole report is validated before anything is counted; the floor applies only to an accepted report.
         if self.validate(report):
             return 400
         floor = self.config["min_attempts"]
@@ -440,11 +418,9 @@ def make_handler(ingest: Ingest):
             self.deadline.start()
 
         def expire(self):
-            # Shutting the socket down makes the blocked read return at once; the request then fails closed.
             try:
                 self.connection.shutdown(socket.SHUT_RDWR)
             except OSError:
-                # The peer or finish() already closed the socket, so there is nothing left to unblock.
                 pass
 
         def finish(self):
@@ -483,8 +459,6 @@ def inherited_listener() -> socket.socket:
 
 class QuietServer(HTTPServer):
     def __init__(self, listener: socket.socket, handler) -> None:
-        # The socket unit owns the address and its permissions; the server only accepts on it. TCPServer.__init__
-        # would create an AF_INET socket, which RestrictAddressFamilies=AF_UNIX refuses, so it is skipped.
         socketserver.BaseServer.__init__(self, None, handler)
         self.socket = listener
 
@@ -502,7 +476,6 @@ def main(argv: list[str] | None = None) -> int:
     try:
         tokens = load_tokens(args.tokens)
     except (OSError, ValueError) as error:
-        # The message names the failed field, never a token value.
         print(f"vpn-field-report: {error if isinstance(error, ValueError) else 'cohort token file is unreadable'}", file=sys.stderr)
         return 2
     try:
@@ -517,9 +490,6 @@ def main(argv: list[str] | None = None) -> int:
             fleet = frozenset(map(fleet_address, hint["fleet_addresses"]))
             asn_table = AsnTable(hint["database"], hint["database_sha256"])
     except (OSError, EOFError, ValueError, zlib.error) as error:
-        # Report intake does not depend on the hint, so it keeps running without the hint route and the
-        # gauge shows the loss. Gzip decoding can raise errors from either gzip or zlib; the
-        # message never quotes file content.
         reason = error if isinstance(error, ValueError) else "network hint dataset is unreadable"
         print(f"vpn-field-report: {reason}; the network hint is off", file=sys.stderr)
     ingest = Ingest(config, tokens, validate, bounds, asn_table, fleet)

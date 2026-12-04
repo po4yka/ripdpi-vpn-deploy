@@ -9,10 +9,6 @@ locals {
     bootstrap_ssh_ownership_b64 = filebase64("${path.module}/../../shared/bootstrap-sshd-ownership.py")
   })
 
-  # Labels are intentionally minimal to limit provider-side fingerprinting.
-  # role and provisioner are omitted — they identify the workload type to
-  # a cloud provider's analytics pipeline. managed_by and env are kept for
-  # cost-allocation and operational filtering.
   base_labels = merge(var.labels, {
     managed_by = "terraform"
     env        = var.build_env
@@ -33,8 +29,6 @@ resource "hcloud_ssh_key" "admin" {
   labels     = local.base_labels
 
   lifecycle {
-    # The provider replaces the key on any text change, and the server triggers
-    # on the key. Keep the registered text; the type and body are the identity.
     ignore_changes = [public_key]
     postcondition {
       condition     = regex("^[^ ]+ [^ ]+", trimspace(self.public_key)) == local.bootstrap_key

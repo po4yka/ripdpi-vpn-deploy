@@ -30,10 +30,6 @@ from template_render import REPO_ROOT, ROLES_DIR, merge_render_vars, render_temp
 
 XRAY_IMAGE = "ghcr.io/xtls/xray-core:latest"
 
-# These templates are rendered by Ansible tasks with loop/task-local variables,
-# so role defaults cannot provide their standalone pre-flight context. Keep the
-# fixture values deterministic and non-secret so every template still receives
-# a strict synthetic render here.
 TEMPLATE_RENDER_VARS = {
     Path("ansible/roles/real-vps-awg-nat/templates/firewall-loader.j2"): {
         "_evidence_firewall_table": "ripdpi_awg_evidence_synthetic",
@@ -87,8 +83,6 @@ def validate_xray(text: str, label: str, log_dir: str | None = None) -> str | No
     image = XRAY_IMAGE
 
     if not xray_bin and docker_bin:
-        # Local runs use Docker only when the image is already cached; this
-        # lint step never performs an implicit network pull.
         inspect = subprocess.run(
             [docker_bin, "image", "inspect", image],
             capture_output=True,
@@ -114,8 +108,6 @@ def validate_xray(text: str, label: str, log_dir: str | None = None) -> str | No
         if xray_bin:
             cmd = [xray_bin, "run", "-test", "-config", cfg_path]
         else:
-            # The image entrypoint is the xray binary. The rendered config
-            # opens its log files, so the log directory keeps its host path.
             cmd = [docker_bin, "run", "--rm", "-v", f"{cfg_path}:/cfg.json:ro"]
             if log_dir:
                 cmd += ["-v", f"{log_dir}:{log_dir}"]
@@ -123,8 +115,6 @@ def validate_xray(text: str, label: str, log_dir: str | None = None) -> str | No
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
         if result.returncode != 0:
             msg = (result.stderr.strip() or result.stdout.strip()).splitlines()
-            # Trim to last 4 lines — xray banners and log routing noise drown
-            # the actual error otherwise.
             tail = "\n    ".join(msg[-4:]) if msg else "(no output)"
             return f"{label}: xray -test failed —\n    {tail}"
         return None
@@ -151,36 +141,27 @@ def validate_nginx(text: str, label: str) -> str | None:
     """
     nginx = shutil.which("nginx")
     if not nginx:
-        return None  # silently skip when nginx isn't available
+        return None
 
     import os as _os
     import re as _re
 
-    # Strip TLS material — paths point at /etc/nginx/tls which doesn't exist
-    # on the runner. Real nginx -t against deployed certs lives in molecule.
     stripped = _re.sub(
         r"^\s*ssl_(certificate|certificate_key|trusted_certificate|session_tickets|prefer_server_ciphers|protocols|ciphers|session_cache|session_timeout)\s+[^;]+;",
         "    # ssl_* directive stripped for syntax-only check",
         text, flags=_re.MULTILINE,
     )
-    # Strip per-site access_log / error_log — they reference /var/log/nginx/
-    # paths the test runner can't open.
     stripped = _re.sub(
         r"^\s*(access_log|error_log)\s+[^;]+;",
         "    # log directive stripped for syntax-only check",
         stripped, flags=_re.MULTILINE,
     )
-    # Remove `listen 443 ssl http2;` ssl/quic flags so nginx doesn't expect cert
     stripped = _re.sub(
         r"(\blisten\s+\S+)\s+ssl(\s+http2)?(\s+http3)?",
         r"\1\2\3",
         stripped,
     )
 
-    # Rewrite privileged listen ports (<1024) to high unprivileged ones.
-    # nginx -t on Debian/Ubuntu probes SO_REUSEPORT availability and fails
-    # `bind() to 0.0.0.0:80 failed (13: Permission denied)` for the unrooted
-    # CI runner. Real binding happens at deploy time as root.
     def _lift_port(match: "_re.Match[str]") -> str:
         prefix, port_str = match.group(1), match.group(2)
         port = int(port_str)
@@ -194,8 +175,6 @@ def validate_nginx(text: str, label: str) -> str | None:
         stripped,
     )
 
-    # nginx -t opens every listen socket. A host without IPv6 (some containers)
-    # cannot open [::] sockets; CI and Molecule still check those listeners.
     if not _ipv6_sockets_supported():
         stripped = _re.sub(
             r"^\s*listen\s+\[[0-9a-fA-F:]+\][^;]*;",
@@ -203,8 +182,6 @@ def validate_nginx(text: str, label: str) -> str | None:
             stripped, flags=_re.MULTILINE,
         )
 
-    # Use a writable prefix so nginx -t can open its default access/error logs
-    # and pid file. Pass empty access/error logs via -e and -g pid.
     prefix = tempfile.mkdtemp(prefix="vpn-nginx-")
     _os.makedirs(_os.path.join(prefix, "logs"), exist_ok=True)
     with tempfile.NamedTemporaryFile("w", suffix=".conf", delete=False, dir=prefix) as fh:
@@ -233,15 +210,11 @@ def validate_nginx(text: str, label: str) -> str | None:
         return None
     finally:
         Path(path).unlink(missing_ok=True)
-        # leave dir; tempfile cleanup is best-effort
 
 
 def main() -> int:
     vars_ = merge_render_vars()
     xray_log_dir = tempfile.mkdtemp(prefix="vpn-xray-render-")
-    # The committed example intentionally contains placeholders. Supply valid,
-    # deterministic synthetic values so Xray tests template semantics without
-    # embedding reusable credentials or depending on operator secrets.
     vars_["xray"] = dict(vars_["xray"])
     vars_["xray"]["reality_private_key"] = base64.urlsafe_b64encode(
         bytes(range(32))
@@ -265,7 +238,6 @@ def main() -> int:
         render_vars = dict(vars_)
         render_vars.update(TEMPLATE_RENDER_VARS.get(rel, {}))
         if tpl.parent.parent.name == "observability_kuma":
-            # The syntax runner does not own the fixture's Tailnet address.
             render_vars["observability_kuma"] = {
                 **vars_["observability_kuma"], "bind_address": "127.0.0.1"
             }
@@ -280,16 +252,10 @@ def main() -> int:
 
         rendered += 1
 
-        # Format-specific validation
         if tpl.name.endswith(".json.j2"):
             err = validate_json(output, str(rel))
             if err:
                 failures.append(err)
-            # Xray configs get an extra semantic pass via `xray run -test`.
-            # This is what catches the "field rule with no selector" class
-            # that JSON parsing happily accepts but xray v26+ rejects at
-            # start time (and that the existing molecule converge only
-            # surfaces ~10 min into a run).
             if tpl.parent.parent.name == "xray":
                 err = validate_xray(output, str(rel), xray_log_dir)
                 if err:

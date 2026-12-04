@@ -1,15 +1,4 @@
 #!/usr/bin/env bash
-# Consume the pending OTP from warm-spare-watcher and run blue-green.sh
-# to swing traffic from BLUE_ENV to GREEN_ENV. Refuses if no OTP is
-# pending, if the supplied OTP doesn't match, or if the OTP has expired.
-#
-# Usage:
-#   make promote-spare OTP=<value>
-#
-# This is the operator's confirm step. The OTP gate prevents an
-# attacker who compromised the ntfy topic from triggering a swap on
-# their own — they would need both the topic and a way onto this
-# workstation.
 set -euo pipefail
 umask 077
 
@@ -25,7 +14,6 @@ context_file="${STATE_DIR}/pending-otp-context.json"
 given="${OTP:-${1:-}}"
 [[ -n "$given" ]] || { echo "usage: $0 <OTP>   (or: make promote-spare OTP=<OTP>)" >&2; exit 1; }
 
-# Keep the approval generation stable from validation through orchestration.
 mkdir -p "$STATE_DIR"
 [[ -d "$STATE_DIR" && ! -L "$STATE_DIR" && -O "$STATE_DIR" ]] || {
   echo 'unsafe promotion state directory' >&2; exit 1;
@@ -61,7 +49,6 @@ fi
 
 if [[ -f "$context_file" ]]; then
   [[ -n "${LIVENESS_CONFIG:-}" && -f "$LIVENESS_CONFIG" ]] || {
-    # An input error, like the other missing inputs: keep the OTP for a retry with the config.
     echo "pending OTP is protocol-bound; rerun with LIVENESS_CONFIG=<the watcher's liveness config>" >&2
     exit 1
   }
@@ -89,8 +76,6 @@ PY
   fi
 fi
 
-# blue-green.sh refuses without these before it does anything. Check them while
-# the OTP is still pending: during an outage a consumed OTP costs a new watcher cycle.
 for required in ANSIBLE_SSH_PRIVATE_KEY_FILE GREEN_SOPS_FILE DEVICE_MIGRATION_PLAN; do
   if [[ -z "${!required:-}" ]]; then
     echo "${required} must be set before promotion; the OTP stays pending" >&2
@@ -98,7 +83,6 @@ for required in ANSIBLE_SSH_PRIVATE_KEY_FILE GREEN_SOPS_FILE DEVICE_MIGRATION_PL
   fi
 done
 
-# OTP is valid — consume it immediately so it can't be replayed.
 rm -f "$otp_file" "$context_file"
 
 echo "OTP accepted. Running blue-green.sh ${PROVIDER}:${BLUE_ENV} → ${GREEN_ENV}…"

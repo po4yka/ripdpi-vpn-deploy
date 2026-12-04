@@ -90,7 +90,6 @@
     _probe_matrix_nginx_candidate: "{{ lookup('ansible.builtin.template', role_path ~ '/templates/nginx.conf.j2') }}"
   no_log: true
 
-# The key stays out of include_role vars, which verbose and failure output can print.
 - name: Stage probe TLS and control listener files for the nginx candidate
   ansible.builtin.set_fact:
     _probe_matrix_nginx_files:

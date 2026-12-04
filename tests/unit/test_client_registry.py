@@ -151,13 +151,10 @@ def _owned_command(arguments, **kwargs):
     try:
         yield child
     finally:
-        # Do not poll/reap the session leader before group cleanup: its PID
-        # must remain reserved while this invocation can still own descendants.
         if child.returncode is None:
             try:
                 os.killpg(child.pid, signal.SIGTERM)
             except ProcessLookupError:
-                # The owned group can exit before this signal; drain and reap below.
                 pass
             try:
                 child.communicate(timeout=2)
@@ -165,7 +162,6 @@ def _owned_command(arguments, **kwargs):
                 try:
                     os.killpg(child.pid, signal.SIGKILL)
                 except ProcessLookupError:
-                    # TERM can finish before KILL; communicate below still drains and reaps.
                     pass
                 child.communicate(timeout=2)
 
@@ -195,14 +191,12 @@ def test_issuance_sends_the_payload_only_over_pinned_ssh(tmp_path):
     calls = [json.loads(line) for line in log.read_text().splitlines()]
     assert len(calls) == 2 and payload_file.exists()
     for argv in calls:
-        # The operator's SSH configuration is ignored and the port comes from the provider output.
         assert argv[:4] == ["-F", "/dev/null", "-p", "2222"]
         options = {argv[index + 1] for index, value in enumerate(argv) if value == "-o"}
         assert {"BatchMode=yes", "StrictHostKeyChecking=yes", "ForwardAgent=no", "ProxyCommand=none",
                 f'UserKnownHostsFile="{pins}"', "GlobalKnownHostsFile=/dev/null", "IdentityAgent=none"} <= options
         assert not any(option.startswith("StrictHostKeyChecking=") and option != "StrictHostKeyChecking=yes" for option in options)
         assert argv[argv.index("-i") + 1] == str(key)
-        # The explicit management name replaces the public address; the remote command stays last.
         assert argv[-2].endswith("@node.tailnet.example")
 
 
@@ -258,7 +252,6 @@ def test_bare_refresh_reuses_registry_format_and_hosts(tmp_path: Path) -> None:
     result = _run_issuer(env, "--refresh-token", REGISTERED_TOKEN)
     assert result.returncode == 0, result.stderr + result.stdout
     assert "reused: format,expires" in result.stdout
-    # Registry records formats [singbox, ripdpi]; last issued wins.
     payload = json.loads(payload_file.read_text())
     assert "ripdpi" in payload
 
@@ -341,7 +334,6 @@ def test_bootstrap_grant_is_versioned_intrinsically_bounded_and_override_aware(
     (group_vars / "vpn.yml").write_text(
         "subscription:\n  server_name: node.example.test\n"
     )
-    # Higher-precedence dictionaries replace earlier policy rather than merging.
     assert module.bootstrap_grant("node.example.test", {})["lifetime"] == 604800
     assert (
         module.bootstrap_grant("node.example.test", {"_replace_policy": True})[
@@ -543,7 +535,6 @@ with output.open('wb') as stream:
 
 def test_bootstrap_issuance_without_qrencode_is_still_audited(tmp_path):
     env, payload_file, _, _ = _harness(tmp_path)
-    # One directory of links to every command on PATH except qrencode.
     links = tmp_path / "path-without-qrencode"
     links.mkdir()
     for entry in env["PATH"].split(os.pathsep):
@@ -551,9 +542,7 @@ def test_bootstrap_issuance_without_qrencode_is_still_audited(tmp_path):
             link = links / tool.name
             if tool.name != "qrencode" and not link.is_symlink():
                 link.symlink_to(tool.resolve())
-    # The stubs find their fixtures next to themselves, so they stay ahead of the links.
     env["PATH"] = os.pathsep.join([str(tmp_path / "bin"), str(STUBS_BIN), str(links)])
-    # The harness has no age key; in debug mode the audit hook reports that it ran.
     env["AUDIT_LOG_DEBUG"] = "1"
     result = subprocess.run(
         ["bash", str(BOOTSTRAP_ISSUER), "phone", "--qr"],
@@ -639,7 +628,6 @@ def test_safe_subscription_directory_reaches_next_stage(tmp_path, script_name):
         timeout=5,
     )
     if script_name == "issue-sub-token.sh":
-        # Encrypted authority is now admitted before endpoint lookup.
         assert result.returncode == 2 and "private transaction unavailable" in result.stderr
         assert not marker.exists()
     else:

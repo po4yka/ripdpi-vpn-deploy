@@ -626,7 +626,6 @@ def _create_temporary(parent_descriptor: int, target_name: str) -> tuple[int, st
             try:
                 os.unlink(name, dir_fd=parent_descriptor)
             except FileNotFoundError:
-                # A concurrent cleanup may have removed our unpublished temp file.
                 pass
             raise
         return descriptor, name
@@ -698,7 +697,6 @@ def _atomic_write(
             try:
                 os.unlink(temporary, dir_fd=parent_descriptor)
             except FileNotFoundError:
-                # The temporary output may already be absent after a failed publish.
                 pass
         if parent_descriptor >= 0:
             os.close(parent_descriptor)
@@ -751,7 +749,6 @@ def main(argv: list[str] | None = None) -> int:
             try:
                 _atomic_write(args.output, b"", require_existing=True)
             except (ContractError, OSError):
-                # An unsafe or unavailable output path cannot be withdrawn safely.
                 pass
             print("observability-contract: validation failed", file=sys.stderr)
         else:

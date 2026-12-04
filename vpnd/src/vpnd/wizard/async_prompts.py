@@ -17,8 +17,6 @@ async def terminal_line(label):
     loop = asyncio.get_running_loop()
     answer = loop.create_future()
     data = bytearray()
-    # A dup would share stdin's open file description. Open the same terminal
-    # independently so even SIGKILL cannot leave the parent's stdin nonblocking.
     fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOCTTY)
     registered = False
 
@@ -26,8 +24,6 @@ async def terminal_line(label):
         if answer.done():
             return
         try:
-            # Read only one byte: a second queued answer belongs to the next
-            # confirmation. O_NONBLOCK also protects noncanonical partial input.
             chunk = os.read(fd, 1)
         except BlockingIOError:
             return

@@ -1,5 +1,4 @@
 ---
-# Synthetic routes are confined to each disposable scenario's network namespace.
 - name: Inspect the synthetic AWG uplink
   ansible.builtin.command:
     argv: [ip, -j, link, show, awg-test-up]

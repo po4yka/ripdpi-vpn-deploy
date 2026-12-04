@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Build the exact role-owned composite for native parser/socket/proxy acceptance.
 set -euo pipefail
 
 repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"

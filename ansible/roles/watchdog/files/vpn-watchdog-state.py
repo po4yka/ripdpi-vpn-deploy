@@ -89,7 +89,6 @@ def operate(path: Path, operation: str) -> None:
     candidate_identity = None
     with budget_directory(path.parent) as directory:
         try:
-            # Only an acquisition-time ENOENT represents an absent budget.
             with open_descriptor(
                 path.name, os.O_RDONLY | os.O_NOFOLLOW, dir_fd=directory, optional=True
             ) as fd:
@@ -107,7 +106,6 @@ def operate(path: Path, operation: str) -> None:
                             raise PermissionError("unsafe budget file")
                         content = validate(source.read(4097))
                         if stat.S_IMODE(metadata.st_mode) == 0o640:
-                            # Retire the prior grant only after typed validation.
                             os.fchmod(fd, 0o600)
                             os.fsync(fd)
                             os.fsync(directory)
@@ -141,7 +139,6 @@ def operate(path: Path, operation: str) -> None:
                         temporary, dir_fd=directory, follow_symlinks=False
                     )
                 except FileNotFoundError:
-                    # Successful writes rename the owned candidate away.
                     pass
                 else:
                     if (current.st_dev, current.st_ino) != candidate_identity:

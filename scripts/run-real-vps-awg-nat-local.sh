@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Fixed-command local executor for the recurring real-VPS AWG/NAT evidence lane.
 set -euo pipefail
 
 [[ $# -eq 0 ]] || { echo "this fixed-command runner accepts no arguments" >&2; exit 2; }
@@ -19,8 +18,6 @@ quarantine_dir="$STATE_DIRECTORY/quarantine"
 preflight_epoch="$(date -u +%s 2>/dev/null || printf '1')"
 [[ "$preflight_epoch" =~ ^[1-9][0-9]*$ ]] || preflight_epoch=1
 
-# This record contains fixed categories and placeholders only: it is written
-# before the installed Python runner and its source checkout are trusted.
 emit_preflight_failure() {
   local reason="$1"
   local invocation_id="local-preflight-${preflight_epoch}-$$"
@@ -109,13 +106,6 @@ if ! nonce="$(
 fi
 [[ "$nonce" =~ ^[0-9a-f]{64}$ && "$nonce" != "$(printf '0%.0s' {1..64})" ]] || preflight_fail PREFLIGHT_RUNNER_INVALID
 handoff="$handoff_root/inbox/${nonce}.json"
-# The systemd unit owns the whole invocation deadline (TimeoutStartSec; the
-# installed unit is byte-verified against the repo copy above). The handoff
-# wait is the only pre-lane phase this script controls, so it must absorb the
-# deadline pressure that the configured lane budgets leave behind instead of
-# spending the full request-validity window on top of them. A budget that no
-# longer fits the deadline fails closed as missing prerequisite evidence
-# rather than risking a SIGKILL during a durable write.
 unit_start_deadline=1800
 deadline_line="$(sed -n 's/^TimeoutStartSec=//p' "$REPO_ROOT/scripts/systemd/ripdpi-real-vps-awg-nat.service")"
 if [[ "$deadline_line" =~ ^([0-9]+)(min|s)?$ ]]; then
@@ -125,9 +115,6 @@ if [[ "$deadline_line" =~ ^([0-9]+)(min|s)?$ ]]; then
     unit_start_deadline=${BASH_REMATCH[1]}
   fi
 fi
-# Reserve beyond the config-declared phase budgets: source archiving and
-# hashing, handoff consumption, manifest validation, recurring-state
-# recording, and hook-call overhead outside those budgets.
 handoff_fixed_reserve=300
 lane_phase_reserve="$(python3 -c '
 import json, sys
@@ -180,13 +167,9 @@ read -r engine_commit engine_binary_sha256 client_source_sha client_apk_sha256 c
 [[ "$client_apk_sha256" =~ ^[0-9a-f]{64}$ ]] || preflight_fail PREFLIGHT_RUNNER_INVALID
 [[ "$client_report_sha256" =~ ^[0-9a-f]{64}$ ]] || preflight_fail PREFLIGHT_RUNNER_INVALID
 [[ "$client_correlation_sha256" =~ ^[0-9a-f]{64}$ ]] || preflight_fail PREFLIGHT_RUNNER_INVALID
-# The runner's command lookup and exec now resolve the same immutable directory
-# that was validated above; the lane lock serializes authorized toolchain swaps.
 PATH="$(dirname "$client_binary"):$PATH"
 export PATH
 
-# Every non-PASS result leaves recurring state untouched. The canonical Python
-# state machine owns recovery of its fsynced pending/latest temporary files.
 archive="$work/source.tar"
 manifest="$work/manifest.json"
 git -C "$REPO_ROOT" archive --format=tar "$source_sha" > "$archive"

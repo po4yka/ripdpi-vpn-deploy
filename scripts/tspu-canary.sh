@@ -1,29 +1,6 @@
 #!/usr/bin/env bash
-# Run a battery of "canary" probes that exercise distinct path-DPI
-# detection layers, record the per-probe verdict, and diff against
-# yesterday's run. A diff means the DPI rules likely changed.
-#
-# Designed to run from an in-cohort test box on the filtered path, on a daily cron:
-#
-#   27 3 * * *  cd ~/GitRep/vpn-deploy && make tspu-canary
-#
-# The verdicts are interesting only from inside the cohort whose
-# behaviour you care about (the exact access network whose DPI you
-# track). Run from an unfiltered box and you mostly see baseline
-# reachability, not DPI rule changes.
-#
-# Probes (each: pass / fail; "fail" = the canary endpoint did NOT
-# return its expected response shape):
-#   tls-no-utls   — plain TLS to a known TLS-policed endpoint
-#   wg-handshake  — WireGuard 148-byte Initiation to a known WG endpoint
-#   dtls12        — DTLS 1.2 ClientHello via openssl s_client -dtls1_2
-#   classic-vless — vanilla VLESS+TLS (no REALITY) handshake
-#   plain-https   — control: GET / over plain TLS to a baseline site
 set -euo pipefail
 
-# Portable bounded-run wrapper. macOS lacks `timeout` (coreutils ships it as
-# `gtimeout`); use that, or run without a limit if neither is present. On Linux
-# this resolves to `timeout`, so behaviour there is unchanged.
 run_timeout() {
   local secs="$1"; shift
   if command -v timeout >/dev/null 2>&1; then
@@ -38,13 +15,11 @@ run_timeout() {
 STATE_DIR="${HOME}/.cache/vpn-deploy/tspu-canary"
 mkdir -p "$STATE_DIR"
 
-# Canary endpoints. Operators tune these to match the cohort they
-# want to probe; defaults are public reference endpoints.
 : "${CANARY_TLS_HOST:=www.example.com}"
 : "${CANARY_TLS_PORT:=443}"
-: "${CANARY_WG_HOST:=}"            # set to a known WG endpoint IP:port
-: "${CANARY_DTLS_HOST:=}"          # set to a known DTLS endpoint host:port
-: "${CANARY_VLESS_HOST:=}"         # set to a known vanilla VLESS endpoint
+: "${CANARY_WG_HOST:=}"
+: "${CANARY_DTLS_HOST:=}"
+: "${CANARY_VLESS_HOST:=}"
 : "${CANARY_BASELINE_HOST:=www.cloudflare.com}"
 
 today_file="${STATE_DIR}/$(date -u +%Y-%m-%d).tsv"
@@ -89,11 +64,6 @@ run_baseline() {
 
 run_wg() {
   local hostport="$1"
-  # WireGuard handshake initiation is a UDP packet with a fixed 148-byte
-  # shape. We don't have a generic client at hand, so we treat the
-  # endpoint as "unreachable" if a plain UDP socket can't deliver a
-  # 148-byte payload. This is coarse — it's a CHANGE detector, not a
-  # full handshake verifier.
   python3 - <<PY
 import socket, sys
 host, _, port = "$hostport".partition(":")
@@ -138,14 +108,12 @@ else
   probe "classic-vless" "skip"
 fi
 
-# Persist today's verdicts
 printf '%s\n' "${results[@]}" > "$today_file"
 chmod 0600 "$today_file"
 
 echo
 echo "stored: $today_file"
 
-# Diff against yesterday
 if [[ -f "$yest_file" ]]; then
   diff_out="$(diff -u "$yest_file" "$today_file" || true)"
   if [[ -n "$diff_out" ]]; then

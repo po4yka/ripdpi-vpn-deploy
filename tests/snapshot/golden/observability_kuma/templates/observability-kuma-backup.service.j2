@@ -4,7 +4,6 @@ After=docker.service
 
 [Service]
 Type=oneshot
-# Host-management job stops/starts its own container and reads private data.
 User=root
 LoadCredential=backup-recipient:/etc/observability-kuma/backup-recipient
 ExecStart=/usr/bin/python3 /usr/local/libexec/observability-kuma-backup.py backup

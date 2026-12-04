@@ -1,17 +1,9 @@
 #!/usr/sbin/nft -f
 # Managed by Ansible role `firewall`. Hand edits will be overwritten.
 
-# Replace only tables owned by this role. Other components (for example the
-# split-hop egress NAT table) install independent nftables tables that must
-# survive a firewall reload. `destroy` is idempotent on a fresh host.
-# Flush rules in one native transaction while retaining named timed sets.
-# This preserves both current membership and the kernel's remaining expiry.
 add table inet filter
 flush table inet filter
-# A successful load ends the failsafe state that a failed boot load started.
 destroy table inet vpn_failsafe
-# Tailnet set elements are declared by the transaction-owned include below;
-# replace those declarations so removed approved sources cannot survive.
 destroy set inet filter vpn_tailnet_ssh_v4
 destroy set inet filter vpn_tailnet_ssh_v6
 {% if not ((security_controls | default({})).fail2ban | default(false)) %}
@@ -46,9 +38,7 @@ destroy table inet nat
 {% set _awg_inst = (amneziawg_secrets.instances | default([])) if amneziawg_secrets is defined else [] %}
 {% set awg_uplink_interface = firewall_awg_uplink_interface | default(ansible_facts.get('default_ipv4', {}).get('interface', 'eth0')) %}
 {% set split_hop_family = ((vpn.enable_split_hop_ingress | default(false) | bool) and (split_hop_ingress_role_enabled | default(true) | bool) and (vpn.split_hop_family_egress | default(false) | bool)) %}
-{# Family split-hop moves AWG forwarding and NAT from the uplink onto the B-initiated tunnel. #}
 {% set awg_forward_interface = split_hop_ingress.wg_interface if split_hop_family else awg_uplink_interface %}
-{# An explicit IPv6 uplink pins each address family to its own provider interface. #}
 {% set awg_uplink6_interface = firewall_awg_uplink6_interface | default('', true) or awg_uplink_interface %}
 {% set awg_forward6_interface = split_hop_ingress.wg_interface if split_hop_family else awg_uplink6_interface %}
 {% set awg_split_uplinks = awg_forward6_interface != awg_forward_interface %}
@@ -56,22 +46,17 @@ destroy table inet nat
 {% set dhcpv6_uplink = firewall_dhcpv6_uplink_interface | default('') or ansible_facts.get('default_ipv6', {}).get('interface', '') or ansible_facts.get('default_ipv4', {}).get('interface', '') %}
 {% set dhcpv6_servers = firewall_dhcpv6_server_addresses | default([]) %}
 {% set dhcpv4_uplink = firewall_dhcpv4_uplink_interface | default('', true) or ansible_facts.get('default_ipv4', {}).get('interface', '') %}
-{# Equal to the amneziawg role default and transport_semantics.AWG_MTU_DEFAULT (unit-tested). #}
 {% set awg_default_mtu = (amneziawg_cohort | default({})).mtu | default((amneziawg | default({})).mtu | default(1280)) %}
 {% set egress_policy = firewall_egress_policy | default('permissive') -%}
 {% set transport_needs_open_egress = (vpn.enable_xray_reality | default(true)) or (vpn.enable_nginx_xhttp | default(false)) or (vpn.enable_hysteria | default(false)) or (vpn.enable_naive | default(false)) or (vpn.enable_snell | default(false)) -%}
 
 table inet filter {
-  # This transaction-owned fragment may declare only the two typed SSH source
-  # sets below.  It is validated before this complete candidate is installed.
 {% if (_firewall_effective_check_mode | default(ansible_check_mode | default(false))) and (_firewall_tailnet_ssh_sets_was_absent | default(false)) %}
 {{ _firewall_tailnet_initial_fragment | indent(width=2, first=True) }}
 {% else %}
   include "/etc/nftables.d/vpn-tailnet-ssh-sets.nft"
 {% endif %}
 {% if (security_controls | default({})).fail2ban | default(false) %}
-  # sshd offenders populated by Fail2Ban. The intrusion_prevention role owns
-  # set membership only; firewall owns the input-chain drop rules.
   set f2b_sshd4 {
     type ipv4_addr
     flags timeout
@@ -84,8 +69,6 @@ table inet filter {
 {% endif -%}
 
 {% if vpn.enable_policy_ratelimit | default(false) %}
-  # Offenders set populated by policy-ratelimit.service; per-element
-  # timeout is set when the daemon adds an entry.
   set policy_offenders {
     type ipv4_addr
     flags timeout
@@ -98,22 +81,17 @@ table inet filter {
 {% endif %}
 
 {% if (vpn.enable_cdn_front | default(false)) and (cdn_front.origin_firewall | default(true)) %}
-  # Cloudflare origin prefixes — populated by the cdn-front role's
-  # refresh timer from https://www.cloudflare.com/ips-v{4,6}
   set cdn_front_origins {
     type ipv4_addr
     flags interval
   }
 
-  # IPv6 origins must be filtered explicitly because the CDN-front
-  # nginx vhost also listens on [::]:cdn_front.port.
   set cdn_front_origins_v6 {
     type ipv6_addr
     flags interval
   }
 {% endif %}
 
-  # Keep IPv4 TCP IP options out of the kernel handshake path (CVE-2026-98432).
   chain ipv4_tcp_options_guard {
     type filter hook input priority -310; policy accept;
     ip protocol tcp ip hdrlength > 5 counter drop comment "ipv4-tcp-ip-options"
@@ -128,29 +106,22 @@ table inet filter {
 {% for prefix in _network_exposure_plan.directions.ingress %}
     {{ 'ip6' if ':' in prefix else 'ip' }} saddr {{ prefix }} counter drop comment "exposure-ingress"
 {% endfor %}
-{% endif %}    # Echo requests remain tracked after the first reply. Drop excess
-    # requests before conntrack can accept an established echo stream.
+{% endif %}
     ip protocol icmp icmp type echo-request limit rate over 10/second burst 20 packets drop
     meta l4proto ipv6-icmp icmpv6 type echo-request limit rate over 10/second burst 20 packets drop
     ct state invalid drop
 
-    # Conntrack tuples do not retain the interface. Keep this client scope
-    # before generic established acceptance, including unicast renewals.
     iifname "{{ dhcpv6_uplink }}" ip6 saddr fe80::/10 fib daddr type local udp sport 547 udp dport 546 counter accept comment "dhcpv6-client-reply"
 {% if dhcpv6_servers %}
     iifname "{{ dhcpv6_uplink }}" ip6 saddr { {{ dhcpv6_servers | join(', ') }} } fib daddr type local udp sport 547 udp dport 546 counter accept comment "dhcpv6-approved-server-reply"
 {% endif %}
     meta nfproto ipv6 udp sport 547 udp dport 546 counter drop comment "dhcpv6-client-reply-denied"
 {% if dhcpv4_uplink %}
-    # A rebinding client broadcasts its request, so the server reply matches no conntrack entry.
     iifname "{{ dhcpv4_uplink }}" meta nfproto ipv4 udp sport 67 udp dport 68 counter accept comment "dhcpv4-client-reply"
 {% endif %}
     ct state established,related accept
 {% if (security_controls | default({})).fail2ban | default(false) %}
 
-    # Fail2Ban sshd bans. This stays ahead of the SSH allowlist so a source
-    # that is not in ignoreip cannot keep retrying after crossing the jail
-    # threshold.
     ip saddr @f2b_sshd4 drop
     ip6 saddr @f2b_sshd6 drop
 {% endif %}
@@ -163,20 +134,12 @@ table inet filter {
     iifname "tailscale0" tcp dport {{ ssh_port }} ip6 saddr fd7a:115c:a1e0::/48 accept comment "tailnet-ssh-range-v6"
 {% endif %}
 {% endif %}
-    # A stale or unmanaged overlay interface never inherits the public SSH
-    # allowlist. Exact managed Tailnet sources were accepted above.
     iifname "tailscale0" tcp dport {{ ssh_port }} drop
 {% if vpn.enable_policy_ratelimit | default(false) %}
-    # Apply policy bans after the interface-scoped management rules.
     ip saddr @policy_offenders drop
     ip6 saddr @policy_offenders6 drop
 {% endif %}
 
-    # ICMP follows the shaping floor: stateless error reports pass so
-    # PMTUD and traceroute semantics stay intact. Echo is shaped above;
-    # NDP requires a link-local sender only for router advertisements.
-    # Neighbor discovery also uses global addresses and :: during DAD;
-    # hop-limit 255 confines these messages to the local link.
     ip protocol icmp icmp type { destination-unreachable, time-exceeded, parameter-problem } accept
     ip protocol icmp icmp type echo-request accept
     meta l4proto ipv6-icmp icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem } accept
@@ -259,7 +222,6 @@ table inet filter {
 {% endif %}
 {% endfor %}
 {% set awg_mtu = inst.mtu | default(awg_default_mtu) | int %}
-    # A device may keep a larger configured MTU than this instance; fit both directions of forwarded TCP.
     iifname "{{ inst.name }}" meta nfproto ipv4 tcp flags syn tcp option maxseg size set {{ awg_mtu - 40 }} comment "awg-mss-{{ inst.name }}"
     iifname "{{ inst.name }}" meta nfproto ipv6 tcp flags syn tcp option maxseg size set {{ awg_mtu - 60 }} comment "awg-mss-v6-{{ inst.name }}"
     oifname "{{ inst.name }}" tcp flags syn tcp option maxseg size set rt mtu comment "awg-mss-reply-{{ inst.name }}"
@@ -268,7 +230,6 @@ table inet filter {
     ct state established,related accept
 {% if vpn.enable_amneziawg | default(false) %}
 {% for inst in _awg_inst %}
-    # New client traffic may leave only via the configured uplink; replies use conntrack above.
 {% if awg_split_uplinks %}
     ct state new iifname "{{ inst.name }}" meta nfproto ipv4 oifname "{{ awg_forward_interface }}" accept
     ct state new iifname "{{ inst.name }}" meta nfproto ipv6 oifname "{{ awg_forward6_interface }}" accept
@@ -278,14 +239,12 @@ table inet filter {
 {% endfor %}
 {% endif %}
 {% if vpn.enable_split_hop_egress | default(false) %}
-    # Node B forwards decapsulated traffic from the B-initiated split-hop flow.
 {% if firewall_awg_destination_deny_v4 %}
     iifname "{{ split_hop_egress.wg_interface }}" ip daddr { {{ firewall_awg_destination_deny_v4 | join(', ') }} } counter drop comment "split-hop-egress-private-destination"
 {% endif %}
     ct state new iifname "{{ split_hop_egress.wg_interface }}" oifname "{{ (split_hop_egress.forward_iface | default('', true)) or ansible_facts.get('default_ipv4', {}).get('interface', 'eth0') }}" accept
 {% endif %}
 {% if vpn.enable_warp_outbound | default(false) and not (vpn_subscription_only | default(false)) %}
-    # Plaintext gateway packets are confined to the verified TUN before this underlay.
     iifname "rpd-warp-host" ip saddr 10.250.254.2 meta l4proto { tcp, udp } accept
 {% endif %}
 {% if firewall_tailnet_ssh_relay | default({}) %}
@@ -301,7 +260,6 @@ table inet filter {
   chain output {
     type filter hook output priority 0;
 {% if (vpn.enable_split_hop_ingress | default(false) | bool) and (split_hop_ingress_role_enabled | default(true) | bool) %}
-    # Keep the recipient boundary when wg-quick removes its routes on stop.
     meta nfproto ipv6 ct direction original meta skuid { {{ split_hop_guard_uids | join(', ') }} } reject with icmpv6 type admin-prohibited comment "split-hop-ingress-boundary-v6"
 {% endif %}
 {% if (_network_exposure_plan | default({})).mode | default('disabled') in ['canary', 'enforce'] %}
@@ -314,8 +272,6 @@ table inet filter {
     oif "lo" accept
     ct state invalid drop
 
-    # Initial discovery and rebind stay on the local link. Exact legacy
-    # servers below are separate from the default multicast authority.
     oifname "{{ dhcpv6_uplink }}" ip6 saddr fe80::/10 ip6 daddr { ff02::1:2, fe80::/10 } udp sport 546 udp dport 547 counter accept comment "dhcpv6-client-request"
 {% if dhcpv6_servers %}
     oifname "{{ dhcpv6_uplink }}" meta nfproto ipv6 fib saddr type local ip6 daddr { {{ dhcpv6_servers | join(', ') }} } udp sport 546 udp dport 547 counter accept comment "dhcpv6-approved-server-request"
@@ -323,19 +279,15 @@ table inet filter {
     meta nfproto ipv6 udp sport 546 udp dport 547 counter drop comment "dhcpv6-client-request-denied"
     ct state established,related accept
 
-    # Neighbour discovery is untracked; established/related cannot admit it.
     meta l4proto ipv6-icmp icmpv6 type { nd-router-solicit, nd-neighbor-solicit, nd-neighbor-advert } ip6 hoplimit 255 accept
     meta l4proto ipv6-icmp icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem } accept
 
-    # Host infrastructure egress: resolver (plain and DNS over TLS), time sync,
-    # package updates, geodata refresh, backup remotes, monitoring alerts, and HTTPS APIs.
     udp dport 53 accept
     tcp dport 53 accept
     tcp dport 853 accept
     udp dport 123 accept
     tcp dport { 80, 443 } accept
 {% if vpn.enable_tailnet_management | default(false) %}
-    # tailscaled uses the default UDP socket for direct peer traffic.
     meta skuid 0 udp sport 41641 accept
     meta skuid 0 udp dport 3478 accept
 {% endif %}
@@ -343,13 +295,10 @@ table inet filter {
     {{ 'ip6' if ':' in split_hop_egress_secrets.node_a_public_ip else 'ip' }} daddr {{ split_hop_egress_secrets.node_a_public_ip }} udp dport {{ split_hop_egress.peer_listen_port | default(split_hop_ingress_listen_port | default(51821), true) }} accept
 {% endif %}
 {% if vpn.enable_warp_outbound | default(false) %}
-    # Cloudflare WARP control/data plane; the owned namespace carries its underlay.
     udp dport { 2408, 500, 4500 } accept
 {% endif %}
 {% if transport_needs_open_egress %}
 
-    # Enabled proxy transports need arbitrary upstream egress for client data.
-    # Keep strict opt-in: hosts without these profiles remain narrow.
     meta l4proto tcp accept
     meta l4proto udp accept
 {% endif %}
@@ -358,7 +307,6 @@ table inet filter {
 {% elif egress_policy == 'logged' %}
     policy accept;
 
-    # Observation-only mode: counters for non-baseline egress, no packet logs.
     tcp dport != { 53, 80, 443 } ct state new counter comment "egress-observe-unexpected-tcp"
     udp dport != { 53, 123, 443 } ct state new counter comment "egress-observe-unexpected-udp"
 {% else %}
@@ -368,7 +316,6 @@ table inet filter {
 {% if (vpn.enable_split_hop_ingress | default(false) | bool) and (split_hop_ingress_role_enabled | default(true) | bool) %}
 
   chain split_hop_ingress_egress_guard {
-    # The final interface is available after the marked OUTPUT route lookup.
     type filter hook postrouting priority 0; policy accept;
     meta nfproto ipv4 ct direction original meta skuid { {{ split_hop_guard_uids | join(', ') }} } oifname != { "lo", "{{ split_hop_ingress.wg_interface }}" } drop comment "split-hop-ingress-boundary-v4"
   }
@@ -376,7 +323,6 @@ table inet filter {
 }
 
 {% set hysteria_hopping = (vpn.enable_hysteria | default(false)) and (hysteria_port_range | default('') | length > 0) %}
-{# A single-family hopping range must not reach the listener port on the closed family. #}
 {% set hopping_family = public_listener_contract | default([]) | selectattr('protocol', 'equalto', 'udp') | selectattr('port_range', 'equalto', hysteria_port_range | default('')) | map(attribute='family', default=none) | first | default(none) %}
 {% set ssh_relay = firewall_tailnet_ssh_relay | default({}) %}
 {% if (vpn.enable_amneziawg | default(false)) or hysteria_hopping or ssh_relay %}

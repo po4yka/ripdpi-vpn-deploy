@@ -3,7 +3,6 @@ name: ansible-galaxy-drift
 
 on:
   schedule:
-    # Monthly, separate from Dependabot's weekly Monday batch.
     - cron: '0 7 1 * *'
   workflow_dispatch: {}
 

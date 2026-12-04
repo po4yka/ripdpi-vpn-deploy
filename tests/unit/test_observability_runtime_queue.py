@@ -37,8 +37,6 @@ def area(private_authority_path, monkeypatch):
         path = sub / name
         path.write_bytes(content)
         path.chmod(0o600)
-    # Space admission is a separate test; ordinary copy cases use a controlled
-    # statvfs response without substituting any queue file operation.
     original = queue.os.fstatvfs
     def capacity(fd):
         actual = original(fd)
@@ -265,8 +263,6 @@ def sender_area(area, monkeypatch):
     monkeypatch.setattr(sender.time, 'monotonic', lambda: next(ticks))
     def make(tx):
         value = sender.Sender(tx, queue=data, agent_uid=os.getuid())
-        # Native parser validation is exercised by Molecule; this unit fixture
-        # substitutes only service/parser calls, retaining the real publisher.
         monkeypatch.setattr(value, 'validate', lambda: None)
         return value
     return sender, unit, active, make
@@ -461,7 +457,6 @@ def test_retirement_recovery_keeps_commit_proof_until_queue_cleanup(area, sender
         adapter.capture = True
         adapter.plan = {'retire': True}
         tx.apply([{'path': str(unit), 'absent': True}], adapter)
-        # Simulate death after core commit/cleanup, before queue cleanup.
         assert tx.journal() is None
         assert adapter.snapshot.saved()['phase'] == 'retained'
     with core.Transaction(state, uid=os.getuid()) as tx:

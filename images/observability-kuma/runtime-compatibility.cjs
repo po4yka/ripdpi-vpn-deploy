@@ -1,6 +1,5 @@
 "use strict";
 
-// Run against the built image, with no external network or production data.
 const assert = require("node:assert/strict");
 const { createRequire } = require("node:module");
 const net = require("node:net");
@@ -14,7 +13,6 @@ const packet = createRequire(app.resolve("mqtt"))("mqtt-packet");
 
 async function sqliteAndModels() {
     assert.throws(() => app.resolve("node-gyp"), { code: "MODULE_NOT_FOUND" });
-    // Use the same native driver selection as Kuma's Database.connect.
     Dialect.prototype._driver = () => app("@louislam/sqlite3");
     const db = new RedBeanNode();
     db.setup(knex({ client: Dialect, connection: { filename: ":memory:" },
@@ -77,7 +75,6 @@ async function mqttConsumer() {
             mqttTopic: "security/probe", mqttSuccessMessage: "payload-ok", mqttCheckType: "keyword" }, heartbeat);
         assert.equal(heartbeat.status, 1);
         assert.equal(heartbeat.msg, "Topic: security/probe; Message: payload-ok");
-        // Kuma calls client.end() after a message. Require the real DISCONNECT too.
         const deadline = Date.now() + 2000;
         while (!seen.includes("disconnect") && Date.now() < deadline) {
             await new Promise((resolve) => setTimeout(resolve, 10));

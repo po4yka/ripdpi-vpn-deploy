@@ -104,7 +104,6 @@ def _publish(directory, name, value):
                  0o600, dir_fd=directory)
     with os.fdopen(fd, "wb") as stream:
         os.fchmod(stream.fileno(), 0o600)
-        # Compact canonical bytes: unbound retirement refuses any other encoding of the intent.
         stream.write((json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode())
         stream.flush()
         os.fsync(stream.fileno())
@@ -142,7 +141,6 @@ def prepare(environment):
                 raise PreparationError("intent-output-not-empty")
             for name, value in (
                 ("intent.json", intent),
-                # The deploy controller takes the intent object itself as the alias value, not its path.
                 ("deployment-inputs.json", {target["inventory_alias"]: intent}),
             ):
                 _bound_directory(output, directory)

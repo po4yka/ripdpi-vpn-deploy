@@ -18,7 +18,6 @@ def executable(path, source):
     path.chmod(0o700)
 
 
-# Answers in prompt order: plan review, SSH pin, SSH ownership, dry-run review, traffic swing.
 APPROVE_ALL = "yes\n\n\nyes\nyes\n"
 
 
@@ -319,7 +318,6 @@ def test_green_plaintext_secrets_do_not_outlive_the_manual_pivot(tmp_path):
 
 
 def test_sigterm_still_removes_the_plaintext_secrets_directory(tmp_path):
-    # Fleet rotation stops blue-green with SIGTERM; an EXIT trap alone never runs then.
     result, _ = run_blue_green(tmp_path, extra_environment={"TERM_PHASE": "dry-run"})
     assert result.returncode == 143, result.stderr
     plaintext = Path((tmp_path / 'repo/green-secrets-path').read_text())

@@ -60,7 +60,6 @@ def test_identity_resolution_keeps_only_requested_users_and_their_uids():
     }
     uids = Templar(loader=DataLoader(), variables=variables).template(trust_as_template(expression))
     assert uids == [991, 992]
-    # getent prints only present users; an absent one leaves the list short for the refusal.
     variables["_split_hop_family_identity"]["stdout_lines"].pop()
     uids = Templar(loader=DataLoader(), variables=variables).template(trust_as_template(expression))
     assert uids == [991]
@@ -93,12 +92,10 @@ def test_family_boundary_loads_after_transport_staging_and_before_activation():
 
 
 def test_firewall_loads_the_ingress_interface_when_the_play_did_not_import_its_role():
-    # rotate-credentials republishes the firewall without importing split-hop-ingress.
     tasks = yaml.safe_load((ANSIBLE / "roles/firewall/tasks/main.yml").read_text())
     names = [task["name"] for task in tasks]
     load = tasks[names.index("Load split-hop ingress defaults when the play did not import that role")]
     resolve = tasks[names.index("Resolve the split-hop ingress interface from the role defaults")]
-    # The AWG uplink admission compares against this interface, so it must resolve first.
     assert names.index(resolve["name"]) < names.index("Admit AmneziaWG dual-stack forwarding prerequisites before mutation")
 
     def runs(task, variables):

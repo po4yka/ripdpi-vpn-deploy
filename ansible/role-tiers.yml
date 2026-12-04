@@ -1,88 +1,52 @@
 ---
-# Canonical role tier classification — the single source of truth tagging
-# every Ansible role as CORE, TACTICAL, or RESEARCH.
-#
-# Rationale and the full ADR (three independent angles + reconciliation) live
-# in docs/decisions/0002-role-and-doc-tiering.md. Tiers:
-#
-#   core      — required for the family-VPN baseline (P0+P1+P2). Default-on
-#               (or always-on). If it breaks, the family loses connectivity
-#               or recoverability.
-#   tactical  — opt-in, situational. Production-safe to enable for a specific
-#               condition, but not default-on for a family node.
-#   research  — experimental / unconfirmed-in-prod / measurement-only. MUST
-#               NOT appear enabled in a default family deploy profile.
-#
-# ENFORCEMENT (so a research role can never silently reach a family deploy):
-#   * CI/static: scripts/check-deploy-profile.py fails if any role tagged
-#     `research` here has its enable toggle true in a family profile listed
-#     below (including legacy aliases) or anywhere it is not explicitly
-#     allowlisted. Wired into `make ci-fast` + pre-commit.
-#   * Deploy-time: a pre_task assert in playbooks/site.yml blocks a research
-#     role at converge unless the host's inventory lists it in
-#     `allow_research_roles` (an explicit, git-visible per-host opt-in).
-#
-# Adding a role: add it to `tiers`. If it is gated by a `vpn.enable_*` toggle,
-# add that toggle to `toggle_role_map`; host-hardening gates under
-# `security_controls.*` are intentionally not transport/profile toggles. The
-# lint fails closed on any role missing a tier or any unknown `vpn.enable_*`
-# toggle in group_vars/host_vars.
-
 tiers:
-  # CORE — the family baseline (always-on or default-on in all.yml)
-  baseline: core            # always-on; sysctl/SSH/time-sync/forwarding
-  package_updates: core     # opt-in unattended security updates; no auto reboot
-  firewall: core            # always-on; nftables default-drop perimeter
-  xray: core                # P0 VLESS+REALITY+Vision (TCP/443)
-  nginx-xhttp: core         # P1 XHTTP direct (TCP/8443)
-  hysteria: core            # P2 Hysteria2 (UDP/443)
-  amneziawg: core           # P2 device-VPN (obfuscated WG UDP)
-  geodata: core             # pinned geosite/geoip feeds for Xray egress routing and the cascade-ingress classifier (not a firewall control)
-  monitoring: core          # local-first node_exporter + log rotation
-  observability_agent: core # bounded remote-write sender; default-off during migration
-  observability_control_plane: tactical # bounded default-off co-hosted metrics receiver
-  observability_kuma: tactical # independent existing-host observer; exact-host playbook only
-  observability_deadman: tactical # dedicated default-off monitoring-plane loss detector
-  watchdog: core            # service supervision + alerting
-  backup: core              # restic+age recovery path
-  node_manifest: core       # machine-readable enabled surfaces/recovery summary
-  transport-egress: core    # guarded recipient TCP/UDP normalization and native gateways
-  xray-runtime: core        # shared pinned Xray binary installation; no listener
-  runtime-release: core     # inert shared pinned runtime installer; no listener
+  baseline: core
+  package_updates: core
+  firewall: core
+  xray: core
+  nginx-xhttp: core
+  hysteria: core
+  amneziawg: core
+  geodata: core
+  monitoring: core
+  observability_agent: core
+  observability_control_plane: tactical
+  observability_kuma: tactical
+  observability_deadman: tactical
+  watchdog: core
+  backup: core
+  node_manifest: core
+  transport-egress: core
+  xray-runtime: core
+  runtime-release: core
 
-  # TACTICAL — opt-in, situational, default-off
-  policy-ratelimit: tactical # routing-blackhole abuse limiter (see README)
-  honeypot: tactical        # active-probing canary listener
-  cdn-front: tactical       # CF-fronted XHTTP; NOT the filtered-path baseline (CDN-DECISION)
-  naive: tactical           # NaiveProxy; xcaddy from-source build
-  warp-outbound: tactical   # Cloudflare WARP egress; changes ASN
-  subscription-host: tactical # self-service config pull; v1 default is scp
-  tailnet-management: tactical # restricted ordinary OpenSSH management overlay
-  egress-proxy: tactical    # CONNECT-only provider API proxy on the dedicated egress node; own playbook, no vpn.enable_* toggle
-  payload_origin: tactical  # HTTPS payload probe origin on its own dedicated host; own playbook, no vpn.enable_* toggle
-  intrusion_prevention: tactical # opt-in Fail2Ban sshd jail, nftables-native
-  network-exposure-gate: tactical # reviewed controller gate, disabled by default
-  security_audit: tactical  # operator-run non-blocking host audit reports
-  reality-self-steal: tactical # owned loopback TLS/H2 target for P0 REALITY
-  public-site: tactical     # scheduled publication of an operator site bundle; no listener
+  policy-ratelimit: tactical
+  honeypot: tactical
+  cdn-front: tactical
+  naive: tactical
+  warp-outbound: tactical
+  subscription-host: tactical
+  tailnet-management: tactical
+  egress-proxy: tactical
+  payload_origin: tactical
+  intrusion_prevention: tactical
+  network-exposure-gate: tactical
+  security_audit: tactical
+  reality-self-steal: tactical
+  public-site: tactical
 
-  # RESEARCH — experimental / unconfirmed; never in a family deploy
-  split-hop-egress: research  # two-VPS dual-role defense; pilot, unconfirmed
-  hysteria-realm: research    # sing-box alpha rendezvous; P5 fallback
-  dns-morph-bridge: research  # UDP/53 bootstrap channel; self-built binary, P4
-  probe-matrix-target: research # five-listener owned measurement target
-  split-hop-ingress: research # Node A responder for topology comparison
-  snell: research              # staged random-stream transport evaluation
-  real-vps-awg-nat: research   # three-host physical evidence lane; never a family role
-  liveness-sentinel: research  # measurement-only pinned probe engines for a cloud sentinel; no listener
+  split-hop-egress: research
+  hysteria-realm: research
+  dns-morph-bridge: research
+  probe-matrix-target: research
+  split-hop-ingress: research
+  snell: research
+  real-vps-awg-nat: research
+  liveness-sentinel: research
 
-  # EXCEPTION — implemented but inert; requires per-host allowlist and fresh attestation
-  cascade-ingress: exception   # client termination integration + tri-state classifier
-  cascade-egress: exception    # private tunnel termination + forwarding only
+  cascade-ingress: exception
+  cascade-egress: exception
 
-# Maps each transport/service enable toggle under `vpn:` to its role. Roles
-# gated by `security_controls.*` are classified above but intentionally absent
-# here so host-hardening policy cannot participate in transport tiering.
 toggle_role_map:
   enable_transport_egress: transport-egress
   enable_destination_filter: transport-egress
@@ -112,9 +76,6 @@ toggle_role_map:
   enable_cascade_egress: cascade-egress
   enable_liveness_sentinel: liveness-sentinel
 
-# Profiles that constitute a "family" deploy. The lint forbids any research
-# role from being enabled (directly or by inheriting all.yml) in these, and
-# forbids the allow_research_roles override from appearing in them.
 family_profiles:
   - group_vars/all.yml
   - group_vars/vpn-p0-minimal.yml
@@ -132,8 +93,4 @@ family_profiles:
   - group_vars/vpn-p1p2.yml
   - group_vars/vpn-fullstack.yml
 
-# Repository-owned lifecycle state for the jurisdiction exception. Inventory
-# cannot override this manifest value because site.yml reloads it immediately
-# before the guard. A future governance decision must change this literal in a
-# reviewed commit before either cascade role can converge.
 cascade_governance_status: implementation-only

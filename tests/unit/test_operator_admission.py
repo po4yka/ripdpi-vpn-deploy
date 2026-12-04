@@ -71,7 +71,6 @@ def _rotation(tmp_path, sops_body):
     return result, source
 
 
-# Each stub call rewrites the file, as sops does, and records its arguments.
 ROTATING_SOPS = """#!/bin/sh
 printf '%s\\n' "$*" >> "$SOPS_CALLS"
 for last do :; done
@@ -85,7 +84,6 @@ def test_rotation_updates_recipients_and_then_rotates_the_data_key(tmp_path):
     assert result.returncode == 0, result.stderr
     assert (tmp_path / "calls").read_text().splitlines() == [f"updatekeys {source}", f"rotate --in-place {source}"]
     assert source.read_text() == "ciphertext under the old data key after updatekeys after rotate\n"
-    # No copy of the file stays beside it, apart from the writer lock.
     assert sorted(entry.name for entry in source.parent.iterdir()) == [source.name, source.name + ".new-client.lock"]
 
 
@@ -93,7 +91,6 @@ def test_rotation_updates_recipients_and_then_rotates_the_data_key(tmp_path):
 def test_failed_rotation_leaves_the_secrets_file_unchanged(tmp_path, failing_step):
     result, source = _rotation(tmp_path, ROTATING_SOPS.replace("${SOPS_FAIL:-none}", failing_step))
     assert result.returncode != 0
-    # The stub had already rewritten the file when it failed: the original bytes are restored.
     assert source.read_text() == "ciphertext under the old data key\n"
     assert stat.S_IMODE(source.stat().st_mode) == 0o600
     assert sorted(entry.name for entry in source.parent.iterdir()) == [source.name, source.name + ".new-client.lock"]
@@ -165,7 +162,6 @@ def test_verification_gate_uses_actual_limited_ansible_inventory(tmp_path, limit
     scripts = tmp_path / "scripts"
     scripts.mkdir()
     shutil.copy(ROOT / "scripts/require-vpn-selection.py", scripts)
-    # Exercise the actual Make admission recipe without unrelated operator inputs.
     target = (ROOT / "Makefile").read_text().split("require-inventory:", 1)[1].split("\n\n", 1)[0]
     makefile = tmp_path / "Makefile"
     makefile.write_text(

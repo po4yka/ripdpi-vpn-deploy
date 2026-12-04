@@ -33,7 +33,6 @@ def _verdict(client):
             return 'unknown', 'delivery identity unavailable or authority changed; reissue required'
         o = entry.get('delivery_options')
         validate_options(o)
-        # Mutable registry expiry/selection is part of the current consumed contract.
         o = dict(o, expires=entry['token_expires'], hosts=entry['hosts'], cohorts=entry['cohorts'], awg_host=entry['awg_delivery_host'])
         payload, bindings = materialize(client, o, private_only=True, documents={str(path.absolute()): doc},
                                         source_paths=entry['delivery_sources'], extended=o['format'] == 'ripdpi',

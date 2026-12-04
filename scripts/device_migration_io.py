@@ -188,8 +188,6 @@ class PublisherIO:
                     raise MigrationRefused('migration-route-publication-uncertain')
                 self.read_route(alias, token, payload)
             finally:
-                # Even an uncertain create is reconciled through exact owned CAS.
-                # A process crash leaves only an unusable-after-five-minutes probe.
                 result = self.publisher(alias, 'publish', token_hash, sha(document), None, cleanup=True)
                 if result.get('document_sha256') is not None or result.get('token_hash') != token_hash:
                     raise MigrationRefused('migration-route-cleanup-uncertain')
@@ -207,7 +205,6 @@ class LocalIO(PublisherIO):
                 raise MigrationRefused('migration-inventory-identity-mismatch')
         if hosts[plan['source']['alias']]['service'] == hosts[plan['target']['alias']]['service']:
             raise MigrationRefused('distinct-migration-endpoints-required')
-        # ssh_command admits the complete private key and known-hosts paths.
         commands = {alias: ssh_command(host, plan['known_hosts']) for alias, host in hosts.items()}
         with open(plan['known_hosts'], 'rb') as stream:
             pins = stream.read(65537)
@@ -237,8 +234,6 @@ class LocalIO(PublisherIO):
         spec.loader.exec_module(deploy)
         env = {k: v for k, v in os.environ.items() if not (k.startswith(('MAKE', 'ANSIBLE_', 'VPN_', 'SOPS_', 'MIGRATION_')) or k in {'GNUMAKEFLAGS', 'MFLAGS', 'ENV', 'PROVIDER', 'HOSTS', 'COHORTS', 'EXTRA_VARS'})}
         env.update(PROVIDER=provider, ENV=environment, SOPS_FILE=node['secrets_file'])
-        # Freeze the same admitted inventory, pins and operator key used by RPC.
-        # Host-scoped transport variables outrank ambient group/config defaults.
         with tempfile.TemporaryDirectory(prefix='.migration-verify-', dir=Path(node['secrets_file']).parent) as temporary:
             directory = Path(temporary)
             inventory, inventory_fence = deploy.read_fenced_input(self.plan['inventory'])

@@ -16,8 +16,6 @@ SUMMARY = (
     "VPN stack built for filtered networks. Pages under `md/` are verbatim "
     "copies of the repository's `docs/` tree."
 )
-# Folder -> section heading, in reading order. Folders outside this map are
-# appended alphabetically; top-level pages come first as "Overview".
 SECTIONS = [
     ("tutorials", "Tutorials"),
     ("how-to", "How-to guides"),
@@ -27,10 +25,7 @@ SECTIONS = [
     ("research", "Research"),
 ]
 OPTIONAL = {"archive": "Archive"}
-# Folders with their own contracts that are not documentation pages.
 EXCLUDED = {"tasks", "demo", "measurements"}
-# Written next to md/: the pages this command emitted, one relative path per
-# line. A rerun removes only those, never files it did not write.
 MANIFEST = ".vpnd-ai-docs"
 
 
@@ -99,8 +94,6 @@ def _write_page(target, body):
 def emit_docs(docs, out):
     out = Path(out)
     md = out / "md"
-    # Decode every page before writing anything, so a page that is not UTF-8
-    # fails the run with the output tree untouched.
     pages = [(relative, body, body.decode("utf-8")) for relative, body in _pages(docs)]
     current = [relative for relative, _, _ in pages]
     _no_symlinks(md)
@@ -108,8 +101,6 @@ def emit_docs(docs, out):
         _no_symlinks(md, relative)
     previous = _previous_pages(out)
     out.mkdir(parents=True, exist_ok=True)
-    # Record the union before the first write: if this run stops part-way, the
-    # next run still knows every page that may exist and removes the stale ones.
     _write_manifest(out, list(dict.fromkeys(previous + current)))
     _remove_pages(md, [relative for relative in previous if relative not in set(current)])
     md.mkdir(parents=True, exist_ok=True)

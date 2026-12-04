@@ -11,8 +11,6 @@ def inspect(names):
         raise ValueError("identity-declaration-invalid")
     if len(names) != len(set(names)):
         raise ValueError("identity-declaration-duplicate")
-    # Numeric UID and primary-GID authority includes implicit memberships and
-    # aliases outside the selected service list. Keep that metadata internal.
     accounts = pwd.getpwall()
     groups = grp.getgrall()
     uids, gids, missing, missing_groups = {}, {}, [], []

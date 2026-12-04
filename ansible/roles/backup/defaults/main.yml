@@ -1,7 +1,4 @@
 ---
-# Safe defaults for the backup role.
-# Override in group_vars or SOPS secrets (backup.restic_password is a secret).
-
 backup:
   # restic encryption password. Must be set in SOPS secrets before enabling
   # this role. The default empty string causes the role to fail closed at
@@ -14,10 +11,6 @@ backup:
     enabled: false
     rclone_config: ""
 
-# A successful backup command is not proof that the selected snapshot can be
-# restored. Keep the restore drill enabled by default and run it weekly: a
-# failed run is repeated at the next slot, inside the 15-day freshness window
-# of `make inspect` and the health adapter.
 backup_restore_drill_enabled: true
 backup_restore_drill_on_calendar: weekly
 backup_restore_drill_randomized_delay: 2h
@@ -25,7 +18,6 @@ backup_snapshot_max_age_hours: 36
 
 backup_role_enabled: true
 
-# Modern bucket-restricted B2 keys require API v4 authorization.
 backup_rclone_version: "1.75.2+go1.27.3-1"
 backup_rclone_binary_sha256:
   amd64: 8ff248bef3adbef0612fb4c3b0e5e50517bab032b25ef010a12b90f7e4319574

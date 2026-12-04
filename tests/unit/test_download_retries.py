@@ -7,7 +7,6 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 CURL_POLICY = "--retry 4 --retry-delay 10 --retry-max-time 480"
-# These hosts did not time out in CI; only GitHub release fetches share this policy.
 OTHER_HOSTS = ("https://go.dev/", "https://pkgs.tailscale.com/", "https://pkg.cloudflareclient.com/")
 
 

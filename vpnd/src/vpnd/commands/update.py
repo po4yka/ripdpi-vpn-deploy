@@ -34,7 +34,6 @@ def load_cache(path, now):
         ):
             return cache
     except (OSError, ValueError, KeyError, TypeError):
-        # Missing or malformed advisory cache entries trigger a fresh check.
         return None
     return None
 
@@ -52,7 +51,6 @@ def check_update(path, now, fetch):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(tomli_w.dumps({"checked_at": now, "latest_tag": tag}))
     except OSError:
-        # A read-only cache directory must not discard the fetched release tag.
         return tag
     return tag
 
@@ -61,8 +59,6 @@ def _fetch_network(url, request_timeout):
     from vpnd import version
 
     __version__ = version()
-    # Socket operations share an absolute deadline; a trickling response cannot
-    # extend the advisory operation beyond request_timeout.
     import http.client
     from urllib.parse import urlsplit
 
@@ -86,13 +82,10 @@ def _fetch_network(url, request_timeout):
         if socket_handle:
             socket_handle.settimeout(remaining)
 
-            # A socket timeout alone resets after each successful read. Bound
-            # even a header/body peer that trickles one byte indefinitely.
             def expire():
                 try:
                     socket_handle.shutdown(socket.SHUT_RDWR)
                 except OSError:
-                    # A completed request may close the socket before the timer fires.
                     pass
 
             watchdog = threading.Timer(remaining, expire)
@@ -152,8 +145,6 @@ except Exception:
 
 
 def fetch_latest_tag_with_timeout(url, request_timeout):
-    # One owned process bounds resolver/connect/TLS/header/body work together.
-    # Its liveness pipe also terminates it if interactive dispatch is killed.
     deadline = time.monotonic() + request_timeout
     parent_read: int | None
     parent_read, parent_write = os.pipe()
@@ -193,7 +184,6 @@ def fetch_latest_tag_with_timeout(url, request_timeout):
             try:
                 os.killpg(child.pid, signal.SIGKILL)
             except ProcessLookupError:
-                # The worker may exit between the state check and group termination.
                 pass
             child.communicate()
         raise

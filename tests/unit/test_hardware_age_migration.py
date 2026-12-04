@@ -79,7 +79,7 @@ def test_real_sops_explicit_additive_migration_preserves_each_recovery_path(auth
     original_rule = {'path_regex': '.*', 'age': recipients[0], 'unencrypted_suffix': '_unencrypted'}
     config.write_text(yaml.safe_dump({'creation_rules': [original_rule]}))
     config.chmod(0o600)
-    monkeypatch.chdir(tmp_path)  # No implicit lookup of the operator config.
+    monkeypatch.chdir(tmp_path)
     assert hardware.migrate(directory, recipients[2]) == 2
     for path, prior in [(first, identities[0]), (second, identities[1])]:
         assert decrypt(path, prior) == decrypt(path, identities[2])
@@ -92,7 +92,6 @@ def test_real_sops_explicit_additive_migration_preserves_each_recovery_path(auth
     assert len(policy['creation_rules']) == 3
     hardware.migrate(directory, recipients[2])
     assert yaml.safe_load(config.read_text()) == policy
-    # The canonical config can update the original named documents explicitly.
     subprocess.run(['sops', '--config', str(config), 'updatekeys', '-y', str(first)], capture_output=True, check=True)
     assert decrypt(first, identities[0]) == decrypt(first, identities[2])
 
@@ -203,7 +202,7 @@ def test_real_sops_compromise_sequence_replaces_the_exposed_data_key(authority):
     environment = {**os.environ, 'SOPS_AGE_KEY_FILE': str(identities[0])}
     subprocess.run(['sops', '--config', str(config), 'updatekeys', '-y', str(path)],
                    env=environment, capture_output=True, check=True)
-    assert unwrap(identities[1]) == exposed  # Recipient retirement alone retains the compromised key.
+    assert unwrap(identities[1]) == exposed
     environment['SOPS_AGE_KEY_FILE'] = str(identities[1])
     subprocess.run(['sops', 'rotate', '--in-place', str(path)], env=environment, capture_output=True, check=True)
     assert unwrap(identities[1]) != exposed

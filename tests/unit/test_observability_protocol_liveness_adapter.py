@@ -593,7 +593,6 @@ def test_probe_success_uses_protocol_node_and_vantage_labels_only(tmp_path: Path
         'vpn_protocol_probe_success{node="vpn-path",protocol="vless-reality",vantage="sentinel-a"}': "1",
         'vpn_protocol_probe_success{node="vpn-path",protocol="xhttp",vantage="sentinel-a"}': "1",
         'vpn_protocol_probe_success{node="vpn-path",protocol="hysteria2",vantage="sentinel-a"}': "1",
-        # The node refused the probe credential: only this protocol records failure.
         'vpn_protocol_probe_success{node="vpn-path",protocol="amneziawg",vantage="sentinel-a"}': "0",
     }
     assert "# TYPE vpn_protocol_probe_duration_seconds histogram" in metrics
@@ -603,7 +602,6 @@ def test_stale_probe_is_unknown_and_leaves_other_vantages_unaffected(tmp_path: P
     document = _probe_evidence(observed_at=1_800_000_000)
     stopped = json.loads(json.dumps(document["evidence"][0]))
     stopped["sentinel"] = "sentinel-b"
-    # Stopped for longer than twice the 120 s interval while the evaluation stays fresh.
     stopped["observed_at"] = 1_800_000_000 - 250
     document["evidence"].append(stopped)
 
@@ -670,7 +668,6 @@ def test_latency_histogram_is_cumulative_and_counts_each_observation_once(tmp_pa
     state = tmp_path / "state.json"
     labels = 'node="vpn-path",protocol="xhttp",vantage="sentinel-a"'
     assert _run(tmp_path, _probe_evidence(1_800_000_000), state=state, now=1_800_000_010).returncode == 0
-    # Re-adapting the same evidence must not count the observation again.
     assert _run(tmp_path, _probe_evidence(1_800_000_000), state=state, now=1_800_000_020).returncode == 0
     second = _probe_evidence(1_800_000_120)
     second["evidence"][0]["profile_durations_ms"]["p1-xhttp"] = 80
@@ -689,7 +686,6 @@ def test_latency_histogram_is_cumulative_and_counts_each_observation_once(tmp_pa
     assert _samples(metrics, "vpn_protocol_probe_duration_seconds_sum")[
         f"vpn_protocol_probe_duration_seconds_sum{{{labels}}}"
     ] == "3.08"
-    # A failed probe has no latency observation.
     amneziawg = 'node="vpn-path",protocol="amneziawg",vantage="sentinel-a"'
     assert _samples(metrics, "vpn_protocol_probe_duration_seconds_count")[
         f"vpn_protocol_probe_duration_seconds_count{{{amneziawg}}}"

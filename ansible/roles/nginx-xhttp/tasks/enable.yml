@@ -1,8 +1,4 @@
 ---
-# P1 transport: nginx fronts a configurable public TCP port and proxies a path to the Xray XHTTP
-# inbound on 127.0.0.1:{{ nginx_xhttp_port }}. Filtered-path baseline = direct foreign
-# VPS, no CDN. See docs/decisions/0001-cdn-not-filtered-path-baseline.md.
-
 - name: Preflight direct XHTTP endpoint semantics
   ansible.builtin.import_tasks: "{{ role_path }}/../../playbooks/tasks/transport-input-preflight.yml"
   vars:
@@ -139,7 +135,6 @@
 - name: Load the bundled public site layout
   ansible.builtin.include_vars: '{{ role_path }}/vars/public-site.yml'
 
-# The tree is often a checkout: `.git` and other dot paths are never published.
 - name: Resolve the published public site layout
   ansible.builtin.set_fact:
     _nginx_operator_site_paths: >-
@@ -324,8 +319,6 @@
   no_log: true
   diff: false
 
-# The feed moves on purpose; the refresher admits every candidate against this
-# policy before it replaces the files that clients download.
 - name: Require complete client routing inputs before mutation
   ansible.builtin.assert:
     that:
@@ -333,13 +326,11 @@
       - nginx_xhttp_routing_lists.geosite_url is regex('^https://[^/]+/')
       - nginx_xhttp_routing_lists.geoip_url is regex('^https://[^/]+/')
       - nginx_xhttp_routing_lists.profile.Name | default('') | length > 0
-      # Unmatched traffic must stay in the tunnel whatever the feed contains.
       - nginx_xhttp_routing_lists.profile.GlobalProxy | default('') == 'true'
       - nginx_xhttp_routing_lists.profile.DirectSites | default([]) | length > 0
       - nginx_xhttp_routing_lists.profile.DirectIp is defined
       - nginx_xhttp_routing_lists.profile.ProxySites is defined
       - nginx_xhttp_routing_lists.profile.ProxyIp is defined
-      # Deny-list entries on direct rules are published as block rules, which INCY applies in RouteOrder.
       - not (vpn.enable_destination_filter | default(false) | bool)
         or (nginx_xhttp_routing_lists.profile.RouteOrder | default('')) is match('block')
       - nginx_xhttp_routing_lists.policy.must_direct | length > 0
@@ -401,8 +392,6 @@
     - nginx_xhttp.acme is defined
     - _transport_ingress_request is not defined
 
-# The shell and its refreshes carry the hostname and port, and the nginx
-# transaction does not restore /etc/model-news, so they follow an accepted vhost.
 - name: Converge the refreshed model news page
   ansible.builtin.include_tasks: model-news-converge.yml
   when: _nginx_model_news_active | bool

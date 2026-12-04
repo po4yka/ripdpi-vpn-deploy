@@ -1,7 +1,4 @@
 ---
-# The policy carries the candidate origin and retirement deletes what a restored
-# vhost serves, and a protected ingress rollback restores neither, so inside
-# that transaction reconciliation waits for site.yml to run it after the commit.
 - name: Reconcile client routing lists now outside a protected ingress transaction
   ansible.builtin.include_tasks: "{{ 'routing-lists.yml' if nginx_xhttp_routing_lists.enabled | bool else 'routing-lists-disable.yml' }}"
   when: _transport_ingress_request is not defined

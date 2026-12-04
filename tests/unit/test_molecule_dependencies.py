@@ -92,7 +92,7 @@ def test_full_stack_inventories_mirror_defaults_with_explicit_alternate() -> Non
         "split_hop_ingress_listen_port",
     }
     expected = {name: canonical[name] for name in names}
-    expected["xray_fallback_port"] = 2053  # Full-stack scenario explicitly exercises the alternate.
+    expected["xray_fallback_port"] = 2053
 
     for scenario in (_full_stack_scenario(), _published_scenario()):
         variables = scenario["provisioner"]["inventory"]["group_vars"]["all"]
@@ -191,8 +191,6 @@ def test_hosted_full_stack_job_runs_both_idempotence_scenarios() -> None:
 def test_published_requirements_resolve_to_current_checkout_from_documented_cwd() -> None:
     requirements = _published_scenario()["dependency"]["options"]["requirements-file"]
     resolved = (REPO_ROOT / "ansible" / requirements).resolve()
-    # Checking only existence can accidentally accept a different checkout's
-    # requirements when this repository is itself inside a worktree directory.
     assert resolved == (REPO_ROOT / "requirements.yml").resolve()
     assert resolved.is_file()
 
@@ -243,7 +241,7 @@ def test_standalone_p0_molecule_fixtures_declare_required_canonical_inputs() -> 
     assert xray["p0_reality_shapes"] == canonical["p0_reality_shapes"]
     for name in ("watchdog/default", "watchdog/failure"):
         assert variables[name]["xray_port"] == canonical["xray_port"]
-        assert variables[name]["xray_fallback_port"] == 2053  # Explicit alternate-listener coverage.
+        assert variables[name]["xray_fallback_port"] == 2053
         assert variables[name]["p0_reality_flow_mode"] == canonical["p0_reality_flow_mode"]
         assert variables[name]["p0_reality_shapes"] == canonical["p0_reality_shapes"]
     assert variables["nginx-xhttp/default"]["xray_port"] == canonical["xray_port"]
@@ -262,7 +260,7 @@ def test_standalone_p0_molecule_fixtures_declare_required_canonical_inputs() -> 
         "policy-ratelimit/default",
     ):
         assert variables[name]["xray_port"] == canonical["xray_port"]
-        assert variables[name]["xray_fallback_port"] == 2053  # Explicit alternate-listener coverage.
+        assert variables[name]["xray_fallback_port"] == 2053
     for name in ("hysteria/default", "hysteria/check-mode", "hysteria/verify"):
         assert variables[name]["hysteria_port_range"] == canonical["hysteria_port_range"]
 
@@ -312,8 +310,6 @@ def test_explicit_host_port_beats_repository_all_group_default(tmp_path, scenari
 def test_published_listener_contract_matches_declared_runtime_inputs(tmp_path) -> None:
     """Exercise the real renderer/validator, not role execution or live ports."""
     variables = _published_variables()
-    # Do not use merge_render_vars(): its unrelated group_vars/all.yml inputs
-    # can hide missing variables in Molecule's isolated inventory.
     assert "terraform_public_listeners_b64" in variables
     encoded_template = tmp_path / "provider-contract.j2"
     encoded_template.write_text(variables["terraform_public_listeners_b64"])
@@ -330,7 +326,6 @@ def test_published_listener_contract_matches_declared_runtime_inputs(tmp_path) -
     spec.loader.exec_module(validator)
     assert validator.check({"expected": expected, "actual": actual}) == []
 
-    # A stale contract must not accept a changed scenario listener.
     variables["nginx_xhttp_public_port"] += 1
     changed = json.loads(render_template(template, variables))
     assert validator.check({"expected": expected, "actual": changed})
@@ -434,8 +429,6 @@ def test_published_static_role_defaults_match_declared_manifest(tmp_path) -> Non
                        "xray_fallback_port | default(0) | int, "
                        "'manifest': public_listener_manifest} }}"}}],
     }
-    # The only executable source task is the manifest set_fact. Every static
-    # role has a literal false condition; no fixture handler or notify exists.
     assert set(play) == {"name", "hosts", "gather_facts", "become", "vars_files",
                          "pre_tasks", "roles", "tasks"}
     playbook = playbooks / "inputs.yml"
@@ -473,8 +466,6 @@ def test_published_static_role_defaults_match_declared_manifest(tmp_path) -> Non
     expected = json.loads(render_template(
         REPO_ROOT / "ansible/templates/listener-manifest.json.j2", variables,
     ))
-    # The production validator compares enabled listeners. Static defaults may
-    # add disabled records (for example Snell variants) without exposing ports.
     assert [item for item in observed["manifest"] if item["enabled"]] == [
         item for item in expected if item["enabled"]
     ]

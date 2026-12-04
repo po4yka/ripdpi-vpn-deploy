@@ -39,7 +39,6 @@ def https_control(tmp_path: Path, monkeypatch):
             self.end_headers()
 
         def do_POST(self):  # noqa: N802 - stdlib callback name
-            # The sentinel's bulk round trip: the payload origin returns as many bytes as it read.
             requests.append(self.path.split("?", 1)[0])
             size = int(self.headers["Content-Length"])
             self.rfile.read(size)
@@ -58,8 +57,6 @@ def https_control(tmp_path: Path, monkeypatch):
     server.socket = context.wrap_socket(server.socket, server_side=True)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    # Bind without listening: the failed SOCKS endpoint cannot be stolen by
-    # another test between port discovery and curl's connection attempt.
     with socket.socket() as refused:
         refused.bind(("127.0.0.1", 0))
         monkeypatch.setenv("CURL_CA_BUNDLE", str(cert))
@@ -88,7 +85,6 @@ def real_curl_probe(request, tmp_path):
             return module.curl_probe({"control": control}, proxy_port=port)
         body = tmp_path / "bulk-body"
         body.write_bytes(module.bulk_payload(65536))
-        # The fixture answers the matrix GET with 204 and the sentinel bulk POST with 200.
         config = {**control, "probe_url": control["url"], "bulk_bytes": 65536, "bulk_body": str(body),
                   "expected_status": 200 if control["expected_status"] == 204 else 299}
         extra = ["--socks5-hostname", f"127.0.0.1:{port}"] if port is not None else []

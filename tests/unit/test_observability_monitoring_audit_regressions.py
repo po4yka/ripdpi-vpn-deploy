@@ -247,8 +247,6 @@ def test_real_health_deadlines_expire_frozen_scrapes_and_recover(tmp_path, role)
     ]
     document = _rules()
     rule = _rule(document, "ObservabilityProducerEvidenceUnavailable")
-    # Evaluate the actual deadline rule alone over its multi-week producer budget;
-    # the unrelated 30-second canary does not participate in this boundary.
     document = {"groups": [{"name": "producer-deadlines", "rules": [rule]}]}
     _run_rule_cases(
         tmp_path,
@@ -432,7 +430,6 @@ def test_expected_targets_use_real_health_families_and_exact_role_bindings(tmp_p
                 "values": "1x15",
             }
         )
-    # A real family under an unexpected role cannot approve another target.
     series.append(
         {
             "series": 'vpn_watchdog_collection_success{node="edge-prod",role="unrelated"}',
@@ -625,7 +622,6 @@ def test_actual_failure_outputs_cannot_remove_central_failure_anchor(
 def test_never_started_node_adapters_have_reviewed_expected_node_anchor(
     tmp_path, missing
 ):
-    # The desired enrollment set exists before either runtime publishes anything.
     document = _rules(expected_nodes=["edge-prod"])
     rule = _rule(document, "ObservabilityAdapterCompletionMissing")
     series = [
@@ -679,8 +675,6 @@ def test_collector_adapter_absence_uses_reviewed_enablement_and_recovers(
         {"exp_labels": rule["labels"], "exp_annotations": rule["annotations"]}
         for rule in rules
     ]
-    # The ingress relay replaces any payload node with the collector's
-    # certificate-bound identity, so the adapter's own node label never arrives.
     series = [
         {
             "series": f'vpn_observability_evidence_timestamp_seconds{{node="vpn-p0",role="{role}"}}',
@@ -721,8 +715,6 @@ def test_alert_rules_with_adapters_parse_under_ansible_trim_blocks(tmp_path):
     from scripts.template_render import template_environment
     from tests.unit.test_observability_control_plane_alerting import _alert_policy
 
-    # Ansible renders templates with trim_blocks; a Jinja comment or block tag
-    # can then join two YAML lines that the plain test renderer keeps apart.
     path = ROOT / "ansible/roles/observability_control_plane/templates/observability-alert-rules.yml.j2"
     environment = template_environment(jinja2.FileSystemLoader(str(path.parent)))
     environment.trim_blocks = True

@@ -47,7 +47,6 @@ class Canary(BaseHTTPRequestHandler):
 
 class CanaryServer(HTTPServer):
     def server_bind(self):
-        # The owned numeric endpoint must not wait on disconnected reverse DNS.
         TCPServer.server_bind(self)
         self.server_name, self.server_port = self.server_address
 

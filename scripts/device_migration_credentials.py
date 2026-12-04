@@ -161,8 +161,6 @@ def _awg(source, target, name, source_node, target_node, source_context, target_
     selected = resolve_binding(target, target_context, name, target_node['host'], instance, enrollment=True)
     instances = effective_awg_instances(target['amneziawg_secrets'], target_context.get('amneziawg'),
                                         target_context.get('amneziawg_cohort'))
-    # Allocation sees every address claim on this node, including servers of
-    # other instances with overlapping pools. These reservations are never peers.
     allocation = {**selected.instance, 'peers': [peer for item in instances for peer in item['peers']]}
     for item in instances:
         if item['name'] != selected.instance['name']:
@@ -174,8 +172,6 @@ def _awg(source, target, name, source_node, target_node, source_context, target_
     peer['allowed_ips'] = addresses
     target['amneziawg_secrets']['instances'][selected.index]['peers'].append(peer)
     entry['awg_binding'] = selected.identity
-    # An existing non-AWG registry retains delivery metadata, but acquires the
-    # selected physical device's recovery authority together with its new peer.
     if name in registry:
         registry[name].update({key: entry[key] for key in ('awg_binding', 'awg_private_key', 'awg_public_key_fingerprint')})
 

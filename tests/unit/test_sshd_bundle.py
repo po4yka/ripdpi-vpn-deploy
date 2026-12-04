@@ -401,9 +401,6 @@ def test_actual_generation_state_parser_refuses_corruption_without_activation(mo
     assert os.readlink(bundle.root / 'current') == 'generations/' + first
 
 
-# Exercise real, distinct state parsers without requiring Git history in a
-# shallow checkout. This immutable fixture is the exact ownership-only engine
-# from 5f78b5e0bcddcb49099de3647b04fb11cea9a1ff, not a compatibility runtime.
 from test_sshd_transaction import engine, fixture, baseline_fixture, Runtime as TransactionRuntime, prepare_baseline
 
 
@@ -606,12 +603,9 @@ def test_installer_bootstrap_hash_guard_accepts_unchanged_and_refuses_drift(modu
     path = ROOT / 'ansible/playbooks/install-sshd-recovery.yml'
     command = yaml.safe_load(path.read_text())[0]['pre_tasks'][1]['ansible.builtin.command']
     source = command['argv'][3]
-    # Run the exact preflight on an owned filesystem fixture. Only the fixed
-    # roots and root uid are translated to this test user's private directory.
     source = source.replace("'/usr/local/lib/vpn-sshd'", repr(str(bundle.root)))
     source = source.replace("'/var/lib/vpn-sshd-transaction'", repr(str(bundle.state)))
     source = source.replace('info.st_uid==0', 'info.st_uid in {0,' + str(os.geteuid()) + '}')
-    # /tmp is a root-owned sticky ancestor on local fixture hosts, not production.
     source = source.replace('and not info.st_mode&0o022',
                             'and (not info.st_mode&0o022 or bool(info.st_mode&stat.S_ISVTX))')
     digest = hashlib.sha256((bundle.root / 'sshd_bundle.py').read_bytes()).hexdigest()

@@ -35,9 +35,6 @@ provisioner:
 verifier:
   name: ansible
 
-# The real role clones/builds local synthetic inputs and starts its own unit
-# with a no-TUN tool. Receipts/config/service ownership and idempotence are
-# tested; upstream source builds and working tunnels remain separate evidence.
 scenario:
   test_sequence:
     - dependency

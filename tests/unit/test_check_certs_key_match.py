@@ -17,7 +17,6 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_check_certs_never_prompts_for_a_key_passphrase():
-    # Without a controlling terminal a prompt fails like a mismatch, so a run cannot show this.
     assert 'openssl pkey -in "$key_file" -passin pass: ' in (ROOT / "scripts/check-certs.sh").read_text()
 
 
@@ -50,9 +49,6 @@ def test_check_certs_accepts_indented_openssl_san_output_from_certificate_chain(
         capture_output=True,
         text=True,
     )
-    # A chain larger than the pipe buffer makes openssl close stdin after the
-    # first certificate while the producer is still writing. The producer's
-    # SIGPIPE must not turn a successfully parsed certificate into a finding.
     cert_text = cert.read_text() * 256
     key_text = key.read_text()
     secrets = tmp_path / "secrets.yaml"

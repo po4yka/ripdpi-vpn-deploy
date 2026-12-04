@@ -33,8 +33,6 @@ def test_real_candidate_validation_keeps_shared_nginx_temps_read_only():
     base = Path("/var/lib") / ("vpn-p2-cdn-candidate-" + suffix)
     assert not base.exists() and not unit_path.exists()
     base.mkdir(mode=0o700)
-    # A fixture-owned read-only binding makes the original chown failure
-    # deterministic, independent of another test's default worker identity.
     shared_fixture = base / "shared-nginx"
     shared_fixture.mkdir(mode=0o755)
     for name in ("body", "proxy", "fastcgi", "uwsgi", "scgi"):

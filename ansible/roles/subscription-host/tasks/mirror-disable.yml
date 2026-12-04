@@ -1,6 +1,4 @@
 ---
-# Retain unit definitions and private data for a reversible stop. No direct
-# issuance migration is implied while the accepted generation pointer remains.
 - name: Inspect exact mirror units before retirement
   ansible.builtin.command:
     argv: [systemctl, show, '{{ item }}', '--property=LoadState', --value]
@@ -23,8 +21,6 @@
   register: _subscription_mirror_stopped
   when: item.stdout == 'loaded' and item.item != 'vpn-sub-mirror-fetch.service'
 
-# The pull unit has no [Install] section. systemd_service reads a static unit
-# as enabled, so `enabled: false` reports a change for it on every run.
 - name: Stop masked or static mirror execution without changing enablement
   ansible.builtin.systemd_service:
     name: '{{ item.item }}'

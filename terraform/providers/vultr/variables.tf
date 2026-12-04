@@ -34,9 +34,6 @@ variable "os_id" {
   description = "Vultr OS id, e.g. Debian or Ubuntu image id from `vultr-cli os list`."
 
   validation {
-    # Approved x64 images: 2284 Ubuntu 24.04, 2625 Debian 13. Older releases
-    # (1743 Ubuntu 22.04, 2136 Debian 12) lack `nft destroy`; 1869 is Rocky Linux 9.
-    # Run `vultr-cli os list` to obtain IDs for new releases; add here and update error_message.
     condition     = contains([2284, 2625], var.os_id)
     error_message = "os_id must be an approved Vultr OS ID: 2284 (Ubuntu 24.04), 2625 (Debian 13)."
   }
@@ -250,9 +247,8 @@ variable "managed_dns_records" {
 }
 
 variable "enable_backups" {
-  type    = bool
-  default = false
-  # Vultr snapshots are unencrypted; backups owned by the restic+age backup role.
+  type        = bool
+  default     = false
   description = "Enable provider-side server backups with a daily 03:00 UTC schedule. Off by default: Vultr snapshots are unencrypted and bypass the restic+age backup chain."
 }
 

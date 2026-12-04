@@ -1,5 +1,3 @@
-# Manage only explicit public endpoint records in an existing zone.
-
 mock_provider "vultr" {}
 
 variables {

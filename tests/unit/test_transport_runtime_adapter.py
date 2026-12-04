@@ -359,7 +359,6 @@ def test_controller_publication_restores_boot_links_with_exact_unit_authority(
     plan = [{'path': str(controller), 'data': base64.b64encode(desired).decode(),
              'mode': 0o644, 'gid': gid}]
     if baseline == 'enabled':
-        # A legacy receipt has no controller claim even if the bytes match.
         controller.write_bytes(desired)
         with core.Transaction(state_root, uid=uid) as tx:
             assert tx.apply(plan, owner)['published']
@@ -492,8 +491,6 @@ def test_context_b_publication_and_compensation_probe_restored_context_a(paramet
     assert actual.stat().st_ino == original_inode
     assert json.loads(actual.read_bytes()) == initial
     assert (state_root / 'accepted.json').read_bytes() == original_receipt
-    # Candidate validation retains the requested B options; live readiness reads
-    # the restored publication independently rather than mutating those options.
     assert owner.url == desired['probe_url'] and owner.clients == desired['clients']
 
 
@@ -796,9 +793,9 @@ def xray_config(*clients, short_ids=('aa01',), password=None):
 
 
 @pytest.mark.parametrize('previous', [
-    xray_config('kept', 'removed'),                          # a client ID that the accepted configuration dropped
-    xray_config('kept', short_ids=('aa01', 'bb02')),         # a removed REALITY short ID
-    xray_config('kept', password='removed-password'),        # a removed password credential
+    xray_config('kept', 'removed'),
+    xray_config('kept', short_ids=('aa01', 'bb02')),
+    xray_config('kept', password='removed-password'),
 ], ids=['client-id', 'short-id', 'password'])
 def test_config_rollback_refuses_a_previous_config_that_readmits_a_removed_credential(previous):
     from transport_runtime_rollback import refuse_readmission
@@ -808,7 +805,6 @@ def test_config_rollback_refuses_a_previous_config_that_readmits_a_removed_crede
 
 def test_config_rollback_admits_a_previous_config_with_no_extra_credential():
     from transport_runtime_rollback import refuse_readmission
-    # The previous configuration may hold fewer credentials, and other settings may differ.
     refuse_readmission(xray_config('kept'), xray_config('kept', 'added', short_ids=('aa01', 'cc03')))
     refuse_readmission(xray_config('kept'), xray_config('kept'))
 
@@ -864,7 +860,6 @@ def test_config_rollback_plan_checks_revocation_and_readmission_before_it_select
 def test_rollback_command_prints_the_refusal_category_only():
     result = subprocess.run([sys.executable, str(LIBRARY / 'transport_runtime_rollback.py'), 'config'],
                             capture_output=True, text=True, timeout=20)
-    # An unprivileged run is refused first; the category tells the operator which rule stopped it.
     assert (result.returncode, result.stdout, result.stderr) == (1, '', 'transport-rollback-refused: root-required\n')
 
 
@@ -876,7 +871,6 @@ def test_config_rollback_refuses_an_unreadable_previous_config(previous):
 
 
 def make_directories(path):
-    # mkdir honours the umask, and the ownership contract refuses group-writable ancestry.
     created = [directory for directory in (path, *path.parents) if not directory.exists()]
     path.mkdir(parents=True)
     for directory in created:
@@ -939,7 +933,6 @@ def runtime_tree(root, *, bundled=True):
 
 
 def tree_snapshot(root):
-    # The accepted receipt claims nodes by inode, so a same-bytes replacement is a change too.
     def entry(path):
         status = path.lstat()
         content = path.readlink() if path.is_symlink() else path.read_bytes() if path.is_file() else None
@@ -956,13 +949,11 @@ def test_operator_runtime_rollback_retargets_unit_text_and_exact_link_set(parame
     with core.Transaction(state, uid=uid) as tx:
         before = tree_snapshot(root)
         plan = runtime_candidates(tx, 'v26.10.31', unit, config, gid, gateway_paths=[], root=root)
-        # Planning publishes nothing: the candidates are only a plan until the transaction applies them.
         assert tree_snapshot(root) == before
     files = [item for item in plan if 'data' in item]
     assert [(item['path'], item['gid'], item['mode']) for item in files] == [
         (str(unit), 0, 0o644), (str(config), gid, 0o640)]
     rolled_back_assets = assets / 'releases/v26.10.31' if bundled else root / 'unmanaged-assets'
-    # Both the environment and ExecStart name the retained release; the selected one is gone.
     assert base64.b64decode(files[0]['data']).decode() == unit_text(retained, rolled_back_assets, config)
     assert str(selected) not in base64.b64decode(files[0]['data']).decode()
     assert base64.b64decode(files[1]['data']) == b'{"log": {}}'
@@ -1005,7 +996,6 @@ def test_operator_runtime_rollback_plans_nothing_from_an_unverified_release(para
         before = tree_snapshot(root)
         with pytest.raises(core.Refusal, match=category):
             runtime_candidates(tx, 'v26.10.31', unit, config, gid, gateway_paths=[], root=root)
-        # Refusal publishes nothing: the runtime tree and the transaction state are untouched.
         assert tree_snapshot(root) == before
 
 

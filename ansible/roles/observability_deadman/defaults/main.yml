@@ -1,5 +1,4 @@
 ---
-# Kept inert until an independently placed dead-man host supplies all pins.
 observability_deadman:
   enabled: false
   service_user: observability-deadman

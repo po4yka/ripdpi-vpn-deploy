@@ -32,7 +32,6 @@ def query_handshakes(awg_bin: str, timeout: float) -> str:
             timeout=timeout,
         )
     except (OSError, subprocess.SubprocessError) as exc:
-        # The exception text can quote output, so only the type is kept.
         raise CollectionError(type(exc).__name__) from None
     return result.stdout
 
@@ -48,7 +47,6 @@ def count_peers(output: str, *, now: int, window: int) -> tuple[int, int]:
             raise CollectionError("unexpected handshake record")
         total += 1
         latest = int(fields[2])
-        # 0 means the peer never completed a handshake.
         if latest and 0 <= now - latest <= window:
             fresh += 1
     return total, fresh
@@ -98,7 +96,6 @@ def atomic_write(path: Path, content: str) -> None:
             handle.write(content)
             handle.flush()
             os.fsync(handle.fileno())
-        # Root writes into the setgid textfile directory; node_exporter reads through its group.
         os.chmod(temporary, 0o640)
         os.replace(temporary, path)
         temporary = None

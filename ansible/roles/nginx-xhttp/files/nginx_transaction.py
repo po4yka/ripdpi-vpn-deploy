@@ -127,7 +127,6 @@ def nginx_workers(master):
                 title = source.read(4097)
             if len(title) > 4096:
                 raise TransactionError("runtime-capacity")
-            # Graceful old workers remain alive, but cannot acknowledge adoption.
             if title.rstrip(b"\0 ") != b"nginx: worker process":
                 continue
             info = (target / "exe").stat()
@@ -157,8 +156,6 @@ def wait_adoption(unit, previous=None):
         except (OSError, TransactionError):
             if previous is not None:
                 raise
-            # Type=simple acknowledges start before exec/worker initialization.
-            # No receipt exists until one trusted generation becomes stable.
             master, observed, pool = None, None, set()
         fresh = bool(pool) and (previous is None or pool.isdisjoint(previous[1]))
         if fresh:
@@ -255,8 +252,6 @@ def restore_enabled(unit, previous):
     elif state in {"disabled", "static", "indirect"}:
         command(["systemctl", "disable", unit])
     elif state == "not-found":
-        # Unit removal after stopping removes the newly created service graph.
-        # Clear only this transaction's newly absent runtime failed record.
         command(["systemctl", "reset-failed", unit])
     elif service_state(unit)["unit_file_state"] != state:
         raise TransactionError("masked-unit")
@@ -524,8 +519,6 @@ def validate_previous(document, previous):
     prior["files"] = [{"path": path, **row} for path, row in previous.items()]
     for row in prior["files"]:
         if row["kind"] == "link" and not Path(row["target"]).is_absolute():
-            # Preserve the exact captured spelling for restoration; validate its
-            # lexical destination under the same owned roots as a desired link.
             row["target"] = os.path.normpath(
                 str(Path(row["path"]).parent / row["target"])
             )
@@ -533,8 +526,6 @@ def validate_previous(document, previous):
 
 
 def validate(manifest):
-    # This branch runs only after unshare --propagation private. All mounts and
-    # transient credential/runtime directories are confined to that namespace.
     for binding in manifest["bindings"]:
         command(["mount", "--bind", binding["source"], binding["target"]])
         command(["mount", "-o", "remount,bind,ro", binding["target"]])
@@ -560,8 +551,6 @@ def expand_release_prune(document, owned_files=()):
     root = Path(prune["root"])
     safe(root, missing=True)
     explicit = {row["path"]: row for row in result["files"]}
-    # A known owned release may already be absent while its listener is cached.
-    # The typed prune declaration still requires its retirement and adoption.
     for name in owned_files:
         path = Path(name)
         if not path.is_relative_to(root):
@@ -628,7 +617,6 @@ def compact_empty_releases(document):
     prune = document["prune_releases"]
     if prune is None:
         return
-    # Revalidate the whole bounded namespace before any directory deletion.
     expand_release_prune(document)
     root = Path(prune["root"])
     if not root.exists():
@@ -639,7 +627,7 @@ def compact_empty_releases(document):
             empty.append(path)
     for path in empty:
         safe(path)
-        path.rmdir()  # Exact owned empty directories only; never recurse.
+        path.rmdir()
     descriptor = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         os.fsync(descriptor)
@@ -976,9 +964,6 @@ def admit_packaged_default(state, journal, document):
     observed = capture(DEFAULT_ENABLED)
     current = witness(observed)
     if current not in journal["allowed"][name] and packaged_default(observed):
-        # apt's suppressed-autostart install may create this exact distro link
-        # after begin. Admit only its witnessed removal, retaining original
-        # absence for site rollback; no other package-created path is adopted.
         journal["allowed"][name].append(current)
         persist(state / "site.json", journal)
 
@@ -1017,7 +1002,6 @@ def site_authorize(state, document, expected_receipt):
     choices = journal["allowed_receipts"][document["owner"]]
     if receipt not in choices:
         choices.append(receipt)
-    # Inactive one-shot retirement may remove its receipt after publication.
     if {"kind": "absent"} not in choices:
         choices.append({"kind": "absent"})
     persist(state / "site.json", journal)
@@ -1030,7 +1014,6 @@ def site_transaction(action, document, *, finish_egress=False, finish_firewall=F
     if document["check"]:
         if os.path.lexists(state / "site.json") or os.path.lexists(state / "pending.json"):
             raise TransactionError("recovery-required")
-        # Check-only admission uses exactly the receipt validation of begin.
         for value in requests:
             receipt = private_json(state / (value["owner"] + ".activated.json"))
             if receipt is not None:
@@ -1038,13 +1021,9 @@ def site_transaction(action, document, *, finish_egress=False, finish_firewall=F
                 verify_witnesses(receipt["files"])
         return {"status": "validated", "changed": False}
     if action == "begin" and not os.path.lexists(state / "site.json") and os.path.lexists(state / "pending.json"):
-        # An ordinary publication interrupted outside a site transaction is
-        # recovered as its next publisher would, before receipt admission can see
-        # bytes that disagree with the prior witnesses. Unknown journals refuse.
         with unit_lock(state):
             recover(state / "pending.json", "nginx.service")
     if action == "begin":
-        # Legacy/foreign receipt authority is refused before even lock creation.
         for value in requests:
             prior = private_json(state / (value["owner"] + ".activated.json"))
             if prior is not None:
@@ -1118,8 +1097,6 @@ def site_transaction(action, document, *, finish_egress=False, finish_firewall=F
                     validate_receipt(current, owner, "nginx.service")
                     verify_witnesses(current["files"])
             if journal["phase"] != "committing":
-                # Freeze the readiness-accepted ingress authority before closing
-                # the other journal. A retry may only roll this decision forward.
                 journal["allowed"] = {path: [witness(capture(Path(path)))] for path in journal["allowed"]}
                 journal["allowed_receipts"] = {
                     owner: [capture(state / (owner + ".activated.json"))] for owner in SITE_OWNERS}
@@ -1163,8 +1140,6 @@ def site_transaction(action, document, *, finish_egress=False, finish_firewall=F
         if prior["exists"]:
             restore_enabled("nginx.service", prior)
         elif service_state("nginx.service")["exists"]:
-            # Fresh role installation may add the distro unit. Retain packages,
-            # but never leave a failed first candidate enabled at boot.
             command(["systemctl", "disable", "nginx.service"])
             current = service_state("nginx.service")
             if current["active"] or current["unit_file_state"] not in {"disabled", "static", "indirect"}:
@@ -1256,7 +1231,6 @@ def recover(pending, unit):
         row["path"]: {k: v for k, v in row.items() if k != "path"}
         for row in original["files"]
     }
-    # Validate the entire write set before touching any runtime or disk state.
     for path, row in previous.items():
         if row["kind"] != "absent" and row["uid"] != os.geteuid():
             raise TransactionError("foreign-journal")
@@ -1368,7 +1342,6 @@ def publish(document, *, outside_site=False, lock_fd=None):
         }, merged_roots(document["roots"] + ([] if receipt_data is None else receipt_data["roots"])))
         validate_receipt(expected_receipt, document["owner"], document["unit"])
         activation_due = retired or receipt_data != expected_receipt
-        # Re-capture under the shared per-unit writer lock.
         previous = {
             row["path"]: capture(Path(row["path"])) for row in document["files"]
         }
@@ -1441,9 +1414,6 @@ def publish(document, *, outside_site=False, lock_fd=None):
             staged_roots = set()
             for index, root in enumerate(roots):
                 if not os.path.lexists(root):
-                    # A disabled owner may never have created its payload tree.
-                    # Its absence is already the complete candidate: do not
-                    # manufacture a host mount point merely to adopt nginx.
                     if any(
                         row["kind"] != "absent"
                         and Path(row["path"]).is_relative_to(root)
@@ -1464,7 +1434,6 @@ def publish(document, *, outside_site=False, lock_fd=None):
                 root = next((root for root in roots if path.is_relative_to(root)), None)
                 if root in staged_roots:
                     stage = candidate / str(roots.index(root)) / path.relative_to(root)
-                    # A copied symlink may be replaced, never traversed during writes.
                     apply(
                         stage,
                         {key: value for key, value in row.items() if key != "path"},
@@ -1574,8 +1543,6 @@ def publish(document, *, outside_site=False, lock_fd=None):
                         or int(main_pid) <= 0
                     ):
                         raise TransactionError("runtime-not-ready")
-                    # Revalidate in the actual unit namespace, including its
-                    # loaded credentials and strict writable PID/log paths.
                     command(
                         [
                             "nsenter",
@@ -1596,9 +1563,6 @@ def publish(document, *, outside_site=False, lock_fd=None):
                         row["path"] == "/etc/systemd/system/" + document["unit"]
                         for row in attempted
                     ):
-                        # Disable while the newly published unit still exists:
-                        # removing it first can leave dangling boot Wants links
-                        # that UnitFileState=not-found does not reveal.
                         command(["systemctl", "disable", document["unit"]])
                     for row in reversed(attempted):
                         path = row["path"]
@@ -1613,9 +1577,6 @@ def publish(document, *, outside_site=False, lock_fd=None):
                         command(["systemctl", "daemon-reload"])
                     restore_enabled(document["unit"], snapshot["service"])
                     if snapshot["active"]:
-                        # Clear only the failed candidate's unit latch after
-                        # restoring known prior authority, then make one recovery
-                        # start; never weaken its StartLimit policy.
                         command(["systemctl", "reset-failed", document["unit"]])
                         command(["systemctl", "restart", document["unit"]])
                         command(["systemctl", "is-active", "--quiet", document["unit"]])
@@ -1638,9 +1599,6 @@ def publish(document, *, outside_site=False, lock_fd=None):
                 try:
                     stable_generation(document["unit"], inactive_adoption)
                 except (OSError, TransactionError):
-                    # Keep the prior disk-only witness if runtime changed while
-                    # promotion was being committed. The journal remains for
-                    # recovery; this call cannot acknowledge that generation.
                     if private_json(receipt) != expected_receipt:
                         raise TransactionError("foreign-receipt") from None
                     apply(receipt, prior_receipt, [])
@@ -1662,9 +1620,6 @@ def publish(document, *, outside_site=False, lock_fd=None):
             "changed": actual_changed,
         }
     finally:
-        # Only this invocation's prepared snapshot is disposable before any
-        # live publication/activation. Existing or post-publication authority
-        # remains available for explicit recovery after an ambiguous failure.
         if prepared_owned and not publication_may_have_occurred:
             remove_candidate(state / snapshot["candidate"])
             clear(pending)

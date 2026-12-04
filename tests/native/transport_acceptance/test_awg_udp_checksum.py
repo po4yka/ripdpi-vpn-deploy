@@ -168,7 +168,6 @@ def test_computed_zero_udp_checksum_keeps_ffff_and_real_dns_reply(tmp_path):
         }}
         }}\n''')
         values = merge_render_vars()
-        # The lab uplink stands in for the public internet with ULA fd88::/64.
         values.update(amneziawg_secrets=doc["amneziawg_secrets"], firewall_awg_uplink_interface="up0",
                       firewall_awg_destination_deny_v4=LAB_AWG_DESTINATION_DENY_V4,
                       firewall_awg_destination_deny_v6=LAB_AWG_DESTINATION_DENY_V6,

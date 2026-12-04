@@ -123,7 +123,6 @@ def render(raw, namespace=False):
         for name, item in raw['backends'].items():
             address, port = item['address'], item['port']
             lines.append(f'  ip daddr {address} tcp dport {port} meta skuid != {normalizer} drop')
-            # The first UDP sender locks the native relay to its tuple.
             lines.append(f'  ip daddr {address} meta l4proto udp meta skuid != {normalizer} drop')
         lines.append(' }')
         lines.append(' chain normalizer { type filter hook output priority 300; policy accept;')
@@ -147,13 +146,11 @@ def render(raw, namespace=False):
     backend = raw['backends']['warp' if namespace else 'direct']
     address, port = backend['address'], backend['port']
     lines.append(' chain destination { type filter hook output priority 300; policy accept;')
-    # TCP replies can only return to the admitted normalizer connection. UDP replies only to its reserved source pools.
     peer = '10.250.254.1' if namespace else '127.0.0.1'
     interface = 'rpd-warp-ns' if namespace else 'lo'
     lines.append(f'  meta skuid {gateway_uid} oifname "{interface}" ip daddr {peer} tcp sport {port} ct direction reply ct original proto-dst {port} accept')
     lines.append(f'  meta skuid {gateway_uid} oifname "{interface}" ip saddr {address} ip daddr {peer} udp dport {backend["udp_source_port_min"]}-{backend["udp_source_port_max"]} ct direction reply ct original proto-src {backend["udp_source_port_min"]}-{backend["udp_source_port_max"]} accept')
     if not namespace and LOCAL_DNS_FORWARDER in raw['resolver']['nameservers']:
-        # The direct gateway answers loopback DNS lookups; every other 127/8 destination stays denied below.
         lines.append(f'  meta skuid {gateway_uid} oifname "lo" ip saddr {LOCAL_DNS_FORWARDER} ip daddr 127.0.0.1 meta l4proto {{ tcp, udp }} th sport 53 ct direction reply ct original proto-dst 53 accept')
     guarded_uids = [gateway_uid]
     if not namespace and 'classifier_uid' in raw:
@@ -180,7 +177,6 @@ def render(raw, namespace=False):
         lines.append(f'  meta skuid {gateway_uid} drop')
     lines += [' }', '}']
     if namespace:
-        # Remote or namespace-root processes cannot access the plaintext gateway.
         low, high = backend['udp_source_port_min'], backend['udp_source_port_max']
         lines += [f'add chain inet {TABLE} input {{ type filter hook input priority -5; policy accept; }}',
                   f'add rule inet {TABLE} input ip daddr {address} tcp dport {port} ip saddr != 10.250.254.1 drop',
@@ -213,9 +209,6 @@ def command(args, namespace=False, *, data=None):
 def normalized(value, interface_ids=None):
     interface_ids = interface_ids or {}
     if isinstance(value, dict):
-        # nft JSON resolves a numeric meta iif/oif to a current interface name,
-        # then prints a numeric string after deletion. Canonicalize the same
-        # wire matcher to its actual index before hashing owned authority.
         left = value.get('left')
         if isinstance(left, dict) and left.get('meta', {}).get('key') in {'iif', 'oif'} and 'right' in value:
             value = dict(value)
@@ -285,8 +278,6 @@ def audit_authority(ruleset):
             raise BoundaryError('unsupported-packet-redirection')
         if 'flow' in text and 'offload' in text:
             raise BoundaryError('unsupported-offload-authority')
-    # A regular chain inherits every hook that can reach it. Earlier OUTPUT
-    # checks cannot constrain destination mutations reached from POSTROUTING.
     pending = [identity for identity, chain in chains.items() if chain.get('hook') == 'postrouting']
     visited = set()
     while pending:
@@ -424,17 +415,13 @@ def admit_owners(raw, namespace=False):
         try:
             address = str(normalize_address(address.strip('[]')))
         except ValueError:
-            # ss can report wildcard endpoints; port ownership still applies below.
             pass
         if fields[0] == 'udp' and address == relay['address'] and actual != relay_uid:
-            # The vendor daemon shares the namespace address. Its root-owned connected underlay
-            # socket receives only from its own peer, never from the normalizer on the host link.
             if not (namespace and actual == 0 and connected_elsewhere(fields[5], raw['warp']['host_address'])):
                 raise BoundaryError('foreign-relay-owner')
         for low, high, uid in expected:
             if low <= port <= high:
                 if actual != uid:
-                    # Kernel TIME_WAIT records have no live socket or process owner.
                     if (fields[:2] == ['tcp', 'TIME-WAIT'] and actual == 0
                             and re.search(r'(?:^| )ino:0(?: |$)', line) and 'users:' not in line):
                         continue
@@ -481,8 +468,6 @@ def run(mode, raw, namespace=False):
                           'kernel_digest': digest([entry for entry in active['nftables'] if 'metainfo' not in entry], interface_ids),
                           'rules': nft, 'rules_digest': hashlib.sha256(nft.encode()).hexdigest()})
         except (BoundaryError, OSError, ValueError, subprocess.SubprocessError):
-            # Kernel publication and its private receipt form one compensating transaction.
-            # Consumers remain stopped until the caller confirms the accepted generation.
             if old is not None:
                 command(['nft', '-f', '-'], namespace, data=old['rules'])
                 if receipt_path.exists() and private_read(receipt_path) != old:
@@ -511,7 +496,6 @@ def main():
         sys.stdout.write(run(args.mode, raw, args.namespace is not None))
         return 0
     except BoundaryError as error:
-        # Codes are fixed literals, never addresses or paths, so operators can act on them.
         print(f'transport-egress-boundary-refused: {error.args[0]}', file=sys.stderr)
         return 1
     except (ValueError, OSError, subprocess.SubprocessError) as error:

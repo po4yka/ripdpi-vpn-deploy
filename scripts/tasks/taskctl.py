@@ -49,8 +49,6 @@ GENERATED_ASSET_PATHS = frozenset(
         ".agents/skills/openspec-sync-specs/references/spec-merge-examples.md",
     )
 )
-# Codex reads .agents/skills directly; these roots expose the same skills to
-# tools that only scan their own directory.
 COMPATIBILITY_SKILL_ROOTS = {
     ".claude/skills": "../../.agents/skills",
     ".github/skills": "../../.agents/skills",
@@ -1110,10 +1108,6 @@ def validate_active_shared_evidence(
         }
     )
 
-    # A purged source record is immutable, so every still-active owner that
-    # retains its historical edge must also retain the matching mapping rows.
-    # Otherwise an owner could silently erase the requirement-level contract
-    # after the source disappeared from the working tree.
     for source_task, historical_source in historical.items():
         historical_mappings = {
             SharedEvidenceMapping(**raw)
@@ -1599,8 +1593,6 @@ def validate_export_checkout(root: Path) -> None:
         fail(f"cannot inspect export checkout state in {root}")
     if (result.stdout or "").strip():
         fail("task export requires committed portfolio, OpenSpec, exporter, project config, and federation contract state")
-    # Status alone hides ignored additions and assume-unchanged/skip-worktree
-    # edits. Bind every tracked input to HEAD, not the mutable index.
     tree = run_command(("git", "ls-tree", "-r", "-z", "HEAD", "--", *paths), root=root)
     if tree.returncode != 0:
         fail("cannot inspect committed export inputs")
@@ -1817,9 +1809,6 @@ def validate_historical_shared_transfer(
         if mapping.source_task == task_id and mapping.category == category
     ]
     if not candidates:
-        # Cure: a transfer committed with no mapping at all is not final here; the
-        # survival check must then find a complete mapping that both tasks record.
-        # A partial or mismatched mapping at the transfer revision still fails.
         if defer_unmapped:
             return
         fail(
@@ -1906,7 +1895,6 @@ def validate_current_shared_transfer(
     ]
     if not candidates:
         if require_survival:
-            # Covers a removed mapping and an uncured transfer that never had one.
             fail(
                 f"{document.path.relative_to(root)}: {category} evidence changed from "
                 f"{previous_state} to not_applicable without a shared mapping that "
@@ -2175,8 +2163,6 @@ def validate_historical_evidence_transfer_timeline(
                     snapshots_at_source=history_index.by_revision[revision],
                     config=revision_config,
                     scratch=scratch,
-                    # Only history already on the trusted base may be cured; a
-                    # change under review must map its own transfer.
                     defer_unmapped=trusted_base is None
                     or run_command(
                         ("git", "merge-base", "--is-ancestor", revision, trusted_base),
@@ -2427,8 +2413,6 @@ def validate_terminal_snapshot(
 
 
 def shared_first_parent_base(root: Path, first: str, second: str) -> str:
-    # A graph merge base can be a newer main commit merged into the feature
-    # branch. Its ancestry path omits the lifecycle preceding that update.
     histories = [
         run_command(("git", "rev-list", "--first-parent", parent), root=root)
         for parent in (first, second)
@@ -3343,9 +3327,7 @@ def validate_generated_assets(root: Path) -> None:
                 fail(f"generated skill alias target missing: {alias.relative_to(root)}")
 
 
-# Most revisions leave most task records unchanged, so blob text is read once.
 _BLOB_TEXT: dict[str, str] = {}
-# Snapshots are read-only, so revisions with an identical listing share one.
 _TREE_SNAPSHOTS: dict[str, dict[str, HistoricalTaskSnapshot]] = {}
 _ISSUE_TREES: dict[str, str] = {}
 
@@ -3389,7 +3371,6 @@ def load_blob_texts(root: Path, blobs: Iterable[str]) -> bool:
         if len(header) != 3 or header[:2] != [blob.encode(), b"blob"]:
             return False
         start, size = end + 1, int(header[2])
-        # Decode as run_command's text mode does: locale codec, universal newlines.
         texts[blob] = io.TextIOWrapper(io.BytesIO(data[start : start + size])).read()
         offset = start + size + 1
     if result.returncode != 0:
@@ -3504,11 +3485,6 @@ def committed_review_policy_enforced(
     if active:
         return True
 
-    # An omitted policy is an unversioned contract, not proof that this
-    # repository intentionally permitted the legacy doing -> done form. Only a
-    # pre-established activation in a trusted validation ref can grandfather a
-    # terminal revision that predates it. A later activation in the untrusted
-    # change being validated must not manufacture legacy eligibility.
     if trusted_ref is None:
         return True
     trusted_ancestry = run_command(
@@ -3575,9 +3551,6 @@ def task_lifecycle_changed_outside_base(
             return True
         if not differs(parents[0], revision):
             continue
-        # A feature parent may carry a trusted import through several merges.
-        # Require the latest common trusted projection, not an older snapshot.
-        # The full introduced DAG above still audits every carrier's own edits.
         if len(parents) < 2:
             return True
         common = run_command(
@@ -3661,8 +3634,6 @@ def validate_deleted_history(root: Path, base: str) -> None:
                 config_cache[ref] = historical_project_config(root, ref, scratch)
             return config_cache[ref]
 
-        # Policy monotonicity is a repository-history invariant, so validate it
-        # even when this base range contains no deleted terminal candidates.
         committed_review_policy_enforced(
             root, "HEAD", config_at=config_at, trusted_ref=base
         )
@@ -4044,7 +4015,6 @@ def validate_deleted_history(root: Path, base: str) -> None:
 def validate_repository(
     root: Path, *, base: str | None, upstreams: bool = True
 ) -> tuple[list[Document], list[Step]]:
-    # Tool admission must precede the expensive terminal-history scan.
     if upstreams:
         tool_binary(root, "mdtask")
         if any(read_document(path).values.get("spec_mode") == "required"
@@ -4067,12 +4037,8 @@ def validate_repository(
 def validate_changed_evidence_transfers(
     root: Path, documents: Sequence[Document], base: str | None
 ) -> None:
-    # Refuse an unmapped transfer before commit and inside the --base range, where
-    # it may not be cured; only changed records are checked because the scan is slow.
     if run_command(("git", "rev-parse", "--verify", "--quiet", "HEAD"), root=root).returncode:
         return
-    # Per-commit names, not the net diff: a transfer reverted later in the range
-    # still lands on main's first-parent history.
     listings = [
         ("git", "diff", "--name-only", "HEAD"),
         ("git", "ls-files", "--others", "--exclude-standard"),
@@ -4557,8 +4523,6 @@ def command_transition(args: argparse.Namespace) -> int:
 
 @contextmanager
 def steps_write_lock(root: Path):
-    # Shared by add/done/set, including callers in linked worktrees. Never unlink
-    # a lock inode: another process may already be waiting on it.
     lock = (git_common_dir(root) or root) / "taskctl-steps.lock"
     descriptor = os.open(lock, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     with os.fdopen(descriptor, "a") as handle:
@@ -4665,7 +4629,6 @@ def command_steps_add(args: argparse.Namespace) -> int:
         authoring_task_id=document.task_id if authoring else None,
     )
     used = {item.task_id.split("-", 1)[1] for item in (*documents, *steps)}
-    # Dropped execution IDs remain reserved even when imported from another clone.
     for item in documents:
         if item.values["status"] == "dropped":
             receipt = read_lifecycle_receipt(

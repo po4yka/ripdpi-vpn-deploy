@@ -1,6 +1,4 @@
 ---
-# Consumers pass literal role-owned unit names and paths; shared packages,
-# runtime releases, replay/recovery budgets and retained backup data stay owned.
 - name: Inspect every declared runtime unit including timers
   ansible.builtin.command:
     argv:
@@ -89,7 +87,6 @@
     - not ansible_check_mode
     - not (_runtime_retire_consumer_owned | bool)
 
-# Check mode stops no unit, so the first validation already describes the same state.
 - name: Validate complete declared runtime authority after stopping producers
   ansible.builtin.command:
     argv:
@@ -101,8 +98,6 @@
   changed_when: false
   when: not ansible_check_mode
 
-# Only paths present after the producers stopped: each loop item is one remote call, and most
-# declared paths of a never-installed consumer are absent.
 - name: Remove only declared runtime authority
   ansible.builtin.file:
     path: "{{ item }}"

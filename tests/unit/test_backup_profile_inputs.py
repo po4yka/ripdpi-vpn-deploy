@@ -28,7 +28,6 @@ def rendered_profile(profile, tmp_path):
     variables['backup']['remote']['enabled'] = False
     variables['restic_repo_dir'] = str(tmp_path / 'repository')
     text = render_template(TEMPLATE, variables)
-    # Isolate every production input under this fixture, retaining exact shape.
     text = text.replace('/etc/', str(tmp_path / 'etc') + '/')
     text = text.replace('/var/lib/vpn-subscription', str(tmp_path / 'subscription'))
     return text
@@ -160,9 +159,6 @@ def test_explicit_xray_etc_override_survives_real_backup_and_restore_drill(tmp_p
 
     drill = render_template(TEMPLATE.parent / 'vpn-backup-restore-drill.sh.j2', variables)
     relative = str(tmp_path).lstrip('/')
-    # restic preserves absolute snapshot input paths. Redirect only the fixed
-    # baseline fixture paths to that sandbox hierarchy; keep Xray's rendered
-    # authoritative selector intact and exercise its real JSON validation.
     drill = drill.replace('/etc/restic/password', str(password))
     drill = drill.replace('require_file "etc/', f'require_file "{relative}/etc/')
     drill = drill.replace('require_nonempty_directory "etc/', f'require_nonempty_directory "{relative}/etc/')

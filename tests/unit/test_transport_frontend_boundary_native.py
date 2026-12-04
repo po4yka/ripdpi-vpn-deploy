@@ -39,7 +39,6 @@ def test_actual_authenticated_frontend_preserves_guarded_tcp_udp_and_dns(profile
         negative = stack.start_client(profile, True)
         time.sleep(.5)
         stack.run_driver(negative, True)
-        # A fresh authenticated positive probe follows wrong-auth refusal.
         stack.run_driver(port)
         counts = json.loads((stack.driver_state / "counts.json").read_text())
         assert counts["private_tcp"] == counts["private_udp"] == counts["private_dns"] == 0

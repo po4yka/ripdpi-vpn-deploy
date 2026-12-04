@@ -50,8 +50,6 @@ def _config(tmp_path: Path, **overrides) -> dict:
     return config
 
 
-# Hands the service its listening socket as systemd does: fd 3 with LISTEN_FDS=1 and LISTEN_PID set to the
-# service's own PID (exec keeps it).
 SOCKET_ACTIVATION = ("import os, sys\n"
                      "fd = int(sys.argv[1])\n"
                      "if fd != 3:\n"
@@ -61,8 +59,6 @@ SOCKET_ACTIVATION = ("import os, sys\n"
                      "os.execv(sys.argv[2], sys.argv[2:])\n")
 
 
-# The same hand-over, then the service runs in this process with every non-Unix socket refused as the unit's
-# RestrictAddressFamilies=AF_UNIX seccomp filter refuses it (EAFNOSUPPORT), so creating one fails the start.
 UNIX_ONLY_ACTIVATION = ("import errno, os, runpy, socket, sys\n"
                         "fd = int(sys.argv[1])\n"
                         "if fd != 3:\n"
@@ -86,7 +82,6 @@ def _service_command(listener: socket.socket, tmp_path: Path, activation: str = 
 
 
 def _write_config(tmp_path: Path, config: dict, tokens: dict | None = None) -> None:
-    # port is where the tests connect; the service never binds and gets no port.
     (tmp_path / "config.json").write_text(json.dumps({key: value for key, value in config.items() if key != "port"}))
     (tmp_path / "tokens.json").write_text(json.dumps(tokens or {"current": TOKEN}))
 
@@ -103,8 +98,6 @@ def ingest(tmp_path):
     processes = []
 
     def start(tokens: dict | None = None, **overrides):
-        # A loopback TCP socket stands in for the unit's Unix socket, so the HTTP helpers stay simple;
-        # test_the_ingest_serves_an_inherited_unix_socket covers the real family.
         with _tcp_listener() as listener:
             config = _config(tmp_path, port=listener.getsockname()[1], **overrides)
             _write_config(tmp_path, config, tokens)
@@ -171,7 +164,6 @@ def test_a_slow_connection_cannot_hold_the_ingest_past_its_deadline(ingest):
     _, config = ingest()
     slow = socket.create_connection(("127.0.0.1", config["port"]), timeout=5)
     try:
-        # Each byte arrives well inside the per-read timeout, so only a total deadline ends this request.
         slow.sendall(b"POST ")
         started = time.monotonic()
         connection = http.client.HTTPConnection("127.0.0.1", config["port"], timeout=20)
@@ -197,7 +189,6 @@ def test_a_slow_connection_cannot_hold_the_ingest_past_its_deadline(ingest):
 def test_the_ingest_serves_an_inherited_unix_socket(tmp_path):
     import tempfile
 
-    # macOS limits a socket path to 104 bytes, more than pytest's tmp_path leaves.
     with tempfile.TemporaryDirectory(dir="/tmp") as short, socket.socket(socket.AF_UNIX) as listener:
         listener.bind(f"{short}/ingest.sock")
         listener.listen()
@@ -223,7 +214,6 @@ def test_the_ingest_serves_an_inherited_unix_socket(tmp_path):
 def test_the_ingest_refuses_to_start_without_its_socket_unit(tmp_path):
     config = _config(tmp_path)
     _write_config(tmp_path, config)
-    # Run directly: no LISTEN_FDS, so there is no socket to serve and nothing may bind one.
     result = subprocess.run([sys.executable, "-I", "-B", str(SERVICE), "--config", str(tmp_path / "config.json"),
                              "--tokens", str(tmp_path / "tokens.json")], capture_output=True, text=True, timeout=20)
     assert result.returncode == 2
@@ -329,7 +319,6 @@ def test_labels_stay_bounded_for_many_networks_and_unknown_endpoints(tmp_path):
     aggregate = module.Aggregate(config, [50, 100, 250, 500, 1000, 2500, 5000, "+Inf"])
     protocols = ["vless-reality", "xhttp", "hysteria2", "amneziawg", "naiveproxy", "local-desync"]
     for window in (0, 3600):
-        # One large report: the most attempts of any network, but too few reports to earn its own label.
         report = copy.deepcopy(GOLDEN)
         report["network"] = {"source": "server_hint", "asn": 63999, "country": "ZX", "network_type": "wifi"}
         report["buckets"] = [{"server_ref": "unknown", "protocol": "xhttp", "outcome": "success", "attempts": 100000,
@@ -347,12 +336,8 @@ def test_labels_stay_bounded_for_many_networks_and_unknown_endpoints(tmp_path):
                 aggregate.add(copy.deepcopy(report), window + index * 0.001)
     samples = _samples(aggregate.render())
     networks = {key.split('network="')[1].split('"')[0] for key in samples if 'network="' in key}
-    # The 20 networks that sent at least three reports in the first window, and "other".
     assert networks == {f"as{64000 + index}" for index in range(980, 1000)} | {"other"}
     assert {key.split('server_ref="')[1].split('"')[0] for key in samples if "server_ref=" in key} == {"other"}
-    # Label-bearing counters: the budget plus one overflow set per protocol for
-    # attempts, failures per stage and both endpoint families; then 6 latency
-    # series of 9 samples and the two unlabelled counters.
     counters = [key for key in samples if "latency" not in key and "{" in key]
     assert len(counters) <= max_series + 6 * (1 + 11 + 2 + 1)
     assert len(samples) <= max_series + 6 * (1 + 11 + 2 + 1) + 6 * 9 + 3
@@ -368,20 +353,16 @@ def test_network_label_follows_the_report_source_and_operators_rank_apart_from_a
                {"source": "server_hint", "asn": 64500, "country": "ZZ", "network_type": "wifi"},
                {"source": "none", "network_type": "other"}]
     for window in (0, 3600):
-        # Three reports from each source in each window; a three-digit MNC is a different operator.
         for index, network in enumerate(sources * 3):
             report = copy.deepcopy(GOLDEN)
             report["network"] = copy.deepcopy(network)
             aggregate.add(report, window + index)
     samples = _samples(aggregate.render())
     networks = {key.split('network="')[1].split('"')[0] for key in samples if "network_reports_total" in key}
-    # One ASN and one operator earned their own label although asn_top_n and operator_top_n are both 1: the
-    # rankings are separate. The other operator ties and loses on order, and a none report is "unknown".
     assert networks == {"001-01", "as64500", "other", "unknown"}
     second_window = 'vpn_field_report_network_reports_total{protocol="hysteria2",network="%s"}'
     assert samples[second_window % "001-01"] == 3
     assert samples[second_window % "unknown"] == 6
-    # Only the server_hint report carries a country; the others have none to label.
     assert samples['vpn_field_report_attempts_total{protocol="hysteria2",network="001-01",country="unknown"}'] == 15
     assert samples['vpn_field_report_failures_total{protocol="hysteria2",failure_stage="quic_handshake",network="as64500"}'] == 15
 
@@ -409,14 +390,11 @@ def test_one_report_adds_at_most_the_attempts_cap(tmp_path):
     aggregate.add(report, 0)
     aggregate.add(copy.deepcopy(GOLDEN), 1)
     samples = _samples(aggregate.render())
-    # 4000 attempts scale by 1000/4000: 750 failures and 250 successes, in the same proportion.
     assert samples['vpn_field_report_attempts_total{protocol="xhttp",network="other",country="other"}'] == 1000
     assert samples['vpn_field_report_failures_total{protocol="xhttp",failure_stage="tcp_reset",network="other"}'] == 750
     assert samples['vpn_field_report_latency_seconds_count{protocol="xhttp"}'] == 1000
     assert samples["vpn_field_report_capped_reports_total"] == 1
-    # The golden report holds 58 vless-reality attempts and stays under the cap.
     assert samples['vpn_field_report_attempts_total{protocol="vless-reality",network="other",country="other"}'] == 58
-    # Each report counts once for each protocol it holds, whatever its size or bucket count.
     assert samples['vpn_field_report_network_reports_total{protocol="xhttp",network="other"}'] == 1
     assert samples['vpn_field_report_network_reports_total{protocol="vless-reality",network="other"}'] == 1
     assert samples['vpn_field_report_network_reports_total{protocol="hysteria2",network="other"}'] == 1
@@ -444,10 +422,7 @@ def test_nginx_location_limits_size_and_rate_and_keeps_body_in_memory():
     assert "error_log /dev/null crit;" in location
     assert "remote_addr" not in location and "X-Real-IP" not in location and "X-Forwarded-For" not in location
     assert "proxy_pass http://unix:/run/vpn-field-report.sock:;" in location and "127.0.0.1" not in location
-    # An unknown token or a refused method gets the vhost's uniform not-found answer, so a probe cannot tell the route exists.
-    # The backend's 501 page for an unsupported method would name http.server.
     assert "proxy_intercept_errors on;\n        error_page 401 403 405 501 =404 /404.html;" in location
-    # The zone shares the /sub/ key: one IPv6 /64 is one source.
     assert "limit_req_zone $vpn_sub_limit_key zone=vpn_field_report_per_ip:10m rate=30r/m;" in _rendered("rate-limit.conf.j2")
     assert "field-report" not in _rendered("subscription.conf.j2", enabled=False)
 
@@ -465,9 +440,7 @@ def test_unit_delivers_tokens_as_credential_and_keeps_the_hardening_floor():
                       "RestrictAddressFamilies=AF_UNIX\n", "Requires=vpn-field-report.socket\n",
                       "StateDirectory=vpn-field-report\n", "StateDirectoryMode=0755\n", "LimitCORE=0\n"):
         assert directive in unit
-    # The ingest writes only its own state directory; it is no member of the shared textfile writer group.
     assert "SupplementaryGroups=" not in unit and "ReadWritePaths=" not in unit and "IPAddressAllow=" not in unit
-    # Only the nginx user can connect: a loopback TCP port would be open to every local process.
     listen = [line for line in _rendered("vpn-field-report.socket.j2").splitlines() if line and not line.startswith("#")]
     assert [line for line in listen if line.split("=", 1)[0] in {"ListenStream", "SocketUser", "SocketGroup", "SocketMode"}] == \
         ["ListenStream=/run/vpn-field-report.sock", "SocketUser=www-data", "SocketGroup=www-data", "SocketMode=0600"]
@@ -518,13 +491,10 @@ def test_settings_assert_refuses_a_trailing_newline(key):
     assert not _settings_assert_holds(**{key: [value + "\n"] if key == "server_refs" else value + "\n"})
 
 
-# Joined so the staged-file placeholder scan does not read the fixture as a leaked placeholder.
 @pytest.mark.parametrize("placeholder", ["_".join(("REPLACE", "with", "rotate_cohort_token_output")),
                                          "_".join(("REPLACE", "WITH", "COHORT_TOKEN_VALUE"))])
 def test_settings_assert_refuses_the_example_cohort_token(placeholder):
-    # Both spellings fit the token grammar, so only an explicit placeholder check keeps the public value out.
     assert not _settings_assert_holds(cohort_token=placeholder)
-    # A rotation before the fix could already have moved it into the overlap slot.
     assert not _settings_assert_holds(previous_cohort_token=placeholder)
 
 
@@ -598,13 +568,10 @@ def test_network_hint_answers_from_the_peer_header_and_never_keeps_the_address(i
     contract = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(contract)
     checker = contract.validator(json.loads((ROOT / "contract/client-network-hint.schema.json").read_text()))
-    # 192.0.2.10 and 2001:db8:1::10 stand for fleet nodes: a fetch through the tunnel arrives from one of them,
-    # or from another address in the node's IPv6 /64.
     process, config = ingest(network_hint=_dataset(tmp_path, fleet_addresses=["192.0.2.10", "2001:db8:1::10"]))
     before = _metrics(config)
     assert _samples(before)["vpn_field_report_network_hint_available"] == 1
 
-    # The socket peer is loopback; only the header that nginx sets names the client address.
     status, body, headers = _get(config, "192.0.2.77")
     hint = json.loads(body)
     assert status == 200 and headers["Content-Type"] == "application/json" and headers["Cache-Control"] == "no-store"
@@ -613,15 +580,12 @@ def test_network_hint_answers_from_the_peer_header_and_never_keeps_the_address(i
     assert hint["observed_at"].endswith(":00:00Z") and b"192.0.2.77" not in body
     assert json.loads(_get(config, "2001:db8::1")[1])["asn"] == 64501
     assert json.loads(_get(config, "::ffff:192.0.2.1")[1])["asn"] == 64500
-    # A fleet address, not routed, no country, outside every range, malformed or missing: no hint. A fleet
-    # node's own ASN would name the hosting network, never the device's.
     for peer in ("192.0.2.10", "::ffff:192.0.2.10", "2001:db8:1::10", "2001:db8:1::abcd", "198.51.100.9", "203.0.113.9", "10.0.0.1",
                  "192.0.2.1, 203.0.113.9", "not-an-address", None):
         assert _get(config, peer)[:2] == (204, b"")
     assert _get(config, "192.0.2.77", token="wrongTokenValue_00000000000")[:2] == (401, b"")
     assert _get(config, "192.0.2.77", token=None)[0] == 401
     assert _get(config, "192.0.2.77", path=FIELD_REPORT_PATH)[0] == 404
-    # The hint changes no report counter.
     assert _metrics(config) == before
 
     process.terminate()
@@ -655,14 +619,12 @@ def test_a_damaged_or_unpinned_dataset_turns_off_only_the_hint(ingest, tmp_path,
         if rows is None:
             del data[-12:]
         else:
-            # DEFLATE block type 3 is invalid. The gzip header is still intact.
             data[10] |= 0b110
         Path(hint["database"]).write_bytes(data)
         hint["database_sha256"] = hashlib.sha256(data).hexdigest()
     if not pin_matches:
         hint["database_sha256"] = "0" * 64
     process, config = ingest(network_hint=hint)
-    # A damaged dataset never answers, and report intake keeps working.
     assert _get(config, "192.0.2.77")[0] == 404
     assert _samples(_metrics(config))["vpn_field_report_network_hint_available"] == 0
     assert _post(config, json.dumps(GOLDEN).encode()) == 202
@@ -685,15 +647,12 @@ def test_a_gzip_bomb_line_is_refused_inside_the_unit_memory_limit(tmp_path):
     import gzip
     import hashlib
 
-    # 256 MiB of digits with no line break compress to well under 1 MiB; the unit allows 128M.
     path = tmp_path / "ip2asn-combined.tsv.gz"
     path.write_bytes(gzip.compress(b"1" * (256 << 20), compresslevel=1))
     hint = {"path": HINT_PATH, "ttl_seconds": 21600, "database": str(path),
             "database_sha256": hashlib.sha256(path.read_bytes()).hexdigest(), "fleet_addresses": []}
     config = _config(tmp_path, network_hint=hint)
     _write_config(tmp_path, config)
-    # A wrapper runs the service as its only child until the first aggregate is written, so the
-    # child peak RSS is the service's own, measured after the dataset load.
     wrapper = ("import os, resource, subprocess, sys, time\n"
                "textfile, command = sys.argv[1], sys.argv[2:]\n"
                "child = subprocess.Popen(command, pass_fds=(int(command[4]),), stderr=subprocess.PIPE, text=True)\n"
@@ -738,7 +697,6 @@ def test_nginx_hint_location_uses_only_the_peer_address_and_refuses_forwarding_h
     assert "proxy_intercept_errors on;\n        error_page 401 403 405 501 =404 /404.html;" in location
     assert "access_log /var/log/nginx/vpn-sub.categorical.log vpn_sub_category;" in location
     assert "error_log /dev/null crit;" in location
-    # A real_ip setting would let a client choose the address that the hint looks up.
     assert "set_real_ip_from" not in vhost and "real_ip_header" not in vhost
     limits = _rendered("rate-limit.conf.j2", network_hint={**defaults, "enabled": True})
     assert "limit_req_zone $vpn_sub_limit_key zone=vpn_network_hint_per_ip:10m rate=30r/m;" in limits
@@ -804,7 +762,6 @@ def test_refresh_script_pins_only_a_dataset_the_ingest_can_load(tmp_path):
     bad.write_bytes(gzip.compress(DATASET_ROWS + b"192.0.2.128\t192.0.2.200\t64503\tZZ\toverlaps\n"))
     stub = tmp_path / "bin"
     stub.mkdir()
-    # The stub stands in for the download: it writes the chosen file and a Last-Modified header.
     (stub / "curl").write_text('#!/bin/sh\nwhile [ $# -gt 0 ]; do case "$1" in --dump-header) h="$2"; shift;; '
                                '--output) o="$2"; shift;; esac; shift; done\n'
                                'printf "HTTP/2 200\\r\\nlast-modified: Sun, 01 Nov 2026 09:38:50 GMT\\r\\n\\r\\n" > "$h"\n'
@@ -821,7 +778,6 @@ def test_refresh_script_pins_only_a_dataset_the_ingest_can_load(tmp_path):
     assert stored.read_bytes() == good.read_bytes()
     assert f'dataset_sha256: "{hashlib.sha256(good.read_bytes()).hexdigest()}"' in result.stdout
     assert 'dataset_version: "20261101T093850Z"' in result.stdout
-    # A second build with the same version must not replace the copy that a committed pin names.
     other = tmp_path / "other.tsv.gz"
     other.write_bytes(gzip.compress(DATASET_ROWS + b"233.252.0.0\t233.252.0.255\t64503\tZZ\tnewer build\n"))
     clobber = subprocess.run(["bash", str(script)], capture_output=True, text=True, timeout=30,
@@ -845,16 +801,13 @@ def test_post_handshake_stall_shape_is_counted_and_absent_fields_read_unknown(tm
     aggregate.add(report, 0)
     samples = _samples(aggregate.render())
     stalls = 'vpn_field_report_stalls_total{protocol="vless-reality",stall_direction="%s",stall_end_mode="%s",stall_bytes_bucket="%s",network="other"}'
-    # The golden stall bucket names its whole shape; the added one names only its direction.
     assert samples[stalls % ("download", "silence", "16k_to_20k")] == 9
     assert samples[stalls % ("upload", "unknown", "unknown")] == 6
     assert samples['vpn_field_report_failures_total{protocol="vless-reality",failure_stage="post_handshake_stall",network="other"}'] == 15
-    # Other failure stages never produce a stall series.
     assert sum(1 for key in samples if key.startswith("vpn_field_report_stalls_total")) == 2
 
 
 def test_stall_shapes_have_their_own_small_series_cap(tmp_path):
-    # max_series 16 leaves stall shapes 16 // 8 = 2 label sets before they fold into one set per protocol.
     aggregate = _module().Aggregate(_config(tmp_path, max_series=16), [50, 100, 250, 500, 1000, 2500, 5000, "+Inf"])
     report = copy.deepcopy(GOLDEN)
     for direction, end_mode, size in (("upload", "rst", "lt_16k"), ("download", "fin", "ge_64k"),
@@ -868,9 +821,7 @@ def test_stall_shapes_have_their_own_small_series_cap(tmp_path):
     samples = _samples(aggregate.render())
     stalls = {key: value for key, value in samples.items() if key.startswith("vpn_field_report_stalls_total")}
     shape = 'vpn_field_report_stalls_total{protocol="vless-reality",stall_direction="%s",stall_end_mode="%s",stall_bytes_bucket="%s",network="other"}'
-    # The golden shape and the first added one keep their labels; the other two fold into the overflow set.
     assert stalls == {shape % ("download", "silence", "16k_to_20k"): 9, shape % ("upload", "rst", "lt_16k"): 5,
                       shape % ("unknown", "unknown", "unknown"): 10}
-    # Attempts and failures keep their own label sets.
     assert samples['vpn_field_report_failures_total{protocol="vless-reality",failure_stage="post_handshake_stall",network="other"}'] == 24
     assert samples['vpn_field_report_attempts_total{protocol="vless-reality",network="other",country="other"}'] == 73

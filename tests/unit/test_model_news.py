@@ -88,7 +88,7 @@ def test_page_lists_escaped_deduplicated_newest_first_entries(
         monkeypatch,
         {HUB_URL: HUB, "https://news.example/feed": RSS, "https://bad.example/feed": DTD},
     )
-    previous_umask = news.os.umask(0o027)  # the unit's UMask
+    previous_umask = news.os.umask(0o027)
     try:
         status, output = _run(tmp_path, SOURCES)
     finally:
@@ -207,7 +207,7 @@ def test_slow_source_is_cut_off_by_the_wall_clock_limit(
 ) -> None:
     class Trickle(io.BytesIO):
         def read(self, size=-1):
-            while True:  # never finishes; only the wall-clock alarm stops it
+            while True:
                 news.signal.pause()
 
     def urlopen(request, timeout):
@@ -279,7 +279,6 @@ def test_model_news_changes_inside_a_protected_ingress_wait_for_the_commit(
         for task in block.get("block", [block])
     ]
     commit = names.index("Commit the ready protected ingress and egress composition")
-    # The two public site removal tasks also follow the commit and precede these.
     assert commit < names.index(post_commit_task) <= commit + 4
 
 
@@ -310,7 +309,6 @@ def test_a_site_document_supplies_its_own_page_sources_and_markup(tmp_path: Path
     assert status == 0
     assert "<h3>Seen &lt;now&gt;</h3><ul><li>2026-11-03 <a href=\"https://news.example/a\">" in page
     assert "Lab ships &lt;script&gt;alert(1)&lt;/script&gt; model</a> by Wire &amp; Co</li></ul>" in page
-    # Only the declared feed, and none of the bundled page's markup.
     assert "huggingface.co" not in page and "news-section" not in page and "Last refreshed" not in page
     assert "ＶＰＮ" not in page and "Plain link item" not in page
     assert re.search(r"<p>Checked \d{4}-\d\d-\d\d \d\d:\d\d</p>", page)
@@ -335,8 +333,6 @@ def test_a_site_document_the_build_would_refuse_keeps_the_previous_page(
 
 
 def test_standalone_convergence_follows_the_accepted_nginx_transaction() -> None:
-    # /etc/model-news is outside the nginx transaction roots, so a rejected
-    # vhost must never leave a candidate shell for the next refresh.
     enable = yaml.safe_load((SCRIPT.parents[2] / "tasks" / "enable.yml").read_text())
     names = [task.get("name") for task in enable]
     transaction = names.index("Validate publish and activate complete XHTTP authority")

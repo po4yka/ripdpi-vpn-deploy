@@ -82,7 +82,6 @@ def _outbound_direct_resolver(
         cache[tag] = direct
         return direct
 
-    # Validate the full graph, including groups not referenced by route.final.
     for tag in by_tag:
         reaches_direct(tag)
     return reaches_direct
@@ -107,8 +106,6 @@ def check(bundle: dict) -> list[str]:
         findings.append("K1: TUN inbound.auto_route must be true")
     if tun.get("strict_route") is not True:
         findings.append("K1: TUN inbound.strict_route must be true")
-    # A valid TUN route does not certify traffic excluded before that route.
-    # Refuse selection policies rather than infer capture from external sets.
     capture_fields = (
         "route_address", "route_address_set", "route_exclude_address", "route_exclude_address_set",
         "include_interface", "exclude_interface", "include_uid", "include_uid_range",

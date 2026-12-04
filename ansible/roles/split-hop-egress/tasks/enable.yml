@@ -1,6 +1,4 @@
 ---
-# split-hop-egress — see defaults/main.yml for rationale.
-
 - name: Validate provider NAT source-port range before mutation
   ansible.builtin.assert:
     that:
@@ -170,7 +168,6 @@
     mode: "0644"
   register: split_hop_egress_policy_unit
 
-# A fresh check-mode run only plans the package and unit, so systemd cannot see them yet.
 - name: Enable split-hop egress boot policy loader
   ansible.builtin.systemd_service:
     name: split-hop-egress-policy.service

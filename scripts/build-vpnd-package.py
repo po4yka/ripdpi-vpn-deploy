@@ -58,7 +58,6 @@ def stage_source(destination):
             if value is not None:
                 os.environ[name] = value
     shutil.copy2(project / "templates/recipient.html", data / "recipient.html")
-    # Git's reviewed file list excludes ignored operator content and local caches.
     files = subprocess.check_output(
         ["git", "-C", str(ROOT), "ls-files", "-z", "docs"],
         env={**os.environ, "GIT_OPTIONAL_LOCKS": "0"},

@@ -17,9 +17,6 @@
           - cfg.stat.mode == "0640"
 
     - name: Two REALITY inbounds rendered (primary + fallback)
-      # Asserts the fallback-port feature: when xray_fallback_port is set
-      # (2053 in this scenario) the config carries both the primary
-      # inbound on 443 and the fallback on 2053, sharing Reality identity.
       ansible.builtin.command:
         cmd: >-
           jq -e '
@@ -32,10 +29,6 @@
       changed_when: false
 
     - name: REALITY inbounds use the shared mux and finalmask shape
-      # Single jq invocation replaces three earlier shell+grep tasks and
-      # the python json.load sanity check. If jq parses the file and finds
-      # vless+reality inbounds with no Vision flow and enabled finalmask, all three
-      # invariants are met. Failure exits non-zero with the jq error.
       ansible.builtin.command:
         cmd: >-
           jq -e '
@@ -81,11 +74,6 @@
       register: link
       failed_when: not link.stat.islnk or 'v26.10.31' not in link.stat.lnk_target
 
-    # Use jq directly instead of slurp+from_json+selectattr — far less
-    # fragile across Jinja/Ansible versions and the output is auditable
-    # in the molecule log. The jq filter walks the inbounds, picks
-    # realitySettings.shortIds where present, drops REPLACE_* placeholders,
-    # and emits each shortId on its own line.
     - name: Extract REALITY shortIds via jq (placeholders filtered)
       ansible.builtin.command:
         cmd: >-
@@ -99,10 +87,6 @@
       changed_when: false
 
     - name: All real REALITY shortIds have even length (odd length breaks sing-box <= 1.10)
-      # Stub fixtures render eight-hex placeholders that the jq
-      # filter above drops; the assertion then has nothing to check. On
-      # production deploys with real secrets, every shortId must have
-      # an even hex length.
       ansible.builtin.assert:
         that:
           - (xray_short_ids.stdout_lines | length) == 0 or

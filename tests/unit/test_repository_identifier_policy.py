@@ -114,9 +114,6 @@ def test_tracked_files_do_not_contain_forbidden_identifiers():
     assert not offenders, "forbidden repository identifiers:\n" + "\n".join(offenders)
 
 
-# Globally routable literals that are not node addresses. Any other public address
-# in a tracked file fails: a node address once reached the public history through a
-# verification note. Use a documentation range or `<redacted-address>` instead.
 ALLOWED_PUBLIC_ADDRESSES = {
     **dict.fromkeys(
         ("1.1.1.1", "1.0.0.1", "8.8.8.8", "8.8.4.4", "9.9.9.9", "208.67.222.222",
@@ -156,7 +153,7 @@ def _public_addresses(text):
 
 def test_address_scan_flags_public_unicast_literals_only():
     text = (
-        "node at 45.33.32.156:443, and 45.33.32.157.\n"          # followed by a port and by a full stop
+        "node at 45.33.32.156:443, and 45.33.32.157.\n"
         "endpoint [2a01:4f8:c0c::1]:443 and name.45.33.32.158.sslip.example\n"
         "docs 192.0.2.7 198.51.100.9 203.0.113.5 2001:db8::7 <redacted-address>\n"
         "private 10.0.0.1 100.64.0.2 fd00::1 ::1 224.0.0.1 ff02::1:2 64:ff9b::a01:203\n"
@@ -230,7 +227,6 @@ def test_android_research_tracks_physical_awg_acceptance_and_open_gaps():
 CODE_ROOTS = ("ansible/", "scripts/", "terraform/", "tests/", "vpnd/", ".github/")
 LABEL_CORPORA = {SELF, "tests/unit/test_docs_index.py"}
 LABELS = re.compile(r"\b(RU|TSPU|RKN|Russia|Russian)\b")
-# GeoIP country codes are classifier data, not cohort labels.
 GEOIP_CODE = re.compile(r"""b?["']RU["']""")
 CITATIONS = re.compile(r"(?i)\bkb (concept|verification)\b|\bconcept page\b")
 

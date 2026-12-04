@@ -318,7 +318,6 @@ def test_real_rclone_check_mode_without_facts_or_package_writes(tmp_path, archit
     binaries = tmp_path / "bin"
     binaries.mkdir()
     calls = tmp_path / "calls"
-    # Only the external Debian commands are fake; execute the real Ansible tasks.
     for name, output, status in (("dpkg", architecture, 0), ("dpkg-query", installed or "", 0 if installed else 1)):
         binary = binaries / name
         binary.write_text(f"#!{sys.executable}\nfrom pathlib import Path\n"
@@ -358,7 +357,6 @@ def test_native_rclone_guard_requires_application_and_compiler(tmp_path, output,
     guard = next(task for task in tasks[0]['block']
                  if task['name'] == 'Verify the native rclone application and patched compiler')
     assert guard['ansible.builtin.command']['argv'] == ['/usr/bin/rclone', 'version']
-    # Replace only the external executable. Ansible evaluates the real result guard.
     called = tmp_path / 'native-called'
     guard['ansible.builtin.command']['argv'] = [sys.executable, '-c',
         'from pathlib import Path; Path(' + repr(str(called)) + ').touch(); print(' + repr(output) + ')']
@@ -441,8 +439,8 @@ def test_make_configuration_recipe_never_evaluates_untrusted_arguments(tmp_path,
     import subprocess
     import shutil
     root = Path(__file__).resolve().parents[2]
-    recipe = root.joinpath("Makefile").read_text().split("# Capture caller data", 1)[1].split("\n\ndeploy-canary:", 1)[0]
-    recipe = ("# Capture caller data" + recipe).replace(
+    recipe = root.joinpath("Makefile").read_text().split("ifneq ($(filter backup-configure,$(MAKECMDGOALS)),)", 1)[1].split("\n\ndeploy-canary:", 1)[0]
+    recipe = ("ifneq ($(filter backup-configure,$(MAKECMDGOALS)),)" + recipe).replace(
         "backup-configure: require-clean-source", "backup-configure:")
     (tmp_path / "Makefile").write_text(recipe)
     (tmp_path / "scripts").mkdir()
@@ -461,8 +459,8 @@ def test_make_data_fields_do_not_execute_make_functions_or_implicit_exports(tmp_
     import subprocess
     import shutil
     root = Path(__file__).resolve().parents[2]
-    recipe = root.joinpath("Makefile").read_text().split("# Capture caller data", 1)[1].split("\n\ndeploy-canary:", 1)[0]
-    recipe = ("# Capture caller data" + recipe).replace(
+    recipe = root.joinpath("Makefile").read_text().split("ifneq ($(filter backup-configure,$(MAKECMDGOALS)),)", 1)[1].split("\n\ndeploy-canary:", 1)[0]
+    recipe = ("ifneq ($(filter backup-configure,$(MAKECMDGOALS)),)" + recipe).replace(
         "backup-configure: require-clean-source", "backup-configure:")
     (tmp_path / "Makefile").write_text(recipe)
     (tmp_path / "scripts").mkdir()
@@ -482,7 +480,7 @@ def test_make_rejects_debug_before_any_ansible_command(tmp_path):
     import subprocess
     root = Path(__file__).resolve().parents[2]
     source = root.joinpath("Makefile").read_text()
-    recipe = "# Capture caller data" + source.split("# Capture caller data", 1)[1].split("\n\ndeploy-canary:", 1)[0]
+    recipe = "ifneq ($(filter backup-configure,$(MAKECMDGOALS)),)" + source.split("ifneq ($(filter backup-configure,$(MAKECMDGOALS)),)", 1)[1].split("\n\ndeploy-canary:", 1)[0]
     inventory_guard = "require-inventory:" + source.split("\nrequire-inventory:", 1)[1].split("\nrequire-clean-source:", 1)[0]
     (tmp_path / "Makefile").write_text("ANSIBLE_DIR := ansible\nrequire-clean-source:\n\n" + recipe + "\n" + inventory_guard)
     (tmp_path / "scripts").mkdir()
@@ -510,8 +508,8 @@ def test_make_rejects_debug_before_any_ansible_command(tmp_path):
 def test_make_preserves_default_resolution_and_literal_explicit_paths(tmp_path, origin):
     import subprocess
     root = Path(__file__).resolve().parents[2]
-    recipe = root.joinpath("Makefile").read_text().split("# Capture caller data", 1)[1].split("\n\ndeploy-canary:", 1)[0]
-    recipe = ("# Capture caller data" + recipe).replace(
+    recipe = root.joinpath("Makefile").read_text().split("ifneq ($(filter backup-configure,$(MAKECMDGOALS)),)", 1)[1].split("\n\ndeploy-canary:", 1)[0]
+    recipe = ("ifneq ($(filter backup-configure,$(MAKECMDGOALS)),)" + recipe).replace(
         "backup-configure: require-clean-source", "backup-configure:")
     (tmp_path / "Makefile").write_text("ENV := test\nRUNTIME_DIR := /private/runtime\nSECRETS_FILE ?= $(RUNTIME_DIR)/vpn-$(ENV).yaml\n" + recipe)
     (tmp_path / "scripts").mkdir()
@@ -787,7 +785,6 @@ def test_real_ansible_canonical_cohort_rendering_parity(configure, tmp_path, coh
             env["BACKUP_CONFIGURATION_VARS_FILES"] = json.dumps(configure.canonical_variables(root, ["vpn-" + cohort]))
         play[0]["vars"] = yaml.safe_load((root / "ansible/roles/backup/defaults/main.yml").read_text())
         play[0]["vars"]["vpn_secrets_file"] = str(secrets)
-        # Role defaults must remain below vars_files, just as in the real role.
         play[0]["vars"].pop("backup")
         playbook = directory / "play.json"
         playbook.write_text(json.dumps(play))
@@ -807,7 +804,7 @@ def test_make_git_routing_cannot_run_identity_before_controller(tmp_path):
     import subprocess
     root = Path(__file__).resolve().parents[2]
     source = root.joinpath("Makefile").read_text()
-    recipe = "# Capture caller data" + source.split("# Capture caller data", 1)[1].split("\n\ndeploy-canary:", 1)[0]
+    recipe = "ifneq ($(filter backup-configure,$(MAKECMDGOALS)),)" + source.split("ifneq ($(filter backup-configure,$(MAKECMDGOALS)),)", 1)[1].split("\n\ndeploy-canary:", 1)[0]
     (tmp_path / "Makefile").write_text(
         "DEPLOY_SOURCE_REVISION ?= $(shell touch EARLY; printf revision)\n"
         "DEPLOYABLE_SOURCE_DIGEST ?= $(shell touch EARLY; printf digest)\n"

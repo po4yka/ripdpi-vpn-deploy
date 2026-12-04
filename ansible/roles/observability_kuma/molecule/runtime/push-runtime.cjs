@@ -1,4 +1,3 @@
-/* Real pinned upstream API integration; runs only inside an isolated test container. */
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
@@ -29,7 +28,6 @@ async function main() {
     const answer = await call('add', {type: 'push', name, interval, retryInterval: interval === 120 ? 30 : interval, maxretries: interval === 120 ? 1 : 0, resendInterval: 3, active: true, upsideDown: false, pushToken: token, notificationIDList: {}, accepted_statuscodes: ['200-299'], conditions: [], kafkaProducerBrokers: [], kafkaProducerSaslOptions: {}, rabbitmqNodes: []});
     monitors.push({name, interval, push, token, id: answer.monitorID, created: Date.now()});
   }
-  // Phase the pipeline close to its first scheduler tick; node is early phase.
   for (const monitor of monitors.filter(item => item.push && item.name !== 'pipeline')) {
     const response = await fetch('http://127.0.0.1:3001/api/push/' + monitor.token);
     assert.equal(response.status, 200);
@@ -44,7 +42,6 @@ async function main() {
   assert.deepEqual(await (await fetch('http://127.0.0.1:3001/api/push/' + pipeline.token)).json(), {ok: true});
   pipeline.accepted = Date.now();
   process.stdout.write('real push acknowledgement and unknown-token refusal verified\n');
-  // One missed 60-second run: the late push lands inside the retry window and must not reach Down.
   await delay(20000);
   const transient = monitors.find(item => item.name === 'transient');
   const transientEvents = () => events.filter(event => event.monitor === transient.id).map(event => event.status);
@@ -67,7 +64,6 @@ async function main() {
     process.stdout.write(monitor.name + ' missing signal detected in ' + elapsed.toFixed(3) + 's\n');
     if (monitor.push) assert.deepEqual(await (await fetch('http://127.0.0.1:3001/api/push/' + monitor.token)).json(), {ok: true});
   }
-  // Used only by this private disposable runtime scenario after restart.
   fs.writeFileSync('/app/data/runtime-test-credentials.json', JSON.stringify({username: 'runtime-test', password, ids: monitors.map(item => item.id)}), {mode: 0o600});
   socket.disconnect();
 }

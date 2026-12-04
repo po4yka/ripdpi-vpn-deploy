@@ -1,9 +1,4 @@
 ---
-# P2 device-VPN transport: AmneziaWG userspace install on Debian 13 / Ubuntu 24.04.
-#
-# Userspace path is preferred for portability across kernels. The kernel module
-# variant ships separately and is not assumed here.
-
 - name: Admit the exact systemd-safe AWG configuration directory before mutation
   ansible.builtin.assert:
     that:
@@ -127,7 +122,6 @@
     mode: "0644"
   when: not ansible_check_mode
 
-# The marker follows a completed extraction; an interrupted one is redone.
 - name: Extract the pinned Go toolchain
   ansible.builtin.unarchive:
     src: "{{ _awg_go_toolchain_archive }}"
@@ -373,13 +367,6 @@
       {{ _awg_previous.instances if _awg_previous.config_dir != amneziawg_config_dir
          else (_awg_previous.instances | difference(_awg_instances | map(attribute='name') | list)) }}
   no_log: true
-
-# Forward guard: the role does not emit S3/S4 today, but a future cohort or
-# instance author might add them. Non-zero S3/S4 trigger an H4 transport-header
-# byte misalignment in awg-go on arm64 Android (amneziawg-go#110) that SILENTLY
-# drops transport packets. The machine-readable version-floor policy has no
-# verified safe floor, so fail closed instead of trusting an issue transition or
-# release-note claim and shipping a tunnel that carries no data.
 
 - name: Stage the desired AWG firewall after protected consumer commit
   ansible.builtin.include_role:

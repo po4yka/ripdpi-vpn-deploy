@@ -77,7 +77,6 @@ try:
     docker('exec', '-i', original, 'node', '-', input=LOGIN, timeout=30)
     print('authenticated monitor persistence after restart verified', flush=True)
     docker('stop', '--time', '30', original)
-    # Quiesced docker-cp tar stream -> age: no plaintext archive on disk.
     with tempfile.TemporaryDirectory(prefix='kuma-runtime-backup-') as directory:
         root = Path(directory)
         key = root / 'identity'

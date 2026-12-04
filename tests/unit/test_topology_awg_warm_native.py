@@ -226,8 +226,6 @@ def test_warm_binary_and_unit_adoption_then_unchanged_convergence(tmp_path):
         command(['ip', 'netns', 'add', token])
         namespace_owned = True
         command(['ip', '-n', token, 'link', 'set', 'lo', 'up'])
-        # Keep the actual shared unit and its hardening. Only the outer network
-        # namespace and userspace implementation selection belong to the fixture.
         dropin.mkdir(mode=0o755)
         dropin_owned = True
         (dropin / 'namespace.conf').write_text(
@@ -256,15 +254,11 @@ def test_warm_binary_and_unit_adoption_then_unchanged_convergence(tmp_path):
         shared = shared_path.read_text()
         retained = {path: (path.stat().st_ino, path.stat().st_mode, path.read_bytes())
                     for path in (config, shared_path, Path('/etc/systemd/system/awg-quick.target'), publisher.record)}
-        # Replay the current role's real publication task, including its actual
-        # changed_when contract, with complete candidates built by the adapter.
         publication = next(task for task in yaml.safe_load((ROLE / 'tasks/configure.yml').read_text())
                            if task.get('register') == '_awg_consumer_publication')
 
         def request_for(acquired, shared):
             request = publisher.request(acquired, {interface: config_bytes.decode()}, shared)
-            # Keep actual accepted role bytes rather than snapshot-rendered
-            # target/record whitespace during the binary-only publication.
             for candidate in request['candidates']:
                 path = Path(candidate['path'])
                 if path in retained:
@@ -318,8 +312,6 @@ def test_warm_binary_and_unit_adoption_then_unchanged_convergence(tmp_path):
 
         first, _ = daemon(go.read_bytes())
         first_binary_inode = Path('/usr/local/bin/amneziawg-go').stat().st_ino
-        # ELF permits trailing data. Change actual executable bytes so this is
-        # a distinct content-addressed generation, rather than an inode-only copy.
         candidate = private / 'candidate-amneziawg-go'
         candidate_bytes = go.read_bytes() + b'\0'
         candidate.write_bytes(candidate_bytes)
@@ -330,12 +322,9 @@ def test_warm_binary_and_unit_adoption_then_unchanged_convergence(tmp_path):
         second, _ = daemon(candidate_bytes)
         assert second != first
         assert Path('/usr/local/bin/amneziawg-go').stat().st_ino != first_binary_inode
-        # An accepted complete generation replaces every candidate inode. Its
-        # unchanged non-binary content and modes must remain exact.
         if any((path.stat().st_mode, path.read_bytes()) != before[1:]
                for path, before in retained.items()):
             pytest.fail('binary-only publication changed accepted non-binary authority')
-        # A complete shared-unit change must reach the actual daemon too.
         first_unit_inode = shared_path.stat().st_ino
         shared = shared.replace('[Service]', '[Service]\nUMask=0077', 1)
         request = request_for(acquired, shared)

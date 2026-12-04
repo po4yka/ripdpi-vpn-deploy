@@ -113,8 +113,6 @@ def materialize(root: Path, alias: str, out: Path) -> dict[str, str]:
             raise InputError(f"{relative}/extra-vars.yml: {reason}") from error
         written["ANSIBLE_EXTRA_VARS_FILE"] = str(target)
 
-    # The deploy binds the contexts to the public address and to the management transport and
-    # port, which the extra variables may override, exactly as here.
     try:
         bind_contexts(contexts, host["address"], document.get("ansible_host", host["transport"]),
                       document.get("ansible_port", host["port"]))

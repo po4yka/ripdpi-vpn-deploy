@@ -24,7 +24,6 @@
 - name: Admit Tailnet SSH relay scope before firewall mutation
   ansible.builtin.import_tasks: ssh-relay-admission.yml
 
-# site.yml imports split-hop-ingress publicly; rotate-credentials does not, so load its interface defaults here.
 - name: Load split-hop ingress defaults when the play did not import that role
   ansible.builtin.include_vars:
     file: "{{ role_path }}/../split-hop-ingress/defaults/main.yml"
@@ -56,7 +55,6 @@
   ansible.builtin.command:
     argv: "{{ ['getent', 'passwd'] + split_hop_ingress_family_users }}"
   register: _firewall_split_hop_family_identity
-  # A fresh host has no transport users yet; the split-hop role refuses later if they stay absent.
   failed_when: _firewall_split_hop_family_identity.rc not in [0, 2]
   changed_when: false
   check_mode: false
@@ -74,10 +72,6 @@
     _firewall_effective_check_mode: >-
       {{ ansible_check_mode or (_firewall_task_check_mode | default(false) | bool) }}
   changed_when: false
-
-# OS-level firewall: declarative nftables, validate-before-reload.
-# Hypervisor firewall (provider-specific) is the outer layer; this is
-# the inner layer co-located with the workload.
 
 - name: Validate reviewed network exposure policy before firewall mutation
   ansible.builtin.include_role:
@@ -172,10 +166,6 @@
       - not (firewall_tailnet_collector_ingress | default({})) or _collector_public_overlaps | length == 0
     fail_msg: collector-ingress-port-overlap
 
-# The contract loop in nftables.conf.j2 accepts listener ports without the
-# SSH source restriction, so a TCP listener on the SSH port would bypass
-# allowed_ssh_cidrs. Not allowlistable: that accept is the defect itself.
-# Port precedence mirrors the template's listener_target.
 - name: Reject public listeners on the effective SSH port
   vars:
     _firewall_ssh_port_listeners: >-
@@ -387,8 +377,6 @@
   when: ansible_facts.get('virtualization_type', '') != 'docker'
 
 - name: Install exact nftables boot recovery requirement
-  # This is deliberately independent of the unit copy result: an interrupted
-  # upgrade can persist new unit bytes before its RequiredBy link is created.
   ansible.builtin.file:
     src: /etc/systemd/system/vpn-tailnet-network-boot-recover.service
     dest: /etc/systemd/system/nftables.service.requires/vpn-tailnet-network-boot-recover.service
@@ -400,7 +388,6 @@
   when: ansible_facts.get('virtualization_type', '') != 'docker'
 
 - name: Reload systemd after firewall unit installation
-  # Also reconcile a prior interruption after unit bytes reached disk.
   ansible.builtin.systemd_service:
     daemon_reload: true
 
@@ -661,7 +648,6 @@
     group: root
     mode: "0644"
     validate: "nft -c -f %s"
-  # The allowlist holds reviewed operator addresses.
   no_log: true
   diff: false
 
@@ -678,7 +664,6 @@
         group: root
         mode: "0644"
         validate: "nft -c -f %s"
-      # Removed rules can contain reviewed addresses even when the new plan is empty.
       no_log: true
       diff: false
       register: _firewall_nftables_config
@@ -690,9 +675,6 @@
         state: started
       when: ansible_facts.get('virtualization_type', '') != 'docker'
 
-    # policy-ratelimit verifies firewall-owned sets in the same play. Reload only
-    # nftables here rather than flushing the global handler queue, which can
-    # execute unrelated role handlers before their intended lifecycle point.
     - name: Reload nftables before dependent roles run # noqa no-handler
       ansible.builtin.systemd_service:
         name: nftables

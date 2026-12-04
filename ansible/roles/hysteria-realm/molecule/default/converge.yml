@@ -1,12 +1,4 @@
 ---
-# Converge for hysteria-realm static-verify scenario.
-# Sing-box is downloaded as a tarball from GitHub releases — molecule
-# containers have no egress, so this scenario builds a deterministic local
-# archive and lets runtime-release exercise download, extraction and receipt.
-# We also pre-stage TLS material at the expected paths and disable
-# `share_hysteria_tls` so the role does not assume the hysteria role
-# has run.
-
 - name: Converge hysteria-realm role (template-only, stub binary)
   hosts: all
   become: true

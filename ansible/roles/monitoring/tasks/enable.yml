@@ -1,8 +1,4 @@
 ---
-# Local-first monitoring: node_exporter on a private port (firewall-restricted)
-# and a small set of journald log rules. Remote scrape and alert routing are
-# operator's choice and are not configured here.
-
 - name: Validate literal private exporter endpoint before mutation
   ansible.builtin.command:
     argv: [python3, -c, "{{ lookup('ansible.builtin.file', role_path ~ '/files/private_endpoint.py') }}"]
@@ -268,8 +264,6 @@
     daemon_reload: true
   when: not ansible_check_mode
 
-# Monitoring owns exporter lifecycle and runs after the AWG role, so the textfile
-# directory exists; the exporter artifacts stay with the AmneziaWG role.
 - name: Reconcile the aggregate AmneziaWG handshake exporter
   ansible.builtin.include_role:
     name: amneziawg
@@ -323,9 +317,6 @@
       ForwardToSyslog=no
   notify: Restart journald
 
-# A restarted journald keeps writing to /run until a flush is requested, and the
-# boot-time flush leaves no marker on an image without /var/log/journal. This
-# task repairs a host that already has the policy; the handler covers a change.
 - name: Move the journal to persistent storage
   ansible.builtin.command:
     argv: [journalctl, --flush]

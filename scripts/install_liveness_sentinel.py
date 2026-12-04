@@ -51,7 +51,6 @@ class InstallError(ValueError):
     """Categorical diagnostics only; subprocess/config contents stay private."""
 
 
-# The emitter's own fixed refusal lines; every other emitter failure stays command-failed.
 EMITTER_REFUSALS = {b"client-payload: " + category.encode() + b"\n": category
                     for category in ("payload-input-unavailable", "payload-deadline-exceeded")}
 
@@ -69,7 +68,6 @@ def _read_awg_private_key(stream):
             print("AWG private key (hidden): ", end="", file=sys.stderr, flush=True)
             return stream.readline(128).rstrip("\r\n")
         finally:
-            # Discard unread terminal input before the shell regains echo.
             termios.tcsetattr(descriptor, termios.TCSAFLUSH, original)
     except (OSError, ValueError, termios.error):
         raise InstallError("private-key-terminal-unavailable") from None
@@ -425,8 +423,6 @@ def _ssh(sentinel, command, environment, input_bytes=b"", timeout=30, executor=N
     return _run([*args, sentinel["ssh_target"], command], environment=ssh_environment, input_bytes=input_bytes, timeout=timeout)
 
 
-# All paths are fixed beneath a root-only tree. No archive extraction, user path,
-# user-controlled executable or root shell is accepted by this receiver.
 REMOTE_COMMON = r'''
 import base64, fcntl, json, os, pathlib, stat, subprocess, sys, tempfile, uuid
 ROOT = pathlib.Path('/etc/vpn-liveness')
@@ -705,8 +701,6 @@ def install(config_path, sid, client, registry_path, *, read_awg_stdin=False, st
             if not re.fullmatch(r"[A-Za-z0-9+/]{43}=", private):
                 raise InstallError("invalid-private-key-stdin")
         with tempfile.TemporaryDirectory(prefix="vpn-liveness-install-") as directory:
-            # macOS's system temporary directory starts beneath /var, a root
-            # symlink. Canonicalize only our newly created owned directory.
             work = Path(directory).resolve()
             work.chmod(0o700)
             secrets_path = work / "secrets.yaml"
@@ -718,8 +712,6 @@ def install(config_path, sid, client, registry_path, *, read_awg_stdin=False, st
             for fmt, profiles_for_format in (("sing-box", {"p0-reality", "p2-hysteria2"}),
                                              ("ripdpi", {"p1-xhttp"})):
                 if set(required) & profiles_for_format:
-                    # XHTTP is consumed by Xray, independently of the official
-                    # sing-box ECH/BBR recipient. Select that intermediate explicitly.
                     selection = ["--xhttp-only"] if fmt == "ripdpi" else []
                     if server_ipv4 is not None:
                         selection.extend(["--server-ipv4", server_ipv4])
@@ -785,7 +777,6 @@ def install(config_path, sid, client, registry_path, *, read_awg_stdin=False, st
                 _ssh(sentinel, _remote_command(REMOTE_STAGE, generation), environment, bundle,
                      timeout=60, executor=executor)
             except InstallError:
-                # SSH loss does not establish whether the independent root job ran.
                 pass
             receipt = _wait_receipt(sentinel, entry, environment, executor)
             _publish(registry_path, registry, pending_path, pending, sid, entry)

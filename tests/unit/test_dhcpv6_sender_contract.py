@@ -25,8 +25,6 @@ def sender_source():
                                           errno.EHOSTUNREACH])
 @pytest.mark.parametrize("expected_deny", [False, True])
 def test_only_explicit_expected_output_drop_accepts_eperm(error_number, expected_deny):
-    # Inject a send syscall result, then execute the actual retained sender.
-    # This portable test never opens a network socket.
     syscall = f"""
 import sys,types
 socket=types.ModuleType('socket')

@@ -29,7 +29,6 @@ HEADER_PATTERN = rf"{DECIMAL}(?:-{DECIMAL})?"
 TOKEN = re.compile(r"<(?:(b) 0x([0-9a-f]+)|(r|rd|rc) ([1-9][0-9]{0,3})|(t))>")
 DENY_SOURCE_FIELDS = ("domains_url", "domains_sha256", "ranges_url", "ranges_sha256")
 DENY_DIGEST = re.compile(r"[0-9a-f]{64}")
-# A commit or a release tag is immutable enough to pair with a digest; a branch or `latest` is not.
 PINNED_DENY_SOURCE = re.compile(r"https://[^/\s]+/(?:\S+/)?(?:[0-9a-f]{40}|releases/download/(?!latest/)[^/\s]+)/\S+")
 
 
@@ -108,7 +107,7 @@ def source_errors(raw: dict, source: dict, path: str) -> list[tuple[str, str]]:
         try:
             lower, upper = header_range(raw.get(name))
         except ValueError:
-            continue  # Profile admission reports malformed values.
+            continue
         if lower != upper:
             errors.append((f"{path}.{name}", "header ranges require the reviewed source pair"))
         elif lower <= 4 and lower != index:
@@ -118,12 +117,9 @@ def source_errors(raw: dict, source: dict, path: str) -> list[tuple[str, str]]:
 
 INTERFACE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,14}\Z")
 PLACEHOLDER = re.compile(r"REPLACE_WITH_[A-Z0-9_]+\Z", re.IGNORECASE | re.ASCII)
-# Published fallback and example set: staging and fixtures may keep it, production refuses it.
 AWG_PARAMETERS = {"jc": 4, "jmin": 40, "jmax": 70, "s1": 50, "s2": 100}
 AWG_PUBLISHED_PORT = 51820
-# Generated ports stay above the default listeners and below the Linux ephemeral range.
 AWG_PORT_RANGE = (20000, 32767)
-# The default fits a 1340-byte IPv4 and a 1360-byte IPv6 path; 1420 needs a full 1500-byte IPv6 path.
 AWG_MTU_MIN, AWG_MTU_MAX, AWG_MTU_DEFAULT = 1280, 1420, 1280
 MAX_INPUT_BYTES = 4 * 1024 * 1024
 EGRESS_CREDENTIALS = (
@@ -137,7 +133,6 @@ DNS_NAME = re.compile(
 PUBLIC_ORIGIN_TEMPLATE = "https://{{ nginx_xhttp.server_name }}{{ ':' ~ nginx_xhttp_public_port if nginx_xhttp_public_port | int != 443 else '' }}"
 
 
-# Repository examples published this path; a served frontend must never use it.
 PUBLISHED_XHTTP_PATH = "/app-sync"
 
 
@@ -200,15 +195,12 @@ def xhttp_tuning(raw: dict) -> dict:
             or any(type(tuning.get(key)) is not int or not 1 <= tuning[key] <= maximum
                    for key, maximum in XHTTP_TUNING_BOUNDS.items())):
         raise ValueError("invalid-xhttp-tuning")
-    # Retired Xray HTTP clients retain live sockets until their idle timeout.
-    # Disabling request/age retirement is necessary for a bounded live pool.
     return {"maxConnections": tuning["max_connections"], "hMaxRequestTimes": 0,
             "hMaxReusableSecs": 0, "cMaxReuseTimes": 0}
 
 
 def xhttp_bundle_tag(tag: str) -> str:
     if tag.endswith(":alternate"):
-        # A primary starts with the provider, which cannot start with an underscore.
         return "p1-xhttp-_alternate-" + tag.removeprefix("p1-xhttp-").removesuffix(":alternate")
     return tag
 
@@ -258,7 +250,6 @@ def xhttp_errors(doc: dict, context: dict) -> list[tuple[str, str]]:
             xhttp_tuning(raw)
         except ValueError:
             errors.append(("xray.xhttp_tuning", "requires exact qualified engine and bounded typed fields"))
-    # Partial callers without a frontend retain path-only admission.
     if doc.get("nginx_xhttp") or context.get("nginx_xhttp"):
         try:
             xhttp_endpoints(doc, context)
@@ -611,12 +602,10 @@ def cohort_errors(raw: object, *, allow_placeholders: bool = False) -> list[tupl
     authentication_ids = set()
     for item in clients:
         value = item.get("uuid")
-        # Schema owns UUID structure; relationship-only callers may omit it.
         if not isinstance(value, str) or re.fullmatch(
                 r"[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}", value) is None:
             continue
         authentication_id = bytearray.fromhex(value.replace("-", ""))
-        # Pinned Xray ProcessUUID reserves bytes 6 and 7 for VLESS routing.
         authentication_id[6:8] = b"\x00\x00"
         authentication_id = bytes(authentication_id)
         if authentication_id in authentication_ids:
@@ -685,7 +674,6 @@ def generate_awg_shape() -> dict:
     while True:
         jmin = draw(20, 80)
         shape = {"jc": draw(3, 8), "jmin": jmin, "jmax": jmin + draw(20, 200), "s1": draw(15, 150), "s2": draw(15, 150)}
-        # Equal initiation (148 + S1) and response (92 + S2) sizes are refused by admission: draw again.
         if not awg_published_shape(shape) and 148 + shape["s1"] != 92 + shape["s2"]:
             return {"listen_port": draw(*AWG_PORT_RANGE), **shape}
 
@@ -736,7 +724,6 @@ def awg_errors(raw: object, defaults: object = None, cohort: object = None, *,
     except ValueError:
         return [("amneziawg_secrets.instances", "must be the sole nonempty instance authority")]
     errors = []
-    # Preserve the existing forward guard across every declared source.
     for layer in [raw, defaults, cohort, *instances]:
         for name in ("s3", "s4"):
             if type(layer.get(name, 0)) is not int or layer.get(name, 0) != 0:
@@ -927,8 +914,6 @@ def transport_errors(doc: object, context: object = None, *, sections: list[str]
     if not isinstance(doc, dict):
         return [("transport", "must be a mapping")]
     context = context if isinstance(context, dict) else {}
-    # Resolve only the repository's named profile expression, never arbitrary
-    # Jinja or an operator-supplied origin. Ansible supplies an already resolved value.
     if context.get("public_site_canonical_url") == PUBLIC_ORIGIN_TEMPLATE:
         try:
             context = {**context, "public_site_canonical_url": served_origin(
@@ -989,7 +974,6 @@ def destination_filter_errors(raw: object, vpn: object) -> list[tuple[str, str]]
     if not isinstance(vpn, dict) or not vpn.get("enable_destination_filter", False):
         return []
     if vpn.get("enable_cascade_ingress", False):
-        # The cascade classifier receives Xray TCP instead of the normalizer and sees no names.
         return [("vpn.enable_destination_filter", "cascade ingress bypasses the normalizer")]
     if not isinstance(raw, dict) or set(raw) - {*DENY_SOURCE_FIELDS, "allow_domains"}:
         return [("destination_filter", "must be a mapping of known fields")]

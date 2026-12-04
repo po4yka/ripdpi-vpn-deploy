@@ -1,4 +1,3 @@
-# Credential-free singleton and legacy listener integer boundaries.
 mock_provider "vultr" {}
 
 variables {
@@ -85,7 +84,6 @@ run "accept_integer_listener_boundaries" {
   }
 }
 
-# Alternate REALITY is opt-in even when the legacy listener set is selected.
 run "legacy_listener_surface_has_no_reality_alternate" {
   command = plan
 

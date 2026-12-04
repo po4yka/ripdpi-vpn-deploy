@@ -32,7 +32,6 @@ INVENTORY_PATH = re.compile(r"config/inventories/[^/]+\.ini")
 HOST = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,62}")
 DEVICE = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
 AGE_RECIPIENT = re.compile(r"age1(?:pq1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{1952}|[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{58})")
-# Paths whose change needs no request: the request itself, receipts and prose.
 UNGATED = re.compile(r"(requests/.*|receipts/.*|README\.md|.*/README\.md)")
 
 TOFU = {"plan", "apply", "destroy", "dns"}
@@ -179,7 +178,7 @@ def check_request(path: str, text: str, roots: set[str], hosts: set[str]) -> lis
 
     for where, value in _strings(request, "request"):
         if where == "request.parameters.recipient" and AGE_RECIPIENT.fullmatch(value):
-            continue  # a public age recipient is long by design
+            continue
         if TEMPLATE.search(value):
             findings.append(f"{path}: {where} contains template or shell syntax")
         if SECRET.search(value):

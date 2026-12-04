@@ -38,7 +38,6 @@ def blocks(text: str, opener: str) -> list[str]:
 def test_plain_http_servers_never_log_the_request_path():
     plain = [block for block in blocks(render_every_bearer_surface(), r"^server \{")
              if re.search(r"^\s*listen 80\b", block, re.M)]
-    # The primary hostname, the distinct fallback hostname and the default server.
     assert len(plain) == 3
     for block in plain:
         assert all(directive in block for directive in SILENT), block
@@ -56,10 +55,8 @@ def test_routing_token_stays_out_of_every_tls_access_log():
     rendered = render_routing_lists(True)
     assert "map $request_uri $vpn_public_loggable {" in rendered
     assert "~^/routing/ 0;" in rendered
-    # The route regex has braces of its own, so read the body from its alias onward.
     body = rendered.split("alias /var/lib/vpn-routing-lists/", 1)[1].split("}", 1)[0]
     assert all(directive in body for directive in SILENT)
-    # error_page and near misses reach these server-level logs with the original request line.
     logs = re.findall(r"^\s*access_log /var/log/nginx/\S+ vpn_public(.*);$", rendered, re.M)
     assert logs == [" if=$vpn_public_loggable"] * 2
 

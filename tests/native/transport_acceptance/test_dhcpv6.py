@@ -85,7 +85,6 @@ except OSError as error:
 """
 
 
-# Observe only the existing synthetic multicast tuple; no rule gives a verdict.
 MULTICAST_OBSERVER = """
 add table inet dhcpv6_probe
 add chain inet dhcpv6_probe before { type filter hook %s priority -301; }
@@ -182,7 +181,6 @@ def multicast_local_routes(namespace):
                            prefix + "_linkdown": "linkdown" in flags})
         return result
     except Exception:
-        # Preserve the completed packet failure and primary counters without raw child output.
         return None
     finally:
         if child is not None:
@@ -191,7 +189,6 @@ def multicast_local_routes(namespace):
                     child.kill()
                 child.wait(timeout=1)
             except (OSError, subprocess.SubprocessError):
-                # Namespace cleanup remains mandatory if this optional child cannot be reaped.
                 print("dhcpv6-route-cleanup-unavailable", flush=True)
             child.stdout.close()
 
@@ -287,8 +284,6 @@ def packet(sender, receiver, *, source="fe80::20", target="fe80::10",
         diagnostic["elapsed_ms"] = min(30000, int((time.monotonic() - started) * 1000))
         print("dhcpv6-probe:" + json.dumps(diagnostic, sort_keys=True), flush=True)
         readiness_error = ""
-        # A receiver can close stdout before it is reaped, so the kill path must
-        # tolerate undecodable stderr too; otherwise it hides the original assertion.
         if listener is not None and (listener.poll() is None or diagnostic["phase"] == "readiness"):
             if listener.poll() is None:
                 listener.kill()
@@ -302,7 +297,6 @@ def packet(sender, receiver, *, source="fe80::20", target="fe80::10",
                 refusal = readiness_record(readiness_error)
                 if refusal is not None:
                     record_property("dhcpv6-readiness", json.dumps(refusal, sort_keys=True))
-            # Publish only a completed attempt with every observation measured.
             if (observe_multicast and diagnostic["phase"] == "packet"
                     and len(observed_namespaces) == 2 and errors_before is not None
                     and receiver_member is not None):
@@ -320,7 +314,6 @@ def packet(sender, receiver, *, source="fe80::20", target="fe80::10",
                     try:
                         route_state = multicast_local_routes(receiver)
                     except Exception:
-                        # A supplementary SHOW failure must preserve the complete primary observation.
                         print("dhcpv6-route-observation-unavailable", flush=True)
                 observation = {
                     "probe_id": "multicast-request", "phase": "packet",
@@ -345,14 +338,12 @@ def packet(sender, receiver, *, source="fe80::20", target="fe80::10",
                 }
                 print("dhcpv6-observation:" + json.dumps(observation, sort_keys=True), flush=True)
         except Exception:
-            # Observation failure must not replace the packet outcome.
             print("dhcpv6-observation-unavailable", flush=True)
         finally:
             for namespace in reversed(observed_namespaces):
                 try:
                     run("ip", "netns", "exec", namespace, "nft", "delete", "table", "inet", "dhcpv6_probe")
                 except Exception:
-                    # The required outer namespace cleanup also removes this table.
                     print("dhcpv6-observation-cleanup-unavailable", flush=True)
 
 
@@ -369,8 +360,6 @@ def test_native_scoped_dhcpv6_bootstrap_rebind_and_legacy_server(record_property
         for index, (left, right) in enumerate((("up0", "peer0"), ("wrong0", "other0"))):
             run("ip", "-n", client, "link", "add", left, "type", "veth",
                 "peer", "name", right, "netns", peer)
-            # Bring both ends UP before addresses: DOWN devices reject multicast routes.
-            # This avoids waiting for a later link-readiness notification.
             run("ip", "-n", client, "link", "set", left, "up")
             run("ip", "-n", peer, "link", "set", right, "up")
             for namespace, name, local in (
@@ -399,7 +388,6 @@ def test_native_scoped_dhcpv6_bootstrap_rebind_and_legacy_server(record_property
             run("ip", "netns", "exec", client, "nft", "-f", "-", data=rendered)
 
         publish()
-        # Reply has no matching multicast reverse tuple and must pass independently.
         assert packet(peer, client)
         assert packet(client, peer, source="fe80::10", target="ff02::1:2", sport=546,
                       dport=547, send_interface="up0", receive_interface="peer0", observe_multicast=True,
@@ -424,7 +412,6 @@ def test_native_scoped_dhcpv6_bootstrap_rebind_and_legacy_server(record_property
         assert packet(peer, client, source="fd42:0::20", target="fd42:0::10")
         assert packet(client, peer, source="fd42:0::10", target="fd42::22", sport=546,
                       dport=547, send_interface="up0", receive_interface="peer0")
-        # Another global source on the same uplink does not inherit that authority.
         run("ip", "-n", peer, "addr", "add", "fd42::21/64", "dev", "peer0", "nodad")
         assert packet(peer, client, source="fd42::21", target="fd42::10") is None
     finally:
@@ -451,11 +438,8 @@ def test_native_established_dhcpv6_tuple_cannot_cross_uplink_scope():
         for left, right in (("up0", "peer0"), ("wrong0", "other0")):
             run("ip", "-n", client, "link", "add", left, "type", "veth",
                 "peer", "name", right, "netns", peer)
-            # Bring both ends UP before addresses: DOWN devices reject multicast routes.
-            # This avoids waiting for a later link-readiness notification.
             run("ip", "-n", client, "link", "set", left, "up")
             run("ip", "-n", peer, "link", "set", right, "up")
-            # Link-local scope permits the same address on independent links.
             for namespace, interface, address in (
                 (client, left, "fe80::10/64"), (peer, right, "fe80::20/64"),
             ):
@@ -473,7 +457,6 @@ def test_native_established_dhcpv6_tuple_cannot_cross_uplink_scope():
         rendered = render_template(ROOT / "ansible/roles/firewall/templates/nftables.conf.j2", values)
         run("ip", "netns", "exec", client, "nft", "-c", "-f", "-", data=rendered)
         run("ip", "netns", "exec", client, "nft", "-f", "-", data=rendered)
-        # Observe after conntrack attachment and before the canonical filter.
         run("ip", "netns", "exec", client, "nft", "-f", "-", data="""
 add table inet dhcpv6_established_probe
 add chain inet dhcpv6_established_probe input { type filter hook input priority -1; }
@@ -489,7 +472,6 @@ add rule inet dhcpv6_established_probe output oifname "wrong0" ip6 saddr fe80::1
         assert packet(client, peer, source="fe80::10", target="fe80::20", sport=546,
                       dport=547, send_interface="up0", receive_interface="peer0")
         assert packet(peer, client, source="fe80::20", target="fe80::10")
-        # Keep both directions in the same conntrack zone and retained tuple.
         assert packet(peer, client, source="fe80::20", target="fe80::10",
                       send_interface="other0", receive_interface="wrong0") is None
         assert packet(client, peer, source="fe80::10", target="fe80::20", sport=546,

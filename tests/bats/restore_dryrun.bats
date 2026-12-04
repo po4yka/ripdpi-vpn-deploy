@@ -1,8 +1,4 @@
 #!/usr/bin/env bats
-# Dry-run tests for scripts/restore.sh.
-#
-# Verifies that --dry-run exits 0, prints procedural steps, and does not
-# invoke any destructive stub operations.
 
 load 'test_helper/bats-support/load'
 load 'test_helper/bats-assert/load'
@@ -21,10 +17,6 @@ teardown() {
   rm -f "${STUB_LOG}"
 }
 
-# ---------------------------------------------------------------------------
-# Path A tests
-# ---------------------------------------------------------------------------
-
 @test "path-a: dry-run exits 0" {
   run sh "${SCRIPT}" --dry-run --env prod --provider upcloud --path-a
   assert_success
@@ -37,7 +29,6 @@ teardown() {
 
 @test "path-a: output mentions make init or make deploy" {
   run sh "${SCRIPT}" --dry-run --env prod --provider upcloud --path-a
-  # Path A mentions "make init" and "make deploy" procedural steps
   assert_output --partial "make"
 }
 
@@ -54,10 +45,6 @@ teardown() {
     fail "unexpected stub calls in dry-run: ${log_text}"
   fi
 }
-
-# ---------------------------------------------------------------------------
-# Path B tests
-# ---------------------------------------------------------------------------
 
 @test "path-b: dry-run exits 0" {
   run sh "${SCRIPT}" --dry-run --env prod --provider upcloud --path-b
@@ -85,9 +72,6 @@ teardown() {
   [ -n "$playbook_line" ]
   [ "$decrypt_line" -lt "$playbook_line" ]
   assert_output --partial 'ANSIBLE_TAGS="baseline,firewall,backup" make deploy'
-
-  # The actual Make/decrypt/controller sequence is covered by
-  # test_restore_runtime_secrets_reach_the_first_tagged_deploy in pytest.
 }
 
 @test "path-b: STUB_LOG is empty (no destructive stub calls)" {
@@ -98,10 +82,6 @@ teardown() {
     fail "unexpected stub calls in dry-run: ${log_text}"
   fi
 }
-
-# ---------------------------------------------------------------------------
-# Error-case tests
-# ---------------------------------------------------------------------------
 
 @test "missing --env flag exits nonzero" {
   run sh "${SCRIPT}" --dry-run --path-a

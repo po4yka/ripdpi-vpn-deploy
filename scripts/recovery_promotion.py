@@ -299,8 +299,6 @@ def finalize(intent, environment, *, clock=None):
                     raise ValueError
                 entry = registry['sentinels'].get(sid)
                 if entry is not None and pending['pending']:
-                    # Registry publication precedes pending deletion. The fixed
-                    # installer reconciles the same generation after this crash.
                     if pending['pending'].get(sid) != entry:
                         raise ValueError
                     entry = None

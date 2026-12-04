@@ -1,10 +1,4 @@
 ---
-# Converge for the shared-TLS scenario. Mirrors the default scenario's
-# stubbing (no egress, stub sing-box binary) but flips
-# share_hysteria_tls to true: the hysteria role has NOT run, so prepare
-# fabricates the hysteria side exactly as that role ships it — group
-# `hysteria`, config dir root:hysteria 0750, PEMs root:hysteria 0640.
-
 - name: Converge hysteria-realm role (shared-TLS path)
   hosts: all
   become: true

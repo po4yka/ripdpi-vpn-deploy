@@ -350,7 +350,6 @@ def test_postcheck_failure_restores_every_file(engine, fixture):
     with pytest.raises(engine.TransactionError):
         tx.apply(receipt['generation'], receipt['nonce'])
     assert_contents(fixture, 'before')
-    # Failed validation of the restored configuration is an explicit failure.
     assert tx.status()['status'] == 'recovery_failed'
 
 
@@ -510,11 +509,10 @@ def test_invalid_effective_context_with_consistent_checksums_never_writes(engine
 
 def test_apply_obtains_fresh_recovery_outside_lock_and_fences_after_relocking(engine, fixture):
     tx, runtime, receipt = transaction(engine, fixture)
-    runtime.ready = False  # Previous periodic execution deferred with busy.
+    runtime.ready = False
     proof = object()
     events = []
     def fresh():
-        # A real second flock succeeds only after apply releases its first lock.
         assert tx.status()['status'] == 'prepared'
         events.append('fresh-zero')
         return proof
@@ -636,7 +634,6 @@ class BaselineRuntime(Runtime):
 @pytest.fixture
 def baseline_fixture(engine, fixture, monkeypatch):
     import os
-    # Only the private fixture maps root-group creation to its actual owner.
     monkeypatch.setattr(engine, 'BASELINE_FILE_GID', os.getegid(), raising=False)
 
     def create(missing_20=False, absent_50=False):

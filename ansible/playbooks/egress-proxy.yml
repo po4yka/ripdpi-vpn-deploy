@@ -1,22 +1,4 @@
 ---
-# Converge one exact egress node: a CONNECT-only forward proxy for provider APIs,
-# reachable only over the Tailnet. No VPN role runs here, so every vpn.enable_*
-# toggle is false except tailnet management, which the Tailnet role and the
-# strict firewall's tailscaled allowance both key on.
-#
-# firewall_egress_policy is strict: it default-drops host-originated traffic but
-# accepts DNS (53, 853), NTP and TCP 80/443 (nftables.conf.j2, strict chain), which
-# is all squid needs (CONNECT to port 443). The arbitrary-upstream allowance is
-# reserved for enabled proxy transports and stays off here.
-#
-# Inputs: inventory group `egress` (one host, --limit equal to it), allowed_ssh_cidrs,
-# tailnet_management.approved_sources, vpn_host_address, egress_proxy_state_host, and
-# the CI SSH relay: egress_ssh_relay_destinations (the managed nodes' public IPv4 /32s)
-# and egress_ssh_relay_port (their SSH port). The firewall forwards and masquerades
-# only that TCP from tailscale0; Tailscale advertises exactly those routes, and the
-# Tailnet check requires that set. Whenever the route set changes (first run, a node
-# added or removed), a --check run fails that check, because check mode skips the set.
-# The node must already be enrolled (bootstrap-tailnet) with tag:egress.
 - name: Converge one exact egress proxy node
   hosts: egress
   serial: 1
@@ -73,7 +55,6 @@
     firewall_tailnet_ssh_relay:
       destinations: "{{ egress_ssh_relay_destinations }}"
       port: "{{ egress_ssh_relay_port }}"
-    # Baseline enables IPv4 forwarding for the relay; the pre_tasks admit its contract first.
     baseline_forwarding_tailnet_ssh_relay_active: true
     tailnet_management_advertised_routes: "{{ egress_ssh_relay_destinations }}"
     network_exposure_gate:
@@ -101,7 +82,6 @@
         quiet: true
       tags: [always]
 
-    # Baseline turns on forwarding before the firewall role runs, so admit the relay here.
     - name: Admit the Tailnet SSH relay contract before host mutation
       ansible.builtin.include_role:
         name: firewall
@@ -137,7 +117,6 @@
         quiet: true
       tags: [always]
 
-    # The tag is fixed at enrollment and the roles take no tag input, so verify it before any role runs.
     - name: Read the node Tailnet identity
       ansible.builtin.command:
         argv: [tailscale, status, --json, --self=true, --peers=false]
@@ -174,8 +153,6 @@
       ansible.builtin.include_role:
         name: firewall
 
-    # The firewall relay is in place, so advertise exactly its destinations; the
-    # Tailnet check below then requires that exact route set and tag:egress.
     - name: Read the advertised Tailnet routes
       ansible.builtin.command:
         argv: [tailscale, get, advertise-routes]

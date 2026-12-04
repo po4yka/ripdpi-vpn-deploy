@@ -49,7 +49,6 @@ def test_readiness_requires_socket_held_by_exact_managed_executable(tmp_path, ow
         module.owns_listener(123, "vmagent", 19090)
         binary.unlink()
         binary.write_text("replacement inode")
-        # exe is normally a kernel-backed symlink retaining the running inode.
         wrong_binary = tmp_path / "wrong-runtime"
         wrong_binary.write_text("different executable")
         (process / "exe").unlink()
@@ -232,7 +231,6 @@ def _run_embedded_verification_script(
             return fixture_modules[name]
         return builtins.__import__(name, globals, locals, fromlist, level)
 
-    # Only this execution sees the fixtures; never mutate shared stdlib modules.
     namespace = {
         "__name__": "__main__",
         "__builtins__": {**vars(builtins), "__import__": fixture_import},
@@ -1087,7 +1085,6 @@ def test_mtls_fixture_never_acknowledges_or_records_a_rejected_payload(
         if t["name"] == "Install bounded mTLS remote-write fixture"
     )
     tree = ast.parse(script)
-    # Exercise the installed Handler, without starting its fixed-address server.
     boundary = next(
         i
         for i, n in enumerate(tree.body)
@@ -1505,7 +1502,6 @@ def test_adapter_restart_notifications_follow_sender_acceptance():
     ],
 )
 def test_expected_source_identity_follows_operator_checkout(monkeypatch, variables, expected):
-    # Regression: a static vars value kept the agent on an old candidate after every rollout.
     from ansible.parsing.dataloader import DataLoader
     from ansible.template import Templar, trust_as_template
 

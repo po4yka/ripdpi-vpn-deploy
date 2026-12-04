@@ -33,8 +33,6 @@ provisioner:
 verifier:
   name: ansible
 
-# converge.yml builds the bundle from the repository fixture on the controller.
-# verify.yml starts the installed publisher inside its systemd sandbox.
 scenario:
   test_sequence:
     - dependency

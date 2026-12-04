@@ -37,7 +37,6 @@ def test_real_nonempty_rotation_keeps_the_process_and_its_sessions(protocol):
         assert after == before
         assert log.stat().st_size < size
         assert any(log.parent.glob("access.log.1*"))
-        # The surviving process still serves and appends to the truncated file.
         stack.run_driver(client, socket_timeout=socket_timeout)
     finally:
         stack.close()

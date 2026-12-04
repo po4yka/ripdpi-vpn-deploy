@@ -1,8 +1,4 @@
 ---
-# Profile: minimal family node.
-# Public listeners: Xray REALITY TCP only, plus SSH from allowed CIDRs.
-# Legacy alias: ansible/group_vars/vpn-p0.yml.
-
 vpn:
   enable_xray_reality: true
   enable_nginx_xhttp: false

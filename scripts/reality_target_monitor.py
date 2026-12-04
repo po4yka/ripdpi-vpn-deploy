@@ -71,7 +71,6 @@ def next_strike(previous_day: str | None, current_day: str, previous_count: int)
             if current == previous + dt.timedelta(days=1):
                 return previous_count + 1, True
         except ValueError:
-            # Invalid persisted dates intentionally restart the strike sequence.
             pass
     return 1, True
 
@@ -225,8 +224,6 @@ def probe(arguments: list[str]) -> int:
             sys.stdout.buffer.write(output)
         return code
     except (ReadinessError, SystemExit) as error:
-        # Preserve accepted ASN/prefix and alert budgets; replace only the
-        # observation so a killed run cannot retain a healthy last report.
         state_home = pathlib.Path(os.environ.get("XDG_STATE_HOME", str(pathlib.Path.home() / ".local/state")))
         state_path = state_home / "vpn-deploy/reality-target-monitor" / (os.environ.get("ENV", "prod") + ".json")
         if state_path.is_file():

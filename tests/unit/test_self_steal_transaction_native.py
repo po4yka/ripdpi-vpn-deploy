@@ -234,7 +234,7 @@ def test_actual_role_rotation_and_prebuilt_disable_collect_latest_tls_under_lock
         ), "check mode published credentials"
         role(pairs[0])
         assert certificate_matches(pairs[0])
-        old_disable = request()  # constructed BEFORE the concurrent new release exists
+        old_disable = request()
         rotate = request(pairs[1])
         barrier = tmp_path / "barrier"
         wrapper = tmp_path / "pause.py"
@@ -284,12 +284,9 @@ def test_actual_role_rotation_and_prebuilt_disable_collect_latest_tls_under_lock
                 break
             assert time.monotonic() < deadline, "retired listener remained available"
             time.sleep(0.02)
-        # Actual caller reconvergence remains idempotent after dynamic pruning.
         role(pairs[1])
         result = role(pairs[1])
         assert "changed=0" in result.stdout
-        # All desired absence files disappear before activation, leaving cached TLS.
-        # Missing/stale absence receipt must still adopt the empty active runtime.
         for row in old_disable["files"]:
             Path(row["path"]).unlink(missing_ok=True)
         for path in (tls / "releases").glob("*/*"):

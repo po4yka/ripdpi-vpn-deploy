@@ -312,7 +312,6 @@ def test_overlapping_fleets_serialize_independently_of_journal_host(manifest):
     with io.operation_lock(second):
         with pytest.raises(BlockingIOError), io.operation_locks([first, second]):
             pytest.fail('partly acquired fleet lock remained active')
-        # A failed second acquisition releases the first owned lock.
         with io.operation_lock(first):
             pass
 

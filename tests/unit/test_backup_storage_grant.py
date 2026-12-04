@@ -60,7 +60,6 @@ def test_append_only_node_grant_is_accepted() -> None:
         (FakeB2(APPEND_ONLY, buckets=[{"id": "b2", "name": "other"}]), "single-bucket-grant-required"),
         (FakeB2(APPEND_ONLY, hide_days=7), "hidden-version-retention-required"),
         (FakeB2(APPEND_ONLY, hide_days=None), "hidden-version-retention-required"),
-        # A rule under the node prefix governs only part of its files.
         (FakeB2(APPEND_ONLY, rule_prefixes=("nodes/node-a/db/",)), "hidden-version-retention-required"),
         (FakeB2(APPEND_ONLY, rule_prefixes=("", "nodes/node-a/db/")), "hidden-version-retention-required"),
     ],

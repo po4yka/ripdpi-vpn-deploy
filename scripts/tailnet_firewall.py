@@ -57,8 +57,6 @@ def _observer_rules(observer):
     if notification["mode"] != "telegram":
         return input_rules, ""
     resolvers = ", ".join(notification["resolvers"])
-    # Kuma runs on the default Docker bridge; replies need the return-path rule
-    # because this chain has no generic established,related accept.
     return input_rules, f"""
     iifname "docker0" oifname != "docker0" ip daddr {{ {resolvers} }} meta l4proto {{ tcp, udp }} th dport 53 accept
     # shortcut: pinned Telegram API network, widen if api.telegram.org moves.
@@ -185,8 +183,6 @@ class Firewall:
             files._sync(self.state)
 
     def _parse(self, content):
-        # A private network namespace gives the real nft parser and kernel the
-        # whole candidate without touching host policy. No shell or host mounts.
         program = (
             "import subprocess,sys; "
             "subprocess.run(['/usr/sbin/nft','-f',sys.argv[1]],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); "
@@ -222,8 +218,6 @@ class Firewall:
             validate_firewall_services(root=self.root, runner=self.command)
         except ProbeError as error:
             raise domain.Refusal("bootstrap-foreign-firewall") from error
-        # Do not race an independently owned network transaction. Existing
-        # initialized state is deliberately not inferred to be safe from age.
         for name in ("vpn-tailnet-network", "vpn-network-promotion"):
             path = self.root / "var/lib" / name
             if path.exists() and any(path.iterdir()):
@@ -248,8 +242,6 @@ class Firewall:
             _, owned = split_inert_tables(original)
             seed = self._inert_seed(original)
             if not owned:
-                # Installation is inert and may leave the distribution's
-                # original package conffile. Never adopt a hand-edited file.
                 conffiles = (
                     self.command(["dpkg-query", "-W", "-f=${Conffiles}", "nftables"])
                     .decode()
@@ -302,7 +294,6 @@ class Firewall:
                 domain.canonical_sources_fragment(binding["approved_sources"]).encode()
             )
             before_text = self.command(["nft", "-s", "list", "ruleset"])
-            # Prove replay roundtrips the exact effective policy before arming.
             if self._parse(before_text) != original:
                 raise domain.Refusal("bootstrap-firewall-snapshot-drift")
             result = {
@@ -534,9 +525,6 @@ class Firewall:
             self._load(complete)
             self.command(["systemctl", "enable", "nftables.service"])
             self.command(["systemctl", "start", "nftables.service"])
-            # An inactive service may load a canonical conffile containing
-            # flush ruleset. Reconcile only that exact observed package load,
-            # never an arbitrary concurrent rule change.
             if self._rules() != snapshot["after_rules"]:
                 if self._rules() != self._parse(candidate):
                     raise domain.Refusal("bootstrap-firewall-service-load-drift")
@@ -565,10 +553,6 @@ class Firewall:
                 if not snapshot["fragment_directory_existed"]:
                     self.fragment.parent.rmdir()
                     files._sync(self.fragment.parent.parent)
-            # The graph check excluded foreign runtime policy before this full
-            # atomic replay. No individual chain flushing or best-effort edits.
-            # Rollback always retires the emergency bridge. Replaying a RAM
-            # grant is unnecessary and would add another expiry authority.
             target = snapshot["base_rules"]
             content = b"flush ruleset\n" + files._record_bytes(
                 snapshot["base_rules_text"]
@@ -587,8 +571,6 @@ class Firewall:
                 self.command(
                     ["systemctl", "start" if active else "stop", "nftables.service"]
                 )
-                # Stopping nftables flushes owned tables; starting it may load
-                # package defaults. Restore the original effective snapshot last.
                 self._load(content)
                 if self._service() != snapshot["service"]:
                     raise domain.Refusal("bootstrap-firewall-service-restore-failed")

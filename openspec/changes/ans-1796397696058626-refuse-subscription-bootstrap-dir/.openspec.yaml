@@ -1,0 +1,4 @@
+schema: ripdpi-deploy-change
+created: 2026-12-04
+goal: ANS-1796397696058626 Remove the ignored subscription bootstrap directory
+  setting

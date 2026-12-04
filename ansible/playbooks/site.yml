@@ -19,8 +19,6 @@
     - "{{ vpn_secrets_file }}"
 
   pre_tasks:
-    # Without VPN_SECRETS_FILE the play loaded the example secrets above;
-    # refuse here, before any pre-task reads secret values.
     - name: Ensure VPN_SECRETS_FILE was provided
       tags: [always]
       ansible.builtin.assert:
@@ -42,8 +40,6 @@
           - ssh_transaction_controller_managed | default(false) | bool
         fail_msg: site.yml must run through the exact-node deployment controller
 
-    # The firewall replaces its ruleset with `destroy table`, which needs the
-    # nftables shipped since Debian 13 and Ubuntu 24.04.
     - name: Refuse host operating systems older than Debian 13 or Ubuntu 24.04
       tags: [always]
       ansible.builtin.assert:
@@ -68,9 +64,6 @@
         name: network-exposure-gate
       tags: [always]
 
-    # The firewall renders zero SSH accept rules under policy drop when the
-    # allowlist is empty; a non-populated inventory would converge green and
-    # lock the operator out. Fail fast instead (REQ-SSH-ALLOWLIST-FAILFAST).
     - name: Ensure the SSH management-path allowlist is populated
       tags: [always]
       ansible.builtin.assert:
@@ -85,18 +78,11 @@
           allowed_ssh_cidrs in tfvars and re-render the inventory
           (scripts/render-inventory.sh) before deploying.
 
-    # Role-tier guard: a role tagged `research` in ansible/role-tiers.yml must
-    # never converge on a family node. A lab/pilot host opts in explicitly by
-    # listing the role in `allow_research_roles` in its inventory (git-visible).
-    # The static half of this guard is scripts/check-deploy-profile.py (CI).
     - name: Load role tier manifest
       tags: [always]
       ansible.builtin.include_vars:
         file: "{{ playbook_dir }}/../role-tiers.yml"
 
-    # The tier guards count only `true`, but role selectors read plain
-    # truthiness, so a quoted "true" (or even "false") would converge a gated
-    # role unseen. Refuse every non-boolean toggle before either reading.
     - name: Guard — vpn.enable_* toggles are booleans
       tags: [always]
       vars:
@@ -305,11 +291,6 @@
       changed_when: false
       tags: [always]
 
-  # Hosts in the `vpn-subscription-only` inventory group skip every
-  # transport-class role and run only baseline + firewall + the
-  # subscription-host role + supporting services (monitoring /
-  # watchdog / backup). See docs/how-to/subscription-host-separation.md.
-
   roles:
     - role: baseline
       vars:
@@ -323,9 +304,6 @@
       tags: [baseline, security, updates]
 
   tasks:
-    # A vhost names the served generation by archive digest, so the generation
-    # exists before any vhost is rendered. The role only adds state here; the
-    # removal of a replaced bundle follows the protected commit below.
     - name: Publish the scheduled generation of each site bundle
       ansible.builtin.import_role:
         name: public-site
@@ -355,7 +333,6 @@
         - nginx_xhttp.acme is defined
       tags: [xray, hysteria, nginx, xhttp, reality-self-steal, p0, p1, p2, transport]
 
-    # One ingress decision owns initial firewall compensation. AWG commits later.
     - name: Converge protected consumers with retained initial firewall authority
       block:
         - name: Capture the protected ingress composition before staging
@@ -443,7 +420,6 @@
               }}'
           tags: [xray, hysteria, nginx, xhttp, reality-self-steal, p0, p1, p2, transport]
         - name: Load the split-hop family boundary before protected transports activate
-          # Transport users exist after staging; activation must not dial through the uplink first.
           ansible.builtin.include_role:
             name: split-hop-ingress
             tasks_from: boundary
@@ -558,7 +534,6 @@
             follow: false
           register: _firewall_rescue_helper
           tags: [always]
-        # An unreadable owner or a failed restore must not end this rescue before the egress rollback.
         - name: Compensate the retained firewall without ending the recovery
           when: _firewall_rescue_helper.stat.exists
           tags: [always]
@@ -781,10 +756,6 @@
   any_errors_fatal: true
   gather_facts: false
   become: false
-  # This phase requires real public and management SSH transports.  Docker
-  # full-stack scenarios exercise the preceding convergence phase and skip
-  # this tag; the transaction itself is covered by controller tests and the
-  # mandatory staging/live acceptance path.
   tags: [ssh-transaction]
 
   tasks:

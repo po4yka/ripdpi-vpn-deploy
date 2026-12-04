@@ -244,7 +244,6 @@ class QueueSnapshot:
                     empty_orphans(fd, 'restore-', self.tx.uid)
                 finally:
                     os.close(fd)
-            # The pinned one-URL queue's working ceiling is reserved separately.
             fs = os.fstatvfs(root)
             reserve = max(5 * 1024**3, fs.f_blocks * fs.f_frsize // 5)
             from observability_queue_boundary import allocated_bytes, collector_allowance
@@ -345,7 +344,6 @@ class QueueSnapshot:
         backup = self.backup(saved, complete=saved['phase'] == 'retained')
         try:
             if saved['phase'] == 'retained':
-                # Validate previously staged authority before touching live bytes.
                 if saved['restore'] is not None:
                     storage = directory(self.queue / STORE, self.tx.uid)
                     try:
@@ -356,7 +354,6 @@ class QueueSnapshot:
                         self.record(saved)
                     finally:
                         os.close(storage)
-                # Empty the candidate first; backup + restore never form three copies.
                 current, _ = tree(root, self.agent_uid, skip_store=True)
                 remove_tree(root, current)
                 if not os.path.lexists(self.queue / STORE):
@@ -457,7 +454,6 @@ class QueueSnapshot:
         try:
             if identity(os.fstat(fd)) != claim['identity']:
                 raise Refusal('queue-restore-root')
-            # Staged children may already have their restored agent ownership.
             entries = staging_tree(fd, saved['tree'], self.tx.uid, self.agent_uid)
             unclaimed = {name for name in entries if name not in claim['nodes']}
             if (any(entry['identity'][:2] != claim['nodes'][name][:2]
@@ -569,8 +565,6 @@ def native_shape(entries):
             if len(parts) == 3 and entry['kind'] == 'file':
                 temporary = re.fullmatch(r'(metainfo[.]json|0000000000000000)[.]tmp[.](0|[1-9][0-9]{0,19})', parts[2])
                 if temporary and int(temporary[2]) < 2**64:
-                    # Pinned native atomic writes stage bounded metadata or an
-                    # empty initial chunk. Preserve interrupted staging bytes.
                     valid = entry['size'] <= 16384 if temporary[1] == 'metainfo.json' else entry['size'] == 0
         else:
             valid = False
@@ -618,8 +612,6 @@ def native_metadata(root, entries):
 
 
 def empty_orphans(parent, prefix, uid):
-    # A death between mkdir and its inode claim can leave only an empty private
-    # directory. Preserve it, bound its metadata, and allocate a fresh name.
     names = [name for name in os.listdir(parent) if name.startswith(prefix)]
     if len(names) > 64:
         raise Refusal('queue-orphan-count')

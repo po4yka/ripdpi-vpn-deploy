@@ -20,10 +20,6 @@ locals {
     runcmd = [["sh", "-c", "/usr/bin/python3 -I -B /usr/local/libexec/vpn-bootstrap-ssh-seed.py --filesystem-uuid ${var.ci_ssh_seed.filesystem_uuid} --public-key-sha256 ${var.ci_ssh_seed.host_public_key_sha256} && { ${local.base_cloud_config.runcmd[0][2]}; }"]]
   }))}"
 
-  # Labels are intentionally minimal to limit provider-side fingerprinting.
-  # role and provisioner are omitted — they identify the workload type to
-  # a cloud provider's analytics pipeline. managed_by and env are kept for
-  # cost-allocation and operational filtering.
   base_labels = merge(var.labels, {
     managed_by = "terraform"
     env        = var.build_env
@@ -39,9 +35,6 @@ resource "upcloud_server" "vpn" {
   zone     = var.zone
   plan     = var.plan
 
-  # UpCloud's Public & Utility firewall is stateless. Keep it disabled on a
-  # fresh node until cloud-init and Ansible have installed and verified the
-  # guest stateful firewall; promotion is then an explicit in-place update.
   firewall = var.enable_provider_firewall
 
   cpu = null
@@ -100,9 +93,6 @@ resource "upcloud_server" "vpn" {
     }
   }
 
-  # Optional secondary public interface for honeypot / per-IP isolation.
-  # Enable via `additional_public_ip = true` in the env tfvars; the
-  # honeypot role binds to this address via group_vars when populated.
   dynamic "network_interface" {
     for_each = var.additional_public_ip ? [1] : []
     content {
@@ -132,8 +122,6 @@ resource "upcloud_server" "vpn" {
     replace_triggered_by = [
       terraform_data.ssh_port,
     ]
-    # The provider replaces the server on any login change. Keep the stored
-    # block and refuse an identity change below; the key comment is metadata.
     ignore_changes = [
       user_data,
       template[0].title,

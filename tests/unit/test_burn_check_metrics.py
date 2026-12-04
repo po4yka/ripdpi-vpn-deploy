@@ -37,7 +37,6 @@ def _run_burn_check(
         "esac\n",
     )
     _write_executable(bin_dir / "curl", curl_script)
-    # The poll loop waits on real time; the stubbed service answers at once.
     _write_executable(bin_dir / "sleep", "#!/bin/sh\nexit 0\n")
 
     env = os.environ.copy()
@@ -145,7 +144,6 @@ def test_pending_nodes_are_never_counted_as_burn_failures(tmp_path: pathlib.Path
     metrics = _metrics(tmp_path)
     assert 'vpn_burn_run_error{provider="upcloud",env="test"} 1' in metrics
     assert 'vpn_burn_pending_nodes{provider="upcloud",env="test"} 1' in metrics
-    # An incomplete run publishes no burn verdict series at all.
     assert "vpn_burn_failed_nodes" not in metrics
     assert "vpn_burn_reachable" not in metrics
 
@@ -177,7 +175,6 @@ def _closed_tcp_port() -> str:
 def test_default_run_uses_no_third_party_service_and_sends_no_udp_probe(tmp_path: pathlib.Path) -> None:
     curl_log = tmp_path / "curl.log"
     with _udp_listener() as listener:
-        # NODES stays set: the variable alone must not enable the service.
         result = _run_burn_check(
             tmp_path, RECORDING_CURL, third_party=False, IP="127.0.0.1", TCP_PORT=_closed_tcp_port(),
             CURL_LOG=str(curl_log), ENABLE_HYSTERIA="true", HYSTERIA_PORT=str(listener.getsockname()[1]),
@@ -186,7 +183,6 @@ def test_default_run_uses_no_third_party_service_and_sends_no_udp_probe(tmp_path
         assert not _received(listener)
     assert not curl_log.exists()
     assert "no third-party service is used" in result.stderr
-    # A refused direct probe is a completed burn verdict, whatever FAIL_THRESHOLD the environment holds.
     assert result.returncode == 1, result.stderr
     metrics = _metrics(tmp_path)
     assert 'vpn_burn_total_nodes{provider="upcloud",env="test"} 1' in metrics

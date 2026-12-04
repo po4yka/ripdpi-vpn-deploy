@@ -57,8 +57,6 @@ def canonical_files(core, area, monkeypatch):
 
     def transaction(awg):
         selected = core.Transaction(area / "state", uid=os.getuid(), awg=awg)
-        # Only canonical parent/storage lookup is virtual. Executable admission,
-        # hashing, source modes and byte limits use the production implementation.
         monkeypatch.setattr(selected, "parent", lambda _path: None)
         monkeypatch.setattr(selected, "storage", Path)
         return selected
@@ -226,8 +224,6 @@ def test_activation_refusal_restores_binary_unit_config_and_original_inodes(core
     new = write(releases / "new", b"#!/bin/sh\n# candidate runtime\nexit "
                 + (b"7\n" if rejected == "binary" else b"0\n"), 0o755)
     allowed = {binary, old, new}
-    # Canonical executable names are tested above. Only this confined publication
-    # fixture substitutes its private executable locations for the policy paths.
     monkeypatch.setattr(core.Transaction, "executable", lambda _self, path: Path(path) in allowed)
 
     def plan(source, unit_bytes, config_bytes):

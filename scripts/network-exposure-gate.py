@@ -82,8 +82,6 @@ def parse_rfc3339(value):
     if normalized.endswith('-00:00'):
         raise InvalidArtifact('stale-or-future')
     if normalized.startswith('0000-'):
-        # RFC 3339 admits year zero, which is older than every value used by
-        # this gate but is outside datetime's supported range.
         return datetime.min.replace(tzinfo=timezone.utc)
     leap_second = re.search(r':60(?:[.,][0-9]+)?(?:Z|[+-][0-9]{2}:[0-9]{2})$', normalized)
     if leap_second is not None:
@@ -115,7 +113,6 @@ def validate(args):
             network = ipaddress.ip_network(prefix, strict=True)
             if str(network) != prefix:
                 raise InvalidArtifact('noncanonical-prefix')
-            # The drops render before the management accepts: a default route would cut the deploy session.
             if network.prefixlen == 0:
                 raise InvalidArtifact('default-route-prefix')
     if hashlib.sha256(canonical(policy)).hexdigest() != artifact['content_sha256']:
@@ -130,8 +127,6 @@ def validate(args):
         raise InvalidArtifact('untrusted-key')
     unsigned = {key: value for key, value in artifact.items() if key != 'signature'}
     signature = base64.b64decode(artifact['signature']['value'], validate=True)
-    # Private local temp files are required by the OpenSSL verify interface.
-    # Only their paths enter argv; neither policy nor signatures enter logs.
     with tempfile.TemporaryDirectory(prefix='network-exposure-') as directory:
         paths = [Path(directory) / name for name in ('public.pem', 'signature', 'signed.json')]
         for path, data in zip(paths, (key, signature, canonical(unsigned)), strict=True):

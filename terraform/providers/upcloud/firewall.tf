@@ -1,7 +1,6 @@
 resource "upcloud_firewall_rules" "vpn" {
   server_id = upcloud_server.vpn.id
 
-  # Loopback / established
   firewall_rule {
     action    = "accept"
     direction = "in"
@@ -18,7 +17,6 @@ resource "upcloud_firewall_rules" "vpn" {
     comment   = "ICMPv6"
   }
 
-  # SSH from allowed CIDRs only
   dynamic "firewall_rule" {
     for_each = var.allowed_ssh_cidrs
     content {
@@ -34,9 +32,6 @@ resource "upcloud_firewall_rules" "vpn" {
     }
   }
 
-  # Typed listener contract: every public runtime listener is opened here for
-  # its stated address family (both when absent). The same resolved contract
-  # is exported to Ansible.
   dynamic "firewall_rule" {
     for_each = {
       for pair in setproduct(["IPv4", "IPv6"], values(local.public_listener_rules)) :
@@ -56,10 +51,6 @@ resource "upcloud_firewall_rules" "vpn" {
     }
   }
 
-  # Public & Utility firewall rules are stateless: replies to connections
-  # initiated by this server arrive as ordinary inbound packets. Restrict the
-  # provider allow to the configured Linux client range; the guest nftables
-  # state machine still rejects unsolicited traffic to these ports.
   dynamic "firewall_rule" {
     for_each = {
       "00-ipv4-tcp" = { family = "IPv4", protocol = "tcp" }
@@ -78,8 +69,6 @@ resource "upcloud_firewall_rules" "vpn" {
     }
   }
 
-  # DHCP replies use fixed client ports outside the Linux ephemeral range and
-  # are required before cloud-init can rely on public/utility networking.
   firewall_rule {
     action                 = "accept"
     direction              = "in"
@@ -104,7 +93,6 @@ resource "upcloud_firewall_rules" "vpn" {
     comment                = "DHCPv6 reply"
   }
 
-  # Default deny inbound
   firewall_rule {
     action    = "drop"
     direction = "in"
@@ -119,9 +107,6 @@ resource "upcloud_firewall_rules" "vpn" {
     comment   = "default deny inbound v6"
   }
 
-  # Keep outbound permissive at the provider edge. Guest nftables owns egress
-  # policy; spelling this default out avoids depending on an account/UI default
-  # when the stateless ruleset is activated.
   firewall_rule {
     action    = "accept"
     direction = "out"

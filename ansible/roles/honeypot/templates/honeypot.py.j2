@@ -36,13 +36,7 @@ LOG_DIR = pathlib.Path("{{ honeypot.log_dir }}")
 TEXTFILE_DIR = pathlib.Path("{{ honeypot.textfile_dir }}")
 EVENTS_PER_MINUTE_MAX = {{ honeypot.events_per_minute_max | default(1000) }}
 MAX_CONCURRENT_CONNECTIONS = {{ honeypot.max_concurrent_connections | default(64) }}
-# Total per-connection budget measured from accept time. A per-recv
-# timeout resets on every delivered chunk, so a reader dribbling one
-# byte per interval could pin a worker slot indefinitely; the absolute
-# monotonic deadline bounds the slot-hold instead.
 CONNECTION_DEADLINE_SECONDS = {{ honeypot.connection_deadline_seconds | default(10) }}
-# Cap unique-IP and unique-SNI sets to avoid unbounded memory growth
-# under mass-scan conditions (mirrors the bounded _recent_minutes deque).
 UNIQUE_SETS_MAX = {{ honeypot.unique_sets_max | default(50000) }}
 
 logging.basicConfig(
@@ -55,7 +49,7 @@ TEXTFILE_DIR.mkdir(parents=True, exist_ok=True)
 
 _events_lock = threading.Lock()
 _workers = threading.BoundedSemaphore(MAX_CONCURRENT_CONNECTIONS)
-_recent_minutes: deque[tuple[int, int]] = deque(maxlen=60)  # (minute_epoch, count)
+_recent_minutes: deque[tuple[int, int]] = deque(maxlen=60)
 _total_events = 0
 _suppressed_logs = 0
 _unique_ips: set[str] = set()
@@ -77,7 +71,6 @@ def _prune_recent_minutes(now_min: int) -> None:
     oldest_min = now_min - 59
     while _recent_minutes and _recent_minutes[0][0] < oldest_min:
         _recent_minutes.popleft()
-    # A backward wall-clock adjustment must not leave future buckets visible.
     while _recent_minutes and _recent_minutes[-1][0] > now_min:
         _recent_minutes.pop()
 
@@ -85,9 +78,8 @@ def _prune_recent_minutes(now_min: int) -> None:
 def _extract_sni(buf: bytes) -> str | None:
     """Quick-and-dirty SNI parse. Returns None on anything malformed."""
     try:
-        if len(buf) < 5 or buf[0] != 0x16:  # not a handshake record
+        if len(buf) < 5 or buf[0] != 0x16:
             return None
-        # Skip record header (5) + handshake type/len/version/random (4+2+32) + session id
         i = 5 + 4 + 2 + 32
         if i + 1 > len(buf): return None
         sid_len = buf[i]; i += 1 + sid_len
@@ -101,7 +93,7 @@ def _extract_sni(buf: bytes) -> str | None:
         while i + 4 <= end:
             ext_type = struct.unpack(">H", buf[i:i+2])[0]
             ext_len = struct.unpack(">H", buf[i+2:i+4])[0]; i += 4
-            if ext_type == 0:  # server_name
+            if ext_type == 0:
                 if i + 5 > len(buf): return None
                 name_len = struct.unpack(">H", buf[i+3:i+5])[0]
                 return buf[i+5:i+5+name_len].decode("ascii", errors="replace")
@@ -207,25 +199,22 @@ def _flush_loop() -> None:
 
 def _handle(conn: socket.socket, addr: tuple) -> None:
     src_ip, src_port = addr[0], addr[1]
-    # Absolute monotonic deadline computed at accept time. Each recv is
-    # capped by the remaining budget, so a reader dribbling one byte per
-    # interval cannot reset its own timeout and pin this slot forever.
     deadline = time.monotonic() + CONNECTION_DEADLINE_SECONDS
     buf = b""
     try:
         while len(buf) < 512:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
-                break  # total slot-hold budget exhausted
+                break
             conn.settimeout(remaining)
             chunk = conn.recv(512 - len(buf))
             if not chunk:
                 break
             buf += chunk
     except socket.timeout:
-        pass  # deadline reached mid-read
+        pass
     except ConnectionError:
-        pass  # a scanner's RST or abort is ordinary client behavior, not an input error
+        pass
     except Exception as exc:
         _record_input_error()
         logging.debug("recv error from %s: %s", src_ip, exc)
@@ -235,7 +224,7 @@ def _handle(conn: socket.socket, addr: tuple) -> None:
 
     sni = _extract_sni(buf) if buf else None
     if not _bump(src_ip, sni):
-        return  # dropped by per-minute cap
+        return
 
     event = {
         "ts": int(time.time()),
@@ -282,7 +271,6 @@ def _accept_loop(listener: socket.socket) -> None:
     while True:
         conn, addr = listener.accept()
         if not _workers.acquire(blocking=False):
-            # Slot exhaustion: count the drop instead of closing silently.
             with _events_lock:
                 _slot_exhaustion_drops += 1
             conn.close()

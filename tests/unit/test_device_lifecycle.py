@@ -318,7 +318,6 @@ def test_source_rebind_renews_the_revocation_intent(operation, monkeypatch):
 
 
 def test_rebind_renews_a_journal_rebound_without_a_renewed_intent(operation, monkeypatch):
-    # An operation rebound before the intent was renewed keeps its prepared intent until the next rebind.
     prepare(operation)
     operation.run()
     manifest = copy.deepcopy(operation.manifest)
@@ -382,7 +381,6 @@ def test_running_publisher_must_actually_deny_revoked_canary(operation, monkeypa
     manifest.update(id='44444444-4444-4444-8444-444444444444', action='revoke', delivery=None)
     revoke = Lifecycle(manifest, operation.io)
     prepare(revoke)
-    # Snapshot reads the real file, while an obsolete HTTP reader ignores it.
     monkeypatch.setattr(operation.io.service, '_is_revoked', lambda token: False)
     with pytest.raises(ValueError, match='route-mismatch'):
         revoke.run()

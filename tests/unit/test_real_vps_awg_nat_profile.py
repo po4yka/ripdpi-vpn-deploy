@@ -46,7 +46,6 @@ def test_profile_admission_before_mutation(tmp_path, override, accepted, check_m
                 "provider": "example", "cohort_group": "vpn-p2-evidence",
             }},
             "real_vps_awg_nat_obfuscation": profile,
-            # Candidate pins must not enable unqualified evidence semantics.
             "real_vps_awg_nat_awg_go_commit": "b5928efb6ca19f0153958460c3d141f04abc5c2e",
             "real_vps_awg_nat_awg_tools_commit": "ee0f0a9aa34ff0a0da4b3433b9512781cfe02843",
         },

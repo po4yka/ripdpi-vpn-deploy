@@ -91,7 +91,6 @@ def test_hostvars_reads_only_the_listed_non_secret_keys(tmp_path, monkeypatch, c
     templates.mkdir(parents=True)
     monkeypatch.setattr(checker, "ROLES_DIR", tmp_path)
     monkeypatch.setattr(checker, "REPO_ROOT", tmp_path)
-    # Another host's secret, a computed key and attribute access all bypass the example-file check.
     for template in ("{% for h in groups['all'] %}{{ hostvars[h]['some_secret'] }}{% endfor %}",
                      "{% for h in groups['all'] %}{{ hostvars[h]['xray'] }}{% endfor %}",
                      "{% for h in groups['all'] %}{% for k in ['server_ipv6'] %}{{ hostvars[h][k] }}{% endfor %}{% endfor %}",

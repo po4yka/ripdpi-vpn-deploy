@@ -81,8 +81,6 @@ print("RESULT=" + str(confirm("Proceed?", True)), flush=True)
             assert time.monotonic() < deadline, transcript
             if select.select([terminal], [], [], 0.05)[0]:
                 transcript += os.read(terminal, 8192)
-        # The piped newline already exists; only this manual terminal answer
-        # may decide the operation, matching console's /dev/tty fallback.
         os.write(terminal, b"n\n")
         while b"RESULT=False" not in transcript:
             assert time.monotonic() < deadline, transcript

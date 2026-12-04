@@ -85,8 +85,6 @@ def bootstrap_grant(host: str, overrides: dict, expires: str = "") -> dict:
         if block is not None:
             if not isinstance(block, dict):
                 raise ValueError("subscription configuration must be an object")
-            # Ansible replaces a dictionary at the higher precedence, rather
-            # than inheriting individual keys from the prior group dictionary.
             subscription = block
     if (
         overrides.get("_replace_policy")

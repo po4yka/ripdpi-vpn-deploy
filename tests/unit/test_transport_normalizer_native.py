@@ -407,14 +407,13 @@ def test_actual_live_tcp_udp_controls_crash_and_immediate_listener_rebind(tmp_pa
         assert ownership.returncode == 0, "read-only socket authority diagnosis failed"
         diagnosis = {"time_wait": metadata, "owner_admission": json.loads(ownership.stdout)}
         (tmp_path / "live-control-socket-diagnosis.json").write_text(json.dumps(diagnosis, sort_keys=True))
-        # Reset native mappings before the fresh in-memory UDP pools can exist.
         command(["systemctl", "stop", stack.token + "-gateway"])
         command(["systemctl", "start", stack.token + "-gateway"])
         command(["systemctl", "reset-failed", unit])
         retained = command(["ip", "netns", "exec", stack.namespace, "ss", "-Htan", "state", "time-wait",
                             "( sport = :12080 )"])
         assert len(retained.splitlines()) >= 2, "live TCP tuples expired before the immediate bind proof"
-        command(["systemctl", "start", unit])  # Exactly one immediate restart; no retry around bind failures.
+        command(["systemctl", "start", unit])
         deadline = time.monotonic() + 10
         ready = False
         while time.monotonic() < deadline:

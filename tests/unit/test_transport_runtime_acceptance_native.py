@@ -34,14 +34,11 @@ def test_complete_native_upgrade_and_unchanged_retry_preserve_distinct_previous(
     with fixture.Lab() as lab:
         if profile == 'hysteria':
             lab.enable_hysteria_hopping()
-        # Successful byte acquisition must not admit an unready first install.
         if profile == 'xray':
             original = lab.context['xray']['target']
             lab.context['xray']['target'] = '192.0.2.90:8445'
         else:
             original = lab.context['hysteria']['key_pem']
-            # A valid but unmatched key reaches native TLS admission after
-            # checksum-verified acquisition, rather than failing PEM preflight.
             wrong_key = lab.private / 'unmatched-key.pem'
             fixture.command(['openssl', 'genpkey', '-algorithm', 'RSA',
                              '-pkeyopt', 'rsa_keygen_bits:2048', '-out', str(wrong_key)])
@@ -73,7 +70,6 @@ def test_complete_native_upgrade_and_unchanged_retry_preserve_distinct_previous(
         if profile == 'hysteria':
             lab.assert_hysteria_hopping()
             assert_hysteria_probe_startup(lab)
-        # The accepted receipt exists and parses before the upgrade.
         json.loads(Path('/var/lib/ripdpi/transport-runtime/accepted.json').read_text())
         lab.upgrade(profile)
         assert lab.converge(profile) == 0
@@ -125,7 +121,6 @@ def test_complete_native_upgrade_and_unchanged_retry_preserve_distinct_previous(
             for name in gateway_units():
                 assert published['nodes']['/etc/systemd/system/' + name] is not None
             assert_xray_generation(previous)
-            # A gateway exit starts bounded whole-generation recovery after rollback.
             from transport_runtime_accept import fields, read_parameters
             gateway = gateway_units()[0]
             os.kill(int(fields(gateway)['MainPID']), signal.SIGKILL)
@@ -134,8 +129,6 @@ def test_complete_native_upgrade_and_unchanged_retry_preserve_distinct_previous(
                 assert time.monotonic() < deadline, 'native-gateway-exit-not-observed'
                 time.sleep(.05)
             assert_xray_generation(previous)
-            # The next ordinary converge with the newer pin must still be accepted and move the
-            # unit, the links and the running process forward again, keeping the rolled-back release as previous.
             assert lab.converge(profile) == 0
             assert os.readlink(root / 'current') == upgraded
             assert os.readlink(root / 'previous') == previous
@@ -198,7 +191,6 @@ def exercise_gateway_rollback_compensation():
         tx.accepted()
         candidate = runtime_candidates(tx, 'v26.10.31', paths[0], config, config.stat().st_gid,
                                        gateway_paths=paths[1:])
-        # A real sandbox refusal in a gateway must compensate every runtime unit.
         gateway = next(item for item in candidate if item['path'] == str(paths[1]))
         gateway['data'] = base64.b64encode(base64.b64decode(gateway['data']) +
             b'\n[Service]\nReadWritePaths=/var/lib/rta-missing-gateway-sandbox\n').decode()
@@ -210,7 +202,6 @@ def exercise_gateway_rollback_compensation():
     assert (STATE / 'accepted.json').read_bytes() == before
     assert {path: (path.read_bytes(), path.stat().st_ino) for path in paths} == original
     assert_xray_generation(release)
-    # Kill the actual publisher after a gateway publication and after adoption.
     source = '''import json,os,signal,sys
 sys.path.insert(0,sys.argv[1])
 from pathlib import Path
@@ -305,8 +296,6 @@ def exercise_native_refusals_and_process_death(lab, profile):
         before = (STATE / 'accepted.json').read_bytes()
         inode = config.stat().st_ino
         if failure == 'parser':
-            # Keep the document parseable; rejection must come from the native
-            # runtime's configuration parser, not Python JSON/YAML decoding.
             if profile == 'xray':
                 document = json.loads(config.read_bytes())
                 document['inbounds'][0]['streamSettings']['network'] = 'invalid-native-network'
@@ -338,10 +327,8 @@ def exercise_native_refusals_and_process_death(lab, profile):
             assert tx.accepted() is not None
         assert config.stat().st_ino == inode
         assert (STATE / 'accepted.json').read_bytes() == before
-        owner([]).ready()  # Real positive traffic through the exact restored native process.
+        owner([]).ready()
 
-    # Missing or invalid candidate asset/TLS bytes must be refused before the
-    # selected runtime or the original private authority changes.
     before = (STATE / 'accepted.json').read_bytes()
     inode = config.stat().st_ino
     candidate = plan(changed(0))
@@ -368,9 +355,6 @@ def exercise_native_refusals_and_process_death(lab, profile):
     assert (STATE / 'accepted.json').read_bytes() == before
     owner([]).ready()
 
-    # Valid native candidate admission is separate from real live forwarding.
-    # The fixture owns only canary port 18080; a selected closed port must not
-    # become accepted just because the exact frontend executable is active.
     from transport_runtime_probe import ProbeRefused
     from transport_runtime_accept import fields, unit_binary, parameter_candidate
     closed_canary = 'https://192.0.2.80:18081/'
@@ -439,8 +423,6 @@ def exercise_native_refusals_and_process_death(lab, profile):
     assert (STATE / 'accepted.json').read_bytes() == before
     owner([]).ready()
 
-    # SIGKILL occurs in a separate publisher process, never through an exception
-    # fixture. Recovery must re-adopt the real frontend and prove native traffic.
     stages = ('staged-0', 'prepared', 'materialized-0', 'intent', 'stopped',
               'published-0', 'adopted', 'ready', 'committed')
     source = '''import json,os,signal,sys
@@ -590,7 +572,6 @@ def test_native_ech_rotation_idempotence_and_complete_compensation():
         assert lab.converge('hysteria') == 0
         assert fields('hysteria-server.service')['MainPID'] == before
         assert Path('/var/lib/ripdpi/transport-runtime/accepted.json').read_bytes() == receipt
-        # Existing native failure/kill matrix now runs with ECH credential authority.
         exercise_native_refusals_and_process_death(lab, 'hysteria')
         assert_key(ech)
         rotated = generate(binary, 'outer.example', 'owned.example')
@@ -667,7 +648,6 @@ def test_native_ingress_egress_commit_sigkill_recovers_one_accepted_generation(b
             try:
                 tx.site_transaction('commit', context, finish_egress=True)
             finally:
-                # A forked worker must never unwind into the parent pytest runner.
                 failed = sys.exc_info()[0] is not None
                 if failed:
                     import traceback
@@ -699,7 +679,6 @@ def test_native_ingress_egress_commit_sigkill_recovers_one_accepted_generation(b
             assert candidate.read_bytes() == b'candidate'
         assert not (state / 'site.json').exists()
         assert not accepted.with_name('outer.json').exists()
-        # This executes actual authenticated frontend canary traffic after recovery.
         adapter().ready()
 
 
@@ -781,8 +760,6 @@ with Transaction(STATE,revocation=v['authority']) as tx: tx.apply(v['plan'],a,ch
                 assert tx.apply(plan, adapter)['status'] == 'accepted'
             with Transaction(STATE) as tx, pytest.raises(Refusal, match='revocation-rollback-forbidden'):
                 tx.compensate_latest(adapter)
-        # Both retained-device traffic and the retired credential are exercised
-        # through new native clients while the actual service is healthy.
         with pytest.raises(ProbeRefused):
             probe(binary, old, **options)
         surviving = parameters['clients'][profile]

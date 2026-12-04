@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Issue the selected device across profiles in one locked encrypted transaction.
 set -euo pipefail
 emit_uri=0
 if [[ "${1:-}" == "--emit-uri" ]]; then

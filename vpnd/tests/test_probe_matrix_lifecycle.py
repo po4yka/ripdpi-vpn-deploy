@@ -106,7 +106,6 @@ class Fixture:
                 try:
                     os.kill(int(pid), signal.SIGKILL)
                 except ProcessLookupError:
-                    # Successful cancellation may already have reclaimed this fixture job.
                     pass
 
 
@@ -495,7 +494,6 @@ def test_share_stdin_and_reconverge_prompt_preserve_signal_termination(tmp_path)
     executable(
         tmp_path, "ansible-inventory", "#!/bin/sh\nprintf '%s\\n' '" + json.dumps(data) + "'\n"
     )
-    # reconverge reaches its prompt only when the controller inputs name existing files.
     env = environment(
         tmp_path,
         DEPLOY_SSH_CONTEXTS_FILE=str(tmp_path / "Makefile"),

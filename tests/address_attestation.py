@@ -11,7 +11,6 @@ from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 from address_admission import signed_bytes
 
-# Test-only Ed25519 seeds; no real vantage uses them.
 TEST_SEEDS = (b'\x01' * 32, b'\x02' * 32, b'\x03' * 32)
 
 
@@ -27,7 +26,6 @@ def attestation(address: str, *, tcp='pass', tls='pass', bulk=None, icmp='not_ru
         'schema_version': 2, 'address': address, 'port': 443,
         'checked_at': when.strftime('%Y-%m-%dT%H:%M:%SZ'),
         'vantage': {'side': 'filtered', 'network_type': 'cellular'},
-        # bulk follows tls unless a test sets it: it runs only on a completed handshake.
         'probes': {'tcp': tcp, 'tls': tls, 'bulk': bulk or (tls if tls == 'pass' else 'not_run'), 'icmp': icmp},
     }
     value = Ed25519PrivateKey.from_private_bytes(seed).sign(signed_bytes(record))
@@ -36,7 +34,6 @@ def attestation(address: str, *, tcp='pass', tls='pass', bulk=None, icmp='not_ru
     return record
 
 
-# RFC 5398 documentation ASN: listed in no hoster tier, so admission warns and admits.
 TEST_ASN = 64496
 
 

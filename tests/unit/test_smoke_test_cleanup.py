@@ -63,7 +63,6 @@ def test_fixture_timeout_reclaims_descendant_before_later_write(tmp_path, monkey
             if not self.started:
                 self.started = True
                 return 0
-            # Only the runner's deadline advances, after the actual child is ready.
             return 2 if record.exists() else 0
     monkeypatch.setattr(bootstrap_readiness, 'time', ReadyClock())
     try:
@@ -217,8 +216,6 @@ def _replace_waits(tasks, remove_failure=False):
                 else {'cmd': 'smoke-wait'}
             )
             task['changed_when'] = False
-        # Local fixture identity replaces root ownership; modes and real file
-        # operations remain unchanged. The fixture must never request sudo.
         for module in ('ansible.builtin.file', 'ansible.builtin.copy'):
             arguments = task.get(module, {})
             if arguments.get('owner') == 'root':
@@ -246,8 +243,6 @@ def smoke_run(tmp_path):
         path.write_text(EXECUTABLE)
         path.chmod(0o700)
     config = tmp_path / 'ansible.cfg'
-    # This unprivileged local fixture can send modules through stdin. The full
-    # task graph and target file operations still use the real Ansible modules.
     config.write_text('[defaults]\nfact_caching=memory\n\n[connection]\npipelining=true\n')
     template_dir = tmp_path / 'roles/snell/templates'
     template_dir.mkdir(parents=True)
@@ -271,7 +266,6 @@ def smoke_run(tmp_path):
         source = _replace_paths(source, workdir, units)
         _replace_waits(source['tasks'], remove_failure)
         source.update(hosts='localhost', become=False, gather_facts=False)
-        # Fact gathering probes systemctl on Linux; keep only the environment guard.
         source['pre_tasks'] = [task for task in source['pre_tasks'] if 'ansible.builtin.setup' not in task]
         source['vars']['ansible_python_interpreter'] = sys.executable
         shared_vars = yaml.safe_load(
@@ -333,7 +327,6 @@ def smoke_run(tmp_path):
             SMOKE_UNIT_DIES=unit_dies, SMOKE_PROBE_COUNT=str(snell_count if protocol == 'snell' else 1),
             ENV='fixture',
         )
-        # The play's environment guard compares this inventory label with ENV.
         inventory = tmp_path / 'hosts.ini'
         inventory.write_text('localhost env=fixture\n')
         return [executable, '-i', str(inventory), '-c', 'local', str(playbook)], env
@@ -583,7 +576,6 @@ def test_smoke_real_curl_cannot_bypass_closed_proxy_via_no_proxy(tmp_path, proto
     env = {key: value for key, value in os.environ.items() if not key.lower().endswith('_proxy')}
     env.update(HOME=str(tmp_path), CURL_HOME=str(tmp_path), **{bypass_variable: '*'})
     with ThreadingHTTPServer(('127.0.0.1', 0), Handler) as server, socket.socket() as closed_proxy:
-        # Reserve a unique port without listening: no other process can claim it.
         closed_proxy.bind(('127.0.0.1', 0))
         proxy_port = closed_proxy.getsockname()[1]
         target = f'http://127.0.0.1:{server.server_port}/generate_204'
@@ -595,8 +587,6 @@ def test_smoke_real_curl_cannot_bypass_closed_proxy_via_no_proxy(tmp_path, proto
                                      capture_output=True, text=True, timeout=10)
             assert control.returncode == 0 and control.stdout == '204', control.stderr
             assert requests == ['/generate_204']
-            # Preserve the source curl options; relocate only its target and SOCKS
-            # endpoint to dynamic local fixtures. Render the real Snell expression.
             for source_port in (31080, 31081):
                 command = command.replace(f'socks5h://127.0.0.1:{source_port}',
                                           f'socks5h://127.0.0.1:{proxy_port}')

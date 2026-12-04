@@ -69,7 +69,6 @@ def run_sops(argv, *, data=None):
         ["sops", *argv], input=data, capture_output=True, timeout=60
     )
     if result.returncode:
-        # SOPS diagnostics may contain input/credentials; expose only the phase.
         raise RuntimeError("encrypted document operation failed")
     return result.stdout
 
@@ -227,7 +226,7 @@ def export_readout(source, name, destination):
         try:
             os.stat(path.name, dir_fd=parent, follow_symlinks=False)
         except FileNotFoundError:
-            pass  # Only a new destination may receive selected credentials.
+            pass
         else:
             raise ValueError("credential output already exists")
         material = operate(source, "readout", name)
@@ -267,7 +266,7 @@ def export_readout(source, name, destination):
                 try:
                     current = os.stat(path.name, dir_fd=parent, follow_symlinks=False)
                 except FileNotFoundError:
-                    pass  # A removed owned artifact needs no cleanup.
+                    pass
                 else:
                     if (current.st_dev, current.st_ino) == (
                         created.st_dev,
@@ -327,7 +326,7 @@ def main():
                 timeout=30,
             )
         except (OSError, subprocess.SubprocessError):
-            pass  # Audit availability cannot undo an already committed credential change.
+            pass
     print(json.dumps(result))
     return 0
 

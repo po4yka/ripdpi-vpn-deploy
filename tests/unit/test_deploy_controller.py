@@ -23,7 +23,6 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parents[2]
-# Replaces the recorder's exit in the stub `tailscale`: one reply line per answered probe.
 ROUTE_REPLY = ("for _ in range({lines}):\n"
                "    print('pong from fixture-peer-host (100.64.0.1) via {path} in {rtt}ms')\n"
                "sys.exit(0)")
@@ -100,8 +99,6 @@ def workspace(tmp_path):
     calls = tmp_path.resolve() / "calls.jsonl"
     binary = tmp_path.resolve() / "bin"
     binary.mkdir()
-    # These transport boundaries never inspect real keys, connect to hosts or
-    # run runtime playbooks. Paths are fixed inside this fixture's scripts.
     program = f"""#!{sys.executable}
 import json, os, pathlib, sys
 with pathlib.Path({str(calls)!r}).open('a') as stream:
@@ -113,7 +110,6 @@ sys.exit(0)
 """
     for name in ("ssh", "ansible-playbook", "ansible-inventory"):
         write(binary / name, program, 0o700)
-    # A healthy relayed management route; route-gate tests replace this reply.
     write(binary / "tailscale", program.replace("sys.exit(0)", ROUTE_REPLY.format(lines=10, path="DERP(fixture)",
                                                                                    rtt=180)), 0o700)
     for name in ("validate-secrets.py", "spot-check-secrets.py", "check-certs.sh", "audit-log.sh"):
@@ -383,7 +379,6 @@ def test_dry_run_checks_the_same_tags_as_the_deploy(workspace):
     ("node-node-one.lock", "dry-run", "node-one", "node-operation-in-progress"),
     ("node-node-one.lock", "deploy", "node-one", "node-operation-in-progress"),
     ("deploy.lock", "deploy", "node-two", "deploy-in-progress"),
-    # Previews of other nodes run beside a deploy and beside each other.
     ("deploy.lock", "dry-run", "node-one", None),
     ("node-node-two.lock", "dry-run", "node-one", None),
 ])
@@ -399,7 +394,6 @@ def test_operation_locks_keep_one_run_per_node_and_deploys_serial(workspace, hel
         assert not calls(workspace)
     else:
         assert result.returncode == 0, result.stderr
-    # The refused or finished run released its own locks.
     again = invoke(workspace, target=target, limit=limit)
     assert again.returncode == 0, again.stderr
 
@@ -427,7 +421,6 @@ def test_dry_run_selects_the_ops_checkout_inventory_over_the_local_default(works
     ops_inventory = tmp_path / "ops" / "config/inventories/prod.ini"
     ops_inventory.parent.mkdir(parents=True)
     ops_inventory.write_text(inventory.read_text())
-    # The local default names another environment, so a fallback to it is refused.
     inventory.write_text(inventory.read_text().replace("env=prod", "env=staging"))
     refused = invoke(workspace, target="dry-run", limit="node-one")
     assert refused.returncode != 0
@@ -589,7 +582,7 @@ def test_selection_outside_env_refuses_before_secrets_and_transport(workspace, t
     inventory = workspace["inventory"]
     inventory.write_text(inventory.read_text().replace("provider=vultr env=prod", "provider=vultr env=staging"))
     secrets = workspace["secrets"]
-    secrets.chmod(0o644)  # The secrets read would refuse this mode; the env check must refuse first.
+    secrets.chmod(0o644)
     result = invoke(workspace, target, limit=limit, ENV=environment)
     assert result.returncode != 0
     assert "selected inventory hosts must belong to ENV" in result.stderr
@@ -802,7 +795,6 @@ def test_every_local_input_is_validated_before_first_ssh(workspace, fault):
     if fault == "second-key":
         second_key = write(workspace["home"] / ".ssh/unsafe", "synthetic-key", 0o644)
         text = workspace["inventory"].read_text().replace("node-two ansible_host=", f"node-two ansible_ssh_private_key_file={second_key} ansible_host=")
-        # Per-host keys must not ambiguously override a [vpn:vars] key.
         text = text.replace(f"ansible_ssh_private_key_file={workspace['key']}\n", "")
         text = text.replace("node-one ansible_host=", f"node-one ansible_ssh_private_key_file={workspace['key']} ansible_host=")
         workspace["inventory"].write_text(text)
@@ -969,8 +961,6 @@ def test_approved_inputs_bind_actual_controller_reads_before_transport(workspace
         value['files'][str(overrides.parent) + '//' + overrides.name] = value['files'].pop(str(overrides))
         approved.write_text(json.dumps(value))
     if changed != 'none':
-        # A valid atomic publication after the worker's last approval check,
-        # before the canonical controller snapshots the original path.
         path, content = {
             'inventory': (workspace['inventory'], workspace['inventory'].read_text().replace('2222', '2223')),
             'overrides': (overrides, yaml.safe_dump({'nginx_xhttp_public_site_dir': str(site), 'ansible_port': 2223})),
@@ -1135,8 +1125,8 @@ def test_swapped_valid_promotion_configs_refuse_before_validation_or_ssh(workspa
 
 EGRESS_ONLY = ("vpn: {enable_split_hop_egress: true, enable_xray_reality: false, enable_nginx_xhttp: false, "
                "enable_hysteria: false, enable_amneziawg: false}\n")
-EMPTY = "W10="  # base64 of [] -- the provider publishes no client listener
-ONE_TCP = "W3sibmFtZSI6InhyYXkiLCJwb3J0Ijo0NDMsInByb3RvY29sIjoidGNwIn1d"  # one TCP/443 listener
+EMPTY = "W10="
+ONE_TCP = "W3sibmFtZSI6InhyYXkiLCJwb3J0Ijo0NDMsInByb3RvY29sIjoidGNwIn1d"
 
 
 @pytest.mark.parametrize("case", [
@@ -1146,11 +1136,11 @@ ONE_TCP = "W3sibmFtZSI6InhyYXkiLCJwb3J0Ijo0NDMsInByb3RvY29sIjoidGNwIn1d"  # one 
 def test_no_listener_promotion_needs_an_explicit_egress_only_listener_free_host(workspace, case):
     root = workspace["root"]
     group_vars = EGRESS_ONLY
-    if case == "hysteria-default-on":  # site.yml enables Hysteria when the key is absent
+    if case == "hysteria-default-on":
         group_vars = EGRESS_ONLY.replace("enable_hysteria: false, ", "")
     if case == "egress-role-off":
         group_vars = EGRESS_ONLY.replace("enable_split_hop_egress: true", "enable_split_hop_egress: false")
-    if case == "shipped-staging-profile":  # the tracked Node B cohort must satisfy the same gate
+    if case == "shipped-staging-profile":
         group_vars = (ROOT / "ansible/group_vars/vpn-split-hop-egress-staging.yml").read_text()
     (root / "ansible/group_vars/vpn-p1p2.yml").write_text(group_vars)
     subprocess.run(["git", "-c", "commit.gpgsign=false", "commit", "-qam", "test: egress-only cohort"],
@@ -1178,7 +1168,6 @@ def test_no_listener_promotion_needs_an_explicit_egress_only_listener_free_host(
     result = subprocess.run(["make", "deploy", "ANSIBLE_LIMIT=node-two", "SECRETS_FILE=" + str(workspace["secrets"])],
                             cwd=root, env=workspace["env"], text=True, capture_output=True, timeout=25)
     programs = [entry["program"] for entry in calls(workspace)]
-    # The kind has no liveness document, so the sentinel proof validator never sees it.
     assert "sshd-promotion-proof.py" not in programs
     if case in {"admitted", "shipped-staging-profile"}:
         assert "ssh" in programs, result.stdout + result.stderr
@@ -1322,8 +1311,6 @@ def commit_fixture(workspace):
 @pytest.mark.parametrize("source_change", [None, "before-site", "during-site"])
 def test_deploy_freezes_inventory_and_rechecks_source_around_convergence(workspace, source_change):
     binary = Path(workspace["env"]["PATH"].split(os.pathsep)[0])
-    # Source and inventory mutation happens at the first actual SSH boundary,
-    # after the controller must have finished all local validation.
     ssh = binary / "ssh"
     program = ssh.read_text()
     change = workspace["root"] / "changed.txt"
@@ -1396,7 +1383,6 @@ def test_precheck_environment_comes_from_inventory_not_ambient_scope(workspace):
     inventory = workspace["root"] / "ansible/inventory/generated.ini"
     inventory.write_text(inventory.read_text().replace("env=prod", "env=staging"))
     workspace["env"]["ENV"] = "prod"
-    # The command-line ENV must match the host; the ambient prod value is still ignored.
     result = invoke(workspace, limit="node-one", ENV="staging")
     assert result.returncode == 0, result.stderr
     validation = next(entry for entry in calls(workspace) if entry["program"] == "validate-secrets.py")
@@ -1453,8 +1439,6 @@ while time.monotonic() < deadline and not pathlib.Path({str(stop)!r}).exists():
     finally:
         finish_fixture_process(process, stop)
         if observed:
-            # A failing regression may leave its synthetic copies outside the
-            # controller directory. Reclaim only this fixture's recorded bundle.
             cert = Path(observed["cert"])
             assert cert.name == "nginx_xhttp.cert.pem" and cert.parent.name.startswith("vpn-check-certs.")
             if cert.parent.exists():
@@ -1600,7 +1584,6 @@ def pong(via, latency):
 
 
 @pytest.mark.parametrize(("transport", "status", "lines", "expected"), [
-    # Median, not mean: six fast and four slow replies average 460 ms but have a 100 ms median.
     ("100.64.0.9", 0, [pong("DERP(x)", "100ms")] * 6 + [pong("DERP(x)", "1s")] * 4, "relayed, median 100 ms"),
     ("100.64.0.9", 0, [pong("DERP(x)", "1.2s")] * 10, "management-route-slow"),
     ("100.64.0.9", 0, [pong("198.51.100.9:41641", "0s")] * 10, "direct, median 0 ms"),
@@ -1703,15 +1686,12 @@ pathlib.Path({str(record)!r}).write_text(json.dumps({{'config': config, 'transpo
     assert config["stricthostkeychecking"] == "true" and config["batchmode"] == "yes"
     assert config["identityfile"] == transport["ansible_ssh_private_key_file"]
     assert config["identityagent"] == "none"
-    # Ansible shares one run-owned master; readiness keeps a fresh connection.
     assert config["controlmaster"] == "auto" and config["controlpersist"] == "300"
-    # The shared master survives 300 s of relay silence and retries only its initial connection.
     assert config["serveraliveinterval"] == "15" and config["serveralivecountmax"] == "20"
     assert config["connectionattempts"] == "3"
     assert transport["ansible_ssh_timeout"] == 90 and "ansible_ssh_retries" not in transport
     sockets = Path(config["controlpath"]).parent
     assert observed["mode"] == 0o700 and not sockets.exists()
-    # ssh binds ControlPath plus a 17-byte random suffix; macOS limits socket paths to 104 bytes.
     assert len(config["controlpath"]) + 17 < 104
     proof = transport["deploy_fresh_ssh_argv"]
     assert {"ControlPath=none", "ControlMaster=no", "ControlPersist=no", "ConnectionAttempts=1"} <= set(proof)
@@ -1756,8 +1736,6 @@ finally:
             time.sleep(0.02)
         assert pids.exists(), "readiness SSH did not start"
         if interrupt == signal.SIGINT:
-            # Ctrl-C targets the foreground group. SIGINT sent only to Make's
-            # PID is not a keyboard interrupt delivered to its recipe process.
             os.killpg(process.pid, interrupt)
         else:
             process.send_signal(interrupt)
@@ -1990,7 +1968,6 @@ def test_controller_environment_reports_task_durations(tmp_path):
     module = importlib.util.module_from_spec(spec)
     sys.path.insert(0, str(ROOT / "scripts"))
     spec.loader.exec_module(module)
-    # Operator worktrees have no installed collections, so the timing must not depend on one.
     environment = module.callback_environment(ROOT, tmp_path, module.execution_environment(ROOT, tmp_path / "run"),
                                               statistics=False)
     assert environment["ANSIBLE_COLLECTIONS_PATH"] == str(ROOT / ".ansible/collections")
@@ -2009,7 +1986,6 @@ def test_controller_environment_reports_task_durations(tmp_path):
     summary = result.stdout[result.stdout.index("TASK TIMING: 2 tasks"):].splitlines()
     assert summary[1] == "slowest tasks:"
     seconds, name = summary[2].split("s  ", 1)
-    # Two loop items of one second each: the task duration covers both.
     assert name == "Slow task" and float(seconds) >= 2.0
     assert summary[3].endswith("s  Quick task")
     assert "slowest roles (tasks, total):" in summary and summary[-1].endswith("2  (play)")

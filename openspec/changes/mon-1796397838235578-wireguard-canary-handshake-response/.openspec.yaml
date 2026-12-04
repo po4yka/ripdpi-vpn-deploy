@@ -1,0 +1,4 @@
+schema: ripdpi-deploy-change
+created: 2026-12-04
+goal: MON-1796397838235578 Accept the WireGuard canary only on a valid handshake
+  response

@@ -1,12 +1,7 @@
 ---
-# make install-hooks also installs the commit-msg hook type; without this,
-# every file hook would run a second time against the commit message file.
 default_stages: [pre-commit]
-# Keep hook installation on a stable Node release.
 default_language_version:
   node: "26.11.1"
-# ansible-lint lints the whole ansible/ tree (about a minute), so it runs in
-# `make validate` and the `ansible` CI job instead of on every commit.
 repos:
   - repo: https://github.com/gitleaks/gitleaks
     rev: v8.30.1
@@ -41,7 +36,6 @@ repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
     hooks:
-      # Goldens are exact render output; snapshot-check owns their bytes.
       - id: trailing-whitespace
         exclude: ^tests/snapshot/golden/
       - id: end-of-file-fixer
@@ -56,7 +50,6 @@ repos:
     rev: v0.11.0
     hooks:
       - id: shellcheck
-        # Native execution supports managed worktrees outside VM bind mounts.
         language: system
         entry: mise exec shellcheck@0.11.0 -- shellcheck
         args: ['-s', 'bash', '-S', 'warning']
@@ -109,6 +102,12 @@ repos:
             ansible/roles/xray/templates/config\.json\.j2 |
             scripts/template_render\.py
           )$
+
+      - id: comment-ratchet
+        name: comment-ratchet (no new comments; baseline only shrinks)
+        entry: python3 scripts/check-comments.py
+        language: system
+        pass_filenames: false
 
       - id: placeholder-scan
         name: placeholder-scan (no REPLACE_WITH_* outside schema/docs)

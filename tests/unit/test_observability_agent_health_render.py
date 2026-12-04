@@ -155,7 +155,6 @@ def test_rendered_self_steal_certificate_follows_the_installed_chain(
     stat_result: dict[str, bool], enabled: bool
 ) -> None:
     values = merge_render_vars()
-    # The profile flag no longer decides; only the host stat result does.
     values["vpn"]["enable_reality_self_steal"] = not enabled
     values["_observability_agent_self_steal_certificate"] = {"stat": stat_result}
     service = render_template(
@@ -191,7 +190,6 @@ def test_self_steal_chain_is_inspected_read_only_before_unit_render() -> None:
         "/current/fullchain.pem"
     )
     assert inspect["check_mode"] is False
-    # A symlinked leaf must still count as an installed chain.
     assert inspect["ansible.builtin.stat"]["follow"] is True
     assert inspect["register"] == "_observability_agent_self_steal_certificate"
     assert names.index(inspect["name"]) < names.index(

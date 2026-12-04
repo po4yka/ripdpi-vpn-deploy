@@ -63,8 +63,6 @@ def test_pin_presence_assert_fails_closed_when_unset() -> None:
 
 def test_checksum_tasks_are_not_gated_on_the_pin_being_set() -> None:
     content = TASKS.read_text()
-    # The old TOFU escape hatch skipped verification when the pin was
-    # empty; it must not exist anywhere in the role tasks.
     assert "length > 0" not in content.replace("install_warp_cli", "")
     verify = _task_by_name("Verify Cloudflare WARP GPG key checksum against the pin")
     assert verify is not None
@@ -103,9 +101,7 @@ def test_signing_key_install_is_bound_to_the_pin(tmp_path, check_mode, installed
         (served / "pubkey.gpg").write_bytes(upstream)
         os.utime(served / "pubkey.gpg", (1_600_000_000, 1_600_000_000))
     if installed is not None:
-        # Newer than the upstream Last-Modified: a conditional request alone gets 304 and never refreshes.
         keyring.write_bytes(installed)
-        # The task's mode; under another umask get_url reports an attribute change.
         keyring.chmod(0o644)
     handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(served))
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
@@ -180,8 +176,6 @@ def test_health_gate_runs_before_xray_can_activate_warp_routes() -> None:
     (True, "tun", "tun", ["UP"], True),
 ])
 def test_health_gate_requires_owned_actual_up_tun_identity(monkeypatch, present, kind, tun_type, flags, admitted):
-    # Portable predicate proof; real TUN/native and registered vendor acceptance
-    # remain separate gates. HTTP/status text alone never enters this predicate.
     spec = importlib.util.spec_from_file_location("warp_pin_namespace", ROLE / "files/namespace.py")
     namespace = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(namespace)

@@ -17,8 +17,6 @@ __all__ = [
     "StopSignals",
 ]
 
-# Private mappings that scripts/deploy-controller.py reads: the first for
-# `make dry-run`, all three for `make deploy` (docs/how-to/deploy.md).
 DRY_RUN_INPUTS = ("DEPLOY_SSH_CONTEXTS_FILE",)
 DEPLOY_INPUTS = DRY_RUN_INPUTS + (
     "DEPLOY_PROMOTION_CONFIG_FILE",
@@ -34,8 +32,6 @@ def require_deploy_inputs(ctx, names=DEPLOY_INPUTS):
     """
     if ctx.explain:
         return
-    # os.path reports an unreadable or malformed path as absent; pathlib would
-    # raise an error whose text carries the private path.
     missing = [
         name
         for name in names
@@ -52,8 +48,6 @@ def require_deploy_inputs(ctx, names=DEPLOY_INPUTS):
 
 
 async def finish_with_cleanup(ctx, outcome=None):
-    # Shield the retained cleanup task. Later cancellation must not detach it
-    # or replace a failure from the pipeline.
     cleanup_task = asyncio.create_task(target(ctx, "clean").run(ctx.explain))
     while not cleanup_task.done():
         try:
@@ -74,7 +68,6 @@ async def finish_with_cleanup(ctx, outcome=None):
         raise outcome
 
 
-# Terminal interrupts, a dropped session and service stops all end the review.
 REVIEW_SIGNALS = (signal.SIGINT, signal.SIGQUIT, signal.SIGTERM, signal.SIGHUP)
 
 
@@ -174,8 +167,6 @@ async def require_review(ctx, label, stop):
         for task in (answer, interrupted):
             if not task.done():
                 task.cancel()
-        # Retain both waits through repeated caller cancellation. The reader's
-        # synchronous finalizer releases its descriptor before cleanup starts.
         waits = asyncio.gather(answer, interrupted, return_exceptions=True)
         cancellation = None
         while not waits.done():

@@ -1,27 +1,4 @@
 #!/usr/bin/env bash
-# Check the deployed VPS public IP against well-known reputation lists.
-# Daily run cadence — costs three DNS queries plus one HTTPS call when
-# ABUSEIPDB_KEY is set.
-#
-# Lists consulted:
-#   Spamhaus DROP / EDROP (DNS RBL: zen.spamhaus.org)
-#   FireHOL Level 1 IP set (optional local netset via FIREHOL_NETSET_FILE)
-#   AbuseIPDB confidence-of-abuse score (HTTPS; needs ABUSEIPDB_KEY)
-#
-# SCOPE — HOSTING-ABUSE HYGIENE, NOT FILTERED-PATH BURN STATE.
-# Hits on Spamhaus, FireHOL, or AbuseIPDB indicate that the IP has been
-# associated with spam, malware, or generic hosting abuse. This is DISTINCT
-# from DPI burn. DPI burn is AS-level behavioural scoring derived from
-# traffic observation on filtered paths — it is independent of these abuse feeds
-# and an IP can be DPI-burned while appearing clean here, or vice versa.
-# For actual burn detection, use filtered-vantage reachability probing via
-# scripts/burn-check.sh (see docs/how-to/transport-reachability-matrix.md).
-#
-# On finding, exits 1 and (when ntfy is configured) sends an alert.
-#
-# Usage:
-#   PROVIDER=upcloud ENV=prod scripts/check-ip-reputation.sh
-#   IP=1.2.3.4 scripts/check-ip-reputation.sh
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -38,34 +15,24 @@ if [[ -z "${IP:-}" ]]; then
   echo "no IP available (tofu output missing? export IP=… to override)" >&2
   exit 2
 fi
-# The lookups below reverse a dotted IPv4 address and pass it to Python as data.
 if [[ ! "$IP" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]] \
    || ! python3 -c 'import ipaddress, sys; ipaddress.IPv4Address(sys.argv[1])' "$IP" 2>/dev/null; then
   echo "IP must be a dotted IPv4 address" >&2
   exit 2
 fi
 
-# Reverse the IP for RBL lookups.
 IFS=. read -r a b c d <<< "$IP"
 rev="${d}.${c}.${b}.${a}"
 
 findings=()
 unmeasured=0
 
-# ---------------------------------------------------------------------------
-# Spamhaus zen — DNS query; A response means listed.
-# ---------------------------------------------------------------------------
 spamhaus_q="${rev}.zen.spamhaus.org"
-# The query name contains the node address, so it goes over HTTPS only. A
-# failed lookup stops the check: there is no cleartext fallback.
 if ! spam_resp="$(python3 "${REPO_ROOT}/scripts/doh-lookup.py" A "$spamhaus_q" | head -1)"; then
   echo "reputation check did not run: the encrypted lookup failed" >&2
   exit 2
 fi
 if [[ -n "$spam_resp" ]]; then
-  # Spamhaus refuses responses to public/open resolvers and signals it with
-  # 127.255.255.x sentinel codes. Don't treat those as a real listing —
-  # they mean "lookup unreliable from this resolver".
   if [[ "$spam_resp" =~ ^127\.255\.255\. ]]; then
     echo "Spamhaus zen was not measured: it refuses this resolver (${spam_resp});" \
          "set DOH_URL to a resolver of your own" >&2
@@ -75,11 +42,6 @@ if [[ -n "$spam_resp" ]]; then
   fi
 fi
 
-# ---------------------------------------------------------------------------
-# FireHOL Level 1 — optional local IP set. CI/CD policy forbids this script
-# from downloading and trusting a mutable external netset at runtime; operators
-# who want this check should refresh the file out-of-band and point to it.
-# ---------------------------------------------------------------------------
 fh_cache="${FIREHOL_NETSET_FILE:-${CACHE_DIR}/firehol_level1.netset}"
 if [[ ! -f "$fh_cache" ]]; then
   echo "  (info) FireHOL netset not present; set FIREHOL_NETSET_FILE to enable that check" >&2
@@ -98,9 +60,6 @@ then
   findings+=("FireHOL Level 1: listed in $fh_cache")
 fi
 
-# ---------------------------------------------------------------------------
-# AbuseIPDB — optional, only if key is provided.
-# ---------------------------------------------------------------------------
 if [[ -n "${ABUSEIPDB_KEY:-}" ]]; then
   score="$(ABUSEIPDB_KEY="${ABUSEIPDB_KEY}" IP="${IP}" python3 - <<'PY' 2>/dev/null || true
 import json

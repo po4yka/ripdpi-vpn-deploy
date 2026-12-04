@@ -98,8 +98,6 @@ def parse_identity(data, serial, slot):
 
 
 def operator_terminal():
-    # Plugin setup can display a recovery management key on failure. Its PIN
-    # prompts and diagnostics belong only to the operator's private terminal.
     return open('/dev/tty', 'r+b', buffering=0)
 
 
@@ -125,7 +123,6 @@ def age_recipients(value):
             isinstance(item, str) and re.fullmatch(r'age1[a-z0-9]+', item.strip()) for item in recipients):
         raise ValueError('age-only-recipient-policy-required')
     recipients = [item.strip() for item in recipients]
-    # A classical recipient beside a hybrid one keeps the document decryptable by a classical key.
     if len({item.startswith('age1pq1') for item in recipients}) > 1:
         raise ValueError('mixed-hybrid-and-classical-recipients')
     return recipients
@@ -199,8 +196,6 @@ def migrate(directory, recipient, runner=run_sops):
             staged = stage_update(path, source.data, rule, runner)
             candidates.append((source, staged))
             rules.append({'path_regex': '^' + re.escape(path.name) + '$', **rule})
-        # Exact file rules retain each document's recovery recipients independently.
-        # General rules remain unchanged. Repeated enrollment replaces our exact rules.
         exact = {rule['path_regex'] for rule in rules}
         policy['creation_rules'] = rules + [rule for rule in policy['creation_rules'] if rule.get('path_regex') not in exact]
         for source, _ in candidates:

@@ -1,8 +1,4 @@
 #!/usr/bin/env bats
-# Roundtrip tests for scripts/age-recovery-combine.sh.
-#
-# Verifies that any 3-of-5 Shamir shares reconstruct the correct age private
-# key. Tests two different 3-share subsets and checks fixture consistency.
 
 load 'test_helper/bats-support/load'
 load 'test_helper/bats-assert/load'
@@ -18,13 +14,11 @@ setup() {
     || skip "ssss-combine not installed; install it (e.g. 'brew install ssss' / 'apt-get install ssss') to run the recovery roundtrip"
 }
 
-# Load share N (1-indexed), stripping trailing whitespace
 _load_share() {
   local n="$1"
   tr -d '[:space:]' < "${SHARES_DIR}/share-${n}.txt"
 }
 
-# Run age-recovery-combine.sh with given shares fed via stdin
 _combine() {
   local threshold="$1"
   shift
@@ -57,7 +51,6 @@ _combine() {
 }
 
 @test "shares 1 2 3 reconstruct key matching age-test.key fixture" {
-  # Verify fixture consistency: the key line in age-test.key matches EXPECTED_KEY
   local key_line
   key_line="$(grep '^AGE-SECRET-KEY-' "${AGE_KEY_FILE}")"
   [ "${key_line}" = "${EXPECTED_KEY}" ]

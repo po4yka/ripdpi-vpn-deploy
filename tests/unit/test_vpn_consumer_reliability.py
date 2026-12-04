@@ -96,7 +96,6 @@ def context(private_authority_path, monkeypatch):
             if any(Path(raw).read_bytes().startswith(b'bad') for raw in binaries | shared):
                 control['adoption_failed'] += 1
                 raise tx.Refusal('injected-adoption-failure')
-            # Actual old bytes and inodes must be back before recovery starts.
             for raw, (content, inode) in before.items():
                 if control['adoption_failed'] and raw in binaries | shared:
                     assert Path(raw).read_bytes() == content and Path(raw).stat().st_ino == inode
@@ -146,8 +145,6 @@ def test_failed_stop_ack_can_compensate_only_after_proven_quiescence(context):
 def test_accepted_policy_reader_never_uses_changed_desired_peer_authority(context):
     assert context.fw.accepted_awg() == [{'name': 'a0', 'listen_port': 51820, 'peers': [
         {'allowed_ips': {'ipv4': '10.66.66.2/32', 'ipv6': 'fd42::2/128'}}]}]
-    # A tagged request can have any new desired peer material; publication reads
-    # only the private exact membership/config authority above.
     context.membership['instances'] = ['different-desired-instance']
     assert context.fw.accepted_awg()[0]['name'] == 'a0'
 
@@ -314,8 +311,6 @@ def test_actual_check_mode_policy_reader_composition_compiles_and_runs(context, 
     combined = rendered.read_text()
     namespace = {'__name__': 'owned_composite_fixture'}
     exec(compile(combined, '<actual-firewall-policy-reader>', 'exec'), namespace)
-    # The executed source reads exact owned scratch metadata/configuration and
-    # returns the old claims, without relying on an installed helper in check mode.
     namespace['AWG_RECORD'] = c.record
     assert namespace['accepted_awg']()[0]['peers'][0]['allowed_ips']['ipv4'] == '10.66.66.2/32'
 
@@ -366,8 +361,6 @@ def test_actual_firewall_preparation_owns_fresh_runtime_parent(context, monkeypa
     boundary = next(i for i, task in enumerate(prepare) if task['name'] == 'Ensure the shared retained consumer helper directory')
     guard = copy.deepcopy(yaml.safe_load((FILES / 'runtime-release/tasks/consumer-authority.yml').read_text())[0])
     authority = (FILES / 'runtime-release/files/consumer_authority.py').read_text()
-    # Confine only ownership/path observations to this fixture. Keep the actual
-    # no-follow, type, mode and private-leaf admission code unchanged.
     authority = authority.replace("Path('/usr/local/libexec/ripdpi-consumer')",
         "Path(" + repr(str(c.root / 'helpers')) + ")")
     authority = authority.replace('[*reversed(path.parents), path]',

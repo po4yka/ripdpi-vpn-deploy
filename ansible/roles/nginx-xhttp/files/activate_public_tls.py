@@ -127,7 +127,6 @@ def request(config, *, prepare=False, check=False):
              'mode': 0o640, 'uid': 0, 'gid': 0}]
     if all(present):
         material = [read_owned(path, private=index == 1, archive=not prepare) for index, path in enumerate(sources)]
-        # Certbot can change its lineage concurrently. Validate the exact captured bytes.
         with tempfile.TemporaryDirectory(prefix='vpn-public-tls-') as directory:
             copies = [Path(directory) / name for name in ('certificate.pem', 'key.pem')]
             for path, data in zip(copies, material):
@@ -178,7 +177,6 @@ def claim_lineage(helper, state, config):
 
 
 def run_certbot(config):
-    # PID1 gives the issuer a separate read-only view of all nginx authority.
     command = ['/usr/bin/systemd-run', '--unit=' + ISSUER, '--no-block', '--quiet',
                '--service-type=oneshot', '-p', 'RemainAfterExit=yes', '-p', 'User=root', '-p', 'UMask=0077',
                '-p', 'TimeoutStartSec=480', '-p', 'TimeoutStopSec=15', '-p', 'KillMode=control-group',
@@ -256,7 +254,6 @@ def recover_issuer(helper, state):
     if status['MainPID'] != '0' or status['Job'] not in ('', '0'):
         raise Refusal('issuer-still-running')
     if status['LoadState'] == 'not-found':
-        # Before PID1 acknowledges a launch, a surviving systemd-run may still submit it.
         if lease['boot_id'] == boot_id():
             raise Refusal('issuer-launch-unconfirmed-reboot-required')
     elif (status['LoadState'] != 'loaded'
@@ -329,7 +326,7 @@ def check_backup(helper):
     for path in (CONFIG, HTTP, TLS / (config['name'] + '.fullchain.pem'), TLS / (config['name'] + '.key')):
         if receipt['files'].get(str(path), {}).get('kind') != 'file':
             raise Refusal('certificate-recovery-incomplete')
-    request(config)  # This checks the exact trusted live Certbot pair too.
+    request(config)
     accounts = LIVE.parent / 'accounts'
     complete = False
     for private in accounts.rglob('private_key.json'):

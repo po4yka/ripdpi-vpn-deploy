@@ -24,7 +24,6 @@ def test_real_verify_tasks_check_every_named_instance(tmp_path, failed):
     log = tmp_path / "calls"
     binary.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$AWG_LOG"\n[ "$2" != "$FAILED_AWG" ]\n')
     binary.chmod(0o755)
-    # Preserve the production argv and replace only executable discovery.
     selected[-1]["ansible.builtin.command"]["argv"][0] = str(binary)
     from test_awg_device_binding import document
     awg = copy.deepcopy(document()["amneziawg_secrets"])

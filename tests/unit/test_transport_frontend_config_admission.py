@@ -106,7 +106,6 @@ def test_hysteria_runtime_admission_requires_a_salamander_password(tmp_path, pas
 
 
 def test_loaded_immutable_runtime_authority_selects_validator(tmp_path):
-    # This is the wrapper contract, not native runtime forwarding evidence.
     import os
     candidate = tmp_path / 'candidate.json'
     candidate.write_text(json.dumps(guarded_xray_config()))
@@ -173,11 +172,9 @@ def test_native_acme_candidates_seal_absence_and_unit_keeps_config_read_only():
     h['acme'] = {'domains': [h['server_name']], 'email': 'operator@example.test'}
     variables['transport_egress_frontend_gids'] = {'hysteria': 1234}
     variables['hysteria_masquerade_hosts'] = {'enabled': False, 'content': ''}
-    # Resolve the two role template lookups, as Ansible does, before rendering its actual candidate expression.
     tasks = yaml.safe_load((ROOT/'ansible/roles/hysteria/tasks/enable.yml').read_text())
     task = next(task for task in tasks if task['name'] == 'Stage complete Hysteria authority for guarded consumer acceptance')
     expression = task['ansible.builtin.set_fact']['transport_runtime_candidates'].strip()[2:-2]
-    # Template lookup is already exercised above; use the real rendered bytes for the external Ansible lookup boundary.
     from jinja2.nativetypes import NativeEnvironment
     import base64
     env = NativeEnvironment()
@@ -205,7 +202,6 @@ def test_native_acme_directory_check_uses_only_existing_identities(tmp_path, fre
     names = {'Ensure hysteria directories', 'Keep native ACME parent under root authority',
              'Create the private native ACME cache without managing its contents'}
     selected = [task for task in tasks if task['name'] in names]
-    # Only host paths and the nonexistent service identity are retargeted.
     source = yaml.safe_dump(selected).replace('/var/lib/hysteria', str(tmp_path/'data'))
     source = source.replace('"hysteria"', '"vpn-test-absent-identity"').replace("'hysteria'", "'vpn-test-absent-identity'")
     selected = yaml.safe_load(source)

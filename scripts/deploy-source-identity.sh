@@ -1,8 +1,4 @@
 #!/usr/bin/env bash
-# Emit immutable provenance for the files that can change an Ansible deploy.
-# The digest is based on Git blob IDs and paths, so documentation-only commits
-# keep the same deployable identity while any playbook, role, operator script,
-# or Ansible dependency change produces a new value.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"

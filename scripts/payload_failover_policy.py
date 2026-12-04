@@ -91,8 +91,6 @@ def validate_policy(value):
         for field, (low, high) in QUALITY_BOUNDS.items():
             if type(quality[field]) is not int or not low <= quality[field] <= high:
                 raise invalid
-        # Reserve both origins for the active member and one challenger. The
-        # extra byte detects oversized bodies; headers and wire bytes are separate.
         required = 2 * sum(probe["expected_bytes"] + 1 for probe in probes)
         if (quality["max_pass_bytes"] < required
                 or quality["max_window_bytes"] < quality["max_pass_bytes"]

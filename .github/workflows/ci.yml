@@ -9,15 +9,12 @@ on:
   workflow_dispatch:
 
 env:
-  # OpenTofu's registry client defaults to one retry and a 10-second timeout.
   TF_REGISTRY_DISCOVERY_RETRY: "5"
   TF_REGISTRY_CLIENT_TIMEOUT: "30"
 
 permissions:
   contents: read
 
-# A new PR push replaces the running check. Main runs finish, and only the
-# newest pending main run waits, so every merge burst ends with a result.
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -27,12 +24,10 @@ jobs:
     name: CI dependency selection
     runs-on: ubuntu-24.04
     timeout-minutes: 3
-    # Read-only API access lets a main push reuse the PR run of its exact tree.
-    # Pull requests skip the native lanes; the main push after the merge runs them.
     permissions:
-      contents: read  # check out the tested tree
-      actions: read  # read the PR run and its job conclusions
-      pull-requests: read  # find the merged PR of the pushed commit
+      contents: read
+      actions: read
+      pull-requests: read
     outputs:
       checks: ${{ steps.plan.outputs.checks }}
     steps:
@@ -274,7 +269,6 @@ jobs:
         with:
           galaxy: "true"
 
-      # Run from the repository root like `make validate`, so the root .yamllint.yml applies.
       - name: ansible-lint
         env:
           ANSIBLE_CONFIG: ansible/ansible.cfg
@@ -284,12 +278,10 @@ jobs:
         working-directory: ansible
         env:
           ANSIBLE_CONFIG: ./ansible.cfg
-          # site.yml asserts VPN_SECRETS_FILE is set; provide a stub for syntax-check.
           VPN_SECRETS_FILE: ${{ github.workspace }}/secrets/prod.secrets.example.yaml
         run: ansible-playbook playbooks/site.yml --syntax-check -i 'localhost,'
 
   molecule:
-    # The slowest group takes about 16 minutes; a hung run must fail early.
     timeout-minutes: 25
     needs: selection
     if: ${{ fromJSON(needs.selection.outputs.checks)['molecule'] }}
@@ -299,9 +291,6 @@ jobs:
       ANSIBLE_COLLECTIONS_PATH: ${{ github.workspace }}/.ansible/collections
     strategy:
       fail-fast: false
-      # Short roles share a job (packed by measured test time, about 9 minutes
-      # each) so they hold fewer runner slots; naive and observability_kuma
-      # keep their own jobs for their role-specific steps.
       matrix:
         roles:
           - naive
@@ -336,7 +325,6 @@ jobs:
         run: make native-naive-build
 
       - name: molecule test
-        # Every role runs even after a failure; the step fails at the end and names the failed roles.
         run: |
           failed=()
           for role in $MOLECULE_ROLES; do
@@ -404,6 +392,9 @@ jobs:
       - name: check-secrets-coverage
         if: ${{ !cancelled() }}
         run: python3 scripts/check-secrets-coverage.py
+      - name: check-comments
+        if: ${{ !cancelled() }}
+        run: python3 scripts/check-comments.py
       - name: check-templates-render
         if: ${{ !cancelled() }}
         run: python3 scripts/check-templates-render.py
@@ -440,7 +431,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
-          # Workspace/taskctl integration verifies immutable archive source commits.
           fetch-depth: 0
           persist-credentials: false
       - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4  # v2.0.2
@@ -571,11 +561,9 @@ jobs:
     if: ${{ fromJSON(needs.selection.outputs.checks)['native-runtime'] }}
     name: native runtime integration (${{ matrix.part }}/4)
     runs-on: ubuntu-24.04
-    # Setup, early AWG gates, one native part and cleanup share this budget.
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      # Four disjoint parts; their union is the complete native runtime bundle.
       matrix:
         include:
           - part: 1
@@ -692,7 +680,6 @@ jobs:
     if: ${{ fromJSON(needs.selection.outputs.checks)['transport-runtime-acceptance'] }}
     name: native transport runtime acceptance (${{ matrix.group }}/4)
     runs-on: ubuntu-24.04
-    # Cold artifact setup and all native recovery cases share the job budget.
     timeout-minutes: 50
     strategy:
       fail-fast: false
@@ -724,10 +711,6 @@ jobs:
           docker cp "$GITHUB_WORKSPACE/." transport-runtime-acceptance:/opt/rta
           docker start transport-runtime-acceptance
           docker exec transport-runtime-acceptance /bin/bash -eu -c '
-            # The pinned builds exist only in the archive snapshot: the live archive keeps just the newest
-            # noble-updates build, so it cannot satisfy them. The snapshot mirror has multi-minute 5xx
-            # outages during update or package download, and update exits 0 on them unless Error-Mode=any,
-            # so retry the snapshot with backoff; packages already fetched stay in the apt cache.
             apt_options=(-o Acquire::Retries=5 --snapshot 20261101T120000Z)
             for attempt in 1 2 3 4 5; do
               if apt-get "${apt_options[@]}" -o APT::Update::Error-Mode=any update &&
@@ -930,7 +913,6 @@ jobs:
       - name: tofu test
         working-directory: terraform/${{ contains(fromJSON('["egress-proxy", "porkbun"]'), matrix.provider) && 'ops' || 'providers' }}/${{ matrix.provider }}
         env:
-          # Fixed, public value: tests encrypt only throwaway in-memory state.
           TF_VAR_state_passphrase: tf-test-passphrase-not-a-secret
           TF_VAR_plan_backend_scope: offline-provider-tests
         run: tofu test
@@ -972,14 +954,9 @@ jobs:
       cross-platform: false
 
   molecule-failure-scenarios:
-    # The collector scenario includes native bootstrap, recovery and cleanup.
     timeout-minutes: ${{ matrix.role == 'observability_control_plane' && 30 || 20 }}
     needs: selection
     if: ${{ fromJSON(needs.selection.outputs.checks)['molecule-failure-scenarios'] }}
-    # Non-default Molecule scenarios that exercise red-path / failure
-    # injection, shared TLS permissions, paired cascade classifiers, the alternate
-    # XHTTP listener and disabled self-steal. Both populated and forced-empty are
-    # required; happy-path alone is not promotion evidence.
     name: molecule failure (${{ matrix.role }})
     runs-on: ubuntu-24.04
     env:
@@ -1046,8 +1023,6 @@ jobs:
         with:
           galaxy: "true"
 
-      # The only CI surface exercising role ORDERING across site.yml — the
-      # per-role matrix cannot catch cross-role interactions.
       - name: molecule full-stack test
         working-directory: ansible
         run: |
@@ -1079,8 +1054,6 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # Protective workflows share the dependency plan and required aggregate.
-  # A selected failure or an unplanned skip always rejects the merge.
   tf-policy:
     needs: selection
     if: ${{ fromJSON(needs.selection.outputs.checks)['tf-policy'] }}

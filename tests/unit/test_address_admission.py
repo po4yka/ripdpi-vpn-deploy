@@ -33,7 +33,6 @@ def test_golden_fixture_pins_schema_and_canonical_signed_bytes():
     golden = json.loads((ROOT / 'contract/node-address-check.golden.json').read_text())
     schema = json.loads((ROOT / 'contract/node-address-check.schema.json').read_text())
     jsonschema.Draft202012Validator(schema).validate(golden)
-    # The producer signs exactly these bytes; this literal is the cross-repo canonicalization pin.
     assert gate.signed_bytes(golden) == (
         b'{"address":"192.0.2.10","checked_at":"2026-11-27T09:00:00Z","port":443,'
         b'"probes":{"bulk":"pass","icmp":"no_reply","tcp":"pass","tls":"pass"},"schema_version":2,'
@@ -187,7 +186,6 @@ def test_missing_or_unknown_asn_record_refuses(tmp_path):
     records = Path(env['ADDRESS_ASN_FILE'])
     for content, message in ((None, gate.ASN_NOT_CONFIGURED),
                              ('192.0.2.11\t64496\t\t\t\n', gate.ASN_UNKNOWN),
-                             # The newest record wins: a failed lookup after a good one leaves the ASN unknown.
                              ('192.0.2.10\t64496\t\t\t\n192.0.2.10\t\t\t\t\n', gate.ASN_UNKNOWN)):
         records.unlink(missing_ok=True)
         if content is not None:
@@ -201,7 +199,6 @@ def test_missing_or_unknown_asn_record_refuses(tmp_path):
 
 def test_asn_record_matches_the_address_value_not_its_spelling(tmp_path):
     env = write_vantage(tmp_path, [attestation('2001:db8::1', checked_at=FRESH)])
-    # probe-asn prints the address as the operator typed it; a non-ASCII digit string is no ASN.
     Path(env['ADDRESS_ASN_FILE']).write_text('make: entering\n2001:DB8:0::1\t24940\t\t\t\n')
     with pytest.raises(gate.AdmissionRefused, match='AS24940'):
         gate.require('2001:db8::1', env=env, now=NOW)

@@ -38,7 +38,6 @@ from opslib import safe_io  # noqa: E402
 MAX_INPUT = 256 * 1024
 HEX64 = re.compile(r"[0-9a-f]{64}\Z")
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}\Z")
-# Finalization write order before installation (disposable_promotion.finalize).
 PARTIAL_ONBOARDING = ("authority", "liveness_config", "executor_manifest")
 Failpoint = Callable[[str], None]
 Runner = Callable[..., bytes]
@@ -247,9 +246,6 @@ def _replace_document(
 def lock_paths(sops_file: Path, client: str) -> tuple[Path, Path]:
     digest = hashlib.sha256(client.encode("ascii")).hexdigest()[:24]
     return (
-        # All supported SOPS writers use this project lock.  Retirement also
-        # keeps its narrower client lock so two recovery attempts for the same
-        # identity cannot race their journals after another project edit.
         sops_file.with_name(sops_file.name + ".new-client.lock"),
         sops_file.with_name(sops_file.name + f".retire-unbound.{digest}.lock"),
     )
@@ -438,7 +434,6 @@ def _validate_inputs(
         ),
     }
     if partial:
-        # Absent for a clean run, so journals of runs without partial outputs keep their request.
         request["partial_onboarding_sha256"] = partial
     return intent, request
 
@@ -496,7 +491,6 @@ def _partial_onboarding(intent: dict[str, Any]) -> dict[str, str]:
             )
             if payloads[name] != wanted:
                 raise RetirementError("retirement-bound")
-        # The installer assigns the profile before it writes the binding; a crash between leaves only this record.
         if "executor_manifest" in present and executor.profile_claimed(
             Path(intent["inputs"]["executor_manifest"]), Path.home()
         ):
@@ -954,8 +948,6 @@ def _retire_registered(
         raise RetirementError("retirement-intent")
     callback = failpoint or (lambda _phase: None)
     with _locks(lock_paths(paths["sops_file"], client)):
-        # Inputs and all forbidden artifacts are revalidated under the same
-        # lock that serializes every authorized writer of this SOPS project.
         intent, locked_base = _validate_inputs(paths)
         if locked_base != request_base or intent["client"] != client:
             raise RetirementError("retirement-input")
@@ -987,9 +979,6 @@ def _retire_registered(
         before_digest = request["ciphertext_before_sha256"]
         state = journal["state"]
         if state in {"prepared", "candidate"} and receipt_item is not None:
-            # A terminal receipt cannot precede publication.  Refuse it before
-            # candidate creation or ciphertext replacement, even if it happens
-            # to contain otherwise well-formed JSON.
             raise RetirementError("retirement-receipt")
         if state in {"published", "verified"}:
             terminal_candidate = journal.get("candidate")
@@ -1091,8 +1080,6 @@ def retire(
     manifest, _ = _read_json(cleanup_manifest_path.absolute(), "cleanup manifest")
     guard = _guard()
     try:
-        # Cleanup authority stays frozen across the existing nonblocking SOPS
-        # locks. Destroyed state has its own digest in the retirement request.
         with guard.lifecycle.locked(manifest) as authority:
             authority.current(cleanup_manifest_path.absolute(), manifest)
             return _retire_registered(
@@ -1173,8 +1160,6 @@ def main() -> int:
         print(f"retire-unbound-staging-client: {exc}", file=sys.stderr)
         return 1
     except Exception:
-        # CLI diagnostics stay categorical even if a local dependency violates
-        # its contract; paths, command output and decrypted values remain hidden.
         print("retire-unbound-staging-client: retirement-internal", file=sys.stderr)
         return 1
 

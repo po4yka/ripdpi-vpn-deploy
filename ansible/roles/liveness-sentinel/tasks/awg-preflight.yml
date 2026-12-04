@@ -1,5 +1,4 @@
 ---
-# Controller-side admission for the AWG toolchain. Runs before any host change and in check mode.
 - name: Require private controller-side AWG inputs
   ansible.builtin.assert:
     that:

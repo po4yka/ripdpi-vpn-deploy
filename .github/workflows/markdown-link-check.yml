@@ -7,12 +7,11 @@ on:
       - ".lycheeignore"
       - ".github/workflows/markdown-link-check.yml"
   schedule:
-    - cron: '0 4 * * 1'   # Monday 04:00 UTC
+    - cron: '0 4 * * 1'
 
 permissions:
   contents: read
 
-# Keep scheduled runs independent; only revisions of the same PR share a group.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true

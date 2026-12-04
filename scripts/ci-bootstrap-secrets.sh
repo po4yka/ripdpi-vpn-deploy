@@ -1,51 +1,5 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
-# Generate a complete, self-contained secrets YAML for a CI deploy.
-# Used by .github/workflows/real-vps-deploy.yml — no SOPS-encrypted
-# blob is committed to the repo; every CI run gets fresh crypto.
-#
-# What this script generates:
-#   * REALITY x25519 keypair (xray)
-#   * one test client plus one dedicated watchdog UUID + shortId
-#   * a self-signed cert (CA + leaf) for nginx_xhttp + hysteria, SAN-
-#     covering the ${SERVER_NAME} the workflow uses
-#   * distinct internal normalizer/gateway passwords
-#   * Hysteria client password
-#   * AmneziaWG server private key + four random H1-H4 singleton strings + one
-#     peer (the role itself is disabled in the CI deploy via
-#     group_vars, but the schema still needs the fields)
-#   * naive_secrets fields (role disabled)
-#   * geodata pinned URLs + sha256 (placeholders unless the GEODATA_*
-#     pins below are supplied; the role's get_url is gated on
-#     vpn.enable_geodata)
-#   * backup restic_password
-#   * watchdog_secrets.ntfy_topic + owned REALITY probe URL
-#
-# What this script does NOT generate:
-#   * Xray / Hysteria release-asset sha256s — the script reads
-#     xray.version + hysteria.version from the example schema and takes
-#     the reviewed amd64 and arm64 digests of those releases from
-#     ansible/roles/liveness-sentinel/files/runtime-pins.json (Xray) and
-#     scripts/security-runtime-artifacts.json (Hysteria). It downloads
-#     each asset and refuses when its sha256 differs from the pin.
-#
-# Required env:
-#   OUT          path to write the YAML (e.g. /tmp/vpn-ci.secrets.yaml)
-#   SERVER_NAME  hostname the cert covers (e.g. vpn-ci.example.test)
-#   CLIENT_NAME  test client name (default: ci-test)
-#   PROVIDER, ENV, COHORTS  exact disposable host and profile registry bindings
-#   REALITY_TARGET       owned REALITY target as host:port
-#   REALITY_SERVER_NAME  TLS server name for REALITY
-#   WATCHDOG_CANARY_URL  owned HTTPS endpoint returning exactly 204; optional
-#                        only for workflows that explicitly disable watchdog
-# Optional source-build triple (all or none; exact lowercase hex only):
-#   XRAY_SOURCE_COMMIT                reviewed 40-64 character source commit
-#   XRAY_SOURCE_LINUX_AMD64_SHA256    expected amd64 built-binary digest
-#   XRAY_SOURCE_LINUX_ARM64_SHA256    expected arm64 built-binary digest
-# Optional geodata pins (all or none) for cohorts that enable geodata, such
-# as device-full-staging; without them the geodata section is a placeholder:
-#   GEODATA_GEOSITE_URL, GEODATA_GEOIP_URL          pinned https release URLs
-#   GEODATA_GEOSITE_SHA256, GEODATA_GEOIP_SHA256    their lowercase sha256
 set -euo pipefail
 
 OUT="${OUT:?OUT path is required}"
@@ -86,7 +40,6 @@ if [[ -n "$GEODATA_GEOSITE_URL$GEODATA_GEOIP_URL$GEODATA_GEOSITE_SHA256$GEODATA_
       echo "ci-bootstrap-secrets: geodata pins need both https URLs and both sha256 values" >&2; exit 2; }
   done
 else
-  # Placeholders keep the schema valid where the cohort disables geodata.
   GEODATA_GEOSITE_URL="https://example.invalid/geosite.dat"
   GEODATA_GEOIP_URL="https://example.invalid/geoip.dat"
   GEODATA_GEOSITE_SHA256="$(printf '0%.0s' {1..64})"
@@ -120,9 +73,6 @@ for tool in openssl python3 curl sha256sum uuidgen wg; do
     echo "ci-bootstrap-secrets: missing tool '$tool'" >&2; exit 2; }
 done
 
-# ---------------------------------------------------------------------------
-# Read versions from the schema so CI matches the v1 default.
-# ---------------------------------------------------------------------------
 xray_version="$(python3 -c "
 import yaml; d=yaml.safe_load(open('$EXAMPLE')) or {}
 print((d.get('xray') or {}).get('version') or 'v26.10.31')
@@ -132,9 +82,6 @@ import yaml; d=yaml.safe_load(open('$EXAMPLE')) or {}
 print((d.get('hysteria') or {}).get('version') or 'v2.13.0')
 ")"
 
-# ---------------------------------------------------------------------------
-# Verify each release asset against its reviewed sha256 pin.
-# ---------------------------------------------------------------------------
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 python3 - "$REPO_ROOT" "$xray_version" "$hys_version" > "$tmpdir/pins" <<'PY'
@@ -176,9 +123,6 @@ while read -r label url pin; do
   esac
 done < "$tmpdir/pins"
 
-# ---------------------------------------------------------------------------
-# REALITY keypair from the already checksum-verified pinned CI runtime.
-# ---------------------------------------------------------------------------
 command -v xray >/dev/null 2>&1 || { echo 'ci-bootstrap: verified xray required' >&2; exit 2; }
 xray version | head -1 | grep -F "Xray ${xray_version#v} " >/dev/null || {
   echo 'ci-bootstrap: xray version mismatch' >&2; exit 2; }
@@ -186,9 +130,6 @@ reality_raw="$(xray x25519)"
 reality_priv="$(echo "$reality_raw" | awk -F': ' '/Private/{print $2}' | tr -d '\r\n ')"
 reality_pub="$( echo "$reality_raw" | awk -F': ' '/Public/ {print $2}' | tr -d '\r\n ')"
 
-# ---------------------------------------------------------------------------
-# Self-signed cert covering SERVER_NAME.
-# ---------------------------------------------------------------------------
 openssl req -x509 -newkey rsa:2048 -nodes -days 30 \
   -keyout "$tmpdir/key.pem" -out "$tmpdir/cert.pem" \
   -subj "/CN=${SERVER_NAME}" \
@@ -205,15 +146,11 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 30 \
 self_steal_cert_pem="$(awk '{printf "    %s\n",$0}' "$tmpdir/self-steal-cert.pem")"
 self_steal_key_pem="$( awk '{printf "    %s\n",$0}' "$tmpdir/self-steal-key.pem")"
 
-# ---------------------------------------------------------------------------
-# Per-client creds + AWG materials.
-# ---------------------------------------------------------------------------
 uuid="$(uuidgen | tr 'A-Z' 'a-z')"
 sid="$(openssl rand -hex 4)"
 watchdog_uuid="$(uuidgen | tr 'A-Z' 'a-z')"
 watchdog_sid="$(openssl rand -hex 4)"
 hys_pw="$(openssl rand -base64 24 | tr -d '/+=' | head -c 24)"
-# Dedicated runtime adoption and rollback probe; never a device credential.
 hys_acceptance_pw="$(openssl rand -base64 24 | tr -d '/+=' | head -c 24)"
 egress_direct_xray="$(openssl rand -hex 32)"
 egress_direct_hysteria="$(openssl rand -hex 32)"
@@ -233,9 +170,6 @@ H2="$(od -An -N4 -tu4 /dev/urandom | tr -d ' ')"
 H3="$(od -An -N4 -tu4 /dev/urandom | tr -d ' ')"
 H4="$(od -An -N4 -tu4 /dev/urandom | tr -d ' ')"
 
-# ---------------------------------------------------------------------------
-# Emit the YAML.
-# ---------------------------------------------------------------------------
 umask 077
 cat > "$OUT" <<YAML
 # Generated by scripts/ci-bootstrap-secrets.sh on $(date -u +%Y-%m-%dT%H:%M:%SZ)

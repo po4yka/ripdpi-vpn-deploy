@@ -1,19 +1,4 @@
 ---
-# Active-probing canary. Opens a TCP port that accepts any connection,
-# reads the first up-to-512 bytes (the TLS ClientHello when the probe
-# is HTTPS-shaped), logs source IP / SNI / timestamp, then closes.
-#
-# Value-add depends on topology:
-#   * Same IP as real REALITY listener — observes scanners that
-#     enumerate ports on suspicious IPs. Useful but partial.
-#   * Separate IP (UpCloud floating IP, etc.) — observes the path DPI's own
-#     IP-discovery probes. Strongly recommended; default is same-IP
-#     because that's what the v1 single-VPS deploy supports.
-#
-# Off by default (vpn.enable_honeypot in group_vars/all.yml). Opt in
-# explicitly and pick a port that doesn't collide with REALITY/XHTTP/
-# Hysteria.
-
 # Empty selects the gathered default IPv4 interface. Override only for a
 # separately routed provider interface; never infer it from an SSH address.
 honeypot_secondary_interface: ""
@@ -32,9 +17,6 @@ honeypot:
   # accept time on a monotonic clock. Bounds slow-reader DoS that a
   # per-recv timeout cannot (it resets on every delivered chunk).
   connection_deadline_seconds: 10
-  # A dedicated timer checks this size every five minutes. At the default
-  # event cap this bounds the active log much more tightly than daily
-  # system logrotate alone.
   logrotate_size: 10M
   logrotate_rotate: 7
   logrotate_interval: 5m

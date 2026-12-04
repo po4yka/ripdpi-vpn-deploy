@@ -1,21 +1,4 @@
 #!/usr/bin/env bash
-# One-shot bootstrap of a fresh secrets blob for a new environment.
-# Generates every piece of crypto the deploy needs and writes it into
-# a private temporary file in ${VPN_PROVISION_CONFIG_DIR:-~/.config/vpn-provision}, then SOPS-encrypts to
-# <env>.secrets.sops.yaml. Refuses to clobber existing files unless
-# --force is given.
-#
-# This closes the day-one error class where the operator copy-pastes
-# REPLACE_WITH_* placeholders, leaves H1..H4 at "REPLACE", or drops a
-# key into shell history.
-#
-# Usage:
-#   scripts/bootstrap-secrets.sh --env prod \
-#       --target mirror.example.com:443 --server-name mirror.example.com \
-#       --xhttp-host vpn.example.com
-#
-# Required flags: --target, --server-name (so the schema isn't a
-# placeholder — the validator catches it otherwise).
 set -euo pipefail
 
 ENV=prod
@@ -163,9 +146,6 @@ for tool in sops age age-keygen openssl wg sed; do
     echo "missing tool: $tool" >&2; exit 1; }
 done
 
-# ---------------------------------------------------------------------------
-# age keypair — only generate if missing
-# ---------------------------------------------------------------------------
 if [[ ! -f "$AGE_KEY" ]]; then
   echo ">>> generating age keypair at $AGE_KEY"
   age-keygen -o "$AGE_KEY"
@@ -175,10 +155,6 @@ AGE_RECIPIENT="$(grep '^# public key:' "$AGE_KEY" | awk '{print $4}')"
 [[ -n "$AGE_RECIPIENT" ]] || { echo "could not extract age recipient" >&2; exit 1; }
 echo ">>> age recipient: $AGE_RECIPIENT"
 
-# ---------------------------------------------------------------------------
-# REALITY keypair — the locally installed, pinned xray only. An unpinned
-# container image must never generate a long-lived private key.
-# ---------------------------------------------------------------------------
 echo ">>> generating REALITY x25519 keypair"
 if command -v xray >/dev/null 2>&1; then
   REALITY_RAW="$(xray x25519)"
@@ -191,38 +167,24 @@ REALITY_PUB="$( echo "$REALITY_RAW" | awk -F': ' '/Public/ {print $2}' | tr -d '
 [[ -n "$REALITY_PRIV" && -n "$REALITY_PUB" ]] || {
   echo "could not parse xray x25519 output" >&2; exit 1; }
 
-# Distinct service authority stays in the encrypted server document.
 EGRESS_DIRECT_XRAY="$(openssl rand -hex 32)"
 EGRESS_DIRECT_HYSTERIA="$(openssl rand -hex 32)"
 EGRESS_WARP_XRAY="$(openssl rand -hex 32)"
 EGRESS_DIRECT_GATEWAY="$(openssl rand -hex 32)"
 EGRESS_WARP_GATEWAY="$(openssl rand -hex 32)"
 
-# ---------------------------------------------------------------------------
-# AmneziaWG server params + random H1..H4
-# ---------------------------------------------------------------------------
 AWG_SERVER_PRIV="$(wg genkey)"
 H1="$(od -An -N4 -tu4 /dev/urandom | tr -d ' ')"
 H2="$(od -An -N4 -tu4 /dev/urandom | tr -d ' ')"
 H3="$(od -An -N4 -tu4 /dev/urandom | tr -d ' ')"
 H4="$(od -An -N4 -tu4 /dev/urandom | tr -d ' ')"
-# Generated listen port, junk and padding values, indented for the instance block.
 AWG_SHAPE="$(python3 "$REPO_ROOT/scripts/transport_semantics.py" --generate-awg-shape | sed 's/^/      /')"
 [[ -n "$AWG_SHAPE" ]] || { echo "could not generate the AmneziaWG wire shape" >&2; exit 1; }
 
-# ---------------------------------------------------------------------------
-# Restic password
-# ---------------------------------------------------------------------------
 RESTIC_PASSWORD="$(openssl rand -base64 32 | tr -d '\n')"
 
-# ---------------------------------------------------------------------------
-# ntfy topic (long random)
-# ---------------------------------------------------------------------------
 NTFY_TOPIC="vpn-$(openssl rand -hex 8)"
 
-# ---------------------------------------------------------------------------
-# Compose plaintext YAML
-# ---------------------------------------------------------------------------
 PLAINTEXT=""
 ENCRYPTED_STAGED=""
 cleanup_plaintext() {
@@ -373,11 +335,7 @@ TAIL
 chmod 0600 "$PLAINTEXT"
 echo ">>> wrote plaintext: $PLAINTEXT"
 
-# ---------------------------------------------------------------------------
-# SOPS-encrypt and shred the plaintext
-# ---------------------------------------------------------------------------
 if [[ -n "$ECH_PUBLIC_NAME" ]]; then
-  # Generated authority is written only to the private source being encrypted.
   BOOTSTRAP_ECH_PUBLIC="$ECH_PUBLIC_NAME" BOOTSTRAP_ECH_INNER="$XHTTP_HOST" \
     python3 - "$REPO_ROOT" "$PLAINTEXT" <<'PY_ECH'
 import os
@@ -399,7 +357,6 @@ except (OSError, ValueError):
 path.write_text(yaml.safe_dump(document, sort_keys=False))
 PY_ECH
 fi
-# Encrypt beside the destination and rename: a failed --force run must keep the old ciphertext.
 ENCRYPTED_STAGED="$(mktemp "${CONFIG_DIR}/.${ENV}.secrets.sops.XXXXXX")"
 sops --encrypt --age "$AGE_RECIPIENT" --input-type yaml --output-type yaml "$PLAINTEXT" > "$ENCRYPTED_STAGED"
 chmod 0600 "$ENCRYPTED_STAGED"

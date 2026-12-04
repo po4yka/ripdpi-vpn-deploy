@@ -1,5 +1,3 @@
-# Checkout discovery must run before operator configuration is parsed.
-# Clear inherited Make inputs before invocation, as documented in AGENTS.md.
 ifeq ($(MAKECMDGOALS),workspace-status)
 ifneq ($(strip $(foreach variable,$(.VARIABLES),$(if $(filter command line,$(origin $(variable))),$(variable)))),)
 $(error workspace-status does not accept command-line variables)
@@ -306,7 +304,6 @@ prepare-disposable-promotion-intent:
 	@python3 scripts/prepare-disposable-promotion-intent.py
 else
 PROVIDER ?= upcloud
-# deploy-canary deploys ENV=canary, so its default secrets and SOPS paths must name canary files too.
 ifneq ($(filter deploy-canary,$(MAKECMDGOALS)),)
 ENV      ?= canary
 endif
@@ -350,9 +347,6 @@ unexport OBSERVABILITY_PKI_CONFIG OBSERVABILITY_PKI_OUTPUT MAKEFLAGS MFLAGS
 MAKEOVERRIDES :=
 endif
 
-# The staging acceptance coordinator accepts only three private absolute paths.
-# Capture command-line values literally before any included make logic can
-# expand them, and expose no generic action or environment selector.
 ifneq ($(filter observability-staging-acceptance,$(MAKECMDGOALS)),)
 ifneq ($(words $(MAKECMDGOALS)),1)
 $(error observability staging acceptance requires exactly one make goal)
@@ -441,8 +435,6 @@ unexport MAKEFLAGS MFLAGS TAILSCALE_AUTH_KEY
 MAKEOVERRIDES :=
 endif
 
-# Bootstrap accepts a literal one-node selector and private configuration.
-# Reject capability assignments before Make can expand exported expressions.
 ifneq ($(filter bootstrap-tailnet inspect-tailnet-bootstrap,$(MAKECMDGOALS)),)
 ifneq ($(words $(MAKECMDGOALS)),1)
 $(error Tailnet bootstrap requires exactly one Make goal)
@@ -476,8 +468,6 @@ unexport ANSIBLE_LIMIT MAKEFLAGS MFLAGS
 MAKEOVERRIDES :=
 endif
 
-# Recovery acceptance has two fixed staging-only operations. Reject caller
-# selection of a generic fault and keep the one-use enrollment key ambient.
 _TAILNET_RECOVERY_GOALS := staging-tailnet-controller-loss-test staging-tailnet-reboot-recovery-test
 ifneq ($(filter $(_TAILNET_RECOVERY_GOALS),$(MAKECMDGOALS)),)
 ifneq ($(words $(MAKECMDGOALS)),1)
@@ -515,9 +505,6 @@ unexport ANSIBLE_LIMIT MAKEFLAGS MFLAGS
 MAKEOVERRIDES :=
 endif
 
-# This target accepts operator paths and aliases.  Keep them literal before
-# included Makefiles, exported variables, or eager source-identity recipes can
-# evaluate command-line Make syntax.
 ifneq ($(filter network-exposure-review,$(MAKECMDGOALS)),)
 ifneq ($(words $(MAKECMDGOALS)),1)
 $(error network exposure review requires exactly one Make goal)
@@ -548,9 +535,6 @@ $(error network exposure review inputs must be literal values)
 endif
 endif
 
-# Tailnet promotion accepts one private config path and ambient provider
-# capabilities. Capture them before includes and eager assignments can expand
-# command-line Make syntax.
 ifneq ($(filter tailnet-network-promote,$(MAKECMDGOALS)),)
 ifneq ($(words $(MAKECMDGOALS)),1)
 $(error Tailnet network promotion requires exactly one Make goal)
@@ -587,8 +571,6 @@ $(error Tailnet network promotion inputs must be literal values)
 endif
 endif
 
-# Disposable liveness lifecycle inputs are controller data, not Make syntax.
-# Capture them before trusted includes and eager source-identity assignments.
 _DISPOSABLE_LIVENESS_GOALS := prepare-disposable-liveness provision-disposable-liveness-runtime install-disposable-liveness-sentinel protocol-liveness-disposable deonboard-disposable-liveness retire-expired-disposable-liveness
 ifneq ($(filter $(_DISPOSABLE_LIVENESS_GOALS),$(MAKECMDGOALS)),)
 ifneq ($(words $(MAKECMDGOALS)),1)
@@ -652,9 +634,6 @@ $(error disposable liveness inputs must be literal values)
 endif
 endif
 
-# Unbound staging client retirement mutates one encrypted SOPS document.  Its
-# private evidence paths are data, never Make syntax, and provider credentials
-# have no place in this provider-read-free recovery operation.
 ifneq ($(filter retire-unbound-staging-client retire-unbound-staging-executor,$(MAKECMDGOALS)),)
 ifneq ($(words $(MAKECMDGOALS)),1)
 $(error unbound staging client retirement requires exactly one Make goal)
@@ -712,16 +691,11 @@ ifneq ($(filter blue-green,$(MAKECMDGOALS)),)
 override BLUE_GREEN_ENV_EXPLICIT := $(if $(filter command line environment,$(origin ENV)),1,0)
 endif
 
-# Capture deployment labels before the eager Terraform path assignments below.
-# The included fleet file remains trusted executable Make configuration.
 ifneq ($(filter deploy dry-run deploy-canary blue-green backup-configure install-ssh-recovery staging-cleanup-manifest staging-cleanup-reissue staging-destroy $(_DISPOSABLE_LIVENESS_GOALS),$(MAKECMDGOALS)),)
 override ENV := $(value ENV)
 override PROVIDER := $(value PROVIDER)
 endif
 
-# Staging credentials are ambient capabilities, never Make expressions. Reject
-# every non-environment origin before eager assignments or child-environment
-# construction can expand attacker-controlled Make syntax.
 ifneq ($(filter staging-cleanup-manifest staging-cleanup-reissue staging-destroy,$(MAKECMDGOALS)),)
 ifneq ($(words $(MAKECMDGOALS)),1)
 $(error staging cleanup requires exactly one Make goal)
@@ -763,8 +737,6 @@ endif
 unexport TF_VAR_vultr_api_key
 endif
 
-# Tailnet enrollment is an ambient one-node capability. Reject command-line
-# Make data before it can enter implicit exports or recipe expansion.
 ifneq ($(filter deploy dry-run deploy-canary tailnet-network-promote,$(MAKECMDGOALS)),)
 ifneq ($(filter-out undefined environment,$(origin TAILSCALE_AUTH_KEY)),)
 $(error Tailnet enrollment credentials must come from the environment)
@@ -794,7 +766,6 @@ RUNTIME_DIR   ?= $(if $(XDG_RUNTIME_DIR),$(XDG_RUNTIME_DIR),$(if $(TMPDIR),$(TMP
 CLOUD_INIT_IMAGE ?= ubuntu:24.04@sha256:4fbb8e6a8395de5a7550b33509421a2bafbc0aab6c06ba2cef9ebffbc7092d90
 SECRETS_FILE  ?= $(RUNTIME_DIR)/vpn-$(ENV).secrets.yaml
 SOPS_FILE     ?= $(HOME)/.config/vpn-provision/$(ENV).secrets.sops.yaml
-# Absolute directory holding <provider>/<env>.tfvars outside this checkout (the ops repository).
 export TFVARS_ROOT ?=
 ifneq ($(filter command line environment,$(origin TFVARS_ROOT)),)
 override TFVARS_ROOT := $(value TFVARS_ROOT)
@@ -804,7 +775,6 @@ ifeq ($(filter /%,$(TFVARS_ROOT)),)
 $(error TFVARS_ROOT must be an absolute path)
 endif
 endif
-# Absolute directory holding <provider>.s3.tfbackend files (the ops repository).
 export TF_BACKEND_ROOT ?=
 ifneq ($(filter command line environment,$(origin TF_BACKEND_ROOT)),)
 override TF_BACKEND_ROOT := $(value TF_BACKEND_ROOT)
@@ -1053,15 +1023,10 @@ check-prereqs:
 init:
 	PROVIDER=$(PROVIDER) ENV=$(ENV) $(TF_ENV) init
 
-# validate and tf-test share one backend-free OpenTofu data directory per
-# provider: providers install once per invocation and `make -j` never runs two
-# inits on the same directory.
 TF_PROVIDER_ROOTS := $(addprefix terraform/providers/,upcloud hetzner vultr scaleway)
-# Operations roots hold no VPN node; they share tests and validation, not the provider workflow.
 TF_OPS_ROOTS := terraform/ops/egress-proxy terraform/ops/porkbun
 TF_VALIDATION_ROOTS := $(TF_PROVIDER_ROOTS) $(TF_OPS_ROOTS) terraform/exception/cascade-ingress
 TF_VALIDATION_ENV = TF_DATA_DIR="$(CURDIR)/$$root/.terraform-env/.validation" TF_WORKSPACE=default
-# Fixed, public value: tests encrypt only throwaway in-memory state.
 TF_TEST_STATE_PASSPHRASE := tf-test-passphrase-not-a-secret
 
 .PHONY: terraform-init ansible-syntax-check
@@ -1087,7 +1052,6 @@ validate: terraform-init ansible-syntax-check
 decrypt:
 	SECRETS_FILE="$(SECRETS_FILE)" SOPS_FILE="$(SOPS_FILE)" ./scripts/decrypt-secrets.sh
 
-# Blue-green passes one absolute saved-plan path for its review and apply.
 ifneq ($(filter command line environment,$(origin TF_PLAN_FILE)),)
 override TF_PLAN_FILE := $(value TF_PLAN_FILE)
 endif
@@ -1121,16 +1085,6 @@ network-exposure-review:
 wait:
 	PROVIDER=$(PROVIDER) ENV=$(ENV) ./scripts/wait-cloud-init.sh
 
-# The incident verbs bind one inventory alias. Capture it as literal data
-# before recipes expand and hand it to them through the environment.
-# ANSIBLE_LIMIT then expands to that environment reference, so no recipe,
-# including the shared require-inventory, interpolates the alias into shell
-# code. That reference is not an alias, so no other goal may share the
-# invocation, and recipes never receive it. Verbs that do share one run in
-# sequence, not concurrently under an inherited -j, because they act on the
-# same node. The other operator variables (ENV, PROVIDER, SECRETS_FILE and
-# the rest) are still expanded as Make and shell syntax; SCR-1792057680449496
-# tracks them.
 ifneq ($(filter rotate-credentials rotate-credentials-check rollback-xray rollback-config require-exact-node,$(MAKECMDGOALS)),)
 ifneq ($(filter-out rotate-credentials rotate-credentials-check rollback-xray rollback-config require-exact-node,$(MAKECMDGOALS)),)
 $(error the exact-node verbs cannot share an invocation with other Make goals)
@@ -1142,15 +1096,11 @@ override ANSIBLE_LIMIT := $$EXACT_NODE_ALIAS
 unexport ANSIBLE_LIMIT
 endif
 
-# The pattern matches the alias assertion in
-# ansible/playbooks/tasks/exact-node.yml.
 require-exact-node:
 	@python3 -c 'import os, re; raise SystemExit(0 if re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}", os.environ.get("EXACT_NODE_ALIAS", "")) else 1)' || { echo "this live operator verb requires ANSIBLE_LIMIT=<exact inventory alias> ([A-Za-z0-9][A-Za-z0-9_.-]{0,127})"; exit 1; }
 
 ANSIBLE_INVENTORY ?= $(ANSIBLE_DIR)/inventory/generated.ini
 export ANSIBLE_INVENTORY
-# Space-separated; add another rendered inventory (e.g. a split-hop pair) to
-# make its vpn hosts part of the known-good tag.
 KNOWN_GOOD_INVENTORIES ?= $(ANSIBLE_INVENTORY)
 KNOWN_GOOD_RECEIPTS_DIR ?= $(HOME)/.config/vpn-provision/known-good
 KNOWN_GOOD_MAX_AGE_HOURS ?= 24
@@ -1185,8 +1135,6 @@ pre-deploy-check:
 	  VPN_CERT_EXTRA_VARS_FILE="$(ANSIBLE_EXTRA_VARS_FILE)" ./scripts/check-certs.sh; \
 	fi
 
-# Preserve literal operator inputs before Make exports them. Source identity is
-# recomputed inside the controller's closed environment, after its privacy gate.
 ifneq ($(filter deploy dry-run deploy-canary,$(MAKECMDGOALS)),)
 override ANSIBLE_LIMIT := $(value ANSIBLE_LIMIT)
 override ANSIBLE_TAGS := $(value ANSIBLE_TAGS)
@@ -1217,7 +1165,6 @@ deploy dry-run: export DEPLOY_PROMOTION_CONFIG_FILE := $(DEPLOY_PROMOTION_CONFIG
 deploy dry-run: export DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE := $(DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE)
 deploy dry-run: export DEPLOY_ENV = $(ENV)
 deploy dry-run: export DEPLOY_PROVIDER = $(PROVIDER)
-# Optional finite coverage silence on the collector (docs/how-to/deploy.md); literal values.
 deploy: export DEPLOY_SILENCE_OWNER := $(value DEPLOY_SILENCE_OWNER)
 deploy: export DEPLOY_SILENCE_COLLECTOR := $(value DEPLOY_SILENCE_COLLECTOR)
 deploy: export DEPLOY_SILENCE_ENVIRONMENT := $(value DEPLOY_SILENCE_ENVIRONMENT)
@@ -1232,8 +1179,6 @@ tailnet-network-promote:
 	@test -n "$$TAILNET_NETWORK_CONFIG" || { echo "TAILNET_NETWORK_CONFIG required"; exit 1; }
 	@python3 scripts/tailnet-network-controller.py --config "$$TAILNET_NETWORK_CONFIG"
 
-# Capture caller data as simple variables before implicit environment export can
-# expand Make functions. Repository-defined default paths still resolve normally.
 ifneq ($(filter backup-configure,$(MAKECMDGOALS)),)
 ifneq ($(MAKECMDGOALS),backup-configure)
 $(error backup-configure must be invoked as the only Make goal)
@@ -1277,13 +1222,10 @@ verify: require-clean-source require-inventory validate-ansible-extra-vars pre-d
 	  $(if $(strip $(ANSIBLE_LIMIT)),--limit "$(ANSIBLE_LIMIT)") \
 	  $(if $(strip $(ANSIBLE_EXTRA_VARS_FILE)),--extra-vars "@$(ANSIBLE_EXTRA_VARS_FILE)")
 	$(MAKE) source-drift ANSIBLE_LIMIT="$(ANSIBLE_LIMIT)" ANSIBLE_EXTRA_VARS_FILE="$(ANSIBLE_EXTRA_VARS_FILE)"
-	@# A failed receipt write only withholds the known-good tag; it never fails a passed verify.
 	python3 ./scripts/known-good.py record --inventory "$(ANSIBLE_INVENTORY)" \
 	  --receipts "$(KNOWN_GOOD_RECEIPTS_DIR)" $(if $(strip $(ANSIBLE_LIMIT)),--limit "$(ANSIBLE_LIMIT)") \
 	  || echo "verify: warning: known-good receipt not recorded"
 
-# Tags HEAD when every vpn host of every KNOWN_GOOD_INVENTORIES file passed
-# make verify at this exact revision within KNOWN_GOOD_MAX_AGE_HOURS.
 tag-known-good: require-clean-source
 	python3 ./scripts/known-good.py tag --receipts "$(KNOWN_GOOD_RECEIPTS_DIR)" \
 	  --max-age-hours "$(KNOWN_GOOD_MAX_AGE_HOURS)" \
@@ -1335,12 +1277,10 @@ clean:
 check-ci-deploy-gate:
 	python3 scripts/check-ci-deploy-gate.py
 
-# This goal treats caller fields as literal data, not make/shell programs.
 ifneq ($(filter install-ssh-recovery,$(MAKECMDGOALS)),)
 ifneq ($(words $(MAKECMDGOALS)),1)
 $(error install-ssh-recovery requires exactly one goal)
 endif
-# Source identity is derived only inside the sanitized controller environment.
 override DEPLOY_SOURCE_REVISION :=
 override DEPLOYABLE_SOURCE_DIGEST :=
 override ANSIBLE_DEBUG := $(value ANSIBLE_DEBUG)
@@ -1382,16 +1322,12 @@ render-console-bootstrap:
 	@python3 ./scripts/render-console-bootstrap.py
 staging-tailnet-controller-loss-test staging-tailnet-reboot-recovery-test:
 	@python3 ./scripts/staging-tailnet-recovery.py
-# The controller checks debug, exact inventory and clean source before Ansible.
 install-ssh-recovery:
 	@python3 ./scripts/install-sshd-recovery.py
 
-# Read the private input path from the environment, never interpolate it in a recipe.
 migrate-ssh-ownership:
 	@python3 ./scripts/ssh-ownership.py
 
-# The exact-node guard runs under the always tag, so inherited tag selection
-# is dropped for these verbs.
 rollback-xray: require-exact-node require-inventory
 	@test -n "$(ROLLBACK_XRAY_VERSION)" || { echo "ROLLBACK_XRAY_VERSION required"; exit 1; }
 	env -u ANSIBLE_SKIP_TAGS -u ANSIBLE_RUN_TAGS \
@@ -1415,8 +1351,6 @@ rotate-credentials rotate-credentials-check: require-exact-node require-clean-so
 
 DESTROY_ARGS ?=
 
-# These staging goals treat caller fields as literal data. Keep them separate
-# from the free-form generic destroy surface and reject mixed goal execution.
 ifneq ($(filter staging-cleanup-manifest staging-cleanup-reissue staging-destroy,$(MAKECMDGOALS)),)
 export STAGING_CLEANUP_MANIFEST STAGING_CLEANUP_PREVIOUS_MANIFEST STAGING_CLEANUP_HOSTNAME STAGING_POST_DESTROY_EVIDENCE
 unexport MAKEFLAGS MFLAGS
@@ -1506,26 +1440,21 @@ install-hooks:
 	pre-commit install
 	pre-commit install --hook-type commit-msg
 
-# Exact Caddy/forwardproxy composite; native tests never accept stock Caddy.
 native-naive-build:
 	./scripts/build-native-naive-test.sh
 
-# Linux package producer; run through the local build gate when outside CI.
 .PHONY: security-runtime-build
 security-runtime-build:
 	python3 scripts/build-security-runtimes.py --output "$(CURDIR)/.cache/security-runtime-artifacts"
 
-# Real mtg release extraction and FakeTLS parser checks; no Telegram traffic.
 .PHONY: test-mtg-native-compatibility
 test-mtg-native-compatibility:
 	python3 tests/native/mtg_compatibility.py
 
-# Exact source-pinned AWG and checksum-pinned Hysteria parser fixtures.
 .PHONY: native-transport-semantics-build
 native-transport-semantics-build:
 	TRANSPORT_NATIVE_ISOLATED=1 ./scripts/build-native-transport-semantics.sh
 
-# Complete destination-boundary lane in an explicitly owned isolated Linux lab.
 .PHONY: test-transport-destination-boundary
 test-transport-destination-boundary:
 	@test "$$(uname -s)" = Linux && test "$$(id -u)" = 0 && test "$${TRANSPORT_NATIVE_ISOLATED:-}" = 1 || { echo "destination-boundary tests require an owned isolated Linux root environment" >&2; exit 1; }
@@ -1540,16 +1469,12 @@ test-transport-destination-boundary:
 test-four-transport-native:
 	python3 tests/native/transport_acceptance/runner.py
 
-# Complete native consumer upgrade/rollback lane; no inventory or real credentials.
 .PHONY: test-transport-runtime-acceptance
 test-transport-runtime-acceptance:
 	@test "$$(uname -s)" = Linux && test "$$(id -u)" = 0 && test "$${TRANSPORT_NATIVE_ISOLATED:-}" = 1 || { echo "runtime acceptance requires an owned isolated Linux root environment" >&2; exit 1; }
 	env -u MAKELEVEL -u MAKEFLAGS -u MFLAGS -u MAKEOVERRIDES python3 -m pytest \
 	  tests/unit/test_transport_runtime_acceptance_native.py --fail-on-skip --tb=short -v
 
-# Separate disposable roots retain the foreign-authority refusal of the complete
-# consumer transaction lab. CI requires this lane and its four-case target above.
-# Endpoint contract cases run through their named target in the same native job.
 .PHONY: test-awg-device-binding-runtime
 test-awg-device-binding-runtime:
 	@test "$$(uname -s)" = Linux && test "$$(id -u)" = 0 && test "$${TRANSPORT_NATIVE_ISOLATED:-}" = 1 || { echo "AWG binding tests require an owned isolated Linux root environment" >&2; exit 1; }
@@ -1579,15 +1504,12 @@ test-awg-dualstack-runtime:
 	    tests/unit/test_awg_dualstack_native.py tests/unit/test_awg_activation_native.py \
 	    --basetemp "$$native_tmp" --fail-on-skip -v -s
 
-# These inputs are inherited environment data; recipe expansion never evaluates them.
 .PHONY: verify-awg-dualstack-client-evidence
 verify-awg-dualstack-client-evidence:
 	@test -n "$${PEER_ROOT:-}" && test -n "$${AWG_CLIENT_EVIDENCE:-}" && test -n "$${AWG_CLIENT_NONCE:-}" && test -n "$${AWG_CLIENT_SOURCE_SHA:-}" || { echo "Set PEER_ROOT, AWG_CLIENT_EVIDENCE, AWG_CLIENT_NONCE and AWG_CLIENT_SOURCE_SHA in the environment" >&2; exit 1; }
 	python3 "$${PEER_ROOT}/scripts/tests/validate-android-awg-interop.py" \
 	  --evidence "$${AWG_CLIENT_EVIDENCE}" --nonce "$${AWG_CLIENT_NONCE}" --source-sha "$${AWG_CLIENT_SOURCE_SHA}"
 
-# Local protocol completion uses only owned synthetic authorities. Each complete
-# suite keeps its real Linux/systemd/TUN prerequisites and selected-skip refusal.
 .PHONY: transport-native-acceptance test-topology-authenticated-probes test-xhttp-delivery-matrix
 transport-native-acceptance:
 	$(MAKE) test-native-runtime
@@ -1597,8 +1519,6 @@ transport-native-acceptance:
 	$(MAKE) test-topology-authenticated-probes
 	$(MAKE) test-xhttp-delivery-matrix
 
-# Run whole-route transactions in a fresh isolated systemd root, as in CI.
-# They deliberately refuse pre-existing global consumer authority.
 test-topology-authenticated-probes:
 	@test "$$(uname -s)" = Linux && test "$$(id -u)" = 0 && test "$${TRANSPORT_NATIVE_ISOLATED:-}" = 1 || { echo "topology acceptance requires an owned isolated Linux root environment" >&2; exit 1; }
 	env -u MAKELEVEL -u MAKEFLAGS -u MFLAGS -u MAKEOVERRIDES python3 -m pytest \
@@ -1615,8 +1535,6 @@ test-xhttp-delivery-matrix:
 	env -u MAKELEVEL -u MAKEFLAGS -u MFLAGS -u MAKEOVERRIDES python3 -m pytest \
 	  tests/unit/test_xhttp_delivery_matrix_native.py --fail-on-skip -v -s
 
-# CI runs this goal as two disjoint measured groups (NATIVE_RUNTIME_GROUP=1|2);
-# unset runs the complete suite.
 test-native-runtime:
 	@test "$$(uname -s)" = Linux && test "$$(id -u)" = 0 || { echo "native runtime tests require a disposable Linux root environment" >&2; exit 1; }
 	@case "$${NATIVE_RUNTIME_GROUP:-}" in ''|1|2) ;; *) echo "NATIVE_RUNTIME_GROUP must be empty, 1 or 2" >&2; exit 2 ;; esac
@@ -1636,21 +1554,16 @@ test-native-runtime:
 test-probe-matrix-mtproto:
 	cd tools/probe-matrix-mtproto && go test -mod=readonly -count=1 -v -timeout=2m -p=2 ./...
 
-# Tests invoke operator Make targets and parse their stdout as JSON. Do not
-# inherit recursive Make directory chatter, overrides or jobserver descriptors.
-# PYTEST_WORKERS sets the pytest-xdist worker count; each test file stays on one worker.
 PYTEST_WORKERS ?= auto
 
 test-unit:
 	env -u MAKELEVEL -u MAKEFLAGS -u MFLAGS -u MAKEOVERRIDES python3 -m pytest tests/unit/ scripts/tests/ -m "not native_runtime" --fail-on-skip -q -n "$(PYTEST_WORKERS)" --dist loadfile
 
-# Refresh measured balancing data with a complete portable suite run.
 test-unit-profile:
 	mkdir -p .pytest-shards
 	env -u MAKELEVEL -u MAKEFLAGS -u MFLAGS -u MAKEOVERRIDES python3 -m pytest tests/unit/ scripts/tests/ -m "not native_runtime" --fail-on-skip -q --store-durations --clean-durations --durations-path .pytest-shards/durations.json
 	python3 -c 'import gzip; from pathlib import Path; Path("tests/pytest-durations.json.gz").write_bytes(gzip.compress(Path(".pytest-shards/durations.json").read_bytes(), mtime=0))'
 
-# Each CI runner executes one group against the same immutable duration seed.
 test-unit-shard:
 	@case "$${PYTEST_GROUP:-}" in 1|2|3|4) ;; *) echo "PYTEST_GROUP must be 1, 2, 3 or 4" >&2; exit 2 ;; esac
 	mkdir -p .pytest-shards
@@ -1663,7 +1576,6 @@ snapshot-check:
 snapshot-update:
 	python3 scripts/render-snapshots.py --update
 
-# Values reach the script through the environment, never the recipe's shell text.
 PUBLIC_SITE_BUNDLE ?= $(if $(PUBLIC_SITE_DIR),$(PUBLIC_SITE_DIR)/bundle)
 public-site-new public-site-build public-site-check public-site-status: export PUBLIC_SITE_URL := $(PUBLIC_SITE_URL)
 public-site-new public-site-build public-site-check public-site-status: export PUBLIC_SITE_DIR := $(PUBLIC_SITE_DIR)
@@ -1691,9 +1603,6 @@ validate-secrets:
 	  python3 scripts/validate-secrets.py; \
 	fi
 
-# Validate a RIPDPI bundle's ripdpi object against contract/ripdpi-bundle.schema.json
-# (the cross-repo contract with the Android client). BUNDLE=<file> to check a real
-# emitted bundle; defaults to the committed contract/ripdpi-bundle.example.json.
 validate-bundle:
 	python3 scripts/validate-bundle.py $(BUNDLE)
 
@@ -1765,10 +1674,6 @@ vpnd-lint:
 	python3 -m ruff check vpnd/src/vpnd vpnd/tests scripts/vpnd-cli.py scripts/build-vpnd-package.py scripts/check-vpnd-package.py scripts/install-vpnd.py scripts/vpnd-sbom.py scripts/check-vpnd-dependencies.py scripts/check-vpnd-mutation-results.py scripts/prepare-vpnd-mutation-tree.py
 	python3 -m mypy --config-file vpnd/pyproject.toml vpnd/src/vpnd
 
-# Python outside vpnd: operator scripts, role files deployed to nodes and Molecule helpers.
-# Only error classes: pyflakes (F), syntax (E9) and Pylint errors (PLE). F541 (an
-# f-string without placeholders) is style. --isolated keeps every config file out,
-# so these flags are the whole rule set.
 python-lint:
 	python3 -m ruff check --isolated --target-version py312 --select F,E9,PLE --ignore F541 \
 	  scripts ansible/roles terraform/shared tools
@@ -1793,16 +1698,10 @@ task-federation:
 	@test -n "$(PEER_ROOT)" || { echo "PEER_ROOT=<RIPDPI checkout> required" >&2; exit 1; }
 	OPENSPEC_TELEMETRY=0 ./taskctl federation validate --peer-root "$(PEER_ROOT)"
 
-# Portable pre-PR bundle for operators. Mirrors portable required CI jobs that can run
-# without provider credentials, GitHub services, or Molecule containers.
-# Native Linux runtime coverage is a separate required CI lane.
-# `make check` adds validate (fmt, gitleaks, ansible-lint). Missing local
-# tooling is a failure rather than a misleading green gate.
 .PHONY: liveness-profile-check
 liveness-profile-check:
 	python3 scripts/check-liveness-profile-compatibility.py --sing-box-version 1.14.3 --xray-version 26.10.31
 
-# Independent checks are prerequisites, so `make -j N ci-fast` (or `check`) runs them in parallel.
 ci-fast: test-probe-matrix-mtproto actionlint-check zizmor-check zizmor-test cloud-init-schema \
   tf-test tf-policy-verify yamllint-check shellcheck vpnd-dependency-check vpnd-package-check \
   ci-fast-scripts ansible-syntax-check liveness-profile-check promtool-check test-unit bats-test \
@@ -1819,25 +1718,17 @@ ci-fast-scripts:
 	@echo "== snapshot diff =="; python3 scripts/render-snapshots.py
 	@echo "== schema validation =="; python3 scripts/validate-secrets.py
 	@echo "== bundle contract =="; python3 scripts/validate-bundle.py
+	@echo "== comment ratchet =="; python3 scripts/check-comments.py
 
 promtool-check:
 	@command -v promtool >/dev/null 2>&1 || { echo "missing: promtool $(PROMTOOL_VERSION) (run: mise install)" >&2; exit 1; }
 	@promtool --version 2>&1 | grep -F "version $(PROMTOOL_VERSION)" >/dev/null || { echo "promtool $(PROMTOOL_VERSION) required (run: mise install)" >&2; exit 1; }
 
-# Union gate: task contract, everything in validate, everything in ci-fast.
-# ci-fast's test-unit already runs the docs guards (test_docs_index.py,
-# test_docs_reference.py), so docs-check stays a standalone docs-only target.
-# Run it once before handing off a change that spans layers or touches schemas,
-# secrets handling, CI or shared scripts; a narrower target covers other changes.
-check: task-check validate ci-fast  ## Full local gate: task contract + validate + ci-fast
+check: task-check validate ci-fast
 
-# Regenerate the documentation pages that mirror code: the Make target
-# reference, the vpnd command reference and the machine-readable docs index.
 docs-reference:
 	python3 scripts/docs-reference.py
 
-# Documentation guards: generated pages are current, every page is indexed,
-# status lines and file names conform, relative links resolve.
 docs-check:
 	@echo "== generated references =="; python3 scripts/docs-reference.py --check
 	@echo "== docs index and links =="; env -u MAKELEVEL -u MAKEFLAGS -u MFLAGS -u MAKEOVERRIDES python3 -m pytest tests/unit/test_docs_index.py tests/unit/test_docs_reference.py --fail-on-skip -q
@@ -1858,13 +1749,9 @@ smoke-test: require-inventory
 validate-target:
 	SOPS_FILE=$(SOPS_FILE) ENV=$(ENV) ./scripts/validate-reality-target.sh
 
-# Off-node DNS-01 reissue of the self-steal pair. Values come through the
-# canonical decrypt/clean gate; VULTR_API_KEY must come from an approved
-# loader such as `sops exec-env`. Deploying the new document stays reviewed.
 SELF_STEAL_RENEWAL_DIR ?= $(HOME)/.local/state/vpn-deploy/self-steal-renewal
 renew-self-steal-cert:
 	@test -n "$(SELF_STEAL_SOPS_FILE)" || { echo "usage: VULTR_API_KEY from an approved loader; make renew-self-steal-cert SELF_STEAL_SOPS_FILE=<P0 SOPS>"; exit 1; }
-	@# One plaintext path per invocation, so overlapping runs never read or remove each other's input.
 	@set -eu; secrets="$(RUNTIME_DIR)/vpn-self-steal-renewal-$$$$.secrets.yaml"; \
 	  trap '$(MAKE) --no-print-directory clean SECRETS_FILE="'"$$secrets"'" >/dev/null' EXIT; \
 	  trap 'exit 130' INT; trap 'exit 143' TERM; \
@@ -1877,8 +1764,6 @@ monitor-reality-target:
 	SOPS_FILE=$(SOPS_FILE) ENV=$(ENV) ./scripts/monitor-reality-target.sh \
 	  $(if $(filter 1 yes true,$(ACCEPT_BASELINE)),--accept-baseline)
 
-# Run this from the FILTERED vantage — it decides which SNI variant survives.
-# EXIT_IP=<vps-ip> make probe-sni-survival   (VANTAGE defaults to "filtered")
 probe-sni-survival:
 	@test -n "$(EXIT_IP)" || { echo "set EXIT_IP=<vps-ip> — run this from a filtered vantage"; exit 1; }
 	@test -f "$(SECRETS_FILE)" || { echo "missing $(SECRETS_FILE) — run 'make decrypt'"; exit 1; }
@@ -1904,7 +1789,6 @@ probe-asn:
 	@test -n "$${HOST:-}" || { echo "usage: make probe-asn HOST=mirror.example.com"; exit 1; }
 	./scripts/probe-asn.sh "$${HOST}"
 
-# Credential-free: HOSTS and COHORTS reach the checks through the environment, not through recipe shell text.
 hoster-placement-check transport-activation-check: export HOSTS := $(value HOSTS)
 hoster-placement-check transport-activation-check: export COHORTS := $(value COHORTS)
 hoster-placement-check:
@@ -1913,7 +1797,6 @@ hoster-placement-check:
 transport-activation-check:
 	python3 scripts/check-transport-activation.py $(if $(CONFIG_ONLY),--config-only)
 
-# Direct control probe invoked once per matrix tick.
 probe-matrix-control:
 	@if test -n "$(MATRIX_CONFIG)"; then python3 ./scripts/probe-matrix-driver.py control --config "$(MATRIX_CONFIG)"; else printf '%s\n' '{"verdict":"error","rtt_ms":null,"error_kind":"request-invalid"}'; fi
 
@@ -1927,7 +1810,6 @@ emit-probe-matrix-profile:
 	@endpoint="$$(PROVIDER="$(PROVIDER)" ENV="$(ENV)" $(TF_ENV) output -raw service_ipv4)"; \
 	python3 ./scripts/emit-probe-matrix-profile.py --target-id "$(TARGET_ID)" --endpoint "$$endpoint" --vars-file "$(PROFILE_VARS)" --secrets-file "$(SECRETS_FILE)" --output "$(PROFILE_OUTPUT)"
 
-# Per-cell probe invoked by `vpnd probe-matrix`. Emits one JSON line on stdout.
 probe-matrix-cell:
 	@if test -n "$(MATRIX_CONFIG)" -a -n "$(TARGET_ID)" -a -n "$(PROTOCOL)" -a -n "$(CONTROL_VERDICT)"; then MATRIX_CONFIG="$(MATRIX_CONFIG)" TARGET_ID="$(TARGET_ID)" PROTOCOL="$(PROTOCOL)" CONTROL_VERDICT="$(CONTROL_VERDICT)" ./scripts/probe-matrix-cell.sh; else printf '%s\n' '{"verdict":"error","rtt_ms":null,"error_kind":"request-invalid"}'; fi
 
@@ -2019,8 +1901,6 @@ fleet-rotate:
 	  $(if $(filter 1 yes true,$(RESUME)),--resume) \
 	  $(if $(filter 1 yes true,$(DRY_RUN)),--dry-run)
 
-# BLUE_ENV names the live source environment and falls back to ENV. An explicit
-# ENV that selects another environment refuses instead of silently winning.
 blue_env = $(or $(BLUE_ENV),$(ENV))
 define require-blue-env
 @if [ -n "$(BLUE_ENV)" ] && [ -n "$(filter command line environment,$(origin ENV))" ] && [ "$(BLUE_ENV)" != "$(ENV)" ]; then \
@@ -2163,7 +2043,6 @@ check-killswitch:
 	@test -n "$(BUNDLE)" || { echo "usage: make check-killswitch BUNDLE=phone.singbox.json"; exit 1; }
 	python3 ./scripts/check-singbox-killswitch.py $(BUNDLE)
 
-# The fleet file is the persistent configuration for this host's entire cron block.
 ifneq ($(filter install-operator-crons,$(MAKECMDGOALS)),)
 export WARM_SPARE_ENV PAYLOAD_THROTTLE_HOST STATE_IDENTITY_SOPS_FILE MONITOR_STATE_IDENTITY_SOPS_FILE
 export STATE_PASSPHRASE_SOPS_FILE SELF_STEAL_SOPS_FILE SELF_STEAL_DNS_ENV_FILE SOPS_FILE SOPS_AGE_KEY_FILE
@@ -2176,8 +2055,6 @@ install-operator-crons:
 remove-operator-crons:
 	./scripts/install-operator-crons.sh --remove
 
-# Keep operator-supplied values literal. The controller validates every path,
-# exact inventory alias, component, environment and confirmation boundary.
 OBSERVABILITY_INVENTORY ?= $(ANSIBLE_DIR)/inventory/generated.ini
 OBSERVABILITY_ENVIRONMENT ?=
 OBSERVABILITY_KNOWN_HOSTS ?= $(HOME)/.ssh/known_hosts

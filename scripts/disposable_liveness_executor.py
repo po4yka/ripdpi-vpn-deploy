@@ -222,8 +222,6 @@ def _write_new(path: Path, value: dict[str, Any]) -> None:
                 ):
                     path.unlink()
             except FileNotFoundError:
-                # A failed writer may have been interrupted after an exact
-                # cleanup already removed its owned partial file.
                 pass
     parent = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
@@ -374,7 +372,6 @@ def _listed_profile(profile: str, runner: Command) -> dict[str, Any]:
 
 
 def _inspect(profile: str, *, home: Path, runner: Command) -> tuple[bytes, bytes]:
-    # `status --json` describes drivers/sockets; `list --json` owns lifecycle/name.
     status = _listed_profile(profile, runner)
     if status["status"] != "Running":
         raise ExecutorError("executor-status")
@@ -553,8 +550,6 @@ def _prepare_owned(
     )
     started = False
     try:
-        # Colima writes the profile config with the caller's umask; the
-        # executor contract requires an owner-only config.
         previous_umask = os.umask(0o077)
         try:
             runner(start, timeout=600)
@@ -586,8 +581,6 @@ def _prepare_owned(
         _write_new(manifest_path, manifest)
         return manifest
     except (Exception, KeyboardInterrupt, SystemExit):
-        # VM ownership must be released even when the operator interrupts the
-        # preflight before a manifest can make that ownership durable.
         if started:
             try:
                 runner(("colima", "stop", "--profile", profile), timeout=180)
@@ -1208,7 +1201,6 @@ def _deonboard_locked(
                 runner(
                     ("sops", "unset", "--idempotent", str(temporary), path), timeout=30
                 )
-            # The encrypted file must remain encrypted and nonempty after every edit.
             if temporary.stat().st_size <= 0:
                 raise ExecutorError("deonboard-secrets")
             confirmed_bytes = runner(
@@ -1440,13 +1432,9 @@ def _run_command(
             os.killpg(process.pid, signal.SIGTERM)
             process.wait(timeout=2)
         except (OSError, subprocess.TimeoutExpired):
-            # The command may already be gone; a surviving owned process group
-            # is reclaimed below before the primary interruption is propagated.
             try:
                 os.killpg(process.pid, signal.SIGKILL)
             except ProcessLookupError:
-                # The owned process group can exit between TERM and the
-                # bounded KILL fallback; there is nothing left to reclaim.
                 pass
             process.wait()
         if isinstance(primary, subprocess.TimeoutExpired):

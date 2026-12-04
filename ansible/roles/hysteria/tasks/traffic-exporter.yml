@@ -10,7 +10,6 @@
         home: /nonexistent
         create_home: false
 
-    # The textfile directory is sticky, so the account can replace only a file it owns.
     - name: Inspect the Hysteria traffic textfile written by an earlier root exporter
       ansible.builtin.stat:
         path: "{{ monitoring.node_exporter_textfile_dir | default('/var/lib/node_exporter/textfile') }}/vpn_hysteria.prom"

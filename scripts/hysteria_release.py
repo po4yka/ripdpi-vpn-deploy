@@ -111,7 +111,6 @@ def main():
                 + repo
                 + "/security-advisories?per_page=100"
             )
-            # Full pages cannot establish an exhaustive advisory result.
             if len(advisories) >= 100:
                 raise ValueError("advisory-page-incomplete")
             digests = {

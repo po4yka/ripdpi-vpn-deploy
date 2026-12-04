@@ -34,7 +34,6 @@ def revocation_intent(journal, operation_id):
         'before', 'after', 'profiles', 'grants', 'artifact')}
     immutable['canaries'] = {host: {key: row[key] for key in ('token', 'document_b64')}
                              for host, row in journal['canaries'].items()}
-    # A reviewed source rebind renews the intent: a node holding an unfinished earlier intent refuses it.
     immutable['source'] = journal.get('resume_source', journal['source'])
     return {'operation_id': operation_id, 'intent_sha256': sha(encoded(immutable))}
 
@@ -48,7 +47,6 @@ class Lifecycle:
         self.now = now or (lambda: datetime.now(UTC).strftime('%Y-%m-%dT%H:%M:%SZ'))
         self.manifest_digest = sha(encoded(manifest))
         self.name, self.action = manifest['device'], manifest['action']
-        # Private delivery: one recipient artifact and no subscription grant.
         self.private = manifest['delivery'] is not None and (manifest['delivery']['format'] == 'native' or not manifest['publishers'])
 
     def documents(self):
@@ -210,8 +208,6 @@ class Lifecycle:
                 after[host].setdefault('subscription', {}).setdefault('revoked_tokens', []).append(sha(token.encode()))
         if self.action == 'revoke':
             journal['revocation'] = revocation_intent(journal, self.manifest['id'])
-        # Intent includes generated authority, every CAS preimage and recipient bytes.
-        # Nothing changes on a managed node before this encrypted publication.
         self._save(journal)
         return self.status()
 
@@ -260,7 +256,6 @@ class Lifecycle:
         source = self.io.source_identity()
         if source == self._resume_source(journal):
             raise ValueError('device-source-unchanged')
-        # A reviewed source fix may continue an operation only before any node adopted it.
         if journal['adopted']:
             raise ValueError('device-source-rebind-after-runtime-adoption')
         if approval != self._rebind_approval(journal, source):
@@ -323,7 +318,6 @@ class Lifecycle:
                 raise ValueError('device-revocation-runtime-witness-incomplete')
 
     def run(self, approval=None):
-        # A rebind recomputes the intent, so it may load a journal whose stored intent predates it.
         journal = self._journal(renewing=approval is not None)
         if approval is not None:
             self._rebind(journal, approval)
@@ -383,10 +377,8 @@ class Lifecycle:
                     self._save(journal)
         if journal['artifact'] is not None:
             self.io.output(self.manifest['delivery']['output'], un64(journal['artifact']))
-        # Every resumed completion rechecks current canonical runtime, including publishers.
         for host in sorted(affected):
             self.io.runtime(host, journal['after'][host], verify_only=True, revocation=journal['revocation'])
-        # Recheck native credentials after publication; old accepted sessions never count.
         for host, profiles in journal['profiles'].items():
             self._probe(host, profiles)
         snapshots = self._fence(journal)

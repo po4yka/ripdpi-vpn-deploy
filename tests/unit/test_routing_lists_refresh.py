@@ -362,17 +362,14 @@ def test_denied_names_and_ranges_on_direct_rules_are_blocked_on_the_client(feed,
     config['profile']['BlockSites'] = ['domain:own.example.org']
     refresh_module.refresh(config, now=1000)
     profile = published_profile(config)
-    # The allowed name stays usable; tunnel.example.org is not direct.
     assert profile['BlockSites'] == ['domain:own.example.org', 'domain:bad.service.example.net',
                                      'domain:x.extra.example.net', 'full:exact.example.net']
-    # Only the direct part of a deny range; the literal 10.0.0.0/8 local rule is not checked.
     assert profile['BlockIp'] == ['198.51.100.0/24', '2001:db8:1::/48']
 
 
 def test_deny_entry_above_direct_rules_blocks_only_their_direct_names(feed, config):
     use_deny_data(feed, config, names=b'example.net\n', ranges=b'')
     refresh_module.refresh(config, now=1000)
-    # service.example.net holds an allowed name, and a block rule cannot carry the exception.
     assert published_profile(config)['BlockSites'] == ['domain:extra.example.net', 'full:exact.example.net']
 
 

@@ -29,8 +29,6 @@
       register: payload_dir
       failed_when: payload_dir.stat.mode != "0700"
 
-    # State-level: prove the role left the host in a serving state, not
-    # merely that the config files were rendered.
     - name: vpn-bootstrap.service is active
       ansible.builtin.command:
         cmd: systemctl is-active vpn-bootstrap.service
@@ -79,9 +77,6 @@
         executable: /bin/bash
       changed_when: false
 
-    # -----------------------------------------------------------------
-    # Continuous payload mirror (subscription.mirror.enabled: true).
-    # -----------------------------------------------------------------
     - name: vpn-sub-mirror.timer is enabled
       ansible.builtin.command:
         cmd: systemctl is-enabled vpn-sub-mirror.timer
@@ -123,8 +118,6 @@
         cmd: systemctl is-active vpn-sub-mirror.service
       register: mirror_oneshot
       changed_when: false
-      # oneshot reports "inactive" after a successful run; "failed" is the
-      # error case we want to catch.
       failed_when: mirror_oneshot.stdout == "failed"
 
     - name: Mirror produced the sub payload in the active generation
@@ -170,7 +163,6 @@
           Host: sub.example.test
       loop:
         - {route: sub, status: 200}
-        # A well-shaped but absent token is Gone; only malformed paths are 404.
         - {route: bootstrap, status: 410}
       register: delivery_responses
 
@@ -193,8 +185,6 @@
           set -o pipefail
           systemctl is-active --quiet vpn-field-report.socket vpn-field-report.service
           test "$(stat -c '%U:%G %a %F' /run/vpn-field-report.sock)" = 'www-data:www-data 600 socket'
-          # PrivateNetwork gives the ingest its own network namespace, so a host-namespace ss could never see
-          # a listener of its own; look inside that namespace, which must hold no TCP or UDP listener at all.
           pid="$(systemctl show -p MainPID --value vpn-field-report.service)"
           test "$pid" -gt 0
           test "$(readlink "/proc/$pid/ns/net")" != "$(readlink /proc/1/ns/net)"
@@ -215,7 +205,6 @@
           Authorization: "Bearer {{ item.token }}"
       loop:
         - {method: POST, token: "{{ field_report.cohort_token }}", status: 202}
-        # An unknown token and a refused method get the vhost's uniform not-found answer.
         - {method: POST, token: "{{ field_report.previous_cohort_token }}", status: 404}
         - {method: GET, token: "{{ field_report.cohort_token }}", status: 404}
       loop_control:
@@ -285,8 +274,6 @@
       no_log: true
       diff: false
 
-    # Keep scheduling active for check mode, but drain independent writers before
-    # comparing exact authority bytes across the retirement transaction.
     - name: Create owned fixture timer override directories
       ansible.builtin.file:
         path: '/run/systemd/system/{{ item }}.d'

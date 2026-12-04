@@ -88,8 +88,6 @@ def enforce(operation, value, seconds=None):
     arguments.append("}")
     result = run(arguments)
     if result.returncode != 0:
-        # Do not reinterpret permissions, invalid syntax or any other error as
-        # a membership race, even if prior enforcement happens to be present.
         expected = "File exists" if operation == "ban" else "No such file or directory"
         errors = re.findall(r"(?m)^Error: Could not process rule: (.+)$", result.stderr)
         if errors != [expected] or present(address, name) != (operation == "ban"):

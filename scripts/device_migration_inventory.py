@@ -57,8 +57,6 @@ def admitted(plan, path):
     actual = dict(word.split('=', 1) for line in blocks.get('vpn:vars', []) for word in shlex.split(line, comments=True))
     if actual != expected or expected['ansible_ssh_private_key_file'] is None:
         raise MigrationRefused('migration-inventory-global-authority-changed')
-    # A topology-wide generation must be rendered as a whole by its owner.
-    # Pair-only rendering cannot safely preserve a changed collector topology.
     if any(name.startswith('observability') or name == 'vpn-observability-control' for name in blocks):
         raise MigrationRefused('migration-inventory-requires-complete-topology-render')
     replaced = {plan['source']['alias'], plan['target']['alias']}

@@ -1,6 +1,4 @@
 ---
-# Bootstrap and ordinary convergence install the same guest scripts, so the node
-# never checks or recovers with a library older than the controller's source.
 - name: Ensure the Tailnet controller directory
   ansible.builtin.file:
     path: /usr/local/lib/vpn-tailnet

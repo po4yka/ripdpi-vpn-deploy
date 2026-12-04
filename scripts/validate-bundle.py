@@ -233,7 +233,7 @@ def _semantic_errors(ripdpi: dict) -> list[str]:
 
 def _endpoint_ref_errors(doc: dict, ripdpi: dict) -> list[str]:
     if not isinstance(doc.get("ripdpi"), dict):
-        return []  # A bare ripdpi object has no outbounds to resolve against.
+        return []
     outbounds = doc.get("outbounds") if isinstance(doc.get("outbounds"), list) else []
     tags = {value.get("tag") for value in outbounds if isinstance(value, dict)}
     tags |= {entry["tag"] for entry in ripdpi["amneziawg"]}
@@ -243,7 +243,7 @@ def _endpoint_ref_errors(doc: dict, ripdpi: dict) -> list[str]:
 
 def _hysteria_hopping_errors(doc: dict, ripdpi: dict) -> list[str]:
     if not isinstance(doc.get('ripdpi'), dict):
-        return []  # The CLI also validates a standalone extension without outbounds.
+        return []
     errors = []
     outbounds = doc.get('outbounds')
     for index, (tag, extra) in enumerate(ripdpi['hysteria_extras'].items()):

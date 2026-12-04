@@ -7,13 +7,9 @@ After=network-online.target
 Type=oneshot
 User=model-news
 Group=model-news
-# The state directory is model-news:www-data 2750 and owned by Ansible: new
-# files inherit nginx's group, and this umask makes them 0640.
 UMask=0027
 ExecStart=/usr/bin/python3 /usr/local/libexec/model-news-refresh /etc/model-news/sources.json /etc/model-news/news-shell.html /var/lib/model-news/news.html
 TimeoutStartSec=600
-# Network reads only: no capabilities, read-only system, writes confined to
-# the state directory that nginx reads through its group.
 CapabilityBoundingSet=
 AmbientCapabilities=
 NoNewPrivileges=true
@@ -29,8 +25,6 @@ ProtectClock=true
 ProtectHostname=true
 RestrictNamespaces=true
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
-# A feed redirect cannot reach private services; the DNS stub stays on
-# loopback, so the fetcher itself refuses loopback redirect targets.
 IPAddressDeny=link-local 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 fc00::/7
 LockPersonality=true
 MemoryDenyWriteExecute=true

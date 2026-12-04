@@ -11,8 +11,6 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// These helpers do not call the production checksum or pseudo-header helpers.
-// They construct the complete pseudo-header and use scalar network-order words.
 func zeroReviewSum(b []byte) uint16 {
 	var sum uint32
 	for len(b) >= 2 {
@@ -83,7 +81,7 @@ func zeroReviewPacket(v6 bool, proto byte, payload []byte, seq uint32) ([]byte, 
 	binary.BigEndian.PutUint16(pkt[start+2:], 53)
 	if proto == unix.IPPROTO_TCP {
 		binary.BigEndian.PutUint32(pkt[start+4:], seq)
-		pkt[start+12], pkt[start+13] = 0x50, 0x10 // no FIN/PSH changes at split
+		pkt[start+12], pkt[start+13] = 0x50, 0x10
 		binary.BigEndian.PutUint16(pkt[start+14:], 4096)
 	} else {
 		binary.BigEndian.PutUint16(pkt[start+4:], uint16(transportLen+len(payload)))
@@ -92,7 +90,6 @@ func zeroReviewPacket(v6 bool, proto byte, payload []byte, seq uint32) ([]byte, 
 	return pkt, start, transportLen, csumOffset
 }
 
-// A two-byte payload word makes the independently computed checksum exactly zero.
 func zeroReviewPayload(t *testing.T, v6 bool, proto byte, seq uint32, n int, zero bool) []byte {
 	t.Helper()
 	p := make([]byte, n)
@@ -146,7 +143,6 @@ func TestChecksumZeroReviewNone(t *testing.T) {
 						payload := zeroReviewPayload(t, v6, proto, 1000, n, zero)
 						pkt, start, _, csumOffset := zeroReviewPacket(v6, proto, payload, 1000)
 						raw := zeroReviewRaw(pkt, v6, proto)
-						// CHECKSUM_PARTIAL holds the uncomplemented pseudo-header sum.
 						binary.BigEndian.PutUint16(pkt[start+csumOffset:], zeroReviewSum(zeroReviewPseudo(pkt, v6, proto)))
 						if err := gsoNoneChecksum(pkt, uint16(start), uint16(csumOffset)); err != nil {
 							t.Fatal(err)
@@ -162,8 +158,6 @@ func TestChecksumZeroReviewNone(t *testing.T) {
 func TestChecksumZeroReviewSplit(t *testing.T) {
 	for _, v6 := range []bool{false, true} {
 		for _, proto := range []byte{unix.IPPROTO_UDP, unix.IPPROTO_TCP} {
-			// -1: all ordinary nonzero; 0: one zero datagram; 1: later zero in
-			// a three-segment train with an odd-sized, short final segment.
 			for _, zeroAt := range []int{-1, 0, 1} {
 				t.Run(fmt.Sprintf("v6=%v/proto=%d/zeroAt=%d", v6, proto, zeroAt), func(t *testing.T) {
 					lengths := []int{7, 7, 3}

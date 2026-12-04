@@ -47,7 +47,6 @@ def test_real_cli_snapshot_and_migration_keep_url_exact_payload_and_expiry(servi
             assert json.loads(published.stdout) == {'schema_version': 1, 'token_hash': token_hash,
                 'document_sha256': sha(new), 'result': result}
             assert get() == (200, b'{ "server": "192.0.2.2" }\n')
-        # CAS rollback retains the same bearer URL and exact original bytes.
         assert service._migration_publish(token_hash, request(sha(new), old))['result'] == 'applied'
         assert get() == (200, b'{"server":"192.0.2.1"}')
 

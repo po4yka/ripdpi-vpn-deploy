@@ -1,6 +1,4 @@
 ---
-# Verify split-hop-egress rendered config shape.
-
 - name: Verify split-hop-egress rendering
   hosts: all
   become: true
@@ -92,17 +90,12 @@
         fail_msg: "split-hop NAT must remain in its validated role-scoped policy"
 
     - name: PersistentKeepalive is set (initiator direction)
-      # Load-bearing — see roles/split-hop-egress/CLAUDE.md pitfall.
-      # Without keepalive, Node A becomes the initiator and the
-      # dual-role signal re-appears on A.
       ansible.builtin.assert:
         that:
           - cfg_text is search('(?m)^PersistentKeepalive\s*=\s*25\s*$')
         fail_msg: "PersistentKeepalive missing/wrong — initiator direction not enforced"
 
     - name: ListenPort is NOT set on [Interface]
-      # Setting ListenPort would make B a passive listener — flips
-      # initiator role and breaks the topology guarantee.
       ansible.builtin.assert:
         that:
           - cfg_text is not search('(?m)^ListenPort\s*=')
@@ -122,8 +115,6 @@
         fail_msg: "AllowedIPs widened beyond Node A's tunnel address"
 
     - name: No rendered config line ends in a lone backslash
-      # wg-quick does not honor backslash continuations; a PostUp value
-      # split across physical lines breaks `wg-quick up` parsing.
       ansible.builtin.assert:
         that:
           - cfg_text is not search('(?m)\\\s*$')

@@ -31,27 +31,16 @@ from uuid import uuid4
 DEFAULT_CONFIG = Path("/etc/vpn-liveness/config.json")
 DEFAULT_LOCK = Path("/run/lock/vpn-protocol-liveness.lock")
 TIMEOUT_CODE = 28
-# Partial body, TLS failure, empty reply, send and receive failure, HTTP/2 framing and stream errors: the
-# flow was torn down by a reset or a close, unlike a timeout where it went silent.
 RESET_CODES = {16, 18, 35, 52, 55, 56, 92}
-# Connect failure, and the local SOCKS client reporting that its outbound could not connect.
 CONNECT_CODES = {7, 97}
-# Network verdicts that prove the path does not deliver. stalled: bytes moved after the handshake, then the
-# flow went silent (the post-handshake cut); reset: the flow was torn down; blocked: nothing moved.
 BLOCKED = {"stalled", "reset", "blocked"}
 FAILURE_ORDER = ("error", "unknown", "stalled", "reset", "blocked")
-# Control and every profile share one payload origin: a stalled control can be a stalled origin, so it must
-# leave the profiles' failures indeterminate rather than count them as delivery evidence.
 CONTROL_REACHED = {"ok", "throttled"}
 PAYLOAD_PREFIX = b"vpn-deploy-payload-v1:"
 BULK_LIMITS = (65536, 262144)
 AUTH_ERROR = re.compile(r"auth|credential|invalid user|rejected|bad certificate", re.IGNORECASE)
-# curl -v trace lines; certificate "Authority" text in them must not read as an authentication error.
 CURL_TRACE_PREFIXES = ("* ", "> ", "< ", "{ ", "} ")
 AWG_TOOLCHAIN_BASE = Path("/opt/ripdpi-real-vps-awg-nat/toolchains")
-# The liveness-sentinel role installs sing-box and Xray here. Where the directory exists it is authoritative:
-# a missing engine reads as "missing" (runtime mismatch) instead of silently running another PATH binary, so the
-# version check and the execution always name the same file. Sentinels without the directory keep PATH lookup.
 ENGINE_BIN = Path("/opt/ripdpi-liveness-sentinel/bin")
 
 
@@ -331,12 +320,9 @@ def classify_curl(result: subprocess.CompletedProcess[str], config: dict) -> dic
             duration_ms = round(float(parts[1]) * 1000)
             received, sent = int(parts[2]), int(parts[3])
         except ValueError:
-            # Malformed curl write-out stays an unexpected response below.
             received = sent = None
     size = config["bulk_bytes"]
     moved = {"bulk_bytes_received": received, "bulk_bytes_sent": sent} if received is not None else {}
-    # The origin answers 200 only after it read the exact uploaded body, then returns the same length:
-    # both directions moved several TLS records after the handshake.
     if (result.returncode == 0 and status == config["expected_status"] and duration_ms is not None
             and received == size and sent == size):
         verdict = "throttled" if duration_ms > config["degraded_after_ms"] else "ok"
@@ -344,19 +330,14 @@ def classify_curl(result: subprocess.CompletedProcess[str], config: dict) -> dic
                 "payload_transport": "tcp-https", **moved}
     lines = result.stderr.splitlines()
     attempts = [line for line in lines if line.startswith("* connect to ") and " failed: " in line]
-    # EACCES on every attempt is an ICMP administratively-prohibited reply: a server policy refusal
-    # that arrived through the tunnel, not a censor timeout or a broken route.
     if result.returncode == 7 and attempts and all(line.endswith(" failed: Permission denied") for line in attempts):
         return {"verdict": "blocked", "duration_ms": duration_ms, "error_kind": "policy_refused", "payload_transport": "tcp-https"}
     if AUTH_ERROR.search("\n".join(line for line in lines if not line.startswith(CURL_TRACE_PREFIXES))):
         return {"verdict": "error", "duration_ms": duration_ms, "error_kind": "authentication", "payload_transport": "tcp-https"}
     if result.returncode == TIMEOUT_CODE and (received or status):
-        # The origin answers only after it read the whole upload: any response means the download went silent.
         return {"verdict": "stalled", "duration_ms": duration_ms, "error_kind": "post_handshake_stall",
                 "stall_direction": "download", "payload_transport": "tcp-https", **moved}
     if result.returncode == TIMEOUT_CODE and sent:
-        # Request bytes left and no response came back. Through a local proxy curl counts bytes the proxy
-        # accepted, so this marks an upload stall without proving where the upload stopped.
         return {"verdict": "stalled", "duration_ms": duration_ms, "error_kind": "post_handshake_stall",
                 "stall_direction": "upload", "payload_transport": "tcp-https", **moved}
     if result.returncode in RESET_CODES:
@@ -387,8 +368,6 @@ def curl_command(config: dict, extra: list[str] | None = None, prefix: list[str]
         "-H",
         "Expect:",
     ]
-    # An AWG namespace uses its own route, while a SOCKS request must never
-    # honor a NO_PROXY bypass. Neither path may inherit an ambient proxy.
     if "--socks5-hostname" in (extra or []):
         command.extend(["--noproxy", ""])
     else:
@@ -478,13 +457,11 @@ def stop_process(process: subprocess.Popen[str] | None) -> None:
         process.wait(timeout=2)
         return
     except (OSError, subprocess.TimeoutExpired):
-        # Escalate to SIGKILL when graceful termination cannot be confirmed.
         pass
     try:
         process.kill()
         process.wait(timeout=2)
     except (OSError, subprocess.TimeoutExpired):
-        # Cleanup is best-effort; the probe process is already unusable here.
         pass
 
 
@@ -499,7 +476,6 @@ def wait_for_ports(process: subprocess.Popen[str], ports: list[int], timeout: fl
                 with socket.create_connection(("127.0.0.1", port), timeout=0.1):
                     pending.remove(port)
             except OSError:
-                # Listener startup is asynchronous; retry until the bounded deadline.
                 pass
         if pending:
             time.sleep(0.05)
@@ -563,9 +539,6 @@ def probe_runtime_profiles(runtime: str, settings: dict, config: dict, control_a
     finally:
         for reservation in reservations:
             reservation.close()
-    # Private per-run log file: a predictable name in a world-writable
-    # directory lets a local user pre-plant a symlink that this (possibly
-    # root-run) writer would follow.
     log_fd, log_name = tempfile.mkstemp(prefix=f"vpn-liveness-{runtime}-", suffix=".log")
     os.close(log_fd)
     log_path = Path(log_name)
@@ -647,7 +620,6 @@ def probe_runtime_profiles(runtime: str, settings: dict, config: dict, control_a
                         for item in results
                     ]
             except OSError:
-                # Diagnostic loss must not turn a network result into an auth claim.
                 pass
         return results
     except (OSError, subprocess.TimeoutExpired) as exc:
@@ -660,13 +632,10 @@ def probe_runtime_profiles(runtime: str, settings: dict, config: dict, control_a
         try:
             log_path.unlink()
         except OSError:
-            # Failure to remove this private temporary diagnostic is non-fatal.
             pass
 
 
 def namespace_exists(name: str) -> bool:
-    # iproute2's /var/run/netns resolves to /run/netns on the managed hosts.
-    # Inspect only our generated name, never infer ownership from a broad list.
     return os.path.lexists(Path("/run/netns") / name)
 
 
@@ -693,9 +662,6 @@ def probe_awg(config: dict, control_alive: bool, toolchain: dict) -> dict:
             raise RuntimeError("AWG interface is not available")
         if namespace_exists(namespace):
             raise RuntimeError("AWG namespace is not available")
-        # The root-owned namespace directory and unguessable name were absent.
-        # Remember the attempt before a timeout/signal can interrupt ip after
-        # creating its mount, then reconcile that partial result in finally.
         namespace_attempted = True
         subprocess.run(["ip", "netns", "add", namespace], timeout=5, check=True, capture_output=True)
         created = True
@@ -707,7 +673,6 @@ def probe_awg(config: dict, control_alive: bool, toolchain: dict) -> dict:
         try:
             resolv_directory.mkdir(mode=0o700)
         except FileExistsError:
-            # A colliding directory was not created by this probe.
             resolver_creation_attempted = False
             raise
         resolver_created = True
@@ -750,7 +715,6 @@ def probe_awg(config: dict, control_alive: bool, toolchain: dict) -> dict:
             check=True,
             capture_output=True,
         )
-        # The interface is created in the host namespace so the userspace UDP socket keeps the sentinel's underlay after the interface moves; addresses and routes exist only in the disposable namespace.
         subprocess.run(["ip", "link", "set", interface, "netns", namespace], timeout=5, check=True, capture_output=True)
         interface_location = "namespace"
         for address in config["amneziawg"]["addresses"]:
@@ -772,8 +736,6 @@ def probe_awg(config: dict, control_alive: bool, toolchain: dict) -> dict:
         fields = [line.split() for line in handshake.stdout.splitlines() if line.strip()]
         fresh = (handshake.returncode == 0 and len(fields) == 1 and len(fields[0]) == 2
                  and fields[0][1].isdigit() and started - 5 <= int(fields[0][1]) <= int(time.time()))
-        # IPv4 delivered and the server refused IPv6 by policy: the tunnel is proven; the evaluator
-        # accepts this only for a policy that declares IPv4-only AWG.
         refused = (result["verdict"] == "blocked" and result.get("error_kind") == "policy_refused"
                    and result["family_results"]["ipv4"]["verdict"] in {"ok", "throttled"})
         if (result["verdict"] in {"ok", "throttled"} or refused) and not fresh:
@@ -794,7 +756,6 @@ def probe_awg(config: dict, control_alive: bool, toolchain: dict) -> dict:
             if interface_location is not None:
                 try:
                     prefix = ["ip", "-n", namespace] if interface_location == "namespace" else ["ip"]
-                    # Closing the foreground TUN owner may already remove it.
                     present = subprocess.run([*prefix, "link", "show", interface], timeout=5, check=False, capture_output=True)
                     if present.returncode == 0:
                         link = subprocess.run([*prefix, "link", "delete", interface], timeout=5, check=False, capture_output=True)
@@ -902,7 +863,6 @@ def main() -> int:
             print("vpn-protocol-liveness: another probe is active", file=sys.stderr)
             return 75
 
-        # Private 0600 per-run body file; every curl runs as this user, including inside an AWG namespace.
         body_fd, body_name = tempfile.mkstemp(prefix="vpn-liveness-bulk-")
         try:
             with os.fdopen(body_fd, "wb") as body:
@@ -933,7 +893,7 @@ def probe_all(config: dict, toolchain: dict | None) -> dict:
         profiles = probe_runtime_profiles("sing-box", sing_box, config, control_alive) if sing_box["profiles"] else []
         if "xray" in config:
             profiles.extend(probe_runtime_profiles("xray", config["xray"], config, control_alive))
-        if toolchain is not None:  # set exactly when "amneziawg" is configured (verified above)
+        if toolchain is not None:
             profiles.append(probe_awg(config, control_alive, toolchain))
     return {
         "schema_version": 2,

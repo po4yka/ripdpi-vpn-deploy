@@ -64,7 +64,6 @@ def _toolchain_fixture(tmp_path, bin_dir):
 
 
 def _launch(config):
-    # Library-only fixture overrides; production CLI has no path/owner escape.
     code = """
 import importlib.util, os, pathlib, signal, socket, sys
 spec = importlib.util.spec_from_file_location('fixture_sentinel', sys.argv[1])
@@ -388,7 +387,6 @@ def test_sentinel_reports_authenticated_data_plane_success_without_secrets(
             assert profile["target_address_family"] == "unknown"
             assert "fresh_handshake" not in profile
     assert payload["control"]["verdict"] == "ok"
-    # The root-run probe keeps its bulk body private: every curl read it at the mkstemp mode.
     modes = {line.split()[1] for line in (tmp_path / "calls.log").read_text().splitlines() if line.startswith("body-mode ")}
     assert modes == {"600"}
     assert {item["profile"]: item["verdict"] for item in payload["profiles"]} == {
@@ -639,7 +637,6 @@ def test_awg_correction_refuses_before_any_network_and_preserves_toolchain(tmp_p
     elif invalid == "mixed-assets":
         with (directory / "awg-source-correction.json").open("a") as stream:
             stream.write("\n")
-    # Rebind the complete input hash, so these cases reach correction admission.
     path.chmod(0o600)
     raw = (json.dumps(manifest, sort_keys=True, separators=(",", ":")) + "\n").encode()
     path.write_bytes(raw)
@@ -1224,9 +1221,7 @@ BULK = {"expected_status": 200, "degraded_after_ms": 3000, "bulk_bytes": 131072}
 
 
 @pytest.mark.parametrize(("code", "stdout", "expected"), [
-    # Both directions moved the whole body after the handshake.
     pytest.param(0, "200 0.250 131072 131072", {"verdict": "ok", "bulk_bytes_received": 131072}, id="bulk-round-trip"),
-    # A zero-body answer is what a post-handshake cut still lets through; it is never liveness.
     pytest.param(0, "204 0.040 0 131072", {"verdict": "error", "error_kind": "unexpected_response"}, id="zero-body"),
     pytest.param(28, "200 15.0 16384 131072", {"verdict": "stalled", "error_kind": "post_handshake_stall",
                                                "stall_direction": "download", "bulk_bytes_received": 16384},
@@ -1238,7 +1233,6 @@ BULK = {"expected_status": 200, "degraded_after_ms": 3000, "bulk_bytes": 131072}
                                               "bulk_bytes_received": 16384}, id="reset-mid-body"),
     pytest.param(18, "200 1.2 20000 131072", {"verdict": "reset", "error_kind": "connection_reset"}, id="early-close"),
     pytest.param(7, "000 0.1 0 0", {"verdict": "blocked", "error_kind": "network"}, id="connect-failure"),
-    # The origin sends headers only after the whole upload, so headers without body bytes are a download stall.
     pytest.param(28, "200 15.0 0 131072", {"verdict": "stalled", "stall_direction": "download"},
                  id="headers-then-silence-is-a-download-stall"),
     pytest.param(55, "000 2.0 0 32768", {"verdict": "reset", "error_kind": "connection_reset"}, id="send-failure-mid-upload"),
@@ -1257,7 +1251,6 @@ def test_bulk_body_is_the_payload_origin_body():
         from payload_probe_content import payload
     finally:
         sys.path.remove(str(REPO_ROOT / "scripts"))
-    # serve-payload-probe.py answers 200 only for this exact body; a drift would read as a stall everywhere.
     assert module.bulk_payload(131072) == payload(131072)
     assert len(module.bulk_payload(65536)) == 65536
 
@@ -1273,9 +1266,7 @@ def test_stalled_variant_with_a_blocked_one_reports_the_stall():
 
 @pytest.mark.parametrize("change", [
     {"probe_url": "https://www.gstatic.com/generate_204"},
-    # The payload origin serves only this exact path.
     {"probe_url": "https://www.gstatic.com/prefix/__throttle_probe"},
-    # The schema admits only HTTPS; the runner refuses other schemes even without an AWG profile.
     {"probe_url": "http://www.gstatic.com/__throttle_probe", "amneziawg": None},
     {"probe_url": "file:///__throttle_probe", "amneziawg": None},
     {"expected_status": 204},

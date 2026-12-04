@@ -1,5 +1,4 @@
 ---
-# Disposable test profile; deployment still requires canonical SSH ownership.
 vpn:
   enable_xray_reality: true
   enable_nginx_xhttp: false

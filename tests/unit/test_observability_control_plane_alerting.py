@@ -698,7 +698,6 @@ def test_alertmanager_inhibits_derivatives_but_not_known_detector_events() -> No
         for item in parsed["inhibit_rules"]
         if item["source_matchers"] == ['alertname="ObservabilityExpectedTargetMissing"']
     )
-    # Without role, a lost target would hide a partial loss on another role.
     assert "role" in family["equal"]
     rules = yaml.safe_load(
         render_template(
@@ -738,7 +737,6 @@ def test_promtool_rule_cases_cover_firing_stale_recovery_and_absent(
     tmp_path: Path,
 ) -> None:
     contract = _contract()
-    # Field-report series count only from the configured subscription host; the cases also send from another node.
     contract["field_report"] = {"source_nodes": ["vpn-sub"]}
     rules_path = tmp_path / "alerts.yml"
     rules_path.write_text(
@@ -770,7 +768,6 @@ def test_promtool_rule_cases_cover_firing_stale_recovery_and_absent(
 
 
 def test_promtool_expected_annotations_pass_the_relay_bounds() -> None:
-    # promtool pins rendered annotations; a set the relay refuses never reaches Telegram.
     from tests.unit.test_observability_telegram_delivery import _relay
 
     contract = _contract()
@@ -830,7 +827,6 @@ def test_missing_expected_push_scopes_fire_relay_accepted_alerts(tmp_path, missi
         if rule in absent:
             continue
         labels = rule["labels"]
-        # Each sender labels its own environment, unlike the fleet-wide alert label.
         selector = (
             'environment="env-'
             + labels["node"]
@@ -1553,8 +1549,6 @@ def test_authority_rotation_failure_restores_files_and_service_snapshots(
     old_token, new_token = "a1" * 32, "b2" * 32
     old_relay_token, new_relay_token = "c3" * 32, "d4" * 32
     contract = _contract()
-    # This transaction matrix predates the independent dead-man pipeline and
-    # exercises only the Alertmanager/relay/silence authority topology.
     contract["alerting"]["deadman"]["enabled"] = False
     contract["config_root"] = str(credentials.parent)
     gateway = contract["alerting"]["silence_gateway"]
@@ -1876,8 +1870,6 @@ else:
             capture_output=True,
             text=True,
             env=environment,
-            # This bounds the full Ansible transaction, including rollback.
-            # Per-helper and readiness deadlines remain those in the copied tasks.
             timeout=120,
         )
 
@@ -2324,7 +2316,6 @@ def test_panel_only_transition_retires_delivery_and_alert_credentials(tmp_path: 
                 'import pathlib,sys; p=pathlib.Path(sys.argv[1]); p.write_text(p.read_text()+sys.argv[2]+"\\n")',
                 str(events), json.dumps(arguments)]}
             task['changed_when'] = False
-    # Host-facing files and exact-path guards use an isolated tree.
     text = yaml.safe_dump(tasks).replace('/etc/', str(tmp_path/'etc')+'/').replace('/usr/local/', str(tmp_path/'usr/local')+'/').replace('/var/lib/', str(tmp_path/'var/lib')+'/')
     retirement_count = len(yaml.safe_load((kuma/'producers-disable.yml').read_text()))
     (tmp_path/'producers-disable.yml').write_text(yaml.safe_dump(yaml.safe_load(text)[:retirement_count]))

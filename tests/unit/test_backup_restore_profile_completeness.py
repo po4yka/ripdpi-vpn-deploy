@@ -203,7 +203,6 @@ def test_managed_tls_nested_account_tree_and_ownership_restore(tmp_path, empty_r
              'etc/letsencrypt/live/vpn.example.com/privkey.pem': 'private bytes',
              'var/lib/vpn-nginx-publication/nginx.service/public-tls-lineage-vpn.example.com.json': '{}',
              'var/lib/vpn-nginx-publication/nginx.service/public-tls.activated.json': '{}'}
-    # This protects restored file completeness; real certificate trust is covered by the activation tests.
     if case != 'empty-account':
         for name in ('private_key.json', 'meta.json', 'regr.json'):
             files['etc/letsencrypt/accounts/acme-v02.api.letsencrypt.org/directory/account/'+name] = '{}'

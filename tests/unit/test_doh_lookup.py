@@ -108,7 +108,6 @@ def test_asn_probe_queries_only_the_encrypted_resolver(tmp_path, address, expect
     assert result.returncode == 0, result.stderr
     prefix = "192.0.2.0/24" if expected == ORIGIN else "2001:db8::/48"
     assert result.stdout == f"{address}\t64500\t{prefix}\tXX\tFIXTURE-NET, XX\n"
-    # A numeric address is not resolved: only the origin and AS records are queried.
     assert queries == [expected, AS_RECORD]
     assert not (tmp_path / "cleartext-calls").exists()
 
@@ -169,7 +168,6 @@ def test_reputation_check_refuses_an_address_that_is_not_dotted_ipv4(tmp_path, a
 
 
 def test_reputation_check_reads_a_netset_path_as_data(tmp_path):
-    # A quote in the operator-supplied path must not reach Python source.
     netset = tmp_path / "it's firehol.netset"
     netset.write_text("# fixture\n192.0.2.0/24\n")
     with doh_server({BLOCK_LIST: []}) as url:

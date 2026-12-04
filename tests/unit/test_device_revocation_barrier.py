@@ -66,7 +66,6 @@ def test_partial_publication_and_failed_native_activation_never_restart_old_cred
     assert b.calls == before
     fail = [True]
     def reject(argv):
-        # Observe real published bytes at every attempt to load the service.
         if argv[:2] == ['systemctl', 'restart'] or argv[:2] == ['/usr/bin/python3', '/usr/local/libexec/vpn-naive-activate.py']:
             assert config.read_bytes() == b'revoked-credential-absent'
             result = b.run(argv)

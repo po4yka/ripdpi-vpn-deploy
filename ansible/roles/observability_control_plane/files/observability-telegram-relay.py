@@ -21,8 +21,6 @@ from typing import Callable
 from urllib import error, parse, request
 
 MAX_PAYLOAD_BYTES = 65536
-# A returned Message includes UTF-8/JSON text plus Telegram metadata. Escaped
-# supplementary characters alone can consume twelve bytes per message character.
 MAX_RESPONSE_BYTES = 65536
 MAX_ALERTS = 5
 REQUEST_TIMEOUT_SECONDS = 5
@@ -61,7 +59,6 @@ class FloodControl:
         self.deadline = 0.0
 
     def defer(self, delay: int) -> None:
-        # Called with the attempt lock held, before another POST can start.
         try:
             deadline = self.clock() + delay
         except OverflowError as exc:
@@ -186,8 +183,6 @@ def parse_payload(raw: bytes, maximum: int = MAX_PAYLOAD_BYTES) -> dict[str, obj
         _bounded_string(alert["annotations"].get("runbook"), pattern=RUNBOOK)
         _bounded_string(alert["startsAt"])
         _bounded_string(alert["endsAt"])
-        # Prometheus embeds the complete rule expression. The request-wide
-        # byte ceiling bounds this unused field; never render or fetch the URL.
         if not isinstance(alert["generatorURL"], str):
             raise Refusal("payload-contract")
         _bounded_string(alert["fingerprint"], pattern=FINGERPRINT)
@@ -207,7 +202,6 @@ def _moment(value: object) -> datetime | None:
 
 def _clock(value: object) -> str:
     moment = _moment(value)
-    # A timestamp format surprise must not cost the alert itself.
     return moment.strftime("%d %b %H:%M UTC") if moment else _escaped(value)
 
 
@@ -240,8 +234,6 @@ def render_message(payload: dict[str, object], *, max_alerts: int = MAX_ALERTS) 
     if max_alerts != MAX_ALERTS:
         raise Refusal("message-bound")
     status = payload["status"]
-    # Alertmanager group_by holds alertname, environment, node, component and
-    # severity, so the first alert speaks for the whole group.
     first = payload["alerts"][0]
     labels = first["labels"]
     annotations = first["annotations"]
@@ -254,8 +246,6 @@ def render_message(payload: dict[str, object], *, max_alerts: int = MAX_ALERTS) 
     ]
     runbook = html.escape(RUNBOOK_BASE + annotations["runbook"], quote=True)
     source = _escaped(payload["commonAnnotations"]["source_generation"])[:8]
-    # Prometheus can still serve an older rule generation than this relay;
-    # a missing action must not cost the alert.
     advice = []
     if status != "firing":
         advice = ["Recovered. No action needed."]
@@ -348,8 +338,6 @@ def deliver(
     for attempt in range(RETRY_ATTEMPTS):
         delay = 1
         retryable = False
-        # A second webhook must not wait behind an upstream request or pass a
-        # newly learned deadline. The relay has one configured bot authority.
         if not _FLOOD_CONTROL.lock.acquire(blocking=False):
             raise DeliveryFailure("upstream-busy")
         try:
@@ -378,8 +366,6 @@ def deliver(
                 raise DeliveryFailure("upstream-response") from exc
         finally:
             _FLOOD_CONTROL.lock.release()
-        # Keep full flood deadlines between calls; only short waits fit the
-        # two-attempt webhook budget. Sleep without holding the attempt lock.
         if delay > MAX_RETRY_AFTER_SECONDS:
             raise DeliveryFailure("upstream-flood-wait")
         if not retryable or attempt + 1 == RETRY_ATTEMPTS:
@@ -462,10 +448,6 @@ class Receipts:
         if not math.isfinite(evaluated) or not 0 <= now - evaluated <= 150:
             raise Refusal("canary-freshness")
         with self.lock:
-            # Alertmanager repeats the group at repeat_interval (1m) while
-            # Prometheus refreshes the annotation only every resend delay
-            # (default 1m, so 90s at a 30s interval): an unchanged value is an
-            # expected duplicate. It cannot refresh the receipt, so accept it.
             if int(evaluated) == self.value["rule_to_relay_at"]:
                 return
             if int(evaluated) < self.value["rule_to_relay_at"]:
@@ -474,11 +456,8 @@ class Receipts:
             self.save()
 
     def canary(self, config, now):
-        # canary_lock serializes canaries; self.lock guards only state and its
-        # file, so a canary webhook or receipt read never waits on Telegram.
         with self.canary_lock:
             with self.lock:
-                # Reserve new text before an edit can succeed without a receipt.
                 sequence = self.value["edit_sequence"] + 1
                 self.value["edit_sequence"] = sequence
                 self.value["edit_at"] = 0
@@ -686,13 +665,11 @@ def handler(config: dict[str, object]):  # type: ignore[no-untyped-def]
                 )
                 drill_receipt.record(payload, int(time.time()))
             except (OSError, Refusal) as exc:
-                # Category only: Refusal args are fixed non-secret labels.
                 category = str(exc) if isinstance(exc, Refusal) else "local-io"
                 print(f"telegram-relay: refused {category}", file=sys.stderr)
                 self._reply(400, "refused")
                 return
             except DeliveryFailure as exc:
-                # Fixed label, such as upstream-busy or upstream-failure.
                 print(f"telegram-relay: delivery-failed {exc}", file=sys.stderr)
                 self._reply(502, "delivery-failed")
                 return

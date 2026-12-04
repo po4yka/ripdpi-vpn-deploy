@@ -32,10 +32,6 @@ BUNDLE_VALIDATOR = REPO_ROOT / "scripts" / "validate-bundle.py"
 KILLSWITCH_SCRIPT = REPO_ROOT / "scripts" / "check-singbox-killswitch.py"
 
 
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
 
 def _require_tool(name: str) -> None:
     if not shutil.which(name):
@@ -45,13 +41,8 @@ def _require_tool(name: str) -> None:
 def _secrets_as_json(tmp_path: Path) -> Path:
     """Return path to a JSON copy of secrets-sample.yml, with laptop in all client lists."""
     raw = yaml.safe_load(FIXTURES.joinpath("secrets-sample.yml").read_text())
-    # A syntactically valid X25519 public key lets the official sing-box
-    # parser exercise the complete generated document.
     raw["xray"]["reality_public_key"] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 
-    # The fixture already has "laptop" in xray.clients.
-    # Ensure "laptop" also appears in hysteria.clients so emit-singbox.sh
-    # doesn't bail out when hysteria is enabled (it is by default in all.yml).
     hy_clients = raw.get("hysteria", {}).get("clients", [])
     if not any(c.get("name") == "laptop" for c in hy_clients):
         hy_clients.append(
@@ -100,17 +91,14 @@ def _make_sops_stub(bin_dir: Path, sops_file: Path) -> None:
 def _build_env(tmp_path: Path, sops_file: Path) -> dict[str, str]:
     """Build subprocess env: custom sops stub on PATH, SOPS_FILE set."""
     sops_file.chmod(0o600)
-    # Create a per-test bin dir with a custom sops stub.
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
     _make_sops_stub(bin_dir, sops_file)
 
     env = os.environ.copy()
-    # Custom bin dir first, then standard stubs (for terraform/jq), then real PATH.
     env["PATH"] = f"{bin_dir}:{STUBS_BIN}:{env['PATH']}"
     env["SOPS_FILE"] = str(sops_file)
     env["STUB_LOG"] = str(tmp_path / "stub.log")
-    # Clear multi-host vars so the script uses single-host SOPS_FILE path.
     for var in (
         "HOSTS",
         "SOPS_FILES",
@@ -388,10 +376,6 @@ def _utls_fingerprints(bundle: dict) -> list[str]:
     return fps
 
 
-# ---------------------------------------------------------------------------
-# Tests
-# ---------------------------------------------------------------------------
-
 
 def _plaintext_emitter(tmp_path, *, mode=0o600):
     source = _secrets_as_json(tmp_path)
@@ -402,7 +386,6 @@ def _plaintext_emitter(tmp_path, *, mode=0o600):
     plaintext.chmod(mode)
     env = _build_env(tmp_path, source)
     env["VPN_SECRETS_FILE"] = str(plaintext)
-    # Decryption is forbidden when an explicit plaintext source was supplied.
     (tmp_path / "bin/sops").write_text(
         '#!/bin/sh\nprintf "unexpected decrypt\\n" >> "$STUB_LOG"\nexit 71\n'
     )
@@ -499,9 +482,6 @@ def test_emit_singbox_rejects_plaintext_and_per_host_sops_sources(tmp_path):
 
 
 def _make_fleet_pins(sops_file):
-    # The Makefile -includes an operator-local .fleet.mk whose file assignments
-    # beat the environment; command-line assignments beat both, so pin every
-    # fleet input the emit-singbox recipe reads.
     return ["HOSTS=", "COHORTS=", "SOPS_FILES=", f"SOPS_FILE={sops_file}"]
 
 
@@ -530,7 +510,6 @@ def test_make_decrypt_then_emit_singbox_decrypts_exactly_once(tmp_path):
         timeout=20,
     )
     assert decrypt.returncode == 0, decrypt.stderr
-    # Prove the emitter needs neither the encrypted input nor another decrypt.
     source.unlink()
     emitted = subprocess.run(
         [*args, "emit-singbox"],
@@ -598,13 +577,10 @@ def test_emit_singbox_json_structure(tmp_path):
     assert "direct" in tags, "'direct' outbound missing"
     assert "block" in tags, "'block' outbound missing"
 
-    # Standard sing-box has no XHTTP transport. P1 remains available only in
-    # the explicit RIPDPI extended bundle.
     assert not any(
         outbound.get("transport", {}).get("type") == "xhttp" for outbound in outbounds
     )
 
-    # At least one supported protocol outbound (P0 or P2).
     proto_obs = [
         ob for ob in outbounds if ob.get("tag", "").startswith(("p0-", "p1-", "p2-"))
     ]
@@ -928,7 +904,6 @@ def test_emit_singbox_missing_client_exits_nonzero(tmp_path):
 
 @pytest.mark.parametrize("plaintext", [False, True], ids=["sops", "plaintext"])
 def test_unavailable_terraform_endpoint_reports_its_fixed_category(tmp_path, plaintext):
-    # A fresh worktree without the Terraform workspace data makes `output` fail.
     secrets_json = _secrets_as_json(tmp_path)
     env = _build_env(tmp_path, secrets_json)
     failing = tmp_path / "bin" / "tofu"
@@ -961,7 +936,6 @@ def test_uri_qr_encodes_one_complete_share_uri_without_changing_secrets(tmp_path
     if hosts:
         env["HOSTS"] = hosts
     before = secrets_json.read_bytes()
-    # Boundary probe: record exactly what the QR codec receives.
     encoder = tmp_path / "bin" / "qrencode"
     encoder.write_text('#!/bin/sh\ncat > "$QR_PAYLOAD"\n')
     encoder.chmod(0o700)

@@ -605,8 +605,6 @@ def test_firewall_role_installs_persistent_fail_closed_recovery_units():
         "- name: Install exact nftables boot recovery requirement", 1
     )[1]
     required = required.split("- name:", 1)[0]
-    # A rerun after a partial unit upgrade has no copy change to key from: the
-    # exact link must still self-heal independently.
     assert "state: link" in required
     assert (
         "dest: /etc/systemd/system/nftables.service.requires/"

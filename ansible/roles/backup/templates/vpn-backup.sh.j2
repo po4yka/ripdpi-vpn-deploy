@@ -1,13 +1,9 @@
 #!/usr/bin/env bash
-# Managed by Ansible role `backup`. Runs once daily via vpn-backup.timer.
 set -euo pipefail
 
 REPO="{{ restic_repo_dir }}"
 export RESTIC_PASSWORD_FILE=/etc/restic/password
 
-# This producer-owned marker is deliberately independent of the timer and
-# systemd result.  It records only durable stage outcomes, never restic output
-# or snapshot identities; the observability adapter is its consumer.
 : "${STATE_DIRECTORY:?systemd must provide STATE_DIRECTORY}"
 status_marker="${STATE_DIRECTORY}/backup-stage-status.json"
 local_result="pending"
@@ -119,8 +115,6 @@ finally:
 PY
 }
 
-# Status publication must not change the backup command's own success/failure
-# contract.  An unavailable marker remains observable as missing evidence.
 publish_outcome() {
   publish_status || printf '%s\n' 'backup status publication failed' >&2
 }
@@ -220,8 +214,6 @@ INCLUDES=(
 {% endif %}
 )
 
-# restic preserves links. Retain every link component and the final file,
-# using resolved parent paths so a symlink is never also archived as a directory.
 append_tls_input() {
   local input="$1" target complete=false
   while IFS= read -r -d '' target; do
@@ -286,15 +278,11 @@ done
 {% endif %}
 
 {% if primary and vpn.enable_cdn_front | default(false) and cdn_front.aop_cert_path | default('') %}
-# Preserve the complete external origin-pull certificate link chain.
 CDN_TLS_INPUT="{{ cdn_front.aop_cert_path }}"
 append_tls_input "$CDN_TLS_INPUT"
 {% endif %}
 
-# restic may tolerate a partially unreadable tree. Required selected inputs
-# must exist before snapshot/retention/integrity can publish success.
 {% if primary and vpn.enable_nginx_xhttp | default(true) and nginx_xhttp.acme is defined %}
-# Use the publication lock so certificate, accepted policy and lineage agree.
 exec {managed_tls_lock}</var/lib/vpn-nginx-publication/nginx.service/lock
 flock --shared --nonblock "$managed_tls_lock" || exit 1
 for pending in site.json pending.json public-tls-issuer.json; do
@@ -403,8 +391,6 @@ for input in "${REQUIRED_FILES[@]}"; do
 done
 
 {% if primary and vpn.enable_hysteria | default(true) and hysteria.acme is defined %}
-# A daemon renewal writes key/cert/metadata separately. Admit the exact archived
-# set after snapshot creation, before retention or replication can report success.
 native_snapshot_scratch=$(mktemp -d "${RUNTIME_DIRECTORY:?}/snapshot.XXXXXXXXXX")
 restic -r "$REPO" backup --json \
   --tag "vpn-stack" --tag "host=$(hostname)" \
@@ -449,9 +435,6 @@ local_succeeded_at="$(timestamp)"
 active_stage=""
 publish_outcome
 
-# Fail the backup run if repository integrity is damaged or the snapshot just
-# written is not listed after retention. Missed runs are visible in the stage
-# marker times, not here: this check always follows a new snapshot.
 integrity_attempted_at="$(timestamp)"
 active_stage="integrity"
 publish_outcome
@@ -474,9 +457,6 @@ integrity_succeeded_at="$(timestamp)"
 active_stage=""
 publish_outcome
 {% if backup.remote.enabled | default(false) -%}
-# ------------------------------------------------------------------
-# Remote sync via rclone (configured by Ansible)
-# ------------------------------------------------------------------
 remote_result="pending"
 remote_attempted_at="$(timestamp)"
 active_stage="remote"
@@ -484,12 +464,8 @@ publish_outcome
 export RCLONE_CONFIG=/etc/rclone/rclone.conf
 REMOTE="{{ backup.remote.rclone_remote }}:{{ backup.remote.rclone_path }}/$(hostname)"
 
-# A recreated node holds a newly initialized repository, and a sync would
-# replace the offsite history of the old one. restic never rewrites a
-# repository's config file, so an existing remote copy must hold these bytes.
 remote_listing_status=0
 remote_listing="$(rclone lsf --files-only --include /config "$REMOTE")" || remote_listing_status=$?
-# rclone exits 3 when the remote directory does not exist yet (first sync).
 if (( remote_listing_status != 0 && remote_listing_status != 3 )); then
   printf '%s\n' 'backup: remote repository identity is unavailable; nothing was synced' >&2
   exit 1
@@ -505,7 +481,6 @@ rclone sync --quiet \
   "$REPO" \
   "$REMOTE"
 
-# Verify the remote repository matches the checked local repository.
 rclone check "$REPO" "$REMOTE"
 remote_result="success"
 remote_succeeded_at="$(timestamp)"

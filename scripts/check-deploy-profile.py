@@ -62,7 +62,6 @@ def check(root: Path) -> list[str]:
         return ["role-tiers.yml is missing one of: tiers, toggle_role_map, "
                 "family_profiles"]
 
-    # --- 1. Manifest integrity -------------------------------------------
     roles_dir = ansible / "roles"
     on_disk = {p.name for p in roles_dir.iterdir() if p.is_dir()} if roles_dir.is_dir() else set()
     for role in sorted(on_disk - set(tiers)):
@@ -98,15 +97,12 @@ def check(root: Path) -> list[str]:
     def unknown_toggles(enables: dict) -> list[str]:
         return sorted(t for t in enables if t not in known_toggles)
 
-    # Role selectors read truthiness, so "true", "false" or 1 would converge a
-    # role that the `is True` checks above never count.
     def non_boolean_findings(rel: str, enables: dict) -> list[str]:
         return [f"{rel}: enable toggle '{t}' is {v!r}, not a YAML boolean (true/false)"
                 for t, v in sorted(enables.items()) if not isinstance(v, bool)]
 
     family_set = set(family_profiles)
 
-    # --- 2. Family profiles (effective = all.yml merged with profile) -----
     for rel in family_profiles:
         path = ansible / rel
         if not path.is_file():
@@ -131,7 +127,6 @@ def check(root: Path) -> list[str]:
             findings.append(f"{rel}: unknown enable toggle '{t}' not in toggle_role_map")
         findings += non_boolean_findings(rel, _vpn_enables(data))
 
-    # --- 3. Every other group_vars/ and host_vars/ file -------------------
     scan_files: list[Path] = []
     if gv.is_dir():
         scan_files += sorted(gv.glob("*.yml"))
@@ -142,7 +137,7 @@ def check(root: Path) -> list[str]:
     for path in scan_files:
         rel = str(path.relative_to(ansible))
         if rel in family_set:
-            continue  # handled above
+            continue
         data = _load_yaml(path)
         enables = _vpn_enables(data)
         allowed = set(_allow_list(data, "allow_research_roles"))

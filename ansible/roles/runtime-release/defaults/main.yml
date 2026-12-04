@@ -20,13 +20,9 @@ runtime_release_archive_members:
   amd64: ""
   arm64: ""
 runtime_release_archive_strip_components: 0
-# Root-owned no-follow staging namespace. Runtime identities never write here.
 runtime_release_download_dir: "{{ runtime_release_install_root }}/.runtime-release-staging"
-# Immutable release directories, candidates, receipts, and staging are root-owned.
 runtime_release_storage_owner: root
 runtime_release_storage_group: root
 
-# Exact producer-owned regular files; all other retirement authority stays root-owned.
 runtime_retire_file_owners: {}
-# Byte acquisition is separate from consumer acceptance of a complete transport.
 runtime_release_stage_only: false

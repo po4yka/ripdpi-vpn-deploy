@@ -73,8 +73,6 @@ def apply(paths):
             if optional:
                 mandatory(segment)
                 segment = []
-                # Only this marked setting may fail; later mandatory work keeps
-                # its own normal nonzero failure result, even in the same file.
                 value = optional[2].split("#", 1)[0].strip()
                 optional_unavailable += not invoke(["-w", optional[1] + "=" + value])
             else:

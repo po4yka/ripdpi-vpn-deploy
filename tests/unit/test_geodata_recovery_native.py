@@ -178,8 +178,6 @@ def test_geodata_recovers_killed_pair_and_adopts_actual_consumer():
             assert (
                 result.returncode == 0 and json.loads(result.stdout)["changed"] is False
             )
-            # Respect the real systemd default restart burst window between
-            # deliberate multi-restart faults; do not relax its guard.
             time.sleep(11)
         value = document("recovery-death")
         kill(value, "activating")
@@ -190,8 +188,6 @@ def test_geodata_recovers_killed_pair_and_adopts_actual_consumer():
         result = publish(value)
         assert result.returncode == 0 and json.loads(result.stdout)["changed"] is True
         assert body() == b"recovery-death-geosite.dat|recovery-death-geoip.dat"
-        # A hash-current receipt cannot leave known asset metadata unreadable to
-        # the unprivileged Xray account. Check actual kernel access as nobody.
         for name in ("geosite.dat", "geoip.dat"):
             (installed / name).chmod(0o600)
         read = [

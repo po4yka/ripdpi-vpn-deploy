@@ -257,7 +257,6 @@
         argv: [df, -PB1, /var/lib/observability-prometheus]
       changed_when: false
 
-    # Runs before the failure-boundary tasks, which leave the collector stopped.
     - name: Assert the relay replaces a forged payload node label with the sender identity
       ansible.builtin.command:
         argv:

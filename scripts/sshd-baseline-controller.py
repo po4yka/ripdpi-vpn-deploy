@@ -45,7 +45,6 @@ FAILURE_REASONS = {
     "transaction-receipt-invalid",
     "status-rpc-failed",
 }
-# Fixed recovery/cloud promotion refusals reported as themselves instead of onboarding-refused.
 PROMOTION_REASONS = {
     "recovery-promotion-clean-source-required",
     "recovery-promotion-finalization-refused",
@@ -215,7 +214,6 @@ def _publish_failure(sink, reason):
                 os.unlink(temporary, dir_fd=parent)
                 os.fsync(parent)
             except OSError:
-                # Best-effort cleanup must not replace the publication error.
                 pass
         os.close(parent)
 
@@ -331,7 +329,6 @@ def prepare_promotion(path, environment):
                 category = str(error)
                 raise BaselineError(category if category in PROMOTION_REASONS else "onboarding-refused") from None
         if no_listener_promotion.is_kind(document):
-            # A dict, not a path: the caller binds it to the target and runs no external proof.
             return document, False
         return path, False
     except (OSError, ValueError, fleet_inspection.InspectionError):
@@ -398,7 +395,6 @@ def _execute_validated(value, environment, *, rpc, sftp, proof, clock, onboard):
             status = rpc(transport, known_hosts, "status", None, environment)
             _same_identity(status, identity, "applied")
             sftp(transport, known_hosts, environment)
-        # With no published listener the fresh SSH/SFTP checks above are the whole promotion proof.
         if not value.get("no_public_listener"):
             observed = proof(ROOT, Path(value["promotion_config_path"]), environment)
             if (observed.get("target_identity") != value["target_identity"]
@@ -449,7 +445,6 @@ def execute(request, environment, *, rpc=transaction_rpc, sftp=fresh_sftp, proof
             try:
                 _publish_failure(failure_sink, reason)
             except (OSError, UnicodeError):
-                # Preserve the original controller failure when the private receipt cannot be published.
                 pass
         if isinstance(error, _PrepareOutcomeUnknown):
             raise error.interruption from None

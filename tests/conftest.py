@@ -22,7 +22,6 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 
-# Documentation and loopback node addresses that fixture bundles publish.
 ADMITTED_FIXTURE_ADDRESSES = (
     '127.0.0.1', '::1', '192.0.2.1', '192.0.2.5', '192.0.2.7', '192.0.2.10', '192.0.2.20', '192.0.2.44', '192.0.2.80',
     '192.0.2.90', '192.0.2.230', '198.51.100.1', '198.51.100.10', '198.51.100.20', '203.0.113.10',
@@ -35,7 +34,6 @@ def admitted_fixture_vantage(tmp_path_factory):
     try:
         from address_attestation import attestation, write_vantage
     except ModuleNotFoundError:
-        # Harness tests copy this file into a tree without the gate; nothing there materializes a bundle.
         return {}
     return write_vantage(tmp_path_factory.mktemp('vantage'),
                          [attestation(address) for address in ADMITTED_FIXTURE_ADDRESSES])
@@ -63,8 +61,6 @@ def stub_tofu_backend(tmp_path, monkeypatch):
 def private_authority_path():
     """Own a private tree outside the globally writable Linux temporary ancestry."""
     with tempfile.TemporaryDirectory(prefix='.ripdpi-authority-test-', dir=Path.home()) as directory:
-        # Darwin can inherit a home-directory group that differs from our real GID.
-        # Match the publisher's authority contract on this owned fixture tree.
         os.chown(directory, -1, os.getgid())
         yield Path(directory).resolve()
 
@@ -91,7 +87,6 @@ def pinned_engines(tmp_path):
                 stub = directory / engine
                 stub.write_text(f"#!/bin/sh\n[ \"$1\" = version ] && echo '{banner.format(expected[key])}'\n")
                 stub.chmod(0o755)
-        # Only the stubs: a real engine elsewhere on the host must not satisfy a pin.
         return {"PATH": str(directory)}
     return environment
 
@@ -161,13 +156,11 @@ class ShardReport:
         self.expected = []
         self.selected = []
         self.finished = []
-        # Under pytest-xdist, workers collect and the controller writes the report.
         self.worker = hasattr(config, "workerinput")
         self.worker_collections = []
 
     @pytest.hookimpl(wrapper=True, tryfirst=True)
     def pytest_collection_modifyitems(self, items):
-        # Snapshot before marker/-k filtering and pytest-split selection.
         self.expected = sorted(item.nodeid for item in items
                                if item.get_closest_marker("native_runtime") is None)
         yield
@@ -183,18 +176,15 @@ class ShardReport:
     @pytest.hookimpl(wrapper=True, tryfirst=True)
     def pytest_sessionfinish(self, session):
         if self.worker:
-            # xdist sends workeroutput after the inner sessionfinish hooks return.
             self.config.workeroutput["shard_collection"] = {"expected": self.expected, "selected": self.selected}
             yield
             return
         if self.worker_collections:
-            # Every worker must collect and select the same tests; otherwise the report stays empty.
             first = self.worker_collections[0]
             if first and all(collection == first for collection in self.worker_collections):
                 self.expected, self.selected = first["expected"], first["selected"]
             else:
                 self.expected, self.selected = [], []
-        # Observe the final skip verdict and pytest-split's fresh duration file.
         yield
         report = {
             "group": self.config.getoption("group"),

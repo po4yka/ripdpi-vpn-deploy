@@ -51,7 +51,6 @@ def operate(path, transform, *, runner=run_sops, before_publish=None):
         return _operate(path, transform, runner=runner, before_publish=before_publish,
                         publication=publication)
     except BaseException as error:
-        # Interruption cannot undo a remote write or a committed local rename.
         if "committed" in publication:
             raise CommittedPublication(publication["committed"]) from error
         if publication.get("external_started"):
@@ -121,8 +120,6 @@ def _operate(path, transform, *, runner, before_publish, publication):
             if (identity(os.stat(temporary, follow_symlinks=False)) != identity(candidate_info)
                     or identity(os.fstat(candidate)) != identity(candidate_info)):
                 raise ValueError("private-candidate-changed")
-        # An unchanged encrypted document still has a verified, locked source;
-        # delivery callbacks must run even for an idempotent refresh.
         def mark_external_started():
             publication["external_started"] = True
 
@@ -141,7 +138,7 @@ def _operate(path, transform, *, runner, before_publish, publication):
                     if identity(os.stat(temporary, follow_symlinks=False)) == temporary_identity:
                         Path(temporary).unlink()
                 except FileNotFoundError:
-                    pass  # An absent owned encrypted stage needs no cleanup.
+                    pass
         finally:
             try:
                 if candidate is not None:

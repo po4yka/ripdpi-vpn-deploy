@@ -1,9 +1,4 @@
-# Cloudflare-fronted nginx vhost for Xray XHTTP. See
-# docs/decisions/0001-cdn-not-filtered-path-baseline.md for the threat-model boundary on when CDN is
-# worth running.
-
 server {
-    # Trust applies only to this CDN-facing listener.
     include {{ cdn_front.cf_prefix_dir }}/cloudflare.real_ip;
 
     listen {{ cdn_front.port }} ssl http2;
@@ -20,15 +15,10 @@ server {
     add_header Strict-Transport-Security "max-age=31536000" always;
 
 {% if cdn_front.aop_cert_path | length > 0 %}
-    # Cloudflare Authenticated Origin Pulls — only CF can present this
-    # cert, so even if the public IP leaks, non-CF traffic is dropped.
     ssl_client_certificate {{ cdn_front.aop_cert_path }};
     ssl_verify_client on;
 {% endif %}
 
-    # XHTTP upstream — proxy_pass to the Xray localhost inbound. nginx
-    # rewrites X-Forwarded-For from CF-Connecting-IP via the real-IP
-    # restoration above, so Xray sees the visitor IP, not the CF egress.
     location {{ cdn_front.xhttp_path }} {
         proxy_pass http://{{ cdn_front.upstream_addr }}:{{ cdn_front.upstream_port }};
         proxy_http_version 1.1;
@@ -38,7 +28,6 @@ server {
         proxy_set_header Forwarded "";
         access_log off;
         error_log /dev/null crit;
-        # Streaming-friendly: stream-up needs an unbuffered, unbounded request body.
         client_max_body_size 0;
         proxy_buffering off;
         proxy_request_buffering off;
@@ -46,9 +35,6 @@ server {
         proxy_send_timeout 360s;
     }
 
-    # Any other path gets an ordinary 404. A silent close after the handshake
-    # marks the origin for an active probe. The page is nginx's own, not the
-    # public site's: a shared body would link this name to the direct site.
     location / {
         return 404;
     }

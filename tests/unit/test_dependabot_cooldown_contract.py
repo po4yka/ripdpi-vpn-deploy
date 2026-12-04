@@ -30,7 +30,6 @@ def test_every_dependabot_ecosystem_has_seven_day_default_cooldown():
 
 
 def test_every_opentofu_lock_file_has_a_dependabot_entry():
-    # A new root with its own provider lock must not silently miss updates.
     locks = subprocess.run(
         ["git", "ls-files", "terraform/**/.terraform.lock.hcl"],
         cwd=ROOT, capture_output=True, text=True, check=True,
@@ -43,7 +42,6 @@ def test_every_opentofu_lock_file_has_a_dependabot_entry():
 
 
 def test_update_bot_issues_stay_open():
-    # Update bots report their own configuration errors through issues.
     intake = (ROOT / ".github/workflows/issue-intake-policy.yml").read_text()
     for login in ("github-actions[bot]", "dependabot[bot]"):
         assert f"'{login}'" in intake

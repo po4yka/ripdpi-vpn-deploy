@@ -67,7 +67,6 @@ def policy_recipients(root: Path) -> tuple[set[str], list[str]]:
 
 
 def mixed(recipients) -> bool:
-    # A classical recipient beside a hybrid one keeps every document decryptable by the classical identity.
     return len({str(key).startswith("age1pq1") for key in recipients}) > 1
 
 
@@ -108,7 +107,6 @@ def check_structured(path: Path, relative: str, recipients: set[str]) -> list[st
     if not {entry.get("recipient") for entry in entries} <= recipients:
         return [f"{relative}: encrypted to a recipient outside config/.sops.yaml"]
     body = {key: value for key, value in document.items() if key != "sops"}
-    # SOPS leaves empty strings and nulls as they are; every other value is an ENC[...] string.
     if any(isinstance(value, str) and value and not value.startswith("ENC[") or isinstance(value, (int, float, bool))
            for value in leaves(body)):
         return [f"{relative}: SOPS document with unencrypted values"]

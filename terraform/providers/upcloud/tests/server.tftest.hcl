@@ -1,5 +1,3 @@
-# Asserts on the server resource itself.
-
 mock_provider "upcloud" {}
 
 variables {
@@ -151,10 +149,6 @@ run "rejects_unreviewed_starter_sku" {
   expect_failures = [var.plan]
 }
 
-# Cloud-init carries the build label downward into the VM. A refactor
-# that drops the `metadata = true` attribute would silently disable
-# cloud-init — host comes up unconfigured, ansible runs into a stock
-# image. Tested as a plan-time invariant.
 run "server_metadata_is_enabled" {
   command = plan
 
@@ -222,8 +216,6 @@ run "outputs_preserve_inventory_contract" {
   }
 }
 
-# Honeypot toggle controls whether a second public IPv4 is allocated.
-# Default-off: catches accidental cost regression.
 run "server_no_secondary_public_ip_by_default" {
   command = plan
 
@@ -272,7 +264,6 @@ run "service_ipv4_generations_attach_movable_addresses" {
     service_ipv4_generations = ["g1", "g2"]
   }
 
-  # The provider validates the MAC syntax during planning; random mock values fail it.
   override_resource {
     target = upcloud_server.vpn
     values = {
@@ -344,8 +335,6 @@ run "server_ipv6_is_allocated_by_default" {
   }
 }
 
-# Server template must always be a UUID-shaped string. Catches an
-# unfilled operator marker leaking past review.
 run "rejects_unfilled_template_marker" {
   command = plan
 

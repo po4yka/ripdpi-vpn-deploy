@@ -430,7 +430,6 @@ def test_aggregate_whitelists_public_identity_without_claiming_server_source(tmp
         "payload_transport": "tcp-https", "target_address_family": "unknown",
         "dns_through_tunnel": True, "authenticated_handshake": True}
     assert item["profile_durations_ms"] == {name: 40 for name in item["profiles"]}
-    # The missing sentinel stays in the configured roster even though it did not publish evidence.
     assert payload["expected_probes"] == {
         "tls-freeze-a": {"policy": "fullstack", "profiles": sorted(PROFILES)},
         "udp-filtered-b": {"policy": "fullstack", "profiles": sorted(PROFILES)},
@@ -557,7 +556,6 @@ def test_collector_reclaims_probe_sessions_and_quiet_children(tmp_path, interrup
             try:
                 os.killpg(group, signal.SIGKILL)
             except ProcessLookupError:
-                # The collector already reclaimed this owned test session.
                 pass
         process.stdout.close()
         process.stderr.close()
@@ -634,7 +632,6 @@ def test_cancel_after_collection_does_not_publish_or_update_state(tmp_path, monk
             "rotation_candidate",
         ),
         (
-            # A post-handshake stall on one vantage and a reset on another close the policy like a block.
             {
                 "sentinel-a": _report("tls-freeze-a", _all("stalled")),
                 "sentinel-b": _report("udp-filtered-b", _all("reset")),
@@ -642,7 +639,6 @@ def test_cancel_after_collection_does_not_publish_or_update_state(tmp_path, monk
             "rotation_candidate",
         ),
         (
-            # Control and profiles share one payload origin: a stalled origin must not close every policy.
             {
                 "sentinel-a": _report("tls-freeze-a", _all("blocked"), control="stalled"),
                 "sentinel-b": _report("udp-filtered-b", _all("stalled"), control="stalled"),

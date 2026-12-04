@@ -16,7 +16,6 @@ SPEC = importlib.util.spec_from_file_location("ci_orphan_sweep", ROOT / "scripts
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
 
-# main() reads the real clock, so the fixtures are relative to it.
 NOW = datetime.now(timezone.utc)
 OLD = int(NOW.timestamp()) - 5 * 3600
 FRESH = int(NOW.timestamp()) - 30 * 60
@@ -154,9 +153,9 @@ def _full_page(offset):
     lambda offset: {"servers": {}},
     lambda offset: {"servers": {"server": [{"uuid": "x"}]}},
     lambda offset: {},
-    lambda offset: {"servers": {"server": _full_page(0) + _full_page(100)[:1]}},  # more than one page
-    lambda offset: {"servers": {"server": _full_page(0) if offset == 0 else _full_page(0)[:1]}},  # repeated UUID
-    lambda offset: {"servers": {"server": _full_page(offset)}},  # never ends within the page limit
+    lambda offset: {"servers": {"server": _full_page(0) + _full_page(100)[:1]}},
+    lambda offset: {"servers": {"server": _full_page(0) if offset == 0 else _full_page(0)[:1]}},
+    lambda offset: {"servers": {"server": _full_page(offset)}},
 ], ids=["no-list", "bad-item", "no-wrapper", "oversized-page", "duplicate-uuid", "page-limit"])
 def test_malformed_listing_deletes_nothing(pages):
     calls = []
@@ -202,7 +201,6 @@ def test_disk_left_after_server_delete_is_reported_as_failed():
 
 
 def test_minimum_age_outlasts_the_longest_disposable_run():
-    # Age alone keeps a live run's server out of the sweep; the deploy limits must stay below it.
     job = yaml.safe_load((ROOT / ".github/workflows/ci-disposable-deploy.yml").read_text())["jobs"]["deploy"]
     longest = job["timeout-minutes"] + sum(step.get("timeout-minutes", 0) for step in job["steps"])
     assert MODULE.MIN_AGE > timedelta(minutes=longest)
@@ -255,13 +253,12 @@ def _sweep_step():
     return step
 
 
-# (DRY_RUN as the workflow expression renders it, CI_ORPHAN_SWEEP_APPLY, deletes)
 @pytest.mark.parametrize("dry_run,switch,deletes", [
-    ("false", "", False),      # schedule before the owner enabled deletion
+    ("false", "", False),
     ("false", "false", False),
-    ("false", "True", False),  # only the exact value enables deletion
-    ("true", "true", False),   # a dry-run dispatch never deletes
-    ("false", "true", True),   # schedule, or dispatch with dry_run false, after the owner enabled it
+    ("false", "True", False),
+    ("true", "true", False),
+    ("false", "true", True),
 ])
 def test_only_the_owner_switch_lets_the_workflow_delete(tmp_path, dry_run, switch, deletes):
     step = _sweep_step()

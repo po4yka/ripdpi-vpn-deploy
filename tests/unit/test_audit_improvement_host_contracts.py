@@ -266,7 +266,6 @@ def test_actual_opt_in_audit_rejects_disabled_scan_before_mutation(tmp_path):
 
 
 def test_supported_lynis_repeat_non_acceptance_fields_preserves_strict_receipt():
-    # The supported 3.0.9 producer repeats this technical finding key.
     report = (
         REPORT
         + "uncommon_network_protocol_enabled=1\nuncommon_network_protocol_enabled=1\n"
@@ -295,7 +294,6 @@ def test_actual_systemd_security_tasks_retain_private_diagnostics(tmp_path, outc
     selected = [task for task in tasks if "service isolation" in task["name"]]
     assert len(selected) == 2
     assert selected[1]["ansible.builtin.copy"]["mode"] == "0640"
-    # The test replaces only host ownership and the external analyzer process.
     selected[1]["ansible.builtin.copy"]["owner"] = getpass.getuser()
     selected[1]["ansible.builtin.copy"].pop("group")
     binary = tmp_path / "bin"
