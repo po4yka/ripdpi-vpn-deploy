@@ -12,6 +12,7 @@ import sys
 import tempfile
 
 import fleet_inspection as inspection
+from opslib.safe_io import unique_object
 
 ROOT = Path(__file__).resolve().parents[1]
 GATE = ROOT / "scripts" / "network-exposure-gate.py"
@@ -66,7 +67,7 @@ def _fence_config(path, expected):
 
 def _parse_config(raw):
     try:
-        value = json.loads(raw, object_pairs_hook=_unique_object)
+        value = json.loads(raw, object_pairs_hook=unique_object)
     except (TypeError, ValueError, json.JSONDecodeError) as error:
         raise ReviewError("invalid-config") from error
     if not isinstance(value, dict) or set(value) != CONFIG_KEYS:
@@ -80,15 +81,6 @@ def _parse_config(raw):
             or not isinstance(promotion["authorized_hosts"], list)
             or any(not isinstance(host, str) for host in promotion["authorized_hosts"])):
         raise ReviewError("invalid-config")
-    return value
-
-
-def _unique_object(pairs):
-    value = {}
-    for key, item in pairs:
-        if key in value:
-            raise ValueError("duplicate")
-        value[key] = item
     return value
 
 

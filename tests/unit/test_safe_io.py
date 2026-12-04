@@ -282,8 +282,16 @@ def test_files_that_run_outside_the_checkout_do_not_import_opslib() -> None:
             shipped.update(f"scripts/{match}" for match in install.findall((root / name).read_text(errors="replace")))
     # A controller script that reads the source of another script sends that text to a host.
     source_read = re.compile(r"scripts/([A-Za-z0-9_.-]+\.py)['\"]\)\.read_(?:text|bytes)\(")
+    module_read = re.compile(r"Path\((\w+)\.__file__\)\.read_(?:text|bytes)\(")
     for name in ls_files("scripts/*.py"):
-        shipped.update(f"scripts/{match}" for match in source_read.findall((root / name).read_text(errors="replace")))
+        if name.count("/") != 1:
+            continue
+        text = (root / name).read_text(errors="replace")
+        shipped.update(f"scripts/{match}" for match in source_read.findall(text))
+        for alias in module_read.findall(text):
+            imported = re.search(rf"^\s*import\s+(\w+)\s+as\s+{alias}\s*$|^\s*import\s+({alias})\s*$", text, re.MULTILINE)
+            assert imported, f"{name}: no import for {alias}"
+            shipped.add(f"scripts/{imported.group(1) or imported.group(2)}.py")
     for name in tracked:
         if not name.endswith((".yml", ".yaml", ".j2")):
             continue
@@ -300,6 +308,7 @@ def test_files_that_run_outside_the_checkout_do_not_import_opslib() -> None:
         "scripts/payload_probe_content.py",
         "scripts/real-vps-awg-nat.py",
         "scripts/device_lifecycle_probe_worker.py",
+        "scripts/fleet_inspection.py",
     } <= shipped
     # A node-side path such as /opt/.../current/scripts/ runs from a deployed tree.
     assert "scripts/real-vps-awg-nat-rotation.py" not in shipped

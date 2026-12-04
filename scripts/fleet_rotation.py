@@ -22,6 +22,7 @@ from fleet_rotation_liveness import (
     healthy_survivors,
     read_regular,
 )
+from opslib.safe_io import unique_object
 
 ROOT = Path(__file__).resolve().parent.parent
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}\Z")
@@ -139,20 +140,11 @@ class Journal:
 
     def read(self):
         try:
-            return json.loads(read_regular(self.path, private=True), object_pairs_hook=self.unique_json)
+            return json.loads(read_regular(self.path, private=True), object_pairs_hook=unique_object)
         except FileNotFoundError:
             return None
         except (OSError, ValueError, UnicodeError, RecursionError):
             raise RotationError("invalid-journal") from None
-
-    @staticmethod
-    def unique_json(pairs):
-        result = {}
-        for key, value in pairs:
-            if key in result:
-                raise RotationError("invalid-journal")
-            result[key] = value
-        return result
 
     def write(self, value):
         # Re-admit any prior authority before replacing its name.

@@ -62,7 +62,15 @@ and `device_migration_receipt.unique_object` now calls it and keeps the
 `duplicate-migration-field` category; `tests/unit/test_device_migration_receipt.py`
 checks that category. `device_lifecycle_probe_worker.py` keeps its own guard,
 and the `opslib` guard test in `tests/unit/test_safe_io.py` now also covers a
-script whose source another script reads and sends to a host.
+script whose source another script reads and sends to a host. Batch 3 moves
+the guards of `fleet_rotation.py` and `network-exposure-review-controller.py`
+to `safe_io.unique_object`; `install_liveness_sentinel._pairs` calls it and
+keeps the `duplicate-field` category for its JSON and YAML loaders. New tests
+in `test_fleet_rotation.py`, `test_install_liveness_sentinel.py` and
+`test_network_exposure_review_controller.py` check that a repeated key with
+the same value refuses; each one fails when the shared guard is replaced by
+`dict`. `fleet_inspection.py` keeps its own guard, and the `opslib` guard test
+now also covers a module whose `Path(<module>.__file__)` source a script reads.
 
 ## Requirement evidence
 

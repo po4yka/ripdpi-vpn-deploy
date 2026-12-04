@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import textwrap
 
@@ -47,6 +48,7 @@ def _make_fixture(tmp_path):
     scripts = tmp_path / "scripts"
     scripts.mkdir()
     (scripts / "network-exposure-review-controller.py").write_bytes(SCRIPT.read_bytes())
+    shutil.copytree(ROOT / "scripts" / "opslib", scripts / "opslib")
     (scripts / "fleet_inspection.py").write_text(textwrap.dedent("""\
         class InspectionError(Exception):
             pass
@@ -69,6 +71,19 @@ def _make_fixture(tmp_path):
     path = tmp_path / "review.json"
     config(path)
     return path
+
+
+def test_repeated_config_key_never_resolves_inventory(tmp_path, monkeypatch):
+    controller = load_controller()
+    path = tmp_path / "config.json"
+    config(path)
+    # The repeated key carries the same value, so only the duplicate-key guard can refuse it.
+    path.write_text(path.read_text()[:-1] + ', "mode": "log_only"}')
+    called = []
+    monkeypatch.setattr(controller.inspection, "select_hosts", lambda *_: called.append("inventory"))
+    with pytest.raises(controller.ReviewError, match="invalid-config"):
+        controller.review(environment(path), runner=lambda *_args, **_kwargs: called.append("validator"))
+    assert called == []
 
 
 def test_invalid_inputs_never_resolve_inventory_or_start_validator(tmp_path, monkeypatch):

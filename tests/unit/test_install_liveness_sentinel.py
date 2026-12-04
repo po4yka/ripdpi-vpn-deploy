@@ -662,6 +662,11 @@ def test_registry_rejects_malformed_entry_fields_before_commands(setup, field):
     assert not s["calls"]
 
 
+def test_json_duplicate_key_is_refused(setup):
+    with pytest.raises(setup["module"].InstallError, match="^malformed-json$"):
+        setup["module"]._json('{"schema_version": 1, "schema_version": 1}')
+
+
 def test_yaml_duplicate_identity_is_not_silently_overwritten(setup):
     s = setup
     s["path"].write_text("schema_version: 1\nschema_version: 2\n")
