@@ -77,7 +77,8 @@ def test_site_requires_exact_node_then_runs_transaction_after_stack():
     assert len(node_guards) == 1
     first = node_guards[0]
     assert "always" in first["tags"]
-    assert pre_tasks[0]["ansible.builtin.import_tasks"] == (
+    first_import = next(task for task in pre_tasks if "ansible.builtin.assert" not in task)
+    assert first_import["ansible.builtin.import_tasks"] == (
         "tasks/transport-input-preflight.yml"
     )
     for preceding in pre_tasks[:pre_tasks.index(first)]:
