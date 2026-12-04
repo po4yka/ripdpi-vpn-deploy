@@ -572,6 +572,15 @@ if [[ "$observability_enabled" == true ]]; then
   observability_topology_b64="$(printf '%s' "$topology_json" | base64 | tr -d '\r\n')"
 fi
 
+# Readers (Ansible, destroy.sh) see the old or the new inventory, never a partial one.
+inventory_temp="$(mktemp "$(dirname -- "$OUT")/.generated-inventory.XXXXXX")"
+trap 'rm -f -- ${topology_temp:+"$topology_temp"} ${inventory_temp:+"$inventory_temp"}' EXIT
+# Keep the mode a truncating write kept: the old file's, or the umask default.
+if [[ -f "$OUT" ]]; then
+  cp -p -- "$OUT" "$inventory_temp"
+else
+  chmod "$(printf '%o' $(( 0666 & ~$(umask) )))" "$inventory_temp"
+fi
 {
   echo "[vpn]"
   printf '%s\n' "${vpn_lines[@]}"
@@ -600,7 +609,9 @@ fi
     echo "ansible_python_interpreter=/usr/bin/python3"
     echo "observability_topology_b64=${observability_topology_b64}"
   fi
-} > "$OUT"
+} > "$inventory_temp"
+mv -f -- "$inventory_temp" "$OUT"
+inventory_temp=""
 
 echo "wrote $OUT"
 echo "--"

@@ -781,6 +781,23 @@ def test_unknown_cohort_fails_before_terraform_and_preserves_inventory(tmp_path,
     assert (root / "ansible/inventory/generated.ini").read_text() == "last-good\n"
 
 
+def test_inventory_replacement_never_exposes_a_partial_file(tmp_path):
+    """A reader of the old inventory sees it whole; the new one keeps its mode."""
+    root, env = _isolated_inventory_repo(tmp_path)
+    inventory = root / "ansible/inventory/generated.ini"
+    inventory.chmod(0o640)
+    with inventory.open() as reader:
+        result = subprocess.run(
+            ["bash", str(root / "scripts/render-inventory.sh")],
+            env=env, capture_output=True, text=True, timeout=20,
+        )
+        assert result.returncode == 0, result.stderr
+        assert reader.read() == "last-good\n"
+    assert inventory.read_text().startswith("[vpn]\n")
+    assert inventory.stat().st_mode & 0o777 == 0o640
+    assert [path.name for path in inventory.parent.iterdir()] == ["generated.ini"]
+
+
 def test_failed_optional_address_read_stops_before_the_inventory_changes(tmp_path):
     root, env = _isolated_inventory_repo(tmp_path)
     bindir = tmp_path / "bin"
