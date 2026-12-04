@@ -80,6 +80,8 @@ def test_each_bound_field_cannot_be_tampered(field):
 
 def test_duplicate_unknown_oversized_and_wrong_encoding_refuse():
     original = json.dumps(GOLDEN["vectors"][0]["receipt"]).encode()
+    with pytest.raises(ValueError, match="^duplicate-migration-field$"):
+        receipts.decode(b'{"schema_version":1,' + original[1:])
     for content in (b'{"schema_version":1,' + original[1:], original[:-1] + b',"secret":"x"}',
                     b" " * (receipts.MAX_BYTES + 1), b"\xff", b"null", b"[]"):
         with pytest.raises(ValueError):

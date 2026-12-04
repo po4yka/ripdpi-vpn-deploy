@@ -56,7 +56,13 @@ The node program text in `deploy-controller.py` keeps its own guard.
 configuration or the contexts document refuses before host access. The
 existing duplicate-key tests of the deploy controller, the network promotion,
 the promotion proof and the Tailnet bootstrap cover the rest. Tests that copy
-the scripts into a temporary tree now also copy `scripts/opslib`.
+the scripts into a temporary tree now also copy `scripts/opslib`. Batch 2
+moves the guard of `device_lifecycle_publishers.py` to `safe_io.unique_object`,
+and `device_migration_receipt.unique_object` now calls it and keeps the
+`duplicate-migration-field` category; `tests/unit/test_device_migration_receipt.py`
+checks that category. `device_lifecycle_probe_worker.py` keeps its own guard,
+and the `opslib` guard test in `tests/unit/test_safe_io.py` now also covers a
+script whose source another script reads and sends to a host.
 
 ## Requirement evidence
 

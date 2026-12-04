@@ -7,6 +7,7 @@ import json
 import re
 
 from device_migration_errors import MigrationRefused
+from opslib import safe_io
 
 UUID = re.compile(r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\Z")
 HEX = re.compile(r"[0-9a-f]{64}\Z")
@@ -23,12 +24,10 @@ def matches(pattern, value):
 
 
 def unique_object(pairs):
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise MigrationRefused("duplicate-migration-field")
-        result[key] = value
-    return result
+    try:
+        return safe_io.unique_object(pairs)
+    except ValueError:
+        raise MigrationRefused("duplicate-migration-field") from None
 
 
 def metadata(value):

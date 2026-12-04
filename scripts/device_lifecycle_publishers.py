@@ -11,6 +11,7 @@ import os
 import subprocess
 
 from fleet_inspection import InspectionError, bounded_command
+from opslib.safe_io import unique_object
 
 
 def _worker(
@@ -111,14 +112,7 @@ def probe(host_spec, ssh_argv):
     try:
         raw = bounded_command(ssh_argv, input_bytes=worker_program(), input_limit=16384,
                               limit=1024, timeout=30, environment=os.environ.copy())
-        def unique(pairs):
-            result = {}
-            for key, value in pairs:
-                if key in result:
-                    raise ValueError
-                result[key] = value
-            return result
-        result = json.loads(raw, object_pairs_hook=unique)
+        result = json.loads(raw, object_pairs_hook=unique_object)
         if (not isinstance(result, dict) or set(result) != {"schema_version", "active_possible"}
                 or type(result["schema_version"]) is not int or result["schema_version"] != 1
                 or type(result["active_possible"]) is not bool):

@@ -280,6 +280,10 @@ def test_files_that_run_outside_the_checkout_do_not_import_opslib() -> None:
     for name in ls_files(".github", "scripts/*.sh"):
         if (root / name).is_file() and not (root / name).is_symlink():
             shipped.update(f"scripts/{match}" for match in install.findall((root / name).read_text(errors="replace")))
+    # A controller script that reads the source of another script sends that text to a host.
+    source_read = re.compile(r"scripts/([A-Za-z0-9_.-]+\.py)['\"]\)\.read_(?:text|bytes)\(")
+    for name in ls_files("scripts/*.py"):
+        shipped.update(f"scripts/{match}" for match in source_read.findall((root / name).read_text(errors="replace")))
     for name in tracked:
         if not name.endswith((".yml", ".yaml", ".j2")):
             continue
@@ -295,6 +299,7 @@ def test_files_that_run_outside_the_checkout_do_not_import_opslib() -> None:
         "scripts/transport_socks.py",
         "scripts/payload_probe_content.py",
         "scripts/real-vps-awg-nat.py",
+        "scripts/device_lifecycle_probe_worker.py",
     } <= shipped
     # A node-side path such as /opt/.../current/scripts/ runs from a deployed tree.
     assert "scripts/real-vps-awg-nat-rotation.py" not in shipped
