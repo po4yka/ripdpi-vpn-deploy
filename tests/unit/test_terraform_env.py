@@ -196,6 +196,35 @@ def test_reserved_alias_refuses_backup_and_cohort_before_private_inputs():
         assert "missing" not in result.stderr
 
 
+@pytest.mark.parametrize("source, zone", [
+    ('zone = "de-fra1"\n', ""),
+    ('server_name = "blue"\n', "fi-hel1"),
+], ids=["no-server-name", "no-zone"])
+def test_failed_cohort_rewrite_leaves_no_destination(tmp_path: Path, source: str, zone: str) -> None:
+    folder = tmp_path / "upcloud"
+    folder.mkdir()
+    (folder / "prod.tfvars").write_text(source)
+    result = subprocess.run(
+        ["bash", str(REPO_ROOT / "scripts/new-cohort.sh"), "spare", *([zone] if zone else [])],
+        env=os.environ | {"PROVIDER": "upcloud", "SOURCE_ENV": "prod", "TFVARS_ROOT": str(tmp_path)},
+        capture_output=True, text=True, timeout=10,
+    )
+    assert result.returncode != 0
+    assert "missing" in result.stderr
+    # A rerun must not refuse, and blue-green.sh must not adopt blue's server_name.
+    assert sorted(path.name for path in folder.iterdir()) == ["prod.tfvars"]
+
+    (folder / "prod.tfvars").write_text('server_name = "blue"\nzone = "de-fra1"\n')
+    created = subprocess.run(
+        ["bash", str(REPO_ROOT / "scripts/new-cohort.sh"), "spare", "fi-hel1"],
+        env=os.environ | {"PROVIDER": "upcloud", "SOURCE_ENV": "prod", "TFVARS_ROOT": str(tmp_path)},
+        capture_output=True, text=True, timeout=10,
+    )
+    assert created.returncode == 0, created.stderr
+    assert (folder / "spare.tfvars").read_text() == 'server_name = "blue-spare"\nzone = "fi-hel1"\n'
+    assert sorted(path.name for path in folder.iterdir()) == ["prod.tfvars", "spare.tfvars"]
+
+
 @pytest.mark.parametrize("external", [False, True])
 def test_plan_reads_selected_tfvars_file(tmp_path: Path, external: bool) -> None:
     repo = tmp_path / "repo"

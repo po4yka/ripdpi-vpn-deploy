@@ -42,7 +42,11 @@ if [[ -f "$DST" ]]; then
   exit 1
 fi
 
-cp "$SRC" "$DST"
+# Edit a copy: DST appears only after every rewrite succeeded, so a failure
+# leaves no file that a rerun refuses or blue-green.sh adopts with blue's name.
+work="$(mktemp "$(dirname -- "$DST")/.new-cohort.XXXXXX")"
+trap 'rm -f -- "$work"' EXIT
+cp "$SRC" "$work"
 
 tfvar_string() {
   local key="$1"
@@ -81,12 +85,13 @@ PY
 }
 
 # Make a unique server_name without disturbing the tfvars quotes or comments.
-server_name="$(tfvar_string server_name "$DST")"
-set_tfvar_string server_name "${server_name}-${NEW_ENV}" "$DST"
+server_name="$(tfvar_string server_name "$work")"
+set_tfvar_string server_name "${server_name}-${NEW_ENV}" "$work"
 
 if [[ -n "$NEW_ZONE" ]]; then
-  set_tfvar_string zone "$NEW_ZONE" "$DST"
+  set_tfvar_string zone "$NEW_ZONE" "$work"
 fi
+mv -f -- "$work" "$DST"
 
 cat <<EOF
 created: $DST
