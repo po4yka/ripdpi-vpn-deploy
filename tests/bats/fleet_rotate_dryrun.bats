@@ -88,6 +88,7 @@ _run_dry() {
     "$REPO_ROOT/scripts/fleet_rotation_liveness.py" \
     "$REPO_ROOT/scripts/fleet_inspection.py" \
     "$REPO_ROOT/scripts/bootstrap_readiness.py" "$checkout/scripts/"
+  cp -R "$REPO_ROOT/scripts/opslib" "$checkout/scripts/opslib"
   cp "$PLAN" "$checkout/plan.yaml"
   run bash "$checkout/scripts/fleet-rotate.sh" --plan "$checkout/plan.yaml" --dry-run
   assert_success
