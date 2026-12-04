@@ -162,7 +162,9 @@ def test_early_controller_preflight_precedes_every_mutation_boundary(tmp_path):
     assert task["check_mode"] is False and task["no_log"] is True
     assert "always" in task["tags"] and "stdin" in task["ansible.builtin.command"]
     site = yaml.safe_load((ROOT / "ansible/playbooks/site.yml").read_text())[0]
-    assert site["pre_tasks"][0]["ansible.builtin.import_tasks"] == "tasks/transport-input-preflight.yml"
+    # Read-only assertions (the VPN_SECRETS_FILE guard) may precede the preflight.
+    first_import = next(task for task in site["pre_tasks"] if "ansible.builtin.assert" not in task)
+    assert first_import["ansible.builtin.import_tasks"] == "tasks/transport-input-preflight.yml"
     # Rotation binds its one exact node and environment with read-only assertions only, then validates inputs
     # before any other task. Roles run between pre_tasks and tasks, so the play has none.
     rotation = yaml.safe_load((ROOT / "ansible/playbooks/rotate-credentials.yml").read_text())[0]
