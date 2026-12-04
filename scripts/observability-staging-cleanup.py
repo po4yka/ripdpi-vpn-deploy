@@ -40,6 +40,7 @@ from typing import Any
 
 import staging_lifecycle as lifecycle
 import tofu_state
+from opslib.authenticated_http import NoRedirect
 from tofu_tfvars import tfvars_path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -1135,16 +1136,11 @@ def _auth_headers(provider: str) -> dict[str, str]:
     }
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
 def _api_opener() -> urllib.request.OpenerDirector:
     return urllib.request.build_opener(
         urllib.request.ProxyHandler({}),
         urllib.request.HTTPSHandler(context=ssl.create_default_context()),
-        _NoRedirect(),
+        NoRedirect(),
     )
 
 

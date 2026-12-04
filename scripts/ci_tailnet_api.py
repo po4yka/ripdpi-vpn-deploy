@@ -7,16 +7,13 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from opslib.authenticated_http import NoRedirect
+
 BASE = "https://api.tailscale.com/api/v2/"
 
 
 class EnrollmentError(ValueError):
     """Categorical failure: HTTP bodies and credentials never enter diagnostics."""
-
-
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        raise EnrollmentError("tailnet-redirect-refused")
 
 
 class Enrollment:
@@ -27,7 +24,8 @@ class Enrollment:
             raise EnrollmentError("tailnet-configuration-invalid")
         self.client_id, self.client_secret = client_id, client_secret
         self.tailnet, self.tag = urllib.parse.quote(tailnet, safe=""), tag
-        self.opener = opener or urllib.request.build_opener(NoRedirect())
+        self.opener = opener or urllib.request.build_opener(
+            NoRedirect(EnrollmentError, "tailnet-redirect-refused"))
         self.owned_keys = []
 
     def _request(self, path, *, method="POST", document=None, token=None, missing_ok=False):

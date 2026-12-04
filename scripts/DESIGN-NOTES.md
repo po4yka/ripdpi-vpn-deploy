@@ -718,7 +718,11 @@ positive whole-Mbps rounding; liveness requires the same hints and includes
 them in the public generation digest. These are negotiated per-connection
 values. RIPDPI does not currently apply them, so no server-wide cap is claimed.
 
-The audited Bearer clients share authenticated_http.py and refuse every redirect.
+The audited Bearer clients share opslib/authenticated_http.py and refuse every
+redirect. Without an error class, urllib raises HTTPError for the 3xx; a caller
+that reports its own category passes `NoRedirect(error, message)`. Scripts that
+an Ansible task names by path, and program text sent to a node, keep a local
+handler.
 Protocol notifications require an HTTPS origin without userinfo, path, query or
 fragment. Local HTTP tests inject transport after origin admission; production
 has no plaintext bypass. State backups expose final names only after completed

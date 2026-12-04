@@ -41,6 +41,7 @@ from typing import Any, Callable
 import staging_lifecycle as lifecycle
 import tofu_state
 from opslib import safe_io
+from opslib.authenticated_http import NoRedirect
 
 GuardError = lifecycle.GuardError
 
@@ -1344,13 +1345,6 @@ def verify_upcloud_absence(
 
 def _upcloud_request(authorization: str, *, timeout: float = 15.0) -> JsonRequest:
     context = ssl.create_default_context()
-
-    class NoRedirect(urllib.request.HTTPRedirectHandler):
-        def redirect_request(
-            self, req: Any, fp: Any, code: int, msg: str, headers: Any, newurl: str
-        ) -> None:
-            return None
-
     opener = urllib.request.build_opener(
         urllib.request.HTTPSHandler(context=context),
         NoRedirect(),

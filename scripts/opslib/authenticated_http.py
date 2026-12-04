@@ -8,12 +8,27 @@ from urllib import parse, request
 
 
 class NoRedirect(request.HTTPRedirectHandler):
-    def redirect_request(self, *_args, **_kwargs):
-        return None
+    """Refuse every redirect.
+
+    Without an error class, urllib raises its HTTPError for the 3xx response.
+    With one, the handler closes the response and raises error(message).
+    """
+
+    def __init__(self, error: type[Exception] | None = None, message: str = "redirect-refused"):
+        super().__init__()
+        self.error, self.message = error, message
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if self.error is None:
+            return None
+        if fp is not None:
+            fp.close()
+        raise self.error(self.message)
 
 
-def open_no_redirect(outbound, *, timeout):
-    return request.build_opener(NoRedirect()).open(outbound, timeout=timeout)
+def open_no_redirect(outbound, *, timeout, error: type[Exception] | None = None,
+                     message: str = "redirect-refused"):
+    return request.build_opener(NoRedirect(error, message)).open(outbound, timeout=timeout)
 
 
 def https_origin(value: str) -> str:

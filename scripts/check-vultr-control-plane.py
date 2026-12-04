@@ -9,7 +9,7 @@ import sys
 import urllib.error
 import urllib.request
 
-from authenticated_http import open_no_redirect
+from opslib.authenticated_http import open_no_redirect
 
 
 API_URL = "https://api.vultr.com/v2/account"
