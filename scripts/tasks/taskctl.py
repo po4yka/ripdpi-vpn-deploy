@@ -4754,6 +4754,20 @@ def verify_task(
                 fail(
                     f"{change}: verification commit_sha must be an exact 40-character SHA"
                 )
+            validate_requirement_evidence(
+                execution.parent,
+                item_steps,
+                archived=True,
+                dropped_step_ids=(
+                    set(
+                        read_lifecycle_receipt(root, document, execution, "drop")[
+                            "dropped_step_ids"
+                        ]
+                    )
+                    if document.values["status"] == "dropped"
+                    else None
+                ),
+            )
 
 
 def command_verify(args: argparse.Namespace) -> int:

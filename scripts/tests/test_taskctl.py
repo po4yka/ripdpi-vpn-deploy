@@ -2088,6 +2088,54 @@ class TaskctlHistoryTest(TaskctlFixture):
         self.assertEqual(0, result)
         self.assertEqual("review", taskctl.read_document(task).values["status"])
 
+    def test_archive_ready_requires_resolved_requirement_rows(self) -> None:
+        task_id = "ANS-1786234567890101"
+        self.add_active_spec_task(status="review", done=True, task_id=task_id)
+        self.write_board()
+        self.commit_all("add review task")
+        verification_path = (
+            self.root
+            / "openspec/changes"
+            / f"{task_id.casefold()}-change"
+            / "verification.md"
+        )
+        openspec = self.root / "tools/tasking/node_modules/.bin/openspec"
+        openspec.parent.mkdir(parents=True)
+        openspec.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        openspec.chmod(0o755)
+        template = taskctl.read_document(verification_path)
+        values = dict(template.values)
+        values["local"] = "passed"
+        values["local_evidence"] = "Source checks passed."
+        values["commit_sha"] = "a" * 40
+        for row_result, refused in (
+            ("Passed locally; CI pending", True),
+            ("passed", False),
+        ):
+            with self.subTest(row_result=row_result):
+                verification_path.write_text(
+                    taskctl.render_document(
+                        values,
+                        template.body.replace(
+                            "| Pending | required |",
+                            f"| Source checks passed. | {row_result} |",
+                        ),
+                        order=tuple(values),
+                    ),
+                    encoding="utf-8",
+                )
+                verify = argparse.Namespace(
+                    root=self.root, query=task_id, archive_ready=True
+                )
+                if refused:
+                    with self.assertRaisesRegex(
+                        taskctl.ContractError,
+                        f"REQ-{task_id}-001 lacks resolved archive evidence",
+                    ):
+                        taskctl.command_verify(verify)
+                else:
+                    self.assertEqual(0, taskctl.command_verify(verify))
+
     def test_exact_shared_mapping_allows_evidence_ownership_transfer(self) -> None:
         source_task = "ANS-1786234567890101"
         owner_task = "OPS-1786234567890201"
