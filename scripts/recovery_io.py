@@ -12,6 +12,8 @@ import stat
 from contextlib import contextmanager
 from pathlib import Path
 
+from opslib import safe_io
+
 ROOT = Path(__file__).resolve().parents[1]
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}\Z")
 ALIAS = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}\Z")
@@ -40,12 +42,10 @@ def module(name):
 
 
 def unique(pairs):
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise RecoveryError("duplicate-key")
-        result[key] = value
-    return result
+    try:
+        return safe_io.unique_object(pairs)
+    except ValueError:
+        raise RecoveryError("duplicate-key") from None
 
 
 def canonical(value):
