@@ -89,6 +89,12 @@ paths = [
     '''^vpnd/tests/secrets_gate\.rs$''',
     '''^vpnd/tests/test_secrets\.py$''',
 ]
+[[rules.allowlists]]
+description = "Exact documentation-example UUID in the vpnd capture redaction test"
+condition = "AND"
+paths = ['''^vpnd/tests/test_runner\.py$''']
+regexTarget = "line"
+regexes = ['''^\s*uuid = "123e4567-e89b-12d3-a456-426614174000"\s*$''']
 
 [[rules]]
 id = "reality-short-id"
