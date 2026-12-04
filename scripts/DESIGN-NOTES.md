@@ -550,13 +550,14 @@ Files that Ansible copies to a node or runs there with `ansible.builtin.script`
 `ansible/roles/*/files/`, and files that an `install` command copies out of
 `scripts/` (for example `real-vps-awg-nat.py`, the AWG lane runner), and files
 whose source a script reads and sends to a host (for example
-`device_lifecycle_probe_worker.py`) must not
+`device_lifecycle_probe_worker.py` and `fleet_inspection.py`) must not
 import `opslib`: they run alone, and node programs run with `python3 -Es`. They
 keep their own helpers. `test_safe_io.py` refuses the import in every
 `scripts/` file that an Ansible file names with a `../scripts/` path, directly
 or through a literal `loop`, in every file that an `install` command in a
 workflow or a `scripts/*.sh` file copies, and in every file whose
-`scripts/<name>.py` source a script reads with `read_text` or `read_bytes`. A test
+`scripts/<name>.py` or `Path(<module>.__file__)` source a script reads with
+`read_text` or `read_bytes`. A test
 that copies scripts into a temporary repository must copy `opslib/` with an
 importer, or the copied entry point fails with `ModuleNotFoundError`.
 

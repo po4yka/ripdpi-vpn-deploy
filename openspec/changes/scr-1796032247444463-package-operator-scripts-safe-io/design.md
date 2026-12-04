@@ -385,7 +385,10 @@ file of another open change waits for that change to merge.
    node. Batch 3 (fleet):
    `fleet-maintenance.py`, `fleet_inspection.py`, `fleet_rotation.py`,
    `maintenance_catalog.py`, `install_liveness_sentinel.py` and
-   `network-exposure-review-controller.py`. Batch 4 (operator):
+   `network-exposure-review-controller.py`. `fleet-maintenance.py` and
+   `maintenance_catalog.py` import the `recovery_io.py` guard (batch 5).
+   `fleet_inspection.py` keeps its guard, because three scripts send its
+   whole source to the node. Batch 4 (operator):
    `operator-context.py`, `operator-kit.py`, `operator-schedule.py`,
    `operator_private.py`, `ops_deploy_inputs.py` and
    `prepare-disposable-promotion-intent.py`. Batch 5: `observability-contract.py`,

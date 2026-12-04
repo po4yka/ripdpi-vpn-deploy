@@ -80,6 +80,18 @@ def test_real_success_and_boundary_resume(rotation, plan, tmp_path, monkeypatch)
     assert saved["next_idx"] == 2 and saved["in_flight"] is None
 
 
+def test_repeated_journal_key_refuses_resume(rotation, plan, tmp_path, monkeypatch):
+    run(rotation, plan, tmp_path, monkeypatch, answers=(True, False))
+    path = journal_path(tmp_path)
+    # The repeated key carries the same value, so only the duplicate-key guard can refuse it.
+    path.write_text(path.read_text().rstrip()[:-1] + ',"next_idx":1}\n')
+    original = path.read_bytes()
+    monkeypatch.setattr(rotation, "healthy_survivors", lambda *_: pytest.fail("health before journal check"))
+    with pytest.raises(rotation.RotationError, match="^invalid-journal$"):
+        rotation.run_plan(plan, root=tmp_path, resume=True)
+    assert path.read_bytes() == original
+
+
 @pytest.mark.parametrize("mutation", ["order", "floor", "mapping", "config", "entry"])
 def test_changed_plan_refuses_before_health(rotation, plan, tmp_path, monkeypatch, mutation):
     run(rotation, plan, tmp_path, monkeypatch, answers=(True, False))

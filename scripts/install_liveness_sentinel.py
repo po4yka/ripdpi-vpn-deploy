@@ -35,6 +35,7 @@ from liveness_generation import JOB_TIMEOUT_SECONDS, RECEIPT_TIMEOUT
 from liveness_profiles import ProfileError, build_profiles
 from disposable_liveness_executor import (ExecutorError, bind_executor, binding_digest,
                                            executor_command, load_bound_executor, load_live_executor)
+from opslib.safe_io import unique_object
 
 REPO = Path(__file__).resolve().parents[1]
 LIMIT = 1024 * 1024
@@ -98,12 +99,10 @@ def _read(path, private=False):
 
 
 def _pairs(pairs):
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise InstallError("duplicate-field")
-        result[key] = value
-    return result
+    try:
+        return unique_object(pairs)
+    except ValueError:
+        raise InstallError("duplicate-field") from None
 
 
 def _json(content):
