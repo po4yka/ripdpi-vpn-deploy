@@ -36,19 +36,18 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and publish refreshed Molecule image
-        id: build
+      - name: Build refreshed Molecule image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
         with:
           context: images/molecule-debian13
           no-cache: true
-          push: true
+          load: true
           tags: ${{ env.IMAGE }}:${{ github.sha }}
 
-      - name: Scan published image
+      - name: Scan image before publishing
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.31.0
         with:
-          image-ref: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+          image-ref: ${{ env.IMAGE }}:${{ github.sha }}
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: '1'
@@ -64,7 +63,24 @@ jobs:
           sarif_file: trivy-results.sarif
           category: molecule-debian13
 
-      - name: Report immutable digest
+      - name: Bind the scanned image configuration
+        id: scanned
+        run: echo "config=$(docker inspect --format '{{.Id}}' "${IMAGE}:${GITHUB_SHA}")" >> "$GITHUB_OUTPUT"
+
+      # Without no-cache this build reuses the scanned layers from the step above.
+      - name: Publish the scanned build
+        id: publish
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: images/molecule-debian13
+          push: true
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+
+      - name: Verify the published digest is the scanned image
         env:
-          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
-        run: echo "${IMAGE}@${IMAGE_DIGEST}" >> "$GITHUB_STEP_SUMMARY"
+          IMAGE_DIGEST: ${{ steps.publish.outputs.digest }}
+          SCANNED_CONFIG: ${{ steps.scanned.outputs.config }}
+        run: |
+          docker pull "${IMAGE}@${IMAGE_DIGEST}"
+          test "$(docker inspect --format '{{.Id}}' "${IMAGE}@${IMAGE_DIGEST}")" = "$SCANNED_CONFIG"
+          echo "${IMAGE}@${IMAGE_DIGEST}" >> "$GITHUB_STEP_SUMMARY"

@@ -189,3 +189,20 @@ def test_image_publish_runs_on_push_only_for_main(workflow):
     assert set(triggers) == {"push", "workflow_dispatch"}
     assert triggers["push"]["branches"] == ["main"]
     assert "tags" not in triggers["push"] and "branches-ignore" not in triggers["push"]
+
+
+@pytest.mark.parametrize(
+    "workflow", ["publish-molecule-debian13", "publish-molecule-ubuntu2404", "publish-observability-kuma"]
+)
+def test_image_publish_scans_the_local_build_before_any_push(workflow):
+    jobs = [job["steps"] for job in _workflow(workflow)["jobs"].values()
+            if any(step.get("uses", "").startswith("aquasecurity/trivy-action@") for step in job["steps"])]
+    assert len(jobs) == 1
+    steps = jobs[0]
+    scan = next(i for i, step in enumerate(steps) if step.get("uses", "").startswith("aquasecurity/trivy-action@"))
+    builds = [(i, step["with"]) for i, step in enumerate(steps)
+              if step.get("uses", "").startswith("docker/build-push-action@")]
+    assert any(i < scan and options.get("load") is True and not options.get("push") for i, options in builds)
+    assert [i for i, options in builds if options.get("push")]
+    assert all(i > scan for i, options in builds if options.get("push"))
+    assert "@" not in steps[scan]["with"]["image-ref"]

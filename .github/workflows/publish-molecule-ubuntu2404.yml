@@ -32,15 +32,14 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - id: build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
         with:
           context: images/molecule-ubuntu2404
-          push: true
+          load: true
           tags: ${{ env.IMAGE }}:${{ github.sha }}
       - uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25  # v0.31.0
         with:
-          image-ref: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+          image-ref: ${{ env.IMAGE }}:${{ github.sha }}
           severity: HIGH,CRITICAL
           ignore-unfixed: true
           exit-code: '1'
@@ -53,6 +52,19 @@ jobs:
         with:
           sarif_file: trivy-results.sarif
           category: molecule-ubuntu2404
+      - id: scanned
+        run: echo "config=$(docker inspect --format '{{.Id}}' "${IMAGE}:${GITHUB_SHA}")" >> "$GITHUB_OUTPUT"
+      # This build reuses the scanned layers from the build above.
+      - id: publish
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
+        with:
+          context: images/molecule-ubuntu2404
+          push: true
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
       - env:
-          IMAGE_DIGEST: ${{ steps.build.outputs.digest }}
-        run: echo "${IMAGE}@${IMAGE_DIGEST}" >> "$GITHUB_STEP_SUMMARY"
+          IMAGE_DIGEST: ${{ steps.publish.outputs.digest }}
+          SCANNED_CONFIG: ${{ steps.scanned.outputs.config }}
+        run: |
+          docker pull "${IMAGE}@${IMAGE_DIGEST}"
+          test "$(docker inspect --format '{{.Id}}' "${IMAGE}@${IMAGE_DIGEST}")" = "$SCANNED_CONFIG"
+          echo "${IMAGE}@${IMAGE_DIGEST}" >> "$GITHUB_STEP_SUMMARY"
