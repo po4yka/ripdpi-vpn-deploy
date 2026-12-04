@@ -248,7 +248,10 @@ class Cmd:
             # and restores one LF per line, including an unterminated tail.
             if not value:
                 return ""
-            chunks = value.decode("utf-8").split("\n")  # pragma: no mutate (UTF-8 and utf-8 name the same codec)
+            # A child's non-UTF-8 bytes become U+FFFD so the output is kept.
+            # An ASCII byte is never part of a replaced sequence, so redaction
+            # sees every ASCII secret value unchanged.
+            chunks = value.decode("utf-8", "replace").split("\n")  # pragma: no mutate (UTF-8 and utf-8 name the same codec)
             terminated = chunks[-1] == ""
             if terminated:
                 chunks.pop()

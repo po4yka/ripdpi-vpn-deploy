@@ -9,6 +9,7 @@ import threading
 import time
 import traceback
 import pytest
+from vpnd.commands.doctor import redact_secrets
 from vpnd.config import Context
 from vpnd.runner import Cmd, CapturePolicy, Output
 from vpnd.runner import make, ansible, terraform, sops
@@ -599,6 +600,27 @@ def test_capture_preserves_non_newline_control_separators():
     async def exercise():
         output = await Cmd.new("sh").args(["-c", "printf 'a\\034b\\r\\nc\\r'"]).capture()
         assert output.stdout == "a\x1cb\nc\r\n"
+
+    asyncio.run(exercise())
+
+
+def test_capture_keeps_non_utf8_output_and_redaction_still_masks_it():
+    uuid = "123e4567-e89b-12d3-a456-426614174000"
+
+    async def exercise():
+        output = await (
+            Cmd.new("sh")
+            .args(["-c", f"printf 'id\\377{uuid}\\200\\n'; printf 'e\\303\\n' >&2; exit 3"])
+            .capture_detailed()
+        )
+        assert (output.rc, output.stdout, output.stderr) == (
+            3,
+            f"id�{uuid}�\n",
+            "e�\n",
+        )
+        assert redact_secrets(output.stdout, "/nonexistent/vpn-test.secrets.yaml") == (
+            "id�<redacted: secret value>�\n"
+        )
 
     asyncio.run(exercise())
 
