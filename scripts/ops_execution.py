@@ -124,7 +124,7 @@ def write(root: str, base: str | None, files: dict[str, dict], message: str) -> 
 
 
 def now() -> str:
-    return datetime.now(UTC).isoformat(timespec="seconds")
+    return datetime.now(UTC).isoformat(timespec="microseconds")
 
 
 def pending(root: str) -> list[dict]:
