@@ -27,10 +27,10 @@ print("\n".join([f"### {sys.argv[1]}"] + [f"- {action}: {count}" for action, cou
     "$1" >> "$GITHUB_STEP_SUMMARY"
 }
 
-tofu_make init > "$work/init.log" 2>&1 || { grep -E '^(Error|│ Error)' "$work/init.log" | head -n 20; exit 1; }
+tofu_make init > "$work/init.log" 2>&1 || { grep -E '^(Error|│ Error)' "$work/init.log" | head -n 20 >&2; exit 1; }
 if [ "$mode" = plan ]; then
   tofu_make plan TF_PLAN_FILE="$plan" > "$work/plan.log" 2>&1 \
-    || { grep -E 'Error|policy check' "$work/plan.log" | head -n 20; exit 1; }
+    || { grep -E 'Error|policy check' "$work/plan.log" | head -n 20 >&2; exit 1; }
   summarize "Plan $target"
   grep -E 'Terraform policy check' "$work/plan.log" >> "$GITHUB_STEP_SUMMARY" || true
   if [ $# -eq 3 ]; then
@@ -41,6 +41,7 @@ if [ "$mode" = plan ]; then
 fi
 
 printf '%s\n' "$PLAN_AGE_KEY" > "$work/age.key"
+unset PLAN_AGE_KEY
 age -d -i "$work/age.key" -o "$plan" "$3" \
   || { echo "the saved plan does not decrypt with this environment's key"; exit 1; }
 [ "$(sha256sum "$plan" | cut -d ' ' -f 1)" = "$4" ] \
