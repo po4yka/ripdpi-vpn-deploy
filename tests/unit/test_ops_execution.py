@@ -243,3 +243,23 @@ def test_a_merge_during_its_preview_waits_for_that_preview(ops, tmp_path, monkey
         assert result.returncode == 1 and refusal in result.stderr
     else:
         assert result.returncode == 0, result.stderr
+
+
+def test_a_later_success_of_the_same_mutation_reconciles_earlier_failures(ops):
+    ok(ops, "claim", "--request", "deploy-node-a", "--run", "101")
+    assert record(ops, "deploy-node-a", "101", "failure").returncode == 0
+    commit_request(ops, "deploy-node-a-again", "deploy")
+    commit_request(ops, "deploy-node-b", "deploy")
+    (ops / "requests/deploy-node-b.yaml").write_text(
+        "schema_version: 1\nrequest_id: deploy-node-b\noperation: deploy\ntargets: [node-b]\nreason: test\n")
+    git(ops, "add", "-A")
+    git(ops, "-c", "user.name=t", "-c", "user.email=t@invalid", "commit", "-qm", "node-b")
+    listed = {item["request_id"]: item for item in ok(ops, "pending")}
+    assert "superseded_by" not in listed["deploy-node-a"]
+
+    ok(ops, "claim", "--request", "deploy-node-a-again", "--run", "102")
+    assert record(ops, "deploy-node-a-again", "102", "success").returncode == 0
+    listed = {item["request_id"]: item for item in ok(ops, "pending")}
+    assert listed["deploy-node-a"]["superseded_by"] == "deploy-node-a-again"
+    assert "superseded_by" not in listed["deploy-node-b"]
+    assert "superseded_by" not in listed["dry-run-node-a"]
