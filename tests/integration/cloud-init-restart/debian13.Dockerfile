@@ -1,4 +1,4 @@
-FROM ghcr.io/po4yka/ripdpi-vpn-deploy/molecule-debian13@sha256:efdae6644c4571f54f76171bf979b71f26e3d7d5c3a87a90feb3f8c488888dc3
+FROM ghcr.io/po4yka/ripdpi-vpn-deploy/molecule-debian13@sha256:b03233618fca620595cbfdf12b1afcd70a4ddd6e58fda8ee9a768cc7f98edd82
 
 SHELL ["/bin/sh", "-euxc"]
 
