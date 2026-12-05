@@ -129,7 +129,7 @@ def now() -> str:
 def pending(root: str) -> list[dict]:
     base = tip(root)
     listed = git(root, "ls-tree", "--name-only", "HEAD", "requests/")
-    result = []
+    result, successes = [], {}
     for path in listed.splitlines():
         match = re.fullmatch(r"requests/(.+)\.yaml", path)
         if not match:
@@ -144,9 +144,17 @@ def pending(root: str) -> list[dict]:
             result.append({**wanted, "refused": "request-id-reused"})
             continue
         if state and state.get("outcome") == "success":
+            successes.setdefault((wanted["operation"], tuple(sorted(wanted["targets"]))), []).append(
+                (state.get("claimed_at", ""), wanted["request_id"]))
             continue
         result.append({**wanted, "phase": state.get("phase") if state else "new",
-                       "outcome": state.get("outcome") if state else None})
+                       "outcome": state.get("outcome") if state else None,
+                       "claimed_at": state.get("claimed_at") if state else None})
+    for item in result:
+        later = [entry for entry in successes.get((item.get("operation"), tuple(sorted(item.get("targets", [])))), [])
+                 if item.get("claimed_at") and entry[0] > item["claimed_at"]]
+        if later and "refused" not in item and item["operation"] not in READ_ONLY:
+            item["superseded_by"] = max(later)[1]
     return result
 
 

@@ -86,6 +86,9 @@ jobs:
                   lines.append(f"- {request_id}: refused ({item['refused']})")
                   print(f"::warning::{request_id}: {item['refused']}")
                   continue
+              if "superseded_by" in item:
+                  lines.append(f"- {request_id}: reconciled by the later success of {item['superseded_by']}")
+                  continue
               operation = item["operation"]
               if operation not in ("none", "dry-run", "deploy"):
                   lines.append(f"- {request_id}: {operation} has no merge execution yet; left unclaimed")
