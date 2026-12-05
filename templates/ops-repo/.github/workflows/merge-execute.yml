@@ -27,6 +27,8 @@ jobs:
       actions: read
       pull-requests: read
     outputs:
+      plan_pairs: ${{ steps.claim.outputs.plan_pairs }}
+      apply_pairs: ${{ steps.claim.outputs.apply_pairs }}
       dry_run_pairs: ${{ steps.claim.outputs.dry_run_pairs }}
       deploy_pairs: ${{ steps.claim.outputs.deploy_pairs }}
       requests: ${{ steps.claim.outputs.requests }}
@@ -78,7 +80,9 @@ jobs:
           def record(request_id, outcome, environment):
               call("record", "--request", request_id, "--run", os.environ["RUN_ID"], "--outcome", outcome,
                    "--environment", environment, "--run-url", os.environ["RUN_URL"], "--approver", os.environ["APPROVER"])
-          jobs = {"dry-run": [], "deploy": []}
+          jobs = {"plan": [], "apply": [], "dry-run": [], "deploy": []}
+          job_of = {"none": None, "plan": "plan", "apply": "apply", "dns": "apply", "dry-run": "dry-run", "deploy": "deploy"}
+          environment_of = {"plan": "tofu-plan", "apply": "tofu-apply", "dry-run": "deploy-check", "deploy": "deploy"}
           requests, lines = [], ["### Merged requests"]
           for item in call("pending"):
               request_id = item["request_id"]
@@ -90,16 +94,17 @@ jobs:
                   lines.append(f"- {request_id}: reconciled by the later success of {item['superseded_by']}")
                   continue
               operation = item["operation"]
-              if operation not in ("none", "dry-run", "deploy"):
+              if operation not in job_of:
                   lines.append(f"- {request_id}: {operation} has no merge execution yet; left unclaimed")
                   continue
+              job = job_of[operation]
               try:
-                  unpreviewed, preview = None, []
-                  if operation == "deploy":
+                  unpreviewed, preview, plans = None, [], {}
+                  if job in ("deploy", "apply"):
                       try:
                           proof = call("previewed", "--request", request_id, "--repository", os.environ["REPOSITORY"],
                                        "--wait", "2400")
-                          preview = ["--preview-run", str(proof["preview_run"])]
+                          preview, plans = ["--preview-run", str(proof["preview_run"])], proof.get("plans", {})
                       except Refused as refusal:
                           unpreviewed = str(refusal)
                   if call("claim", "--request", request_id, "--run", os.environ["RUN_ID"], *preview)["decision"] == "skip":
@@ -110,24 +115,167 @@ jobs:
                       lines.append(f"- {request_id}: none; recorded")
                       continue
                   if unpreviewed:
-                      record(request_id, "failure", "deploy")
-                      lines.append(f"- {request_id}: deploy refused ({unpreviewed}); merge a new request after its preview")
+                      record(request_id, "failure", environment_of[job])
+                      lines.append(f"- {request_id}: {operation} refused ({unpreviewed}); merge a new request after its preview")
                       print(f"::warning::{request_id}: {unpreviewed}")
                       continue
               except Refused as refusal:
                   lines.append(f"- {request_id}: refused ({refusal})")
                   print(f"::warning::{request_id}: {refusal}")
                   continue
-              environment = "deploy" if operation == "deploy" else "deploy-check"
-              requests.append({"request": request_id, "environment": environment, "job": operation})
-              jobs[operation] += [{"request": request_id, "target": target} for target in item["targets"]]
+              requests.append({"request": request_id, "environment": environment_of[job], "job": job})
+              jobs[job] += [{"request": request_id, "target": target, **plans.get(target, {})} for target in item["targets"]]
               lines.append(f"- {request_id}: {operation} of {', '.join(item['targets'])}")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
               summary.write("\n".join(lines) + "\n")
           with open(os.environ["GITHUB_OUTPUT"], "a") as output:
-              output.write(f"dry_run_pairs={json.dumps(jobs['dry-run'])}\ndeploy_pairs={json.dumps(jobs['deploy'])}\n"
-                           f"requests={json.dumps(requests)}\n")
+              for job, pairs in jobs.items():
+                  output.write(f"{job.replace('-', '_')}_pairs={json.dumps(pairs)}\n")
+              output.write(f"requests={json.dumps(requests)}\n")
           PY
+  plan:
+    name: plan ${{ matrix.item.request }} ${{ matrix.item.target }}
+    needs: route
+    if: needs.route.outputs.plan_pairs != '[]'
+    runs-on: ubuntu-24.04
+    environment: tofu-plan
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        item: ${{ fromJSON(needs.route.outputs.plan_pairs) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          path: ops
+      - name: Read the public revision from the merged tree
+        id: lock
+        run: |
+          revision="$(sed -n 's/^revision=\([0-9a-f]\{40\}\)$/\1/p' ops/upstream.lock)"
+          test -n "$revision"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          repository: po4yka/ripdpi-vpn-deploy
+          ref: ${{ steps.lock.outputs.revision }}
+          path: public
+      - name: Install pinned Python dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r public/requirements.txt
+      - name: Validate the merged requests before any secret
+        run: '"$RUNNER_TEMP/venv/bin/python" public/scripts/validate-ops-request.py --root ops'
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4  # v2.0.2
+        with:
+          tofu_version: "1.13.10"
+          tofu_wrapper: false
+          checksums: c1f0d6b34d8328f963d3b1ad10896fae30a6c6890596190ffef477dab991090f
+      - name: Join the Tailnet with the pre-signed key
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c  # v4.4.0
+        with:
+          authkey: ${{ secrets.TS_AUTHKEY }}
+          tags: tag:ci-tofu
+          version: "1.104.4"
+          ping: ${{ vars.EGRESS_PROXY_HOST }}
+      - name: Plan the merged configuration through the egress proxy
+        env:
+          TARGET: ${{ matrix.item.target }}
+          TF_VAR_state_passphrase: ${{ secrets.STATE_PASSPHRASE }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.STATE_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.STATE_SECRET_ACCESS_KEY }}
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+          UPCLOUD_TOKEN: ${{ secrets.UPCLOUD_TOKEN }}
+          VULTR_API_KEY: ${{ secrets.VULTR_API_KEY }}
+          SCW_ACCESS_KEY: ${{ secrets.SCW_ACCESS_KEY }}
+          SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
+          PORKBUN_API_KEY: ${{ secrets.PORKBUN_API_KEY }}
+          PORKBUN_SECRET_API_KEY: ${{ secrets.PORKBUN_SECRET_API_KEY }}
+          HTTPS_PROXY: http://${{ vars.EGRESS_PROXY_HOST }}:3128
+          NO_PROXY: registry.opentofu.org,github.com,objects.githubusercontent.com,release-assets.githubusercontent.com
+        run: public/scripts/ops-ci-tofu.sh plan "$TARGET"
+  apply:
+    name: apply ${{ matrix.item.request }} ${{ matrix.item.target }}
+    needs: route
+    if: needs.route.outputs.apply_pairs != '[]'
+    runs-on: ubuntu-24.04
+    environment: tofu-apply
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: true
+      max-parallel: 1
+      matrix:
+        item: ${{ fromJSON(needs.route.outputs.apply_pairs) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          path: ops
+      - name: Read the public revision from the merged tree
+        id: lock
+        run: |
+          revision="$(sed -n 's/^revision=\([0-9a-f]\{40\}\)$/\1/p' ops/upstream.lock)"
+          test -n "$revision"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          repository: po4yka/ripdpi-vpn-deploy
+          ref: ${{ steps.lock.outputs.revision }}
+          path: public
+      - name: Install pinned Python dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r public/requirements.txt
+      - name: Validate the merged requests before any secret
+        run: '"$RUNNER_TEMP/venv/bin/python" public/scripts/validate-ops-request.py --root ops'
+      - uses: ./public/.github/actions/install-sops-age
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4  # v2.0.2
+        with:
+          tofu_version: "1.13.10"
+          tofu_wrapper: false
+          checksums: c1f0d6b34d8328f963d3b1ad10896fae30a6c6890596190ffef477dab991090f
+      - name: Download the encrypted plan that the merged preview saved
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          ARTIFACT: ${{ matrix.item.artifact }}
+        run: |
+          [[ "$ARTIFACT" =~ ^[0-9]+$ ]]
+          gh api "repos/$REPOSITORY/actions/artifacts/$ARTIFACT/zip" > "$RUNNER_TEMP/plan.zip"
+          unzip -q -d "$RUNNER_TEMP/saved-plan" "$RUNNER_TEMP/plan.zip" plan.age
+      - name: Refuse a repeated apply attempt
+        run: test "$GITHUB_RUN_ATTEMPT" = 1 || { echo "an apply runs once per workflow run"; exit 1; }
+      - name: Join the Tailnet with the pre-signed key
+        uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c  # v4.4.0
+        with:
+          authkey: ${{ secrets.TS_AUTHKEY }}
+          tags: tag:ci-tofu
+          version: "1.104.4"
+          ping: ${{ vars.EGRESS_PROXY_HOST }}
+      - name: Apply the approved saved plan through the egress proxy
+        env:
+          TARGET: ${{ matrix.item.target }}
+          PLAN_SHA256: ${{ matrix.item.sha256 }}
+          PLAN_AGE_KEY: ${{ secrets.PLAN_AGE_KEY }}
+          TF_VAR_state_passphrase: ${{ secrets.STATE_PASSPHRASE }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.STATE_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.STATE_SECRET_ACCESS_KEY }}
+          HCLOUD_TOKEN: ${{ secrets.HCLOUD_TOKEN }}
+          UPCLOUD_TOKEN: ${{ secrets.UPCLOUD_TOKEN }}
+          VULTR_API_KEY: ${{ secrets.VULTR_API_KEY }}
+          SCW_ACCESS_KEY: ${{ secrets.SCW_ACCESS_KEY }}
+          SCW_SECRET_KEY: ${{ secrets.SCW_SECRET_KEY }}
+          PORKBUN_API_KEY: ${{ secrets.PORKBUN_API_KEY }}
+          PORKBUN_SECRET_API_KEY: ${{ secrets.PORKBUN_SECRET_API_KEY }}
+          HTTPS_PROXY: http://${{ vars.EGRESS_PROXY_HOST }}:3128
+          NO_PROXY: registry.opentofu.org,github.com,objects.githubusercontent.com,release-assets.githubusercontent.com
+        run: public/scripts/ops-ci-tofu.sh apply "$TARGET" "$RUNNER_TEMP/saved-plan/plan.age" "$PLAN_SHA256"
   dry-run:
     name: dry-run ${{ matrix.item.request }} ${{ matrix.item.target }}
     needs: route
@@ -237,7 +385,7 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.STATE_SECRET_ACCESS_KEY }}
         run: public/scripts/ops-ci-host.sh deploy "$TARGET"
   record:
-    needs: [route, dry-run, deploy]
+    needs: [route, plan, apply, dry-run, deploy]
     if: always() && needs.route.result == 'success' && needs.route.outputs.requests != '[]'
     runs-on: ubuntu-24.04
     environment: ops-receipts
@@ -279,7 +427,7 @@ jobs:
           public/scripts/ops-receipts-remote.sh
           unset OPS_RECEIPTS_DEPLOY_KEY
           gh api --paginate "repos/$REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" \
-            --jq '.jobs[] | select(.name | test("^(dry-run|deploy) ")) | [.name, (.conclusion // "none")] | @tsv' \
+            --jq '.jobs[] | select(.name | test("^(plan|apply|dry-run|deploy) ")) | [.name, (.conclusion // "none")] | @tsv' \
             > "$RUNNER_TEMP/jobs.tsv"
           "$RUNNER_TEMP/venv/bin/python" - "$RUNNER_TEMP/jobs.tsv" <<'PY'
           import json, os, subprocess, sys

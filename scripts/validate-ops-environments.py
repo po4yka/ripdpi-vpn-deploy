@@ -42,9 +42,10 @@ TAILNET_POLICY = {"TS_POLICY_OAUTH_CLIENT_ID", "TS_POLICY_OAUTH_SECRET"}
 TAILNET_JOIN = {"TS_AUTHKEY"}
 CI_BOOTSTRAP = {"CI_BOOTSTRAP_TOKEN"}
 OPS_RECEIPTS = {"OPS_RECEIPTS_DEPLOY_KEY"}
+SAVED_PLAN = {"PLAN_AGE_KEY"}
 MATRIX = {
     "tofu-plan": STATE | PROVIDERS | TAILNET_JOIN,
-    "tofu-apply": STATE | PROVIDERS | TAILNET_JOIN,
+    "tofu-apply": STATE | PROVIDERS | TAILNET_JOIN | SAVED_PLAN,
     "deploy-check": CI_AGE | CI_SSH | TAILNET_JOIN,
     "deploy": CI_AGE | CI_SSH | TAILNET_JOIN | STATE,
     "ops-secrets": CI_AGE,
@@ -58,6 +59,7 @@ MUTATING_COMMAND = re.compile(
     r"\bmake\b[^\n]*?\b(apply|destroy|staging-destroy|deploy[\w-]*|rotate-[\w-]+|issue-[\w-]+|promote-spare|"
     r"blue-green|rollback-[\w-]+|install-[\w-]+|fleet-[\w-]+|restore-state|bootstrap-secrets)\b"
     r"|\b(tofu|terraform|terraform-env\.sh)\b[^\n]*?\b(apply|destroy|import|force-unlock|state\s+(push|rm|mv))\b"
+    r"|\bops-ci-(tofu\.sh\s+apply|host\.sh\s+deploy)\b"
     r"|\bsops\b[^\n]*?(\s(-e|--encrypt|-i|--in-place|updatekeys|rotate|set)\b)")
 SECRET_REFERENCE = re.compile(r"\bsecrets\s*(?:\.\s*([A-Za-z_][A-Za-z0-9_]*)|\[\s*['\"]([^'\"]+)['\"]\s*\])")
 WHOLE_SECRETS = re.compile(r"\bsecrets\b(?!\s*[.\[])")

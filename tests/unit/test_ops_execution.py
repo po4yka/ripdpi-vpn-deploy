@@ -221,6 +221,35 @@ def test_mutation_acts_only_on_the_inputs_its_preview_dry_ran(ops, tmp_path, mon
         assert result.returncode == 1 and refusal in result.stderr
 
 
+@pytest.mark.parametrize(("change", "refusal"), [
+    (None, None),
+    ("dry-run-only", "target-not-previewed"),
+    ("no-artifact", "saved-plan-unavailable"),
+    ("expired", "saved-plan-unavailable"),
+    ("other-root", "saved-plan-unavailable"),
+])
+def test_apply_needs_the_encrypted_plan_its_preview_saved(ops, tmp_path, monkeypatch, change, refusal):
+    (ops / "requests/deploy-node-a.yaml").write_text(
+        "schema_version: 1\nrequest_id: deploy-node-a\noperation: apply\ntargets: [hetzner/prod]\nreason: test\n")
+    git(ops, "add", "-A")
+    git(ops, "-c", "user.name=t", "-c", "user.email=t@invalid", "commit", "-qm", "apply request")
+    digest = "d" * 64
+    kind = "dry-run" if change == "dry-run-only" else "plan"
+    answers = preview_answers(ops, git(ops, "rev-parse", "HEAD~1"),
+                              jobs=[{"name": f"{kind} (hetzner/prod @ {git(ops, 'rev-parse', 'HEAD~1')})",
+                                     "conclusion": "success"}])
+    name = f"tofu-plan-{'vultr' if change == 'other-root' else 'hetzner'}_prod-{digest}"
+    answers["repos/example/ops/actions/runs/9/artifacts?per_page=100"] = {
+        "artifacts": [] if change == "no-artifact" else [{"id": 77, "name": name, "expired": change == "expired"}]}
+    fake_gh(tmp_path, monkeypatch, answers)
+    result = run(ops, "previewed", "--request", "deploy-node-a", "--repository", "example/ops")
+    if refusal is None:
+        assert result.returncode == 0, result.stderr
+        assert json.loads(result.stdout)["plans"] == {"hetzner/prod": {"artifact": 77, "sha256": digest}}
+    else:
+        assert result.returncode == 1 and refusal in result.stderr
+
+
 def test_mutation_failure_is_never_replaced_and_receipt_names_its_preview(ops):
     assert ok(ops, "claim", "--request", "deploy-node-a", "--run", "91", "--preview-run", "9")["decision"] == "run"
     assert record(ops, "deploy-node-a", "91", "failure").returncode == 0

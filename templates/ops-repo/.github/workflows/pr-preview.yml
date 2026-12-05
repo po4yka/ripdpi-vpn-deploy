@@ -90,6 +90,7 @@ jobs:
           EOF
 
   plan:
+    name: plan (${{ matrix.target }} @ ${{ github.event.pull_request.base.sha }})
     needs: classify
     if: needs.classify.outputs.verdict == 'preview' && needs.classify.outputs.plan_targets != '[]'
     runs-on: ubuntu-24.04
@@ -154,6 +155,7 @@ jobs:
           tofu_version: "1.13.10"
           tofu_wrapper: false
           checksums: c1f0d6b34d8328f963d3b1ad10896fae30a6c6890596190ffef477dab991090f
+      - uses: ./public/.github/actions/install-sops-age
       - name: Join the Tailnet with the pre-signed key
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c  # v4.4.0
         with:
@@ -161,7 +163,8 @@ jobs:
           tags: tag:ci-tofu
           version: "1.104.4"
           ping: ${{ vars.EGRESS_PROXY_HOST }}
-      - name: Plan through the egress proxy
+      - name: Plan through the egress proxy and keep the plan encrypted to the apply key
+        id: plan
         env:
           TARGET: ${{ matrix.target }}
           TF_VAR_state_passphrase: ${{ secrets.STATE_PASSPHRASE }}
@@ -176,25 +179,17 @@ jobs:
           PORKBUN_SECRET_API_KEY: ${{ secrets.PORKBUN_SECRET_API_KEY }}
           HTTPS_PROXY: http://${{ vars.EGRESS_PROXY_HOST }}:3128
           NO_PROXY: registry.opentofu.org,github.com,objects.githubusercontent.com,release-assets.githubusercontent.com
+          PLAN_AGE_RECIPIENT: ${{ vars.PLAN_AGE_RECIPIENT }}
         run: |
-          provider="${TARGET%%/*}"
-          environment="${TARGET#*/}"
-          printf 'include %s/ops/fleet.mk\n' "$GITHUB_WORKSPACE" > public/.fleet.mk
-          export PATH="$RUNNER_TEMP/venv/bin:$PATH" TF_PLAN_FILE="$RUNNER_TEMP/preview.tfplan"
-          make -C public --no-print-directory PROVIDER="$provider" ENV="$environment" init > "$RUNNER_TEMP/init.log" 2>&1 \
-            || { tail -n 20 "$RUNNER_TEMP/init.log" | grep -E '^(Error|│ Error)' ; exit 1; }
-          make -C public --no-print-directory PROVIDER="$provider" ENV="$environment" plan > "$RUNNER_TEMP/plan.log" 2>&1 \
-            || { grep -E 'Error|policy check' "$RUNNER_TEMP/plan.log" | head -n 20; exit 1; }
-          (cd public && TF_BACKEND_ROOT="$GITHUB_WORKSPACE/ops/config/backend" PROVIDER="$provider" ENV="$environment" \
-            scripts/terraform-env.sh show -json "$TF_PLAN_FILE") \
-            | python3 -c '
-          import collections, json, os, sys
-          plan, target = json.load(sys.stdin), os.environ["TARGET"]
-          counts = collections.Counter("/".join(change["change"]["actions"]) for change in plan.get("resource_changes", []))
-          lines = [f"### Plan {target}"] + [f"- {action}: {count}" for action, count in sorted(counts.items())]
-          open(os.environ["GITHUB_STEP_SUMMARY"], "a").write("\n".join(lines) + "\n")'
-          grep -E 'Terraform policy check' "$RUNNER_TEMP/plan.log" >> "$GITHUB_STEP_SUMMARY" || true
-          rm -f "$TF_PLAN_FILE"
+          mkdir -m 700 "$RUNNER_TEMP/saved-plan"
+          digest="$(public/scripts/ops-ci-tofu.sh plan "$TARGET" "$RUNNER_TEMP/saved-plan/plan.age")"
+          echo "artifact=tofu-plan-${TARGET/\//_}-$digest" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+        with:
+          name: ${{ steps.plan.outputs.artifact }}
+          path: ${{ runner.temp }}/saved-plan/plan.age
+          retention-days: 7
+          if-no-files-found: error
   dry-run:
     name: dry-run (${{ matrix.target }} @ ${{ github.event.pull_request.base.sha }})
     needs: classify

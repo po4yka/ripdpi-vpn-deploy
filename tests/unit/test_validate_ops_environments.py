@@ -191,8 +191,10 @@ def test_single_purpose_credentials_stay_in_their_mutating_environment(ops, secr
         assert result.returncode == 1 and message in result.stderr
 
 
-def test_trigger_rejects_apply_in_a_preview_environment(ops):
-    workflow(ops, PREVIEW.replace("make plan", "make apply"), [entry("tofu-plan", "VULTR_API_KEY")])
+@pytest.mark.parametrize("command", ["make apply", 'public/scripts/ops-ci-tofu.sh apply "$T" plan.age "$D"',
+                                     'public/scripts/ops-ci-host.sh deploy "$T"'])
+def test_trigger_rejects_apply_in_a_preview_environment(ops, command):
+    workflow(ops, PREVIEW.replace("make plan", command), [entry("tofu-plan", "VULTR_API_KEY")])
     result = run(ops)
     assert result.returncode == 1
     assert "step 4 runs a mutating command in preview environment tofu-plan" in result.stderr
@@ -359,6 +361,8 @@ MERGE_TEMPLATE = (ROOT / "templates/ops-repo/.github/workflows/merge-execute.yml
 
 def test_merge_template_keeps_the_receipts_key_in_its_own_environment(ops):
     catalog = ([entry("deploy-check", name) for name in DRY_RUN_SECRETS] + [entry("ops-receipts", "OPS_RECEIPTS_DEPLOY_KEY")]
+               + [entry("tofu-plan", name) for name in PLAN_SECRETS]
+               + [entry("tofu-apply", name) for name in PLAN_SECRETS + ["PLAN_AGE_KEY"]]
                + [entry("deploy", name) for name in DRY_RUN_SECRETS + ["STATE_PASSPHRASE", "STATE_ACCESS_KEY_ID",
                                                                        "STATE_SECRET_ACCESS_KEY"]])
     workflow(ops, MERGE_TEMPLATE, catalog)

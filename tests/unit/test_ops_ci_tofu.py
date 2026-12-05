@@ -1,0 +1,85 @@
+"""The CI tofu runner keeps a preview plan encrypted and applies only the plan whose digest was approved."""
+
+from __future__ import annotations
+
+import hashlib
+import os
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / "scripts/ops-ci-tofu.sh"
+PLAN = b"saved plan bytes"
+MAKEFILE = """\
+init:
+\t@echo initialized
+plan:
+\t@printf 'saved plan bytes' > "$(TF_PLAN_FILE)"; echo "Terraform policy check: 4 passed"
+apply:
+\t@cp "$(TF_PLAN_FILE)" "$$APPLIED"; echo "Apply complete! Resources: 0 added, 1 changed, 0 destroyed."
+"""
+
+
+@pytest.fixture
+def workspace(tmp_path: Path) -> dict:
+    public = tmp_path / "ws/public"
+    (public / "scripts").mkdir(parents=True)
+    (tmp_path / "ws/ops").mkdir()
+    (public / "Makefile").write_text(MAKEFILE)
+    show = public / "scripts/terraform-env.sh"
+    show.write_text('#!/bin/sh\necho \'{"resource_changes": [{"change": {"actions": ["update"]}}]}\'\n')
+    show.chmod(0o755)
+    subprocess.run(["age-keygen", "-o", str(tmp_path / "key")], check=True, capture_output=True)
+    recipient = subprocess.run(["age-keygen", "-y", str(tmp_path / "key")], check=True, capture_output=True,
+                               text=True).stdout.strip()
+    (tmp_path / "runner").mkdir()
+    env = {**os.environ, "GITHUB_WORKSPACE": str(tmp_path / "ws"), "RUNNER_TEMP": str(tmp_path / "runner"),
+           "GITHUB_STEP_SUMMARY": str(tmp_path / "summary.md"), "PLAN_AGE_RECIPIENT": recipient,
+           "PLAN_AGE_KEY": (tmp_path / "key").read_text(), "APPLIED": str(tmp_path / "applied")}
+    return {"env": env, "tmp": tmp_path}
+
+
+def run(workspace: dict, *args: str) -> subprocess.CompletedProcess:
+    return subprocess.run([str(SCRIPT), *args], env=workspace["env"], capture_output=True, text=True, check=False)
+
+
+def test_plan_prints_the_digest_of_the_plan_it_encrypted(workspace):
+    encrypted = workspace["tmp"] / "plan.age"
+    result = run(workspace, "plan", "hetzner/prod", str(encrypted))
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == hashlib.sha256(PLAN).hexdigest()
+    assert PLAN not in encrypted.read_bytes()
+    decrypted = subprocess.run(["age", "-d", "-i", str(workspace["tmp"] / "key"), str(encrypted)],
+                               check=True, capture_output=True).stdout
+    assert decrypted == PLAN
+    summary = (workspace["tmp"] / "summary.md").read_text()
+    assert "### Plan hetzner/prod" in summary and "- update: 1" in summary and "4 passed" in summary
+    assert not (workspace["tmp"] / "runner/ops-tofu").exists()
+
+
+@pytest.mark.parametrize("approved", [True, False], ids=["approved", "changed"])
+def test_apply_runs_only_the_approved_plan(workspace, approved):
+    encrypted = workspace["tmp"] / "plan.age"
+    assert run(workspace, "plan", "porkbun/prod", str(encrypted)).returncode == 0
+    digest = hashlib.sha256(PLAN if approved else b"another plan").hexdigest()
+    result = run(workspace, "apply", "porkbun/prod", str(encrypted), digest)
+    if approved:
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert (workspace["tmp"] / "applied").read_bytes() == PLAN
+        assert "Apply complete!" in (workspace["tmp"] / "summary.md").read_text()
+    else:
+        assert result.returncode == 1
+        assert "differs from the approved one" in result.stdout
+        assert not (workspace["tmp"] / "applied").exists()
+
+
+@pytest.mark.parametrize("args", [
+    ["plan", "hetzner"], ["plan", "../prod"], ["apply", "hetzner/prod", "plan.age"],
+    ["apply", "hetzner/prod", "plan.age", "abc"], ["destroy", "hetzner/prod"],
+])
+def test_usage_errors_touch_nothing(workspace, args):
+    result = run(workspace, *args)
+    assert result.returncode == 2 and "usage" in result.stderr
+    assert not (workspace["tmp"] / "ws/public/.fleet.mk").exists()
