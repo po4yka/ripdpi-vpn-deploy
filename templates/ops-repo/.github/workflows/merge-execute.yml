@@ -214,6 +214,8 @@ jobs:
           tofu_version: "1.13.10"
           tofu_wrapper: false
           checksums: c1f0d6b34d8328f963d3b1ad10896fae30a6c6890596190ffef477dab991090f
+      - name: Install wg, which the sentinel promotion uses to derive the AWG probe public key
+        run: sudo apt-get install -y --no-install-recommends wireguard-tools
       - name: Join the Tailnet with the pre-signed key
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c  # v4.4.0
         with:
