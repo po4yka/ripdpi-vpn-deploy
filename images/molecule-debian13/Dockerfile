@@ -1,4 +1,4 @@
-FROM geerlingguy/docker-debian13-ansible@sha256:38d514c83f9c276260ce1a55b39a3c21f1b2e7887e028cb3b590b87345fea133
+FROM geerlingguy/docker-debian13-ansible@sha256:a996a4cb381681aff4ab032047b2509fa4a18500e0937b13056d3b14af0b3f21
 
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get -y dist-upgrade \
