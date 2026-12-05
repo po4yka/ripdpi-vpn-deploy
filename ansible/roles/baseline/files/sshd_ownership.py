@@ -51,6 +51,8 @@ CANONICAL_ALGORITHMS = {
         "sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org",
     ),
 }
+# Only the exact previous managed policy may be an upgrade source. Desired
+# candidates must use the current policy; arbitrary drift still refuses.
 PREVIOUS_ALGORITHMS = {
     **CANONICAL_ALGORITHMS,
     "kexalgorithms": (
@@ -364,6 +366,8 @@ def _candidates(captures):
 
 
 def _ownership_main(captures):
+    # Newer Debian 13 provider images ship PermitRootLogin prohibit-password;
+    # both values are shadowed by the earlier managed drop-in.
     allowed = {
         "kbdinteractiveauthentication": [["no"]],
         "x11forwarding": [["yes"]],
@@ -550,6 +554,8 @@ def _scratch_parent():
             if info.st_uid != OWNER_UID or info.st_mode & 0o022:
                 raise OwnershipError("unsafe-scratch")
         return SCRATCH_ROOT
+    # Only the fixed system temporary directory is eligible for local fallback.
+    # Ambient TMPDIR and tempfile's process-wide cache are not trust roots.
     parent = Path("/tmp").resolve(strict=True)
     for directory in (parent, *parent.parents):
         info = directory.lstat()
@@ -584,6 +590,7 @@ def _effective_outputs(captures, replacements, contexts):
                         for key in ("user", "host", "addr", "laddr", "lport")
                     ),
                 ]
+            # OpenSSH 10 prints keywords in their documented case; earlier releases print lowercase.
             output = _command(arguments, deadline - time.monotonic())
             result.append(re.sub(rb"(?m)^[^ \n]+", lambda match: match[0].lower(), output))
         return result

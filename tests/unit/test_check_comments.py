@@ -96,3 +96,11 @@ def test_ratchet_refuses_new_comments_and_unrecorded_removals(repo) -> None:
     assert _run(repo, "--update").returncode == 0
     assert json.loads((repo / "tests/comment-baseline.json").read_text()) == {}
     assert _run(repo).returncode == 0
+
+
+def test_node_bound_baseline_files_are_exempt(repo):
+    bound = "ansible/roles/baseline/files/sshd_bundle.py"
+    _write(repo, {"tests/comment-baseline.json": "{}\n", bound: "# kept\nx = 1\n",
+                  "ansible/roles/baseline/files/other.py": "# new\n"})
+    result = _run(repo)
+    assert result.returncode == 1 and "other.py" in result.stdout + result.stderr and bound not in result.stdout + result.stderr

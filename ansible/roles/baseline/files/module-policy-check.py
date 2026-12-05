@@ -41,6 +41,7 @@ def admit(names: list[str]) -> None:
         present.update(Path(line).name.split('.ko')[0].replace('-', '_')
                        for line in BUILTIN.read_text().splitlines())
     elif not CONTAINER.is_file():
+        # Containers share another kernel and do not prove host kernel admission.
         raise ValueError('missing-built-in-module-metadata')
     if present.intersection(names):
         raise ValueError('denied-module-present')
@@ -79,6 +80,8 @@ def image_state(policy: bytes) -> tuple[int, bool]:
             raise ValueError('unsafe-initramfs-image')
         if shutil.disk_usage('/var/tmp').free < max(536870912, info.st_size * 20):
             raise ValueError('insufficient-initramfs-verification-space')
+        # The native extractor handles early/main segments. Keep all extracted
+        # data and its intermediate archives private on the guest, then remove it.
         with tempfile.TemporaryDirectory(prefix='vpn-module-policy-', dir='/var/tmp') as directory:
             subprocess.run(['unmkinitramfs', str(image), directory], check=True,
                            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=180,

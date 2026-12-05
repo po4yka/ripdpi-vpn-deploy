@@ -20,6 +20,8 @@ sys.dont_write_bytecode = True
 BUNDLE_ROOT = Path('/usr/local/lib/vpn-sshd')
 UNIT_ROOT = Path('/etc/systemd/system')
 
+# The isolated interpreter does not add this directory to sys.path. Load only
+# adjacent root-owned modules, never PYTHONPATH or the operator working directory.
 def _module(name, directory=None):
     directory = directory or Path(__file__).absolute().parent
     if __name__ == '__main__':
@@ -85,6 +87,7 @@ def _command(arguments, *, deadline=None):
                 try:
                     os.killpg(process.pid, signal.SIGKILL)
                 except ProcessLookupError:
+                    # The group already exited; wait below still reaps the leader.
                     pass
                 process.wait()
 
@@ -134,6 +137,7 @@ class Runtime:
 
     @staticmethod
     def activation_clock():
+        # systemd's process timestamps use CLOCK_MONOTONIC, not lease BOOTTIME.
         return time.clock_gettime_ns(time.CLOCK_MONOTONIC) // 1000
 
     def _budget(self, deadline):
@@ -214,6 +218,8 @@ class Runtime:
             if (self._completed(worker) is not None
                     or accept_busy and self._completed(worker, '75') is not None):
                 return snapshot
+            # Observe this execution to completion; never replace a failure
+            # or its identity by starting another worker while it is in flight.
             if (worker['ActiveState'] != 'activating' or worker['SubState'] != 'start'
                     or worker['Result'] != 'success' or worker['ExecMainStatus'] != '0'
                     or re.fullmatch('[0-9a-f]{32}', worker['InvocationID']) is None):
@@ -237,6 +243,9 @@ class Runtime:
     def activation_recovery(self):
         deadline = self.activation_clock() + 30000000
         try:
+            # Do not erase a real previous failure by starting the service.
+            # Only completed success or known lock contention permits one new
+            # execution; neither substitutes for that call's fresh exit-0 proof.
             before = self._observe_recovery(self._capability(deadline), deadline, accept_busy=True)
             started_after = self.activation_clock()
             _command(['/usr/bin/systemctl', 'start', 'vpn-sshd-recover.service'],
@@ -274,6 +283,8 @@ class Runtime:
             previous = proof['snapshot']
             worker_name = 'vpn-sshd-recover.service'
             def stable(unit, values):
+                # The timer changes waiting/running while its pinned worker is
+                # in flight; both states remain active and were checked above.
                 return {key: value for key, value in values.items()
                         if unit != 'vpn-sshd-recover.timer' or key != 'SubState'}
             if (current['generation'] != previous['generation'] or current['boot_id'] != previous['boot_id']
@@ -283,6 +294,8 @@ class Runtime:
             worker = current['units'][worker_name]
             if worker == previous['units'][worker_name] and self._completed(worker) == proof['identity']:
                 return True
+            # Only a different execution starting strictly after this caller
+            # acquired the transaction lock can be its own periodic contention.
             busy = self._completed(worker, '75')
             if busy is not None:
                 return acquired < busy[1] <= busy[2] <= self.activation_clock()
@@ -392,12 +405,15 @@ def main():
                     result = engine.prepare(**request)
             else:
                 result = getattr(engine, args.action)(**request)
+        # systemd recovery must not put an active transaction nonce in the journal.
         if args.action in {'recover', 'boot-recover'}:
             result = {'status': result['status']}
         print(json.dumps(result, sort_keys=True))
         return 0
     except (TransactionError, ownership.OwnershipError, OSError, ValueError) as error:
         if args.action == 'recover' and isinstance(error, TransactionError) and str(error) == 'busy':
+            # Periodic recovery retries on its next tick. Boot recovery must
+            # instead fail and prevent listeners starting over uncertain state.
             print(json.dumps({'status': 'deferred', 'reason': 'busy'}))
             return 75
         print(json.dumps({'status':'error','reason':'ssh-transaction-failed'}))

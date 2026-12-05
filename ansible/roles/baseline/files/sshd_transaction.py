@@ -252,6 +252,8 @@ def _plan(plan):
                 _record(value)
             before, after = pair['before'], pair['after']
             if operation == 'sshd-ownership':
+                # Ownership-only migration never creates/deletes files or
+                # changes metadata. Missing cloud-init 50 remains missing.
                 if any(before[k] != after[k] for k in ('exists', 'mode', 'uid', 'gid')):
                     raise ValueError
                 if name != OWNED[2] and not before['exists']:
@@ -361,6 +363,7 @@ class Transaction:
     def _load(self):
         path = self.root / 'transaction.json'
         if not os.path.lexists(path):
+            # A marker survives prepared-state loss, preventing a false idle.
             if os.path.lexists(self.root / 'initialized'):
                 raise TransactionError('state-missing')
             if set(p.name for p in self.root.iterdir()) - {'transaction.lock'}:
@@ -525,6 +528,8 @@ class Transaction:
             state = dict(schema_version=2, generation=str(uuid4()), nonce=secrets.token_hex(32),
                          created=now, deadline=now + timeout, monotonic_created=monotonic,
                          monotonic_deadline=monotonic + timeout, boot_id=self.runtime.boot_id(), status='prepared', plan=plan)
+            # Write marker first: a crash before state save is an explicit orphan,
+            # never permission to ignore an unknown transaction on next boot.
             _atomic(self.root / 'initialized', b'1\n')
             self._save(state)
             return self._receipt(state)
@@ -566,6 +571,8 @@ class Transaction:
             if state['status'] != 'prepared':
                 raise TransactionError('state-not-prepared')
             expected_state = state['checksum']
+        # The caller retains the bundle shared lease. Do not make the worker
+        # contend with this transaction while obtaining fresh execution proof.
         proof = self.runtime.activation_recovery()
         if proof is None:
             raise TransactionError('recovery-not-ready')
@@ -647,6 +654,8 @@ class Transaction:
             self._graph(state['plan'], 'after')
             self.runtime.assert_effective(state['plan'], self.config, phase='after')
             self._live(state)
+            # Recovery remains installed/enabled; a durable terminal record makes
+            # timer callbacks no-ops. Never cancel recovery before this fsync.
             state['status'] = 'committed'
             self._save(state)
             return self._receipt(state)

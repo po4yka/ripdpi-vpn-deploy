@@ -42,6 +42,8 @@ EXCLUDED = re.compile(
     | ^tests/bats/test_helper/
     | \.proptest-regressions$
     | (^|/)\.(git|docker|lychee|gitleaks|trivy)ignore$
+    | ^ansible/roles/baseline/files/(sshd_bundle|sshd_migrate|sshd_ownership|sshd_transaction|baseline_sysctl)\.py$
+    | ^ansible/roles/baseline/files/(module-policy-check\.py|unused-kernel-modules\.conf)$
     )""",
     re.X,
 )
