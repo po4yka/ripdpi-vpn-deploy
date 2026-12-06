@@ -58,8 +58,8 @@ EVENTS = {"preview": {"pull_request_target", "schedule", "push"}, "mutating": {"
 MUTATING_COMMAND = re.compile(
     r"\bmake\b[^\n]*?\b(apply|destroy|staging-destroy|deploy[\w-]*|rotate-[\w-]+|issue-[\w-]+|promote-spare|"
     r"blue-green|rollback-[\w-]+|install-[\w-]+|fleet-[\w-]+|restore-state|bootstrap-secrets)\b"
-    r"|\b(tofu|terraform|terraform-env\.sh)\b[^\n]*?\b(apply|destroy|import|force-unlock|state\s+(push|rm|mv))\b"
-    r"|\bops-ci-(tofu\.sh\s+apply|host\.sh\s+deploy)\b"
+    r"|\b(tofu|terraform|terraform-env\.sh)\b[^\n]*?\b(apply|destroy|import|force-unlock|state\s+(push|rm|mv))(?![\w-])"
+    r"|\bops-ci-(tofu\.sh\s+(apply|destroy)|host\.sh\s+deploy)(?![\w-])"
     r"|\bsops\b[^\n]*?(\s(-e|--encrypt|-i|--in-place|updatekeys|rotate|set)\b)")
 SECRET_REFERENCE = re.compile(r"\bsecrets\s*(?:\.\s*([A-Za-z_][A-Za-z0-9_]*)|\[\s*['\"]([^'\"]+)['\"]\s*\])")
 WHOLE_SECRETS = re.compile(r"\bsecrets\b(?!\s*[.\[])")

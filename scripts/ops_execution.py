@@ -38,7 +38,7 @@ REQUEST_ID = re.compile(r"[a-z0-9][a-z0-9-]{2,62}")
 RUN_ID = re.compile(r"[0-9]{1,20}")
 TARGET = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,62}(/[A-Za-z0-9][A-Za-z0-9-]{0,62})?")
 READ_ONLY = {"plan", "dry-run", "verify", "acceptance", "none"}
-SAVED_PLAN = {"apply", "dns"}
+SAVED_PLAN = {"apply": "plan", "dns": "plan", "destroy": "destroy-plan"}
 OUTCOMES = {"success", "failure"}
 
 
@@ -226,8 +226,9 @@ def previewed(root: str, request_id: str, repository: str, wait: float = 0) -> d
     dry-run or plan job ("dry-run (<target> @ <sha>)", "plan (<target> @ <sha>)"). The latest
     preview of the pull request head must have covered every target on one base, and the merged
     tree must equal that base outside requests/; a config change merged after the preview
-    therefore refuses the mutation. An apply also needs the encrypted saved plan of each target,
-    an unexpired artifact named tofu-plan-<provider>_<environment>-<plan sha256> in that run.
+    therefore refuses the mutation. An apply or dns needs the encrypted saved plan of each target,
+    an unexpired artifact named tofu-plan-<provider>_<environment>-<plan sha256> in that run; a
+    destroy needs the "destroy-plan (<target> @ <sha>)" jobs and tofu-destroy-plan-... artifacts.
     """
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
         raise Refusal("invalid-repository")
@@ -249,7 +250,7 @@ def previewed(root: str, request_id: str, repository: str, wait: float = 0) -> d
         raise Refusal("preview-still-running")
     if not runs or runs[0].get("conclusion") != "success":
         raise Refusal("no-successful-preview")
-    kind = "plan" if wanted["operation"] in SAVED_PLAN else "dry-run"
+    kind = SAVED_PLAN.get(wanted["operation"], "dry-run")
     bases = set()
     for job in github(f"repos/{repository}/actions/runs/{runs[0]['id']}/jobs?per_page=100")["jobs"]:
         match = re.fullmatch(rf"{kind} \((\S+) @ ([0-9a-f]{{40}})\)", str(job.get("name", "")))
@@ -264,11 +265,11 @@ def previewed(root: str, request_id: str, repository: str, wait: float = 0) -> d
     if changed:
         raise Refusal("inputs-changed-since-preview")
     proof = {**wanted, "preview_run": runs[0]["id"], "preview_base": base}
-    if kind == "plan":
+    if kind != "dry-run":
         artifacts = github(f"repos/{repository}/actions/runs/{runs[0]['id']}/artifacts?per_page=100")["artifacts"]
         proof["plans"] = {}
         for target in wanted["targets"]:
-            name = re.compile(rf"tofu-plan-{re.escape(target.replace('/', '_'))}-([0-9a-f]{{64}})")
+            name = re.compile(rf"tofu-{kind}-{re.escape(target.replace('/', '_'))}-([0-9a-f]{{64}})")
             found = [(artifact["id"], match.group(1)) for artifact in artifacts
                      if (match := name.fullmatch(str(artifact.get("name", "")))) and not artifact.get("expired")]
             if len(found) != 1:

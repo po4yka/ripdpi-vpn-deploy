@@ -192,12 +192,20 @@ def test_single_purpose_credentials_stay_in_their_mutating_environment(ops, secr
 
 
 @pytest.mark.parametrize("command", ["make apply", 'public/scripts/ops-ci-tofu.sh apply "$T" plan.age "$D"',
+                                     'public/scripts/ops-ci-tofu.sh destroy "$T" plan.age "$D"',
                                      'public/scripts/ops-ci-host.sh deploy "$T"'])
 def test_trigger_rejects_apply_in_a_preview_environment(ops, command):
     workflow(ops, PREVIEW.replace("make plan", command), [entry("tofu-plan", "VULTR_API_KEY")])
     result = run(ops)
     assert result.returncode == 1
     assert "step 4 runs a mutating command in preview environment tofu-plan" in result.stderr
+
+
+@pytest.mark.parametrize("command", ['public/scripts/ops-ci-tofu.sh destroy-plan "$T" plan.age',
+                                     'public/scripts/ops-ci-tofu.sh plan "$T" plan.age'])
+def test_trigger_accepts_a_saved_plan_preview(ops, command):
+    workflow(ops, PREVIEW.replace("make plan", command), [entry("tofu-plan", "VULTR_API_KEY")])
+    assert "mutating command" not in run(ops).stderr
 
 
 def test_trigger_rejects_a_mutating_environment_on_pull_request_target(ops):

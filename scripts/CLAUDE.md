@@ -45,6 +45,8 @@ SOPS documents, create runtime VPN secrets or supply Ansible authority.
 **Destroy confirms a parsed hostname** — `destroy.sh` reads only a quoted
 `server_name` from the tfvars file and refuses before Terraform when there is
 none. Its EXIT trap removes the ordinary saved destroy plan on every exit.
+`--save-plan`/`--apply-saved-plan` serve merged ops `destroy` requests: the merge
+replaces the prompts, so `merge-execute` is their only intended caller.
 Its `_destroy_override.tf` (like the observability cleanup override) lifts `prevent_destroy` for every environment of the
 provider root, so `terraform-env.sh` refuses plan, apply and destroy from any
 other caller while the file exists, `policy-plan.sh` refuses too, and the plan
