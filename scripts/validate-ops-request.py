@@ -165,6 +165,8 @@ def check_request(path: str, text: str, roots: set[str], hosts: set[str]) -> lis
                 findings.append(f"{path}: targets[{index}] is not a known {kind}")
             elif operation == "dns" and not target.startswith("porkbun/"):
                 findings.append(f"{path}: targets[{index}] is not a porkbun root, the only root that dns may apply")
+            elif operation == "destroy" and not re.fullmatch(r"(upcloud|hetzner|vultr|scaleway)/(?!ci-staging-).+", target):
+                findings.append(f"{path}: targets[{index}] is not a server root that destroy supports")
 
     parameters = request.get("parameters", {})
     allowed = PARAMETERS.get(operation, {})

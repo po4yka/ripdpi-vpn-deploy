@@ -72,13 +72,22 @@ jobs:
                                     capture_output=True, text=True, check=True).stdout
               request = yaml.safe_load(text)
               if request["operation"] in tofu:
-                  plan_targets += [target for target in request["targets"] if target not in plan_targets]
+                  mode = "destroy-plan" if request["operation"] == "destroy" else "plan"
+                  for target in request["targets"]:
+                      if any(item["target"] == target and item["mode"] != mode for item in plan_targets):
+                          refusal = f"{target}: a pull request cannot both destroy a root and plan or apply it"
+                          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+                              summary.write(refusal + "\n")
+                          sys.exit(refusal)
+                      if {"target": target, "mode": mode} not in plan_targets:
+                          plan_targets.append({"target": target, "mode": mode})
               elif request["operation"] in dry_run:
                   dry_run_targets += [target for target in request["targets"] if target not in dry_run_targets]
               elif request["targets"]:
                   host.append(request["operation"])
           lines = [f"Verdict: {verdict['verdict']}"] + [f"- {reason}" for reason in verdict["reasons"]]
-          lines += [f"Plan preview: {', '.join(plan_targets)}"] if plan_targets else []
+          planned = [item["mode"] + " " + item["target"] for item in plan_targets]
+          lines += [f"Plan preview: {', '.join(planned)}"] if planned else []
           lines += [f"Dry-run preview: {', '.join(dry_run_targets)}"] if dry_run_targets else []
           if host:
               lines.append(f"No credentialed preview yet for: {', '.join(sorted(set(host)))}; the merge run validates them.")
@@ -90,7 +99,7 @@ jobs:
           EOF
 
   plan:
-    name: plan (${{ matrix.target }} @ ${{ github.event.pull_request.base.sha }})
+    name: ${{ matrix.item.mode }} (${{ matrix.item.target }} @ ${{ github.event.pull_request.base.sha }})
     needs: classify
     if: needs.classify.outputs.verdict == 'preview' && needs.classify.outputs.plan_targets != '[]'
     runs-on: ubuntu-24.04
@@ -100,7 +109,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        target: ${{ fromJSON(needs.classify.outputs.plan_targets) }}
+        item: ${{ fromJSON(needs.classify.outputs.plan_targets) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -133,8 +142,6 @@ jobs:
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r public/requirements.txt
       - name: Classify again and apply only the validated toggles to the base configuration
-        env:
-          TARGET: ${{ matrix.target }}
         run: |
           python="$RUNNER_TEMP/venv/bin/python"
           "$python" public/scripts/validate-ops-request.py --root ops --pr "$BASE_SHA" "$HEAD_SHA"
@@ -168,7 +175,8 @@ jobs:
       - name: Plan through the egress proxy and keep the plan encrypted to the apply key
         id: plan
         env:
-          TARGET: ${{ matrix.target }}
+          TARGET: ${{ matrix.item.target }}
+          MODE: ${{ matrix.item.mode }}
           TF_VAR_state_passphrase: ${{ secrets.STATE_PASSPHRASE }}
           AWS_ACCESS_KEY_ID: ${{ secrets.STATE_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.STATE_SECRET_ACCESS_KEY }}
@@ -184,8 +192,12 @@ jobs:
           PLAN_AGE_RECIPIENT: ${{ vars.PLAN_AGE_RECIPIENT }}
         run: |
           mkdir -m 700 "$RUNNER_TEMP/saved-plan"
-          digest="$(public/scripts/ops-ci-tofu.sh plan "$TARGET" "$RUNNER_TEMP/saved-plan/plan.age")"
-          echo "artifact=tofu-plan-${TARGET/\//_}-$digest" >> "$GITHUB_OUTPUT"
+          if [ "$MODE" = destroy-plan ]; then
+            digest="$(public/scripts/ops-ci-tofu.sh destroy-plan "$TARGET" "$RUNNER_TEMP/saved-plan/plan.age")"
+          else
+            digest="$(public/scripts/ops-ci-tofu.sh plan "$TARGET" "$RUNNER_TEMP/saved-plan/plan.age")"
+          fi
+          echo "artifact=tofu-$MODE-${TARGET/\//_}-$digest" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
         with:
           name: ${{ steps.plan.outputs.artifact }}

@@ -221,24 +221,30 @@ def test_mutation_acts_only_on_the_inputs_its_preview_dry_ran(ops, tmp_path, mon
         assert result.returncode == 1 and refusal in result.stderr
 
 
+@pytest.mark.parametrize(("operation", "kind"), [("apply", "plan"), ("destroy", "destroy-plan")])
 @pytest.mark.parametrize(("change", "refusal"), [
     (None, None),
     ("dry-run-only", "target-not-previewed"),
+    ("other-kind", "target-not-previewed"),
+    ("other-kind-artifact", "saved-plan-unavailable"),
     ("no-artifact", "saved-plan-unavailable"),
     ("expired", "saved-plan-unavailable"),
     ("other-root", "saved-plan-unavailable"),
 ])
-def test_apply_needs_the_encrypted_plan_its_preview_saved(ops, tmp_path, monkeypatch, change, refusal):
+def test_tofu_mutations_need_the_encrypted_plan_of_their_kind(ops, tmp_path, monkeypatch, operation, kind, change,
+                                                              refusal):
     (ops / "requests/deploy-node-a.yaml").write_text(
-        "schema_version: 1\nrequest_id: deploy-node-a\noperation: apply\ntargets: [hetzner/prod]\nreason: test\n")
+        f"schema_version: 1\nrequest_id: deploy-node-a\noperation: {operation}\ntargets: [hetzner/prod]\nreason: test\n")
     git(ops, "add", "-A")
-    git(ops, "-c", "user.name=t", "-c", "user.email=t@invalid", "commit", "-qm", "apply request")
+    git(ops, "-c", "user.name=t", "-c", "user.email=t@invalid", "commit", "-qm", f"{operation} request")
     digest = "d" * 64
-    kind = "dry-run" if change == "dry-run-only" else "plan"
+    other = "plan" if kind == "destroy-plan" else "destroy-plan"
+    job = {"dry-run-only": "dry-run", "other-kind": other}.get(change, kind)
     answers = preview_answers(ops, git(ops, "rev-parse", "HEAD~1"),
-                              jobs=[{"name": f"{kind} (hetzner/prod @ {git(ops, 'rev-parse', 'HEAD~1')})",
+                              jobs=[{"name": f"{job} (hetzner/prod @ {git(ops, 'rev-parse', 'HEAD~1')})",
                                      "conclusion": "success"}])
-    name = f"tofu-plan-{'vultr' if change == 'other-root' else 'hetzner'}_prod-{digest}"
+    prefix = other if change == "other-kind-artifact" else kind
+    name = f"tofu-{prefix}-{'vultr' if change == 'other-root' else 'hetzner'}_prod-{digest}"
     answers["repos/example/ops/actions/runs/9/artifacts?per_page=100"] = {
         "artifacts": [] if change == "no-artifact" else [{"id": 77, "name": name, "expired": change == "expired"}]}
     fake_gh(tmp_path, monkeypatch, answers)

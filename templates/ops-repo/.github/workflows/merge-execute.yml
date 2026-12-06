@@ -81,7 +81,8 @@ jobs:
               call("record", "--request", request_id, "--run", os.environ["RUN_ID"], "--outcome", outcome,
                    "--environment", environment, "--run-url", os.environ["RUN_URL"], "--approver", os.environ["APPROVER"])
           jobs = {"plan": [], "apply": [], "dry-run": [], "deploy": []}
-          job_of = {"none": None, "plan": "plan", "apply": "apply", "dns": "apply", "dry-run": "dry-run", "deploy": "deploy"}
+          job_of = {"none": None, "plan": "plan", "apply": "apply", "dns": "apply", "destroy": "apply", "dry-run": "dry-run",
+                    "deploy": "deploy"}
           environment_of = {"plan": "tofu-plan", "apply": "tofu-apply", "dry-run": "deploy-check", "deploy": "deploy"}
           requests, lines = [], ["### Merged requests"]
           for item in call("pending"):
@@ -124,7 +125,8 @@ jobs:
                   print(f"::warning::{request_id}: {refusal}")
                   continue
               requests.append({"request": request_id, "environment": environment_of[job], "job": job})
-              jobs[job] += [{"request": request_id, "target": target, **plans.get(target, {})} for target in item["targets"]]
+              jobs[job] += [{"request": request_id, "target": target, "operation": operation, **plans.get(target, {})}
+                            for target in item["targets"]]
               lines.append(f"- {request_id}: {operation} of {', '.join(item['targets'])}")
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
               summary.write("\n".join(lines) + "\n")
@@ -263,6 +265,7 @@ jobs:
       - name: Apply the approved saved plan through the egress proxy
         env:
           TARGET: ${{ matrix.item.target }}
+          OPERATION: ${{ matrix.item.operation }}
           PLAN_SHA256: ${{ matrix.item.sha256 }}
           PLAN_AGE_KEY: ${{ secrets.PLAN_AGE_KEY }}
           TF_VAR_state_passphrase: ${{ secrets.STATE_PASSPHRASE }}
@@ -277,7 +280,12 @@ jobs:
           PORKBUN_SECRET_API_KEY: ${{ secrets.PORKBUN_SECRET_API_KEY }}
           HTTPS_PROXY: http://${{ vars.EGRESS_PROXY_HOST }}:3128
           NO_PROXY: registry.opentofu.org,github.com,objects.githubusercontent.com,release-assets.githubusercontent.com
-        run: public/scripts/ops-ci-tofu.sh apply "$TARGET" "$RUNNER_TEMP/saved-plan/plan.age" "$PLAN_SHA256"
+        run: |
+          if [ "$OPERATION" = destroy ]; then
+            public/scripts/ops-ci-tofu.sh destroy "$TARGET" "$RUNNER_TEMP/saved-plan/plan.age" "$PLAN_SHA256"
+          else
+            public/scripts/ops-ci-tofu.sh apply "$TARGET" "$RUNNER_TEMP/saved-plan/plan.age" "$PLAN_SHA256"
+          fi
   dry-run:
     name: dry-run ${{ matrix.item.request }} ${{ matrix.item.target }}
     needs: route

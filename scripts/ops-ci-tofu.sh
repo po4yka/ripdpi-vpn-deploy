@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
-usage='usage: ops-ci-tofu.sh plan <provider>/<environment> [<encrypted plan>] | apply <provider>/<environment> <encrypted plan> <sha256>'
+usage='usage: ops-ci-tofu.sh plan|destroy-plan <provider>/<environment> [<encrypted plan>] | apply|destroy <provider>/<environment> <encrypted plan> <sha256>'
 mode="${1:-}"
 target="${2:-}"
-case "$mode" in plan) [ $# -le 3 ] ;; apply) [ $# -eq 4 ] && [[ "$4" =~ ^[0-9a-f]{64}$ ]] ;; *) false ;; esac \
+case "$mode" in plan|destroy-plan) [ $# -le 3 ] ;; apply|destroy) [ $# -eq 4 ] && [[ "$4" =~ ^[0-9a-f]{64}$ ]] ;; *) false ;; esac \
   && [[ "$target" =~ ^[a-z0-9-]+/[A-Za-z0-9][A-Za-z0-9-]*$ ]] || { echo "$usage" >&2; exit 2; }
 provider="${target%%/*}"
 environment="${target#*/}"
@@ -28,10 +28,15 @@ print("\n".join([f"### {sys.argv[1]}"] + [f"- {action}: {count}" for action, cou
 }
 
 tofu_make init > "$work/init.log" 2>&1 || { grep -E '^(Error|│ Error)' "$work/init.log" | head -n 20 >&2; exit 1; }
-if [ "$mode" = plan ]; then
-  tofu_make plan TF_PLAN_FILE="$plan" > "$work/plan.log" 2>&1 \
-    || { grep -E 'Error|policy check' "$work/plan.log" | head -n 20 >&2; exit 1; }
-  summarize "Plan $target"
+if [ "$mode" = plan ] || [ "$mode" = destroy-plan ]; then
+  if [ "$mode" = plan ]; then
+    tofu_make plan TF_PLAN_FILE="$plan" > "$work/plan.log" 2>&1 \
+      || { grep -E 'Error|policy check' "$work/plan.log" | head -n 20 >&2; exit 1; }
+  else
+    tofu_make destroy DESTROY_ARGS="--save-plan $plan" > "$work/plan.log" 2>&1 \
+      || { grep -E '^(Error|│ Error)|refusing|does not delete expected resource' "$work/plan.log" | head -n 20 >&2; exit 1; }
+  fi
+  summarize "${mode^} $target"
   grep -E 'Terraform policy check' "$work/plan.log" >> "$GITHUB_STEP_SUMMARY" || true
   if [ $# -eq 3 ]; then
     age -r "$PLAN_AGE_RECIPIENT" -o "$3" "$plan"
@@ -46,9 +51,13 @@ age -d -i "$work/age.key" -o "$plan" "$3" \
   || { echo "the saved plan does not decrypt with this environment's key"; exit 1; }
 [ "$(sha256sum "$plan" | cut -d ' ' -f 1)" = "$4" ] \
   || { echo "the saved plan differs from the approved one; merge a new request after its preview"; exit 1; }
-summarize "Apply $target"
+summarize "${mode^} $target"
 status=0
-tofu_make apply TF_PLAN_FILE="$plan" > "$work/apply.log" 2>&1 || status=$?
-grep -E '^Apply complete!|Terraform policy check' "$work/apply.log" >> "$GITHUB_STEP_SUMMARY" || true
+if [ "$mode" = apply ]; then
+  tofu_make apply TF_PLAN_FILE="$plan" > "$work/apply.log" 2>&1 || status=$?
+else
+  tofu_make destroy DESTROY_ARGS="--apply-saved-plan $plan" > "$work/apply.log" 2>&1 || status=$?
+fi
+grep -E '^(Apply|Destroy) complete!|Terraform policy check' "$work/apply.log" >> "$GITHUB_STEP_SUMMARY" || true
 [ "$status" -eq 0 ] || grep -E '^(Error|│ Error)' "$work/apply.log" | head -n 20
 exit "$status"

@@ -6,6 +6,8 @@ ORIGINAL_ARGS=("$@")
 NON_INTERACTIVE=false
 STAGING_MANIFEST=""
 POST_DESTROY_EVIDENCE=""
+SAVE_PLAN=""
+SAVED_PLAN=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --non-interactive) NON_INTERACTIVE=true ;;
@@ -19,7 +21,12 @@ while [[ $# -gt 0 ]]; do
       POST_DESTROY_EVIDENCE="$2"
       shift
       ;;
-    *) echo "usage: $0 [--non-interactive] [--staging-manifest PATH --post-destroy-evidence PATH]" >&2; exit 2 ;;
+    --save-plan|--apply-saved-plan)
+      [[ $# -ge 2 && "$2" == /* ]] || { echo "$1 requires an absolute path" >&2; exit 2; }
+      if [[ "$1" == --save-plan ]]; then SAVE_PLAN="$2"; else SAVED_PLAN="$2"; fi
+      shift
+      ;;
+    *) echo "usage: $0 [--non-interactive] [--staging-manifest PATH --post-destroy-evidence PATH] [--save-plan PATH | --apply-saved-plan PATH]" >&2; exit 2 ;;
   esac
   shift
 done
@@ -59,6 +66,22 @@ if [[ "$ENV" =~ ^ci-staging-[A-Za-z0-9][A-Za-z0-9-]*$ ]]; then
 elif [[ -n "$STAGING_MANIFEST" || -n "$POST_DESTROY_EVIDENCE" ]]; then
   echo "staging cleanup arguments require a ci-staging-* environment" >&2
   exit 2
+fi
+if [[ -n "$SAVE_PLAN" && -n "$SAVED_PLAN" ]]; then
+  echo "--save-plan and --apply-saved-plan exclude each other" >&2
+  exit 2
+fi
+REVIEWED=false
+if [[ -n "$SAVE_PLAN" || -n "$SAVED_PLAN" ]]; then
+  if [[ "$STAGING_GUARDED" == "true" ]]; then
+    echo "saved destroy plans are not available for ci-staging-* environments" >&2
+    exit 2
+  fi
+  if [[ -n "$SAVED_PLAN" && ( ! -f "$SAVED_PLAN" || -L "$SAVED_PLAN" ) ]]; then
+    echo "the saved destroy plan is not a regular file" >&2
+    exit 1
+  fi
+  REVIEWED=true
 fi
 
 if [[ "$STAGING_GUARDED" == "true" && -z "${VPN_STAGING_LOCK_FD:-}" ]]; then
@@ -100,8 +123,8 @@ if [[ "$NON_INTERACTIVE" == "true" && ! "$ENV" =~ ^ci-[A-Za-z0-9][A-Za-z0-9-]*$ 
 fi
 
 PRIVATE_PLAN_DIR=""
-PLAN_PATH="${ENV}.destroy.tfplan"
-PLAN_INPUT="$PLAN_PATH"
+PLAN_PATH="${SAVE_PLAN:-${ENV}.destroy.tfplan}"
+PLAN_INPUT="${SAVED_PLAN:-$PLAN_PATH}"
 PLAN_FD=""
 STAGING_EVIDENCE_RESERVED=false
 APPLY_STARTED=false
@@ -109,7 +132,7 @@ cleanup() {
   rm -f "$OVERRIDE"
   if [[ -n "$PRIVATE_PLAN_DIR" ]]; then
     rm -rf "$PRIVATE_PLAN_DIR"
-  else
+  elif [[ "$REVIEWED" != "true" ]]; then
     rm -f "${TF_DIR}/${PLAN_PATH}"
   fi
   if [[ "$STAGING_EVIDENCE_RESERVED" == "true" && "$APPLY_STARTED" != "true" ]]; then
@@ -142,7 +165,9 @@ if [[ -z "$expected" ]]; then
   echo "no quoted server_name in ${TFVARS}; refusing destroy without a hostname to confirm" >&2
   exit 1
 fi
-if [[ "$NON_INTERACTIVE" == "true" ]]; then
+if [[ "$REVIEWED" == "true" ]]; then
+  echo "merged destroy request accepted for ${ENV} (${expected})"
+elif [[ "$NON_INTERACTIVE" == "true" ]]; then
   echo "CI destroy authorization accepted for ${ENV} (${expected})"
 else
   read -r -p "Type the server hostname to confirm (Ctrl-C to abort): " typed
@@ -197,9 +222,13 @@ resource "${DESTROY_RESOURCE%%.*}" "${DESTROY_RESOURCE#*.}" {
 }
 EOF
 
-env PROVIDER="$PROVIDER" ENV="$ENV" VPN_DESTROY_OVERRIDE_OWNER=1 "${REPO_ROOT}/scripts/terraform-env.sh" plan -destroy \
-  -var-file="$TFVARS" \
-  -out="$PLAN_PATH"
+LOCK_ARGS=()
+[[ -z "$SAVE_PLAN" ]] || LOCK_ARGS=(-lock=false)
+if [[ -z "$SAVED_PLAN" ]]; then
+  env PROVIDER="$PROVIDER" ENV="$ENV" VPN_DESTROY_OVERRIDE_OWNER=1 "${REPO_ROOT}/scripts/terraform-env.sh" plan -destroy \
+    "${LOCK_ARGS[@]}" -var-file="$TFVARS" \
+    -out="$PLAN_PATH"
+fi
 
 if [[ "$STAGING_GUARDED" == "true" ]]; then
   if [[ ! -f "$PLAN_PATH" || -L "$PLAN_PATH" ]]; then
@@ -237,9 +266,19 @@ else
     echo "destroy plan does not delete expected resource ${DESTROY_RESOURCE}; refusing apply" >&2
     exit 1
   fi
+  if [[ "$REVIEWED" == "true" ]] && ! env PROVIDER="$PROVIDER" ENV="$ENV" "${REPO_ROOT}/scripts/terraform-env.sh" show -json "$PLAN_INPUT" \
+    | jq -e 'all(.resource_changes[]? | select(.mode != "data"); .change.actions == ["delete"] or .change.actions == ["no-op"])' >/dev/null; then
+    echo "the saved plan changes resources other than by deleting them; refusing a non-destroy plan" >&2
+    exit 1
+  fi
 fi
 
-if [[ "$NON_INTERACTIVE" != "true" ]]; then
+if [[ -n "$SAVE_PLAN" ]]; then
+  echo "saved the destroy plan of ${ENV} (${expected}); it applies only after the request merges"
+  exit 0
+fi
+
+if [[ "$NON_INTERACTIVE" != "true" && "$REVIEWED" != "true" ]]; then
   read -r -p "Apply this destroy plan? [yes/NO]: " final
   if [[ "$final" != "yes" ]]; then
     echo "aborted"
@@ -295,8 +334,10 @@ if [[ "$STAGING_GUARDED" == "true" ]]; then
       --note exact-owned-resources-absent
 fi
 
-if [[ "$STAGING_GUARDED" != "true" ]]; then
+if [[ "$STAGING_GUARDED" != "true" && "$REVIEWED" != "true" ]]; then
   rm -f "${TF_DIR}/${PLAN_PATH}"
+fi
+if [[ "$STAGING_GUARDED" != "true" ]]; then
   env ENV="$ENV" PROVIDER="$PROVIDER" \
     "${REPO_ROOT}/scripts/audit-log.sh" append-best-effort \
       --action destroy \

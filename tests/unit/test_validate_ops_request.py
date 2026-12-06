@@ -48,6 +48,7 @@ def run(ops: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 VALID = {
     "plan-node-c.yaml": "schema_version: 1\nrequest_id: plan-node-c\noperation: plan\ntargets: [vultr/p2-vultr]\n",
+    "destroy-node-c.yaml": "schema_version: 1\nrequest_id: destroy-node-c\noperation: destroy\ntargets: [vultr/p2-vultr]\n",
     "dns-zone.yaml": "schema_version: 1\nrequest_id: dns-zone\noperation: dns\ntargets: [porkbun/zone]\n",
     "deploy-two.yaml": "schema_version: 1\nrequest_id: deploy-two\noperation: deploy\ntargets: [node-a, node-c]\nreason: roll out the pinned release\n",
     "issue-phone.yaml": ("schema_version: 1\nrequest_id: issue-phone\noperation: issue-device\ntargets: [node-a]\n"
@@ -73,6 +74,7 @@ BASE = "schema_version: 1\nrequest_id: bad-one\n"
     ("operation: shell\ntargets: []\n", "unknown operation"),
     ("operation: plan\ntargets: [vultr/missing]\n", "targets[0] is not a known provider/environment"),
     ("operation: dns\ntargets: [vultr/p2-vultr]\n", "targets[0] is not a porkbun root"),
+    ("operation: destroy\ntargets: [porkbun/zone]\n", "targets[0] is not a server root that destroy supports"),
     ("operation: deploy\ntargets: [node-z]\n", "targets[0] is not a known inventory host"),
     ("operation: deploy\ntargets: [vultr/p2-vultr]\n", "targets[0] is not a known inventory host"),
     ("operation: deploy\ntargets: []\n", "deploy needs at least one target"),

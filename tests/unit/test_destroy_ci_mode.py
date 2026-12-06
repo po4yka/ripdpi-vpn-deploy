@@ -65,7 +65,7 @@ def _terraform_stub(tmp_path: Path, *, fail_apply: bool = False) -> Path:
         'while [[ "${1:-}" == -chdir=* ]]; do TF_CHDIR="${1#-chdir=}"; shift; done\n'
         'if [[ "${1:-}" == plan ]]; then for arg in "$@"; do if [[ "$arg" == -out=* ]]; then PLAN_PATH="${arg#-out=}"; [[ "$PLAN_PATH" == /* ]] || PLAN_PATH="${TF_CHDIR}/${PLAN_PATH}"; printf \'%s\\n\' guarded-plan > "$PLAN_PATH"; PLAN_MODE="$(/usr/bin/python3 -c \'import os,stat,sys; print(format(stat.S_IMODE(os.stat(sys.argv[1]).st_mode), "o"))\' "$PLAN_PATH")"; printf \'plan-mode=%s\\n\' "$PLAN_MODE" >> "$STUB_LOG"; if [[ -n "${RACE_PLAN_LOG:-}" ]]; then printf \'%s\\n\' "$PLAN_PATH" > "$RACE_PLAN_LOG"; fi; fi; done; fi\n'
         'if [[ "${1:-}" == plan && -n "${OVERRIDE_PATH:-}" ]]; then cat "$OVERRIDE_PATH" >> "$STUB_LOG"; fi\n'
-        'if [[ "${1:-}" == show ]]; then if [[ -n "${RACE_PLAN_LOG:-}" ]]; then printf \'%s\\n\' substituted-plan > "$(cat "$RACE_PLAN_LOG")"; fi; printf \'show-plan-content=%s\\n\' "$(cat "$3")" >> "$STUB_LOG"; printf \'{"resource_changes":[{"address":"%s","change":{"actions":["delete"]}}]}\\n\' "$PLAN_RESOURCE"; exit 0; fi\n'
+        'if [[ "${1:-}" == show ]]; then if [[ -n "${RACE_PLAN_LOG:-}" ]]; then printf \'%s\\n\' substituted-plan > "$(cat "$RACE_PLAN_LOG")"; fi; printf \'show-plan-content=%s\\n\' "$(cat "$3")" >> "$STUB_LOG"; printf \'{"resource_changes":[{"address":"%s","change":{"actions":["delete"]}}%s]}\\n\' "$PLAN_RESOURCE" "${EXTRA_CHANGE:-}"; exit 0; fi\n'
         'if [[ "${1:-}" == apply ]]; then printf \'apply-plan-content=%s\\n\' "$(cat "$2")" >> "$STUB_LOG"; fi\n'
         'if [[ "${1:-}" == apply && "${FAIL_APPLY:-false}" == true ]]; then exit 1; fi\n'
     )
@@ -1930,3 +1930,81 @@ def test_interactive_destroy_removes_its_saved_plan_on_every_exit(
     assert ("apply-plan-content" in log) is fail_apply
     assert not (root / "terraform/providers/upcloud/prod.destroy.tfplan").exists()
     assert not (root / "terraform/providers/upcloud/_destroy_override.tf").exists()
+
+
+def test_a_merged_destroy_request_saves_its_plan_and_later_applies_only_that_plan(tmp_path: Path) -> None:
+    root = _test_repo(tmp_path)
+    (root / "terraform/providers/upcloud/environments/prod.tfvars").write_text('server_name = "vpn-prod.test"\n')
+    stub = _terraform_stub(tmp_path)
+    saved = tmp_path / "review/destroy.tfplan"
+    saved.parent.mkdir()
+
+    preview = _run(root, stub.parent, "prod", non_interactive=False, destroy_args=["--save-plan", str(saved)])
+
+    assert preview.returncode == 0, preview.stderr
+    assert saved.read_text() == "guarded-plan\n"
+    log = (stub.parent / "terraform.log").read_text()
+    assert "plan -destroy -lock=false" in log and "apply-plan-content" not in log
+    assert not (stub.parent / "audit.log").exists()
+    assert not (root / "terraform/providers/upcloud/_destroy_override.tf").exists()
+
+    (stub.parent / "terraform.log").unlink()
+    saved.write_text("reviewed-plan\n")
+    merged = _run(root, stub.parent, "prod", non_interactive=False, destroy_args=["--apply-saved-plan", str(saved)])
+
+    assert merged.returncode == 0, merged.stderr
+    log = (stub.parent / "terraform.log").read_text()
+    assert "plan -destroy" not in log
+    assert "apply-plan-content=reviewed-plan" in log
+    assert (stub.parent / "audit.log").read_text().splitlines() == [
+        "append-best-effort --action destroy --env prod --provider upcloud"
+        " --note hostname=vpn-prod.test resource=upcloud_server.vpn"
+    ]
+    assert saved.exists()
+    assert not (root / "terraform/providers/upcloud/_destroy_override.tf").exists()
+
+
+@pytest.mark.parametrize(("plan_resource", "extra_change", "message"), [
+    ("upcloud_firewall_rules.vpn", "", "does not delete expected resource"),
+    (None, ',{"address":"upcloud_firewall_rules.vpn","mode":"managed","change":{"actions":["update"]}}',
+     "refusing a non-destroy plan"),
+])
+def test_an_applied_saved_destroy_plan_must_only_delete_and_include_the_server(
+    tmp_path: Path, plan_resource: str | None, extra_change: str, message: str
+) -> None:
+    root = _test_repo(tmp_path)
+    (root / "terraform/providers/upcloud/environments/prod.tfvars").write_text('server_name = "vpn-prod.test"\n')
+    stub = _terraform_stub(tmp_path)
+    saved = tmp_path / "destroy.tfplan"
+    saved.write_text("reviewed-plan\n")
+
+    result = _run(root, stub.parent, "prod", plan_resource=plan_resource, non_interactive=False,
+                  destroy_args=["--apply-saved-plan", str(saved)], extra_env={"EXTRA_CHANGE": extra_change})
+
+    assert result.returncode == 1
+    assert message in result.stderr
+    assert "apply-plan-content" not in (stub.parent / "terraform.log").read_text()
+
+
+@pytest.mark.parametrize(("env_name", "args", "message"), [
+    ("prod", ["--save-plan", "relative.tfplan"], "requires an absolute path"),
+    ("prod", ["--apply-saved-plan", "/nonexistent/destroy.tfplan"], "is not a regular file"),
+    ("prod", ["--save-plan", "/tmp/a", "--apply-saved-plan", "/tmp/b"], "exclude each other"),
+    ("prod", ["--non-interactive", "--save-plan", "/tmp/a"], "restricted to validated ci-* environments"),
+    ("ci-staging-1", ["--save-plan", "/tmp/a"], "not available for ci-staging-* environments"),
+])
+def test_saved_destroy_plan_modes_refuse_before_terraform(tmp_path: Path, env_name: str, args: list[str],
+                                                          message: str) -> None:
+    root = _test_repo(tmp_path)
+    (root / f"terraform/providers/upcloud/environments/{env_name}.tfvars").write_text('server_name = "vpn.test"\n')
+    stub = _terraform_stub(tmp_path)
+    env = os.environ | {"PATH": f"{stub.parent}:{os.environ['PATH']}", "PROVIDER": "upcloud", "ENV": env_name}
+    if env_name.startswith("ci-staging-"):
+        args = [*args, "--staging-manifest", "/tmp/m", "--post-destroy-evidence", "/tmp/e"]
+
+    result = subprocess.run(["bash", str(root / "scripts/destroy.sh"), *args], cwd=root, env=env,
+                            text=True, capture_output=True)
+
+    assert result.returncode != 0
+    assert message in result.stderr
+    assert not (stub.parent / "terraform.log").exists()

@@ -21,6 +21,12 @@ plan:
 \t@printf 'saved plan bytes' > "$(TF_PLAN_FILE)"; echo "Terraform policy check: 4 passed"
 apply:
 \t@cp "$(TF_PLAN_FILE)" "$$APPLIED"; echo "Apply complete! Resources: 0 added, 1 changed, 0 destroyed."
+destroy:
+\t@case "$(word 1,$(DESTROY_ARGS))" in \\
+\t  --save-plan) printf 'saved plan bytes' > "$(word 2,$(DESTROY_ARGS))"; echo "saved the destroy plan of prod (vpn.test)" ;; \\
+\t  --apply-saved-plan) cp "$(word 2,$(DESTROY_ARGS))" "$$DESTROYED"; echo "Destroy complete! Resources: 2 destroyed." ;; \\
+\t  *) exit 9 ;; \\
+\tesac
 """
 
 
@@ -39,7 +45,8 @@ def workspace(tmp_path: Path) -> dict:
     (tmp_path / "runner").mkdir()
     env = {**os.environ, "GITHUB_WORKSPACE": str(tmp_path / "ws"), "RUNNER_TEMP": str(tmp_path / "runner"),
            "GITHUB_STEP_SUMMARY": str(tmp_path / "summary.md"), "PLAN_AGE_RECIPIENT": recipient,
-           "PLAN_AGE_KEY": (tmp_path / "key").read_text(), "APPLIED": str(tmp_path / "applied")}
+           "PLAN_AGE_KEY": (tmp_path / "key").read_text(), "APPLIED": str(tmp_path / "applied"),
+           "DESTROYED": str(tmp_path / "destroyed")}
     return {"env": env, "tmp": tmp_path}
 
 
@@ -61,25 +68,34 @@ def test_plan_prints_the_digest_of_the_plan_it_encrypted(workspace):
     assert not (workspace["tmp"] / "runner/ops-tofu").exists()
 
 
+@pytest.mark.parametrize(("preview", "mode", "effect", "other", "done"), [
+    ("plan", "apply", "applied", "destroyed", "Apply complete!"),
+    ("destroy-plan", "destroy", "destroyed", "applied", "Destroy complete!"),
+])
 @pytest.mark.parametrize("approved", [True, False], ids=["approved", "changed"])
-def test_apply_runs_only_the_approved_plan(workspace, approved):
+def test_apply_and_destroy_run_only_the_approved_plan(workspace, approved, preview, mode, effect, other, done):
     encrypted = workspace["tmp"] / "plan.age"
-    assert run(workspace, "plan", "porkbun/prod", str(encrypted)).returncode == 0
+    planned = run(workspace, preview, "upcloud/prod", str(encrypted))
+    assert planned.returncode == 0, planned.stderr
+    assert planned.stdout.strip() == hashlib.sha256(PLAN).hexdigest()
+    assert PLAN not in encrypted.read_bytes()
     digest = hashlib.sha256(PLAN if approved else b"another plan").hexdigest()
-    result = run(workspace, "apply", "porkbun/prod", str(encrypted), digest)
+    result = run(workspace, mode, "upcloud/prod", str(encrypted), digest)
+    assert not (workspace["tmp"] / other).exists()
     if approved:
         assert result.returncode == 0, result.stdout + result.stderr
-        assert (workspace["tmp"] / "applied").read_bytes() == PLAN
-        assert "Apply complete!" in (workspace["tmp"] / "summary.md").read_text()
+        assert (workspace["tmp"] / effect).read_bytes() == PLAN
+        assert done in (workspace["tmp"] / "summary.md").read_text()
     else:
         assert result.returncode == 1
         assert "differs from the approved one" in result.stdout
-        assert not (workspace["tmp"] / "applied").exists()
+        assert not (workspace["tmp"] / effect).exists()
 
 
 @pytest.mark.parametrize("args", [
     ["plan", "hetzner"], ["plan", "../prod"], ["apply", "hetzner/prod", "plan.age"],
     ["apply", "hetzner/prod", "plan.age", "abc"], ["destroy", "hetzner/prod"],
+    ["destroy-plan", "hetzner/prod", "plan.age", "abc"], ["delete", "hetzner/prod"],
 ])
 def test_usage_errors_touch_nothing(workspace, args):
     result = run(workspace, *args)
