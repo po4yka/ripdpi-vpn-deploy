@@ -24,6 +24,8 @@ def ops(tmp_path: Path) -> Path:
     root = tmp_path / "ops"
     (root / "config/tfvars/vultr").mkdir(parents=True)
     (root / "config/tfvars/vultr/p2-vultr.tfvars").write_text('server_name = "node-c"\n')
+    (root / "config/tfvars/porkbun").mkdir()
+    (root / "config/tfvars/porkbun/zone.tfvars").write_text("managed_domains = []\n")
     (root / "config/inventories").mkdir()
     (root / "config/inventories/current.ini").write_text(
         "# fleet\n[vpn]\nnode-a ansible_host=203.0.113.1\nnode-c ansible_host=203.0.113.3\n\n[vpn:vars]\nansible_user=deploy\n")
@@ -46,6 +48,7 @@ def run(ops: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 VALID = {
     "plan-node-c.yaml": "schema_version: 1\nrequest_id: plan-node-c\noperation: plan\ntargets: [vultr/p2-vultr]\n",
+    "dns-zone.yaml": "schema_version: 1\nrequest_id: dns-zone\noperation: dns\ntargets: [porkbun/zone]\n",
     "deploy-two.yaml": "schema_version: 1\nrequest_id: deploy-two\noperation: deploy\ntargets: [node-a, node-c]\nreason: roll out the pinned release\n",
     "issue-phone.yaml": ("schema_version: 1\nrequest_id: issue-phone\noperation: issue-device\ntargets: [node-a]\n"
                          f"parameters:\n  device: phone-1\n  recipient: {RECIPIENT}\n"),
@@ -69,6 +72,7 @@ BASE = "schema_version: 1\nrequest_id: bad-one\n"
 @pytest.mark.parametrize(("body", "finding"), [
     ("operation: shell\ntargets: []\n", "unknown operation"),
     ("operation: plan\ntargets: [vultr/missing]\n", "targets[0] is not a known provider/environment"),
+    ("operation: dns\ntargets: [vultr/p2-vultr]\n", "targets[0] is not a porkbun root"),
     ("operation: deploy\ntargets: [node-z]\n", "targets[0] is not a known inventory host"),
     ("operation: deploy\ntargets: [vultr/p2-vultr]\n", "targets[0] is not a known inventory host"),
     ("operation: deploy\ntargets: []\n", "deploy needs at least one target"),

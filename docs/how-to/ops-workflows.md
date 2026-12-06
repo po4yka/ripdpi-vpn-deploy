@@ -29,7 +29,7 @@ reason: roll out the pinned release
 
 | Operation | Targets | Parameters |
 |---|---|---|
-| `plan`, `apply`, `destroy`, `dns` | `<provider>/<environment>`, for which `config/tfvars/<provider>/<environment>.tfvars` exists | none |
+| `plan`, `apply`, `destroy`, `dns` | `<provider>/<environment>`, for which `config/tfvars/<provider>/<environment>.tfvars` exists; `dns` accepts only `porkbun/<environment>`, because it applies the whole plan of its root | none |
 | `dry-run`, `deploy`, `verify`, `acceptance`, `rotate-credentials` | Inventory host aliases from `config/inventories/*.ini` | none |
 | `issue-device` | Inventory host aliases | `device` (lowercase name, at most 32 characters) and `recipient` (the device owner's age public key, `age1…`) |
 | `revoke-device` | Inventory host aliases | `device` |
