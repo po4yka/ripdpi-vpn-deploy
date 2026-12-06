@@ -163,6 +163,8 @@ def check_request(path: str, text: str, roots: set[str], hosts: set[str]) -> lis
         for index, target in enumerate(targets):
             if target not in known:
                 findings.append(f"{path}: targets[{index}] is not a known {kind}")
+            elif operation == "dns" and not target.startswith("porkbun/"):
+                findings.append(f"{path}: targets[{index}] is not a porkbun root, the only root that dns may apply")
 
     parameters = request.get("parameters", {})
     allowed = PARAMETERS.get(operation, {})
