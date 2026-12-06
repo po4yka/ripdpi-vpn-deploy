@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import os
+import re
 import subprocess
 from pathlib import Path
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/ops-ci-tofu.sh"
@@ -83,3 +85,21 @@ def test_usage_errors_touch_nothing(workspace, args):
     result = run(workspace, *args)
     assert result.returncode == 2 and "usage" in result.stderr
     assert not (workspace["tmp"] / "ws/public/.fleet.mk").exists()
+
+
+def test_every_tofu_job_installs_the_pinned_conftest_before_the_policy_check():
+    pinned = re.search(r'^conftest = "([^"]+)"$', (ROOT / "mise.toml").read_text(), re.MULTILINE)[1]
+    action = yaml.safe_load((ROOT / ".github/actions/install-conftest/action.yml").read_text())
+    assert action["runs"]["steps"][0]["env"]["CONFTEST_VERSION"] == pinned
+    jobs = []
+    for name in ("pr-preview.yml", "merge-execute.yml"):
+        workflow = yaml.safe_load((ROOT / "templates/ops-repo/.github/workflows" / name).read_text())
+        for job_name, job in workflow["jobs"].items():
+            steps = job.get("steps", [])
+            runs = [index for index, step in enumerate(steps) if "ops-ci-tofu.sh" in step.get("run", "")]
+            if runs:
+                installs = [index for index, step in enumerate(steps)
+                            if step.get("uses") == "./public/.github/actions/install-conftest"]
+                assert installs and installs[0] < runs[0], f"{name}:{job_name}"
+                jobs.append(f"{name}:{job_name}")
+    assert sorted(jobs) == ["merge-execute.yml:apply", "merge-execute.yml:plan", "pr-preview.yml:plan"]

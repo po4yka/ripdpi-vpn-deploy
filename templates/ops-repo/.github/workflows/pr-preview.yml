@@ -157,6 +157,7 @@ jobs:
           tofu_wrapper: false
           checksums: c1f0d6b34d8328f963d3b1ad10896fae30a6c6890596190ffef477dab991090f
       - uses: ./public/.github/actions/install-sops-age
+      - uses: ./public/.github/actions/install-conftest
       - name: Join the Tailnet with the pre-signed key
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c  # v4.4.0
         with:
