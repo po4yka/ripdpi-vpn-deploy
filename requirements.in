@@ -35,7 +35,7 @@ setuptools==84.2.1
 wheel==0.48.0
 ruff==0.17.6
 mypy==2.4.1
-hypothesis==6.170.17
+hypothesis==6.170.25
 mutmut==3.8.1
 pip-audit==2.10.1
 pip==26.3
