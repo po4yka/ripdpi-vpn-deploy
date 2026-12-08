@@ -10,10 +10,10 @@ The repository ships no generated tasking skill, alias or generated-asset lock. 
 
 ## Execution
 
-- [ ] SCR-1796742635010644 Remove the generated-asset constants and validate_generated_assets from taskctl and update its tests so validate passes with no tasking skill present #chore !low @item:SCR-1796742361351004
-- [ ] SCR-1796742718280576 Delete the eleven tasking skills, their .claude and .github aliases, .openspec-target and the generated-asset lock, and remove the pre-commit exclusion and the .github/skills CI selector #chore !low @item:SCR-1796742361351004
-- [ ] SCR-1796742782532684 Replace the archive-order skill-text test with a taskctl behavior test, remove the evaluation case that names deleted skills, and add a retired-skill-name guard #chore !low @item:SCR-1796742361351004
-- [ ] SCR-1796742850421474 Add the taskctl pointer line to AGENTS.md and run the local gates listed under Verification #chore !low @item:SCR-1796742361351004
+- [x] SCR-1796742635010644 Remove the generated-asset constants and validate_generated_assets from taskctl and update its tests so validate passes with no tasking skill present #chore !low @item:SCR-1796742361351004
+- [x] SCR-1796742718280576 Delete the eleven tasking skills, their .claude and .github aliases, .openspec-target and the generated-asset lock, and remove the pre-commit exclusion and the .github/skills CI selector #chore !low @item:SCR-1796742361351004
+- [x] SCR-1796742782532684 Replace the archive-order skill-text test with a taskctl behavior test, remove the evaluation case that names deleted skills, and add a retired-skill-name guard #chore !low @item:SCR-1796742361351004
+- [x] SCR-1796742850421474 Add the taskctl pointer line to AGENTS.md and run the local gates listed under Verification #chore !low @item:SCR-1796742361351004
 
 ## Verification
 
