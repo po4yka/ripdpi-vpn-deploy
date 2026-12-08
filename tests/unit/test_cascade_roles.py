@@ -35,7 +35,6 @@ def test_roles_have_required_scaffold_and_distinct_namespaces() -> None:
     for role in ("cascade-ingress", "cascade-egress"):
         root = ANSIBLE / "roles" / role
         for relative in (
-            "CLAUDE.md",
             "tasks/main.yml",
             "tasks/enable.yml",
             "tasks/disable.yml",

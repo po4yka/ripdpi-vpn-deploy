@@ -8,7 +8,7 @@ Status: Accepted — 2026-12-04
 
 This record covers the full-stack Molecule fixtures under `ansible/molecule/`, the playbooks under `ansible/playbooks/`, the role tier manifest `ansible/role-tiers.yml`, and the `amneziawg` and `backup` roles. Both roles are CORE in [the tiering decision](0002-role-and-doc-tiering.md) and in `ansible/role-tiers.yml`, and `site.yml` is the canonical deploy playbook, so this record uses the CORE tier.
 
-Before this record, the decisions below existed only as source comments. The repository comment ban removed those comments. The code that they explained remains. Decisions that [ansible/CLAUDE.md](../../ansible/CLAUDE.md), a role `CLAUDE.md`, a how-to page or another decision record already records are not repeated here, nor are those that the code states in full, such as an assert's own failure message.
+Before this record, the decisions below existed only as source comments. The repository comment ban removed those comments. The code that they explained remains. Decisions that a how-to page or another decision record already records are not repeated here, nor are those that the code states in full, such as an assert's own failure message.
 
 ## Decision
 
@@ -26,7 +26,7 @@ Applies to: `ansible/molecule/controller-converge-adapter.yml`, `ansible/molecul
 
 The `full-stack` scenario runs `site.yml` in one privileged Debian 13 container. It tests role order and the interactions between baseline, firewall, Xray, Hysteria, nginx-xhttp and the optional defensive roles. It disables `amneziawg`, `warp-outbound` and `backup`. It declares no Galaxy dependency block. Its inventory sets `env: staging`.
 
-Reason: one container per pull request costs less than a cloud sub-account and still finds cross-role order faults that per-role scenarios miss. The WARP installer expects systemd-networkd and real DNS and does not survive container teardown. restic against a local repository adds noise, and the backup role has its own restore scenario. AmneziaWG has its own scenario with synthetic sources (see `ansible/roles/amneziawg/CLAUDE.md`). Collections come from the repository-root `requirements.yml`, which the operator or CI installs before Molecule runs; a Galaxy block in the scenario resolves its relative path against the working directory of the caller and breaks. The container is a disposable staging namespace, so it admits qualification and research prerelease pins that production refuses; the prerelease ban stays in force everywhere else.
+Reason: one container per pull request costs less than a cloud sub-account and still finds cross-role order faults that per-role scenarios miss. The WARP installer expects systemd-networkd and real DNS and does not survive container teardown. restic against a local repository adds noise, and the backup role has its own restore scenario. AmneziaWG has its own scenario with synthetic sources. Collections come from the repository-root `requirements.yml`, which the operator or CI installs before Molecule runs; a Galaxy block in the scenario resolves its relative path against the working directory of the caller and breaks. The container is a disposable staging namespace, so it admits qualification and research prerelease pins that production refuses; the prerelease ban stays in force everywhere else.
 
 Applies to: `ansible/molecule/full-stack/molecule.yml`.
 

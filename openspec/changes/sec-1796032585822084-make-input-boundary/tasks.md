@@ -16,7 +16,6 @@ starts before the sibling change that edits the `Makefile` has merged.
 - Existing Make boundary tests under `tests/unit/`: unchanged for valid
   invocations; new refusal cases are added in the step that migrates the group.
 - `mise.toml`: step 3 only.
-- `scripts/CLAUDE.md`, `scripts/DESIGN-NOTES.md`: step 7 only.
 
 ## Execution
 
@@ -62,8 +61,8 @@ Step details:
 6. Migrate the blocks after `-include .fleet.mk` with the default-or-literal
    entry point, one goal family per commit, merging the split blocks of each
    goal (staging cleanup, disposable liveness, deploy family, blue-green).
-7. Reduce the drift fixture to the declaration table, update `scripts/CLAUDE.md`
-   and `scripts/DESIGN-NOTES.md`, and run `make docs-check`.
+7. Reduce the drift fixture to the declaration table,
+   and run `make docs-check`.
 
 ## Verification
 

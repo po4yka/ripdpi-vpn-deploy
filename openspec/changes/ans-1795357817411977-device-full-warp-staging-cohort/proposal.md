@@ -25,4 +25,4 @@ SEC-1795260492741288 needs a staging check that the bounded transport generation
 
 ## Impact
 
-- `ansible/group_vars/vpn-device-full-warp-staging.yml`, `ansible/role-tiers.yml` family list, `ansible/CLAUDE.md`, `docs/reference/deploy-profiles.md`, `docs/reference/architecture.md`, profile tests, disposable promotion intent validator and preparer, their Make inputs and docs.
+- `ansible/group_vars/vpn-device-full-warp-staging.yml`, `ansible/role-tiers.yml` family list, `docs/reference/deploy-profiles.md`, `docs/reference/architecture.md`, profile tests, disposable promotion intent validator and preparer, their Make inputs and docs.

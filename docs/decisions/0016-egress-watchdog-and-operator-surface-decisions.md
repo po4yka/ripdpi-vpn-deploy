@@ -10,7 +10,7 @@ This record covers the transport egress boundary (`ansible/roles/transport-egres
 
 The roles span tiers: `watchdog` and `xray` are CORE and `warp-outbound` is TACTICAL in [the tiering decision](0002-role-and-doc-tiering.md), which does not classify `transport-egress`. Most entries are tooling, so this record uses `—`.
 
-These decisions were recorded only as source comments. The comment ban removed those comments. The code that the comments explained remains, so this record keeps the reasons. Decisions that a folder `CLAUDE.md`, `docs/` page or test already records are not repeated here.
+These decisions were recorded only as source comments. The comment ban removed those comments. The code that the comments explained remains, so this record keeps the reasons. Decisions that a `docs/` page or test already records are not repeated here.
 
 ## Decision
 

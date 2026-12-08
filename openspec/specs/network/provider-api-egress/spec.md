@@ -54,7 +54,7 @@ The node, its OpenTofu state outputs and its Ansible variables MUST NOT contain 
 
 ### Requirement: REQ-EGRESS-HARDENED — The proxy runs as a hardened unit
 
-The proxy MUST run as an unprivileged user under a systemd unit that meets the repository hardening floor (`systemd` skill), with a pinned package version, bounded connection and file-descriptor limits, and restart on failure.
+The proxy MUST run as an unprivileged user under a systemd unit that meets the repository hardening floor (`tests/unit/test_transport_service_sandbox.py::test_role_units_carry_the_hardening_floor_or_a_recorded_exception`), with a pinned package version, bounded connection and file-descriptor limits, and restart on failure.
 
 #### Scenario: Unit audit
 

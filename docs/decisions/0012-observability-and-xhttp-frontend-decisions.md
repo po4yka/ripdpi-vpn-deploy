@@ -8,7 +8,7 @@ Status: Accepted — 2026-12-04
 
 This record covers three roles: `nginx-xhttp`, `observability_agent` and `observability_control_plane`. [The tiering decision](0002-role-and-doc-tiering.md) and `ansible/role-tiers.yml` classify `nginx-xhttp` and `observability_agent` as CORE and `observability_control_plane` as TACTICAL. Most decisions below belong to the control plane, so this record uses the TACTICAL tier. The tier of each role does not change.
 
-Before this record, the decisions below existed only as source comments. The repository comment ban removed those comments. The code that they explained remains. Decisions that a role `CLAUDE.md`, [the observability reference](../reference/observability-operations.md), [the monitoring alert runbook](../how-to/monitoring-alerts.md) or [the subscription plane reference](../reference/subscription-plane.md) already records are not repeated here.
+Before this record, the decisions below existed only as source comments. The repository comment ban removed those comments. The code that they explained remains. Decisions that [the observability reference](../reference/observability-operations.md), [the monitoring alert runbook](../how-to/monitoring-alerts.md) or [the subscription plane reference](../reference/subscription-plane.md) already records are not repeated here.
 
 ## Decision
 

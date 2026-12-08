@@ -6,7 +6,7 @@ Target validation reports the group each target selects for a hybrid-capable cli
 
 ## Ownership
 
-`scripts/reality_target_validation.py`, `scripts/reality-target-monitor-probe.sh`, their tests and `scripts/CLAUDE.md`. Step 4 reads the active target through the secrets gate from a filtered vantage and needs operator authorization. One writer.
+`scripts/reality_target_validation.py`, `scripts/reality-target-monitor-probe.sh`, and their tests. Step 4 reads the active target through the secrets gate from a filtered vantage and needs operator authorization. One writer.
 
 ## Execution
 

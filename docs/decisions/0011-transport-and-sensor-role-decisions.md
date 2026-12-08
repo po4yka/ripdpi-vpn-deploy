@@ -8,7 +8,7 @@ Status: Accepted — 2026-12-04
 
 This record covers eight Ansible roles: `geodata`, `honeypot`, `hysteria`, `hysteria-realm`, `liveness-sentinel`, `monitoring`, `naive` and `nginx-xhttp`. Most decisions below belong to `geodata`, `hysteria`, `monitoring` and `nginx-xhttp`. These four roles are CORE in [the tiering decision](0002-role-and-doc-tiering.md) and in `ansible/role-tiers.yml`, so this record uses the CORE tier. `honeypot` and `naive` are TACTICAL. `hysteria-realm` and `liveness-sentinel` are RESEARCH.
 
-Before this record, the decisions below existed only as source comments. The repository comment ban removed those comments. The code that they explained remains. Decisions that a role `CLAUDE.md`, [the subscription plane reference](../reference/subscription-plane.md) or [the testing reference](../reference/testing.md) already records are not repeated here.
+Before this record, the decisions below existed only as source comments. The repository comment ban removed those comments. The code that they explained remains. Decisions that [the subscription plane reference](../reference/subscription-plane.md) or [the testing reference](../reference/testing.md) already records are not repeated here.
 
 ## Decision
 
@@ -84,7 +84,7 @@ Applies to: `ansible/roles/hysteria/templates/hysteria-server.service.j2`.
 
 #### The masquerade tree check reads the served generation
 
-The last path of the directory `stat` loop ends in `/.`. With `follow: false`, this inspects the generation directory behind the `current` symlink and not the symlink itself. The role CLAUDE.md states the ownership and write rules that the check enforces. The Molecule refusal case changes only the mode of the published page, and it restores the mode before the next upgrade step.
+The last path of the directory `stat` loop ends in `/.`. With `follow: false`, this inspects the generation directory behind the `current` symlink and not the symlink itself. The Molecule refusal case changes only the mode of the published page, and it restores the mode before the next upgrade step.
 
 Reason: the Hysteria file masquerade follows every link below the tree and serves any file that the `hysteria` user can read. Any writer other than `public-site` could therefore expose arbitrary readable files to probers. The role rescue reports every frontend refusal with the same message, `Protected frontend candidate was refused`, so the test changes one input to make the assertion attributable.
 

@@ -6,7 +6,7 @@ Status: Accepted — 2026-12-04
 
 ## Context
 
-The operator scripts under `scripts/` include the staging observability acceptance and cleanup controllers, the operator maintenance, schedule and kit tools, the ops-repository CI host scripts, the promotion and plan helpers, the probe scripts, the protocol liveness evaluator, the vpnd mutation tree preparer and the public site checker. Some of their non-obvious choices were recorded only as source comments. The comment ban removed those comments. This record keeps the decisions that no other document holds. Subsystem notes that already exist stay in [the scripts design notes](../../scripts/DESIGN-NOTES.md), [the observability operations reference](../reference/observability-operations.md), [the ops workflows how-to](../how-to/ops-workflows.md) and [the protocol liveness reference](../reference/protocol-liveness.md), and are not repeated here.
+The operator scripts under `scripts/` include the staging observability acceptance and cleanup controllers, the operator maintenance, schedule and kit tools, the ops-repository CI host scripts, the promotion and plan helpers, the probe scripts, the protocol liveness evaluator, the vpnd mutation tree preparer and the public site checker. Some of their non-obvious choices were recorded only as source comments. The comment ban removed those comments. This record keeps the decisions that no other document holds. Subsystem notes that already exist stay in [the observability operations reference](../reference/observability-operations.md), [the ops workflows how-to](../how-to/ops-workflows.md) and [the protocol liveness reference](../reference/protocol-liveness.md), and are not repeated here.
 
 ## Decision
 

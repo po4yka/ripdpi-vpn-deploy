@@ -6,7 +6,7 @@ A tracked `vpn-device-full-warp-staging` cohort lets a disposable node run the W
 
 ## Ownership
 
-`ansible/group_vars/vpn-device-full-warp-staging.yml`, `ansible/role-tiers.yml`, `ansible/CLAUDE.md`, `docs/reference/deploy-profiles.md`, `docs/reference/architecture.md`, profile tests; `scripts/disposable_promotion.py`, `scripts/prepare-disposable-promotion-intent.py`, the `prepare-disposable-promotion-intent` Make inputs, `docs/reference/protocol-liveness.md`, the `vpn-bootstrap` skill and the promotion intent tests. One writer.
+`ansible/group_vars/vpn-device-full-warp-staging.yml`, `ansible/role-tiers.yml`, `docs/reference/deploy-profiles.md`, `docs/reference/architecture.md`, profile tests; `scripts/disposable_promotion.py`, `scripts/prepare-disposable-promotion-intent.py`, the `prepare-disposable-promotion-intent` Make inputs, `docs/reference/protocol-liveness.md`, the `vpn-bootstrap` skill and the promotion intent tests. One writer.
 
 ## Execution
 

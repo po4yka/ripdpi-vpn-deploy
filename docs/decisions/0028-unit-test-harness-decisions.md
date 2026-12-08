@@ -6,7 +6,7 @@ Status: Accepted — 2026-12-04
 
 ## Context
 
-This record covers the pytest suites in `tests/unit/`. These tests run the operator scripts, the Ansible task files, the workflow files and the native Linux labs. Some of their non-obvious choices were recorded only as source comments. The comment ban removed those comments. This record keeps the decisions that no other document holds. Decisions that already exist in [the tests design notes](../../tests/DESIGN-NOTES.md), [the tests folder notes](../../tests/CLAUDE.md), [the Ansible notes](../../ansible/CLAUDE.md), [the scripts notes](../../scripts/CLAUDE.md), [the CI real deploy how-to](../how-to/ci-real-deploy.md), [the deploy runbook](../how-to/deploy.md), [the restore runbook](../how-to/restore.md), [the secrets reference](../reference/secrets.md) or [ADR 0007](0007-hoster-diverse-fallback-placement.md) are not repeated here.
+This record covers the pytest suites in `tests/unit/`. These tests run the operator scripts, the Ansible task files, the workflow files and the native Linux labs. Some of their non-obvious choices were recorded only as source comments. The comment ban removed those comments. This record keeps the decisions that no other document holds. Decisions that already exist in [the CI real deploy how-to](../how-to/ci-real-deploy.md), [the deploy runbook](../how-to/deploy.md), [the restore runbook](../how-to/restore.md), [the secrets reference](../reference/secrets.md) or [ADR 0007](0007-hoster-diverse-fallback-placement.md) are not repeated here.
 
 ## Decision
 
@@ -114,7 +114,7 @@ Applies to: `tests/unit/test_bundle_schema.py`, `contract/negative/report-asn-fl
 
 #### Cited paths resolve against the Git index and a fixed search order
 
-A path cited in `AGENTS.md`, a `CLAUDE.md`, a skill or a `DESIGN-NOTES.md` must exist in the Git index as a tracked file or directory. A path that the repository deliberately ignores, such as operator-local runtime state, is accepted. An untracked local file would otherwise hide a stale reference that fails in a clean checkout.
+A path cited in `AGENTS.md`, `CLAUDE.md` or a skill must exist in the Git index as a tracked file or directory. A path that the repository deliberately ignores, such as operator-local runtime state, is accepted. An untracked local file would otherwise hide a stale reference that fails in a clean checkout.
 
 - A `./` or `../` citation is valid when it resolves from the note's folder or from the repository root. Commands such as `./taskctl` run from the checkout root whichever note cites them.
 - An unanchored citation that looks like a file name is checked against the note folder, each parent folder and the folder's `src/`. When it resolves nowhere it is stale. Notes cite sibling roles, `ansible/group_vars` or a crate's `src/` by short name; this catches a misspelled first directory. Unanchored text that is not a file name (MIME types, CIDRs, `owner/repo`) is not checked.

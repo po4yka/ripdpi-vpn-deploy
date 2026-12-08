@@ -10,7 +10,7 @@ This record covers the Python helpers of the `runtime-release` Ansible role in `
 
 The helpers are: the source-build receipt helper (`runtime_build_receipt.py`), the release activation helper (`runtime_release_activate.py`), the device revocation barrier (`device_revocation_barrier.py`), the transport runtime transaction, acceptance, validation and rollback helpers (`transport_runtime_*.py`), the unit state helper (`systemd-unit-state.py`) and the retirement validator (`validate_retirement.py`).
 
-Before this record, the decisions below existed only as source comments. The repository comment ban removed those comments. The code that they explained remains. Decisions that [the role notes](../../ansible/roles/runtime-release/CLAUDE.md), [the Hysteria role notes](../../ansible/roles/hysteria/CLAUDE.md) or [the rollback runbook](../how-to/rollback.md) already record are not repeated here.
+Before this record, the decisions below existed only as source comments. The repository comment ban removed those comments. The code that they explained remains. Decisions that [the rollback runbook](../how-to/rollback.md) already records are not repeated here.
 
 ## Decision
 

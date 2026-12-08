@@ -26,4 +26,4 @@ The task "Seed CF prefix list (first run)" in `ansible/roles/cdn-front/tasks/ena
 1. `ansible/roles/cdn-front/templates/refresh-cf-prefixes.sh.j2` exits with one documented reserved code when the prefix download fails and with other codes for every other failure.
 2. The seed task's `failed_when` accepts exit 0 and the reserved code only; no stderr substring matching remains.
 3. `tests/unit/test_cdn_prefix_refresh.py` gains cases for a download failure (tolerated) and a non-network failure whose stderr mentions `curl` (fails the task); the second case fails on the current code, which tolerates that stderr, and passes after the fix.
-4. `ansible/roles/cdn-front/CLAUDE.md` describes the reserved exit code.
+4. The reserved exit code is documented in the role defaults or in a decision record under `docs/decisions/`.

@@ -12,8 +12,6 @@ SCW_ACCESS_KEY=... SCW_SECRET_KEY=... SCW_DEFAULT_PROJECT_ID=... make PROVIDER=s
 
 Scaleway routed IPv4 and IPv6 addresses are explicit Terraform resources and are attached to the Instance through `ip_ids`. The security group is stateful, default-deny for inbound traffic, and generated from the shared typed `public_listeners` contract.
 
-See `terraform/providers/scaleway/CLAUDE.md` for design decisions and pitfalls.
-
 
 The root disk is explicit Block Storage 5K (`sbs_volume`, 5000 IOPS), defaults to 20 GB through `root_size_gb`, and is deleted with its instance. Include the disk and the separately billed IPv4 in the cost plan. Changing an existing root type or size requires a reviewed replacement or resize plan.
 

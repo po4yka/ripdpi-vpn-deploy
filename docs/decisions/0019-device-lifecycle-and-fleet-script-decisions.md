@@ -6,7 +6,7 @@ Status: Accepted — 2026-12-04
 
 ## Context
 
-The `scripts/` tree holds the device lifecycle controller and its remote probe worker, the device migration controller, the disposable liveness executor and promotion controller, the fleet inspection, maintenance and rotation controllers, and several small operator tools (`diff-secrets.sh`, `doh-lookup.py`, `emit-qr.sh`, `drift-since-tag.sh`, `docs-reference.py`, `field-analytics-evidence.py`). The decisions below were previously recorded only as source comments. The comment ban removed those comments. This record keeps the decisions that no other document holds. Decisions that are already written down stay where they are: [the scripts design notes](../../scripts/DESIGN-NOTES.md), [device lifecycle](../how-to/device-lifecycle.md), [device migration](../how-to/device-migration.md), [protocol liveness](../reference/protocol-liveness.md) and [deploy](../how-to/deploy.md).
+The `scripts/` tree holds the device lifecycle controller and its remote probe worker, the device migration controller, the disposable liveness executor and promotion controller, the fleet inspection, maintenance and rotation controllers, and several small operator tools (`diff-secrets.sh`, `doh-lookup.py`, `emit-qr.sh`, `drift-since-tag.sh`, `docs-reference.py`, `field-analytics-evidence.py`). The decisions below were previously recorded only as source comments. The comment ban removed those comments. This record keeps the decisions that no other document holds. Decisions that are already written down stay where they are: [device lifecycle](../how-to/device-lifecycle.md), [device migration](../how-to/device-migration.md), [protocol liveness](../reference/protocol-liveness.md) and [deploy](../how-to/deploy.md).
 
 ## Decision
 

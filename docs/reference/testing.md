@@ -362,7 +362,7 @@ Generated `terraform/providers/<name>/README.md` files are committed; the `terra
 
 ## Test selection and groups
 
-The checklists for adding a role, template or script live in [CONTRIBUTING.md](../../CONTRIBUTING.md#adding-a-role-template-or-script); the role recipe itself is in `ansible/CLAUDE.md`.
+The checklists for adding a role, template or script live in [CONTRIBUTING.md](../../CONTRIBUTING.md#adding-a-role-template-or-script); the role recipe itself is in [the change recipes](../how-to/change-recipes.md).
 
 ### Required test selection
 

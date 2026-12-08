@@ -41,8 +41,7 @@ vpn:
                                   # listener (P4 fallback tier). Co-installs
                                   # unbound on 127.0.0.1:5353 for the
                                   # active-probing-defense forward path.
-                                  # See roles/dns-morph-bridge/CLAUDE.md
-                                  # and docs/reference/provider-notes.md.
+                                  # See docs/reference/provider-notes.md.
   enable_hysteria_realm: false
   enable_split_hop_egress: false
   enable_split_hop_ingress: false # opt-in RESEARCH Node A responder;

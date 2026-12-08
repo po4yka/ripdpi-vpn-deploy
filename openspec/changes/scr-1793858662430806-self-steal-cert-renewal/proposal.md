@@ -27,5 +27,5 @@ P0 now presents an operator-owned self-steal certificate. The pair is supplied t
 
 - Scripts: `scripts/renew-self-steal-cert.py`, `scripts/install-operator-crons.sh`.
 - Make: `renew-self-steal-cert`.
-- Docs: `docs/how-to/certificates.md`, `ansible/roles/reality-self-steal/CLAUDE.md`.
+- Docs: `docs/how-to/certificates.md`.
 - Tests: `tests/unit/test_renew_self_steal_cert.py`.

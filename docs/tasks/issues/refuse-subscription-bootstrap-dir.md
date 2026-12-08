@@ -25,4 +25,4 @@ related_tasks: []
 1. `subscription.bootstrap_dir` no longer appears in `ansible/roles/subscription-host/defaults/main.yml`, and `git grep bootstrap_dir -- ansible scripts vpnd secrets tests` finds only the refusal, its test and the role note from criterion 4.
 2. `ansible/roles/subscription-host/tasks/enable.yml` refuses a non-empty `subscription.bootstrap_dir` before any host change, in normal and check mode, and the message names `subscription.subscription_dir`.
 3. A regression test evaluates the role entry with `subscription.bootstrap_dir` set and asserts the refusal; a run without the key converges as before (`make molecule-test ROLE=subscription-host` idempotence unchanged).
-4. `ansible/roles/subscription-host/CLAUDE.md` or the subscription how-to records the removal for operators who still carry the key.
+4. The subscription how-to records the removal for operators who still carry the key.

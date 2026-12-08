@@ -6,7 +6,7 @@ Status: Accepted — 2026-12-04
 
 ## Context
 
-This record covers two areas. The first is the shared Terraform node bootstrap in `terraform/shared/`: the cloud-init template and the SSH host key seed installer. The second is the test harness: the shared pytest fixtures in `tests/conftest.py` and `tests/address_attestation.py`, the bats suites in `tests/bats/`, the owned Linux labs in `tests/integration/`, and the native lanes in `tests/native/`. Some of their non-obvious choices were recorded only as source comments. The comment ban removed those comments. This record keeps the decisions that no other document holds. Decisions that already exist in [the tests design notes](../../tests/DESIGN-NOTES.md), [the tests folder notes](../../tests/CLAUDE.md) or [the firewall role notes](../../ansible/roles/firewall/CLAUDE.md) are not repeated here.
+This record covers two areas. The first is the shared Terraform node bootstrap in `terraform/shared/`: the cloud-init template and the SSH host key seed installer. The second is the test harness: the shared pytest fixtures in `tests/conftest.py` and `tests/address_attestation.py`, the bats suites in `tests/bats/`, the owned Linux labs in `tests/integration/`, and the native lanes in `tests/native/`. Some of their non-obvious choices were recorded only as source comments. The comment ban removed those comments. This record keeps the decisions that no other document holds. Decisions that already exist in other decision records are not repeated here.
 
 ## Decision
 

@@ -38,7 +38,6 @@ EXCLUDED = re.compile(
     | ^contract/
     | ^openspec/changes/archive/
     | ^docs/
-    | ^\.agents/skills/ponytail[^/]*/
     | ^tests/bats/test_helper/
     | \.proptest-regressions$
     | (^|/)\.(git|docker|lychee|gitleaks|trivy)ignore$

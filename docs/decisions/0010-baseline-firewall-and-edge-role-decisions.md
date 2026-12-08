@@ -8,7 +8,7 @@ Status: Accepted — 2026-12-04
 
 This record covers the `baseline` and `firewall` roles, the SSH recovery bundle that `baseline` ships under `ansible/roles/baseline/files/`, and four optional roles: `cascade-ingress`, `cdn-front`, `dns-morph-bridge` and `egress-proxy`. [The tiering decision](0002-role-and-doc-tiering.md) and `ansible/role-tiers.yml` classify `baseline` and `firewall` as CORE, `cdn-front` and `egress-proxy` as TACTICAL, `dns-morph-bridge` as RESEARCH and `cascade-ingress` as EXCEPTION. Most decisions below belong to the two CORE roles, so this record uses the CORE tier. The tier of each optional role does not change.
 
-Before this record, the decisions below existed only as source comments. The repository comment ban removed those comments. The code that they explained remains. Decisions that a role `CLAUDE.md`, [ansible/CLAUDE.md](../../ansible/CLAUDE.md) or a how-to page already records are not repeated here. The install-once rule for `sshd_bundle.py` is in [the fixture and playbook decisions](0009-ansible-fixture-playbook-awg-backup-decisions.md).
+Before this record, the decisions below existed only as source comments. The repository comment ban removed those comments. The code that they explained remains. Decisions that a how-to page already records are not repeated here. The install-once rule for `sshd_bundle.py` is in [the fixture and playbook decisions](0009-ansible-fixture-playbook-awg-backup-decisions.md).
 
 ## Decision
 
@@ -174,7 +174,7 @@ Applies to: `ansible/roles/baseline/defaults/main.yml`, `ansible/roles/baseline/
 
 #### Connection tracking memory bound and UDP timeouts
 
-[The baseline notes](../../ansible/roles/baseline/CLAUDE.md) record the `baseline_conntrack_max` budget. Its value bounds memory: one entry costs about 320 bytes, so 131072 entries stay near 42 MiB on the smallest node. `baseline_conntrack_udp_timeout` (60 s) applies to a UDP flow without a reply. `baseline_conntrack_udp_timeout_stream` (180 s) applies to a flow with traffic in both directions.
+The `baseline_conntrack_max` budget is as follows. Its value bounds memory: one entry costs about 320 bytes, so 131072 entries stay near 42 MiB on the smallest node. `baseline_conntrack_udp_timeout` (60 s) applies to a UDP flow without a reply. `baseline_conntrack_udp_timeout_stream` (180 s) applies to a flow with traffic in both directions.
 
 Reason: 180 s covers a QUIC idle period behind AmneziaWG NAT. The shorter unreplied timeout releases one-way flows early.
 
@@ -363,7 +363,7 @@ Applies to: `ansible/roles/egress-proxy/molecule/default/verify.yml`, `ansible/r
 - Bundle module loading and scratch space must keep their root-ownership checks. Without them, root SSH validation can run code or write files from an untrusted path.
 - A check-mode skip must stay keyed to the planned creation of the unit. A wider skip hides real failures; no skip breaks first dry runs.
 - `split_hop_ingress_family_users` must change together with the `transport-egress` users in both role defaults, or a recipient user escapes the split-hop boundary.
-- New strict-output ports or WARP ports need a reason of the same kind as above. Strict egress is not a privacy boundary for proxy traffic (see [the firewall notes](../../ansible/roles/firewall/CLAUDE.md)).
+- New strict-output ports or WARP ports need a reason of the same kind as above. Strict egress is not a privacy boundary for proxy traffic.
 - The CDN prefix refresh must validate the include in the deployed context and check its rollback batch before any live nftables change.
 - The DNS-Morph retirement parse and the cascade FIB-table check must keep their exact output shapes. A looser match can treat unknown state as clean.
 

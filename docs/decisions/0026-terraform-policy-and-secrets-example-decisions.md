@@ -6,7 +6,7 @@ Status: Accepted — 2026-12-04
 
 ## Context
 
-This record covers the secrets example (`secrets/prod.secrets.example.yaml`), the inert exception root under `terraform/exception/`, the egress proxy root under `terraform/ops/`, the Conftest plan policies under `terraform/policy/` and the provider roots under `terraform/providers/`. Some of their non-obvious choices were recorded only as source comments. The comment ban removed those comments. This record keeps the decisions that no other document holds. Facts that already have a home stay there: [the Terraform layer notes](../../terraform/CLAUDE.md), [the plan policy reference](../../terraform/policy/README.md), [the provider notes](../reference/provider-notes.md) and the per-root `CLAUDE.md` files.
+This record covers the secrets example (`secrets/prod.secrets.example.yaml`), the inert exception root under `terraform/exception/`, the egress proxy root under `terraform/ops/`, the Conftest plan policies under `terraform/policy/` and the provider roots under `terraform/providers/`. Some of their non-obvious choices were recorded only as source comments. The comment ban removed those comments. This record keeps the decisions that no other document holds. Facts that already have a home stay there: [the plan policy reference](../../terraform/policy/README.md) and [the provider notes](../reference/provider-notes.md).
 
 ## Decision
 

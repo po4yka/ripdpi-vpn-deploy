@@ -24,7 +24,7 @@ authenticated rendezvous from the direct QUIC data path.
 
 ## Scope and evidence
 
-Research only. Start with `ansible/roles/hysteria-realm/CLAUDE.md`, its
+Research only. Start with the `hysteria-realm` role
 defaults/template and `scripts/client_payload.py`. Trace the service and
 peer wire contracts at `v1.14.0-alpha.22`; compare them with exact newer
 sing-box and native Hysteria candidates. Current native Realms support

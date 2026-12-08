@@ -26,4 +26,4 @@ The production two-identity guard in `ansible/playbooks/tasks/tls-identity-prefl
 2. A production host with a borrowed REALITY target and any declared operator-certificate listener refuses unless `tls_identity_exception` holds a reason; the refusal message names each declared listener.
 3. A regression test enumerates the roles that render the operator certificate path and fails when one of them has no listener declaration.
 4. A test evaluates the preflight with a third declared listener enabled and shows that the guard refuses, which the hard-coded pair did not.
-5. The existing Hysteria and nginx-xhttp cases keep their current verdicts, and `ansible/CLAUDE.md` describes the declaration contract.
+5. The existing Hysteria and nginx-xhttp cases keep their current verdicts, and a decision record under `docs/decisions/` describes the declaration contract.
