@@ -73,6 +73,7 @@
 - [RIPDPI Bundle — server-side schema specification](/md/reference/ripdpi-bundle.md)
 - [Secrets — SOPS + age model](/md/reference/secrets.md)
 - [Audit: silent-failure on an unverified or unstable external contract](/md/reference/silent-failure-audit.md)
+- [Source of truth](/md/reference/source-of-truth.md)
 - [Subscription plane — gap matrix](/md/reference/subscription-plane.md)
 - [Testing — what's covered and what isn't](/md/reference/testing.md)
 - [Recipient destination boundary](/md/reference/transport-egress.md)
