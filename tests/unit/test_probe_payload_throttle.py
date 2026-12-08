@@ -1,7 +1,7 @@
 """Real curl/HTTP/TLS/SOCKS evidence plus deterministic classification cases."""
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import hashlib
 import http.client
 from http.server import BaseHTTPRequestHandler
@@ -342,10 +342,8 @@ def test_canary_capacity_refuses_extra_connection_and_recovers_after_deadlines()
             if stop_upload.wait(.1):
                 return
             for connection in connections:
-                try:
+                with suppress(OSError):
                     connection.sendall(bytes([value]))
-                except OSError:
-                    pass
 
     with origin(Waiting, server_type=ObservedServer) as port:
         uploader = None
@@ -356,11 +354,9 @@ def test_canary_capacity_refuses_extra_connection_and_recovers_after_deadlines()
                 connection.sendall(b"POST /__throttle_probe?bytes=1024 HTTP/1.1\r\nHost: localhost\r\nContent-Length: 1024\r\n\r\n")
             occupied.wait(timeout=2)
             with socket.create_connection(("127.0.0.1", port), timeout=2) as overflow:
-                try:
+                with suppress(ConnectionResetError):
                     overflow.sendall(b"HEAD /__throttle_probe?bytes=1024 HTTP/1.1\r\nHost: localhost\r\n\r\n")
                     assert overflow.recv(1024) == b""
-                except ConnectionResetError:
-                    pass
             uploader = threading.Thread(target=trickle_upload)
             uploader.start()
             for connection in connections:

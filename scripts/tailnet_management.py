@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import ipaddress
 import base64
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import fcntl
 import hashlib
 import json
@@ -279,10 +279,8 @@ def _publish_record(paths, value, *, name):
     except (FileExistsError, OSError) as error:
         if fd is not None:
             os.close(fd)
-        try:
+        with suppress(OSError):
             temporary.unlink(missing_ok=True)
-        except OSError:
-            pass
         raise Refusal("tailnet-recovery-state-write-failed") from error
 
 
@@ -468,10 +466,8 @@ def _transition(paths, phase, *, allowed, node=None):
     except OSError as error:
         if fd is not None:
             os.close(fd)
-        try:
+        with suppress(OSError):
             temporary.unlink(missing_ok=True)
-        except OSError:
-            pass
         raise Refusal("tailnet-recovery-confirm-uncertain") from error
 
 
@@ -879,10 +875,8 @@ def _write_auth_file(directory: Path, auth_key: str, *, name: str) -> Path:
         finally:
             os.close(fd)
     except OSError as error:
-        try:
+        with suppress(OSError):
             path.unlink(missing_ok=True)
-        except OSError:
-            pass
         raise Refusal("tailnet-auth-file-failed") from error
     return path
 

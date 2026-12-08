@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import hashlib
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import json
 import os
 from pathlib import Path
@@ -221,9 +221,8 @@ def capture(argv, *, timeout=60, limit=16 * 1024 * 1024, data=b"", env=None):
             cleanup_deadline = time.monotonic() + 3
             try:
                 try:
-                    os.killpg(child.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
+                    with suppress(ProcessLookupError):
+                        os.killpg(child.pid, signal.SIGKILL)
                 except PermissionError:
                     states = process_states(child.pid)
                     require(states and all(state.startswith(b"Z") for state in states.values()),

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import suppress
 import hashlib
 import json
 import math
@@ -224,14 +225,10 @@ def main() -> int:
     try:
         bundle, config_bytes, config, base_url, sizes, repetitions, timeout = load_inputs(args)
     except (OSError, KeyError, ValueError, json.JSONDecodeError, yaml.YAMLError):
-        try:
+        with suppress(OSError):
             config_bytes = args.config.read_bytes()
-        except OSError:
-            pass
-        try:
+        with suppress(OSError, ValueError, json.JSONDecodeError):
             bundle = json.loads(args.bundle.read_text())
-        except (OSError, ValueError, json.JSONDecodeError):
-            pass
         emit_report(args, report_payload(args.vantage, config_bytes, "error", error_profiles(bundle)))
         return 1
 

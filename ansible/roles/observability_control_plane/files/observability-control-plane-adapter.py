@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import suppress
 import importlib.util
 import os
 from pathlib import Path
@@ -94,10 +95,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         renderer._atomic_write(args.output, render(args))
     except (renderer.RendererError, OSError):
-        try:
+        with suppress(renderer.RendererError, OSError):
             renderer._atomic_write(args.output, _render_failure())
-        except (renderer.RendererError, OSError):
-            pass
         print("observability-control-plane-adapter: validation failed", file=sys.stderr)
         return 2
     return 0

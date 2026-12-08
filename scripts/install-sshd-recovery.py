@@ -2,6 +2,7 @@
 """Install SSH recovery on one explicit node; never activate an SSH migration."""
 from __future__ import annotations
 
+from contextlib import suppress
 import json
 import os
 from pathlib import Path
@@ -97,13 +98,11 @@ def shared_master_arguments(arguments, sockets):
 
 
 def close_master(arguments, host, sockets, environment):
-    try:
+    with suppress(OSError, subprocess.SubprocessError):
         if any(sockets.iterdir()):
             subprocess.run(['ssh', *shlex.split(arguments), '-O', 'exit', host], env=environment,
                            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                            timeout=10, check=False)
-    except (OSError, subprocess.SubprocessError):
-        pass
 
 
 def _clean_source(environment):

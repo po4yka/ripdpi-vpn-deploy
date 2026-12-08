@@ -2,7 +2,7 @@
 """Inventory-bound readiness, convergence and source parity for Make deploys."""
 
 import ast
-from contextlib import ExitStack, contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext, suppress
 from contextvars import ContextVar
 import fcntl
 import hashlib
@@ -640,11 +640,9 @@ def multiplexed(command, sockets):
 
 
 def close_master(command):
-    try:
+    with suppress(OSError, subprocess.SubprocessError):
         subprocess.run(["/usr/bin/ssh", *command[1:-2], "-O", "exit", command[-2]], stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, check=False)
-    except (OSError, subprocess.SubprocessError):
-        pass
 
 
 def transport_variables(host, command):

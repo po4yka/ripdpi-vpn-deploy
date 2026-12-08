@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import suppress
 from enum import Enum
 import fcntl
 import grp
@@ -322,10 +323,8 @@ def _atomic_link(
         )
         _fsync_directory(directory)
     finally:
-        try:
+        with suppress(FileNotFoundError):
             os.unlink(temporary, dir_fd=directory.descriptor)
-        except FileNotFoundError:
-            pass
 
 
 def _atomic_link_checked(
@@ -514,11 +513,9 @@ def prepare_staging(
             staging = _open_child_directory(root, staging_dir.name)
         except FileNotFoundError:
             created_staging = False
-            try:
+            with suppress(FileExistsError):
                 os.mkdir(staging_dir.name, 0o700, dir_fd=root.descriptor)
                 created_staging = True
-            except FileExistsError:
-                pass
             try:
                 if created_staging:
                     os.chown(
@@ -532,10 +529,8 @@ def prepare_staging(
                 staging = _open_child_directory(root, staging_dir.name)
             except Exception:
                 if created_staging:
-                    try:
+                    with suppress(OSError):
                         os.rmdir(staging_dir.name, dir_fd=root.descriptor)
-                    except OSError:
-                        pass
                 raise
         except OSError as error:
             raise UnsafeState("unsafe-staging-directory") from error
@@ -620,19 +615,15 @@ def prepare_staging(
                     for child in (stage_name, TRANSACTION_RECEIPT):
                         if child is None:
                             continue
-                        try:
+                        with suppress(OSError):
                             if child == stage_name:
                                 os.rmdir(child, dir_fd=transaction.descriptor)
                             else:
                                 os.unlink(child, dir_fd=transaction.descriptor)
-                        except OSError:
-                            pass
                     transaction.close()
                     transaction = None
-                try:
+                with suppress(OSError):
                     os.rmdir(transaction_name, dir_fd=staging.descriptor)
-                except OSError:
-                    pass
                 raise
             finally:
                 if transaction is not None:
@@ -1072,10 +1063,8 @@ def _atomic_receipt(
         )
         _fsync_directory(release)
     finally:
-        try:
+        with suppress(FileNotFoundError):
             os.unlink(temporary, dir_fd=release.descriptor)
-        except FileNotFoundError:
-            pass
 
 
 def _owned_release_directory(
@@ -1105,10 +1094,8 @@ def _owned_release_directory(
             except Exception:
                 if created_release is not None:
                     created_release.close()
-                try:
+                with suppress(OSError):
                     os.rmdir(version, dir_fd=releases.descriptor)
-                except OSError:
-                    pass
                 raise
         _require_directory_contract(release, uid, gid, "release")
         return releases, release
@@ -1178,10 +1165,8 @@ def _atomic_install_candidate(
         )
         _fsync_directory(release)
     finally:
-        try:
+        with suppress(FileNotFoundError):
             os.unlink(temporary, dir_fd=release.descriptor)
-        except FileNotFoundError:
-            pass
 
 
 def _validate_or_publish_receipt(

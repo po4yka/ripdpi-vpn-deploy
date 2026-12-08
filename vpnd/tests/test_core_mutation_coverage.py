@@ -1,6 +1,7 @@
 """Exercise inventory subprocess boundaries directly for mutation associations."""
 
 import asyncio
+from contextlib import suppress
 import json
 import os
 import signal
@@ -236,10 +237,8 @@ def test_owned_child_tree_is_reaped_after_capture_setup_error(tmp_path, monkeypa
         monkeypatch.setattr(process.selectors, "DefaultSelector", original_selector)
         for child in children:
             if child.returncode is None:
-                try:
+                with suppress(ProcessLookupError):
                     os.killpg(child.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
                 child.kill()
                 child.wait(timeout=3)
         if pids.exists():

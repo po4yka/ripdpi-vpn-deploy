@@ -1,5 +1,5 @@
 """Publish one new recipient artifact through private directory authority."""
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from encrypted_client_document import CommittedPublication
 import os
 from pathlib import Path
@@ -61,12 +61,10 @@ def new_output(destination):
     finally:
         try:
             if not complete and created is not None:
-                try:
+                with suppress(FileNotFoundError):
                     current = os.stat(path.name, dir_fd=parent, follow_symlinks=False)
                     if (current.st_dev, current.st_ino) == (created.st_dev, created.st_ino):
                         os.unlink(path.name, dir_fd=parent)
-                except FileNotFoundError:
-                    pass
         finally:
             try:
                 if descriptor is not None:

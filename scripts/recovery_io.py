@@ -9,7 +9,7 @@ import os
 import re
 import secrets
 import stat
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 
 from opslib import safe_io
@@ -203,10 +203,8 @@ class Journal:
             os.replace(temporary, name, src_dir_fd=self.fd, dst_dir_fd=self.fd)
             os.fsync(self.fd)
         finally:
-            try:
+            with suppress(FileNotFoundError):
                 os.unlink(temporary, dir_fd=self.fd)
-            except FileNotFoundError:
-                pass
         return self.directory / name
 
     def save(self):

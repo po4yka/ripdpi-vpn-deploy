@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import base64
 import ctypes
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from copy import deepcopy
 import json
 import os
@@ -93,10 +93,8 @@ def run(argv, timeout, *, data=None, env=None):
 
 def cleanup_process(process):
     """Retire the invocation-owned foreground process group on every outcome."""
-    try:
+    with suppress(ProcessLookupError):
         os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
     process.wait(timeout=5)
     try:
         os.killpg(process.pid, 0)

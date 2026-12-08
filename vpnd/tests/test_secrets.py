@@ -1,3 +1,4 @@
+from contextlib import suppress
 from pathlib import Path
 import os
 import pytest
@@ -185,10 +186,8 @@ def test_file_gates_never_follow_concurrently_swapped_symlinks(tmp_path):
             redirected += loaded.find_client("redirected") is not None
         other.chmod(0o644)
         for _ in range(5000):
-            try:
+            with suppress(ValueError):
                 harden(current)
-            except ValueError:
-                pass
     finally:
         running.clear()
         thread.join()

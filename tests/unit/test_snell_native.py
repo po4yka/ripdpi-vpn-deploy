@@ -1,6 +1,6 @@
 """Real pinned Snell parsers, authentication, bytes and observed TCP reuse."""
 
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, suppress
 import hashlib
 import io
 import json
@@ -205,14 +205,12 @@ class CountedTransport(socketserver.BaseRequestHandler):
                 if not readable:
                     continue
                 for source in readable:
-                    try:
+                    with suppress(OSError):
                         block = source.recv(65536)
                         if block:
                             channels[source].sendall(block)
                             continue
                         channels[source].shutdown(socket.SHUT_WR)
-                    except OSError:
-                        pass
                     del channels[source]
 
 

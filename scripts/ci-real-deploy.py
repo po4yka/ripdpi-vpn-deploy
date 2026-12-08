@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import hashlib
 import ipaddress
 import json
@@ -299,10 +299,8 @@ def provider_teardown(runtime, work, environment, alias, seed_manifest, phases):
     runtime.environment.update(STAGING_CLEANUP_MANIFEST=str(work / "cleanup.json"), STAGING_CLEANUP_HOSTNAME=alias,
                                STAGING_POST_DESTROY_EVIDENCE=str(work / "destroy-evidence.json"))
     if not (work / "cleanup.json").exists() and state_recorded(runtime, environment):
-        try:
+        with suppress(DeploymentError):
             runtime.make("staging-cleanup-manifest")
-        except DeploymentError:
-            pass
     if (work / "cleanup.json").exists():
         runtime.make("staging-destroy")
     elif state_recorded(runtime, environment):
@@ -552,13 +550,12 @@ def main():
         if artifact is not None:
             category = str(error) if isinstance(error, (DeploymentError, EnrollmentError)) else "ci-preparation-failed"
             try:
-                document(artifact / "result.json", {
-                    "schema_version": 1, "profile": args.profile, "distro": args.distro,
-                    "source_revision": None, "status": "failed",
-                    "phases": [], "error": category, "cleanup_errors": [],
-                })
-            except FileExistsError:
-                pass
+                with suppress(FileExistsError):
+                    document(artifact / "result.json", {
+                        "schema_version": 1, "profile": args.profile, "distro": args.distro,
+                        "source_revision": None, "status": "failed",
+                        "phases": [], "error": category, "cleanup_errors": [],
+                    })
             except OSError:
                 print("ci-real-deploy: categorical result publication failed", file=sys.stderr)
         print("ci-real-deploy: failed; inspect categorical result or encrypted recovery artifact", file=sys.stderr)

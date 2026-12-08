@@ -9,6 +9,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from contextlib import suppress
 import json
 import os
 import re
@@ -141,11 +142,9 @@ def curl_probe(matrix: dict[str, Any], proxy_port: int | None = None) -> dict[st
     rtt_ms = None
     status_code = 0
     if len(parts) == 2:
-        try:
+        with suppress(ValueError):
             status_code = int(parts[0])
             rtt_ms = round(float(parts[1]) * 1000)
-        except ValueError:
-            pass
     if result.returncode == 0 and status_code == expected and rtt_ms is not None:
         return verdict("throttled" if rtt_ms > degraded else "ok", rtt_ms=rtt_ms)
     if result.returncode in NETWORK_FAILURE_CODES:

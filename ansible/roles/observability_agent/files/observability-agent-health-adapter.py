@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
 import json
@@ -610,10 +611,8 @@ def _atomic_write(path: Path, content: str) -> None:
         if descriptor >= 0:
             os.close(descriptor)
         if temporary:
-            try:
+            with suppress(FileNotFoundError):
                 os.unlink(temporary, dir_fd=parent_fd)
-            except FileNotFoundError:
-                pass
         os.close(parent_fd)
 
 

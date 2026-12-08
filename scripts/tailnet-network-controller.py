@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+from contextlib import suppress
 import fcntl
 import hashlib
 import importlib.util
@@ -124,10 +125,8 @@ def private_directory(path: Path):
                 or info.st_mode & 0o022
             ):
                 raise ControllerError("executor-directory-refused")
-        try:
+        with suppress(FileExistsError):
             os.mkdir(path.name, 0o700, dir_fd=parent)
-        except FileExistsError:
-            pass
         fd = os.open(
             path.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent
         )

@@ -1,6 +1,6 @@
 """Shared bounded bootstrap checks; callers own selection and SSH trust policy."""
 
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import os
 import re
 import selectors
@@ -128,9 +128,8 @@ def run_command(command, *, timeout, environment=None, cwd=None, capture=False, 
         nonlocal signal_attempted
         signal_attempted = True
         try:
-            os.killpg(child.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
+            with suppress(ProcessLookupError):
+                os.killpg(child.pid, signal.SIGKILL)
         except OSError:
             raise ReadinessError("command cleanup unavailable") from None
 

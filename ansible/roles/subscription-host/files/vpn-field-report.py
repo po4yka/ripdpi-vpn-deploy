@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import argparse
 import bisect
+from contextlib import suppress
 import gzip
 import zlib
 import hashlib
@@ -418,10 +419,8 @@ def make_handler(ingest: Ingest):
             self.deadline.start()
 
         def expire(self):
-            try:
+            with suppress(OSError):
                 self.connection.shutdown(socket.SHUT_RDWR)
-            except OSError:
-                pass
 
         def finish(self):
             self.deadline.cancel()

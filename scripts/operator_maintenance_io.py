@@ -1,7 +1,7 @@
 """Private maintenance inputs and bounded encrypted command diagnostics."""
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import hashlib
 import fcntl
 import os
@@ -78,12 +78,10 @@ def new_file(path):
         complete = True
     finally:
         if not complete:
-            try:
+            with suppress(FileNotFoundError):
                 named = os.stat(path.name, dir_fd=parent_fd, follow_symlinks=False)
                 if (opened.st_dev, opened.st_ino) == (named.st_dev, named.st_ino):
                     os.unlink(path.name, dir_fd=parent_fd)
-            except FileNotFoundError:
-                pass
         os.close(parent_fd)
 
 

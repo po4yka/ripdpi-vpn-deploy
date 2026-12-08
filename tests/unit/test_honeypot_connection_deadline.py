@@ -8,6 +8,7 @@ surfaced in the Prometheus textfile instead of closing silently.
 
 from __future__ import annotations
 
+from contextlib import suppress
 import importlib.util
 import re
 import socket
@@ -136,9 +137,8 @@ def test_slot_exhaustion_drops_are_counted_and_exported(
 
     def run_loop() -> None:
         try:
-            honeypot._accept_loop(StoppableListener())
-        except StopAcceptLoop:
-            pass
+            with suppress(StopAcceptLoop):
+                honeypot._accept_loop(StoppableListener())
         except Exception as error:
             loop_errors.append(error)
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, suppress
 from datetime import datetime, timedelta, timezone
 import fcntl
 import hashlib
@@ -361,11 +361,9 @@ def cleanup_node(plan, journal, node, environment, secret, runtime, state, logs)
     finally:
         if not complete:
             state['cleanup'] = 'failed'
-            try:
+            with suppress(OSError, RecoveryError):
                 cleanup_retained(plan, journal)
                 state['cleanup'] = 'absent-after-canonical-clean-failure'
-            except (OSError, RecoveryError):
-                pass
             state['status'] = 'failed'
             journal.observe('maintenance', state)
             raise MaintenanceError('plaintext-cleanup-failed') from None

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import argparse
 import ast
-from contextlib import ExitStack
+from contextlib import ExitStack, suppress
 from datetime import datetime, timezone
 import hashlib
 import json
@@ -296,11 +296,9 @@ def status(plan):
             results[job] = {'phase': 'different-plan', 'overdue': True}
             continue
         if result['phase'] == 'running':
-            try:
+            with suppress(BlockingIOError):
                 with private_lock(state / f'{job}.lock'):
                     result = {**result, 'phase': 'interrupted'}
-            except BlockingIOError:
-                pass
         last = result.get('last_success_at')
         age = datetime.now(timezone.utc).timestamp() - stamp(last) if last else None
         result = {**result, 'overdue': age is None or age < 0 or age > plan['jobs'][job]['max_age_seconds']}

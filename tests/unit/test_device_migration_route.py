@@ -75,7 +75,7 @@ def responder(mode, requests, stop):
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
             requests.append((self.path, self.headers.get('Host')))
-            try:
+            with contextlib.suppress(OSError):
                 if mode == 'slow-headers':
                     self.connection.sendall(b'HTTP/1.1 200 OK\r\nX-Slow: ')
                     while not stop.wait(0.04):
@@ -98,8 +98,6 @@ def responder(mode, requests, stop):
                         self.wfile.flush()
                 else:
                     self.wfile.write(body)
-            except OSError:
-                pass
 
         def log_message(self, _format, *_args):
             return

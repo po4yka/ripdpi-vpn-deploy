@@ -34,6 +34,7 @@ cycle.
 from __future__ import annotations
 
 import argparse
+from contextlib import suppress
 import json
 import pathlib
 import re
@@ -54,13 +55,11 @@ TLS_LINE = re.compile(
 def _ts_to_epoch_ms(ts: str) -> int | None:
     if ts.isdigit():
         return int(ts) * 1000
-    try:
+    with suppress(ValueError):
         dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
         return int(dt.timestamp() * 1000)
-    except ValueError:
-        pass
     try:
         dt = datetime.strptime(ts, "%b %d %H:%M:%S").replace(
             year=datetime.now(timezone.utc).year, tzinfo=timezone.utc

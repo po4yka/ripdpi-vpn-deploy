@@ -6,6 +6,7 @@ peak writes; the operator must repeat that measurement on the actual filesystem.
 """
 
 import argparse
+from contextlib import suppress
 import errno
 import ipaddress
 import os
@@ -187,9 +188,8 @@ def main():
     except (OSError, ValueError, KeyError):
         if not args.preflight:
             try:
-                latch(args.state_dir)
-            except FileExistsError:
-                pass
+                with suppress(FileExistsError):
+                    latch(args.state_dir)
             except (OSError, ValueError):
                 print("disk_guard_latch_failed", file=sys.stderr)
         print("observability_capacity_refused", file=sys.stderr)

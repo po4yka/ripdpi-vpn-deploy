@@ -1,5 +1,6 @@
 """Descriptor-bound ownership, type and privacy gates."""
 
+from contextlib import suppress
 import os
 from pathlib import Path
 import stat
@@ -54,7 +55,5 @@ def write_private(path, payload):
             os.fsync(handle.fileno())
         os.replace(temporary, path)
     finally:
-        try:
+        with suppress(FileNotFoundError):
             os.unlink(temporary)
-        except FileNotFoundError:
-            pass

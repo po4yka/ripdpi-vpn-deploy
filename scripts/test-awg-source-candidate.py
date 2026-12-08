@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+from contextlib import suppress
 import hashlib
 import json
 import os
@@ -85,7 +86,7 @@ def cleanup_container(docker, container, uncertain, timeout=30):
         return
     deadline = time.monotonic() + timeout
     while (remaining := deadline - time.monotonic()) > 0:
-        try:
+        with suppress(subprocess.TimeoutExpired, subprocess.CalledProcessError):
             result = subprocess.run(
                 [*docker, "container", "inspect", container],
                 check=False,
@@ -98,8 +99,6 @@ def cleanup_container(docker, container, uncertain, timeout=30):
                     break
                 run(*docker, "rm", "-f", container, timeout=min(5, remaining))
                 return
-        except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
-            pass
         time.sleep(min(0.25, max(0, deadline - time.monotonic())))
     raise RuntimeError(
         f"Container startup outcome is unknown; cleanup is unconfirmed for {container}. "
@@ -173,10 +172,8 @@ def prepare_sources(work):
                         "--all",
                         timeout=300,
                     )
-                    try:
+                    with suppress(FileExistsError):
                         os.link(staged, cached)
-                    except FileExistsError:
-                        pass
             info = cached.lstat()
             if (
                 not stat.S_ISREG(info.st_mode)

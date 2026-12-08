@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import suppress
 import hashlib
 import json
 import math
@@ -623,10 +624,8 @@ def _create_temporary(parent_descriptor: int, target_name: str) -> tuple[int, st
             os.fchmod(descriptor, 0o600)
         except OSError:
             os.close(descriptor)
-            try:
+            with suppress(FileNotFoundError):
                 os.unlink(name, dir_fd=parent_descriptor)
-            except FileNotFoundError:
-                pass
             raise
         return descriptor, name
     raise ContractError("temporary output is unavailable")
@@ -694,10 +693,8 @@ def _atomic_write(
         if descriptor >= 0:
             os.close(descriptor)
         if temporary is not None and parent_descriptor >= 0:
-            try:
+            with suppress(FileNotFoundError):
                 os.unlink(temporary, dir_fd=parent_descriptor)
-            except FileNotFoundError:
-                pass
         if parent_descriptor >= 0:
             os.close(parent_descriptor)
 
@@ -746,10 +743,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     except (ContractError, OSError, TypeError, ValueError, KeyError) as exc:
         if args is not None and args.command == "render":
-            try:
+            with suppress(ContractError, OSError):
                 _atomic_write(args.output, b"", require_existing=True)
-            except (ContractError, OSError):
-                pass
             print("observability-contract: validation failed", file=sys.stderr)
         else:
             category = str(exc) if isinstance(exc, ContractError) else "topology"

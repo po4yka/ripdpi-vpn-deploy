@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import suppress
 import fcntl
 import json
 import os
@@ -312,7 +313,7 @@ def main():
         print("Naive device operation refused or failed", file=sys.stderr)
         return 1
     if args.action != "readout":
-        try:
+        with suppress(OSError, subprocess.SubprocessError):
             subprocess.run(
                 [
                     str(Path(__file__).with_name("audit-log.sh")),
@@ -325,8 +326,6 @@ def main():
                 capture_output=True,
                 timeout=30,
             )
-        except (OSError, subprocess.SubprocessError):
-            pass
     print(json.dumps(result))
     return 0
 

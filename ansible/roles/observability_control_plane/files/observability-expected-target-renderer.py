@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import suppress
 import json
 import os
 from pathlib import Path
@@ -232,10 +233,8 @@ def _atomic_write(path: Path, payload: bytes) -> bool:
         if descriptor >= 0:
             os.close(descriptor)
         if temporary is not None:
-            try:
+            with suppress(FileNotFoundError):
                 temporary.unlink()
-            except FileNotFoundError:
-                pass
     return True
 
 

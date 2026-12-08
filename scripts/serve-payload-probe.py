@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Serve bounded canonical payloads behind an operator-owned HTTPS origin."""
+from contextlib import suppress
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import argparse
 import socket
@@ -54,10 +55,8 @@ class Handler(BaseHTTPRequestHandler):
         self.deadline.start()
 
     def expire(self):
-        try:
+        with suppress(OSError):
             self.connection.shutdown(socket.SHUT_RDWR)
-        except OSError:
-            pass
 
     def finish(self):
         self.deadline.cancel()
@@ -98,10 +97,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(payload(size))
         except (ValueError, OSError, socket.timeout):
             self.close_connection = True
-            try:
+            with suppress(OSError):
                 self.send_error(400)
-            except OSError:
-                pass
 
     def do_GET(self):
         self.respond()

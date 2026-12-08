@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import suppress
 import fcntl
 import os
 from pathlib import Path
@@ -148,10 +149,8 @@ def test_concurrent_host_adds_keep_both_records(tmp_path, monkeypatch):
     save = Registry.save
 
     def save_after_the_other_writer(registry):
-        try:
+        with suppress(threading.BrokenBarrierError):
             both_loaded.wait()
-        except threading.BrokenBarrierError:
-            pass
         save(registry)
 
     monkeypatch.setattr(Registry, "save", save_after_the_other_writer)

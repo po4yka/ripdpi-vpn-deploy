@@ -23,6 +23,7 @@ def _worker(
            "vpn-subscription-maintenance.timer", "vpn-sub-mirror.service", "vpn-sub-mirror.timer"),
     systemctl="/usr/bin/systemctl",
 ):
+    from contextlib import suppress
     import os
     import signal
     import subprocess
@@ -57,10 +58,8 @@ def _worker(
                 raise ValueError("publisher-discovery-unconfirmed")
         finally:
             if process is not None:
-                try:
+                with suppress(ProcessLookupError):
                     os.killpg(process.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
                 process.wait(timeout=2)
     records = {}
     for block in raw.decode("utf-8", errors="strict").strip().split("\n\n"):

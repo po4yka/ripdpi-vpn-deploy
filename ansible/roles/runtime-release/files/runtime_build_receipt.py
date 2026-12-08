@@ -24,7 +24,7 @@ import sys
 import tempfile
 import time
 import uuid
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 
 SCHEMA_VERSION = 1
@@ -576,10 +576,8 @@ def _atomic_write(
         os.fsync(descriptor)
     except Exception:
         os.close(descriptor)
-        try:
+        with suppress(FileNotFoundError):
             os.unlink(temporary, dir_fd=directory)
-        except FileNotFoundError:
-            pass
         raise
     published = os.fstat(descriptor)
     os.close(descriptor)
@@ -589,10 +587,8 @@ def _atomic_write(
             publication["inode"] = (published.st_dev, published.st_ino)
         os.fsync(directory)
     except Exception:
-        try:
+        with suppress(FileNotFoundError):
             os.unlink(temporary, dir_fd=directory)
-        except FileNotFoundError:
-            pass
         raise
 
 
@@ -1064,11 +1060,9 @@ def _ensure_directory(path: Path, uid: int, mode: int) -> int:
     """Create one trusted leaf, then return its validated directory descriptor."""
     parent = _open_directory(path.parent, uid)
     try:
-        try:
+        with suppress(FileExistsError):
             os.mkdir(path.name, mode=mode, dir_fd=parent)
             os.fsync(parent)
-        except FileExistsError:
-            pass
         try:
             descriptor = os.open(path.name, _directory_flags(), dir_fd=parent)
         except OSError as error:
@@ -1160,11 +1154,10 @@ def _drain_build_group(
 ) -> None:
     for group_signal in (signal.SIGTERM, signal.SIGKILL):
         try:
-            os.killpg(process_group, group_signal)
+            with suppress(PermissionError):
+                os.killpg(process_group, group_signal)
         except ProcessLookupError:
             break
-        except PermissionError:
-            pass
         deadline = time.monotonic() + 2
         while True:
             if command is not None:
@@ -1263,24 +1256,19 @@ def _guard_build_command(
     except BaseException:
         result = b"E" if failure_known else b"U"
         if not detached:
-            try:
+            with suppress(OSError):
                 os.killpg(process_group, signal.SIGKILL)
-            except OSError:
-                pass
         elif not cleanup_started:
-            try:
+            with suppress(BaseException):
                 _drain_build_group(process_group, command)
-            except BaseException:
-                pass
     _guardian_write(status, result)
     exitcode = 1
     try:
-        if _guardian_release(control):
-            exitcode = 0
-        elif detached:
-            _drain_build_group(process_group, command)
-    except BaseException:
-        pass
+        with suppress(BaseException):
+            if _guardian_release(control):
+                exitcode = 0
+            elif detached:
+                _drain_build_group(process_group, command)
     finally:
         os._exit(exitcode)
 
@@ -1347,14 +1335,10 @@ def _supervise_build(payload: int, control: int, status: int, directory: int) ->
             exitcode = 0
     except BaseException:
         if guardian:
-            try:
+            with suppress(BaseException):
                 _drain_build_group(guardian)
-            except BaseException:
-                pass
-            try:
+            with suppress(ProcessLookupError):
                 os.kill(guardian, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
         _guardian_write(status, b"E" if failure_known else b"U")
     finally:
         if guardian:
@@ -1652,7 +1636,7 @@ def _create_backups(publications: list[dict]) -> None:
             created.append(item)
     except Exception:
         for item in reversed(created):
-            try:
+            with suppress(Exception):
                 _quarantine_remove(
                     item["parent"],
                     item["backup"],
@@ -1660,8 +1644,6 @@ def _create_backups(publications: list[dict]) -> None:
                     "transaction-backup",
                     missing_ok=True,
                 )
-            except Exception:
-                pass
         raise
 
 
@@ -1956,10 +1938,8 @@ def _preflight_committed_output(output: dict) -> dict:
 
 def _close_recovery_outputs(outputs: list[dict]) -> None:
     for output in outputs:
-        try:
+        with suppress(OSError):
             os.close(output["parent"])
-        except OSError:
-            pass
 
 
 def _rollback_output(output: dict) -> None:
@@ -2134,10 +2114,8 @@ def _close_publication_descriptors(publications: list[dict]) -> None:
             os.close(item["parent"])
         except OSError as error:
             cleanup_error = cleanup_error or error
-            try:
+            with suppress(OSError):
                 os.close(item["parent"])
-            except OSError:
-                pass
     if cleanup_error is not None:
         raise cleanup_error
 
@@ -2213,10 +2191,8 @@ def converge(receipt_root: Path, document: object) -> dict:
             except Exception:
                 journal_active = False
             if journal_active:
-                try:
+                with suppress(OSError):
                     _close_publication_descriptors(publications)
-                except OSError:
-                    pass
                 publications = []
                 try:
                     outcome, pending, _recovered_receipt = (
@@ -2250,10 +2226,8 @@ def converge(receipt_root: Path, document: object) -> dict:
             _remove_directory_contents(stage_directory)
             _write_receipt_document(directory, receipt_name, next_receipt)
         except (Exception, KeyboardInterrupt, SystemExit) as primary:
-            try:
+            with suppress(OSError):
                 _close_publication_descriptors(publications)
-            except OSError:
-                pass
             publications = []
             try:
                 outcome, pending, _recovered_receipt = _reconcile_transaction_locked(
@@ -2272,10 +2246,8 @@ def converge(receipt_root: Path, document: object) -> dict:
             else:
                 raise primary
         else:
-            try:
+            with suppress(OSError):
                 _close_publication_descriptors(publications)
-            except OSError:
-                pass
             publications = []
             outcome, pending, _recovered_receipt = _reconcile_transaction_locked(
                 directory, receipt_name, descriptor["name"]

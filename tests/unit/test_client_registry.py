@@ -9,7 +9,7 @@ REQ-REGISTRY-LIFECYCLE:
 
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import hashlib
 import importlib.util
 import json
@@ -152,17 +152,13 @@ def _owned_command(arguments, **kwargs):
         yield child
     finally:
         if child.returncode is None:
-            try:
+            with suppress(ProcessLookupError):
                 os.killpg(child.pid, signal.SIGTERM)
-            except ProcessLookupError:
-                pass
             try:
                 child.communicate(timeout=2)
             except subprocess.TimeoutExpired:
-                try:
+                with suppress(ProcessLookupError):
                     os.killpg(child.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
                 child.communicate(timeout=2)
 
 

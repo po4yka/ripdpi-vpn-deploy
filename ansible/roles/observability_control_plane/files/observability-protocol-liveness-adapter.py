@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import suppress
 import json
 import os
 from pathlib import Path
@@ -533,10 +534,8 @@ def _atomic_write(path: Path, payload: bytes) -> None:
         if descriptor >= 0:
             os.close(descriptor)
         if temporary is not None:
-            try:
+            with suppress(FileNotFoundError):
                 temporary.unlink()
-            except FileNotFoundError:
-                pass
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -580,10 +579,8 @@ def main(argv: list[str] | None = None) -> int:
             if str(exc) == "stale evidence"
             else "malformed"
         )
-        try:
+        with suppress(AdapterError):
             _atomic_write(args.output, _failure(state, args.stale_after))
-        except AdapterError:
-            pass
         print(
             "observability-protocol-liveness-adapter: validation failed",
             file=sys.stderr,

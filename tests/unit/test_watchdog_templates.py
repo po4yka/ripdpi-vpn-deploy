@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import suppress
 import json
 import re
 import shutil
@@ -785,12 +786,10 @@ def test_reality_target_probe_requires_h2_over_a_trusted_tls13_handshake(tmp_pat
 
     def serve():
         with listener:
-            try:
+            with suppress(OSError, ssl.SSLError):
                 connection, _ = listener.accept()
                 with server.wrap_socket(connection, server_side=True):
                     pass
-            except (OSError, ssl.SSLError):
-                pass
 
     thread = threading.Thread(target=serve, daemon=True)
     thread.start()

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import suppress
 import json
 import os
 from pathlib import Path
@@ -177,10 +178,8 @@ def _atomic_write(path: Path, content: str) -> None:
         if descriptor >= 0:
             os.close(descriptor)
         if temporary:
-            try:
+            with suppress(FileNotFoundError):
                 os.unlink(temporary, dir_fd=parent_fd)
-            except FileNotFoundError:
-                pass
         os.close(parent_fd)
 
 
@@ -315,10 +314,8 @@ def main(argv: list[str] | None = None) -> int:
             ),
         )
     except (AdapterError, OSError) as exc:
-        try:
+        with suppress(AdapterError, OSError):
             _atomic_write(args.output, _render_failure(int(time.time())))
-        except (AdapterError, OSError):
-            pass
         print(f"observability-agent-adapter: {exc}", file=sys.stderr)
         return 2
     return 0

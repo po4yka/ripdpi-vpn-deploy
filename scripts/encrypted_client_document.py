@@ -1,6 +1,7 @@
 """One private, locked, verified SOPS publication for device transactions."""
 from __future__ import annotations
 
+from contextlib import suppress
 import copy
 import fcntl
 import json
@@ -134,11 +135,9 @@ def _operate(path, transform, *, runner, before_publish, publication):
     finally:
         try:
             if temporary is not None:
-                try:
+                with suppress(FileNotFoundError):
                     if identity(os.stat(temporary, follow_symlinks=False)) == temporary_identity:
                         Path(temporary).unlink()
-                except FileNotFoundError:
-                    pass
         finally:
             try:
                 if candidate is not None:

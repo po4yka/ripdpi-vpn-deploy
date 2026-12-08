@@ -1,7 +1,7 @@
 """Actual pinned ECH runtimes in an owned network namespace; no fleet inputs."""
 
 from __future__ import annotations
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import ctypes
 import hashlib
 import io
@@ -174,7 +174,7 @@ def process(argv, directory, label):
 def tcp_transfer(port, expected, timeout=8):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        try:
+        with suppress(OSError):
             with socket.create_connection(("127.0.0.1", port), timeout=1) as sock:
                 sock.settimeout(2)
                 sock.sendall(b"GET / HTTP/1.0\r\nHost: payload.example\r\n\r\n")
@@ -186,8 +186,6 @@ def tcp_transfer(port, expected, timeout=8):
                     result += data
                 if result.split(b"\r\n\r\n", 1)[-1] == expected:
                     return
-        except OSError:
-            pass
         time.sleep(0.05)
     raise AssertionError("authenticated-tcp-delivery-refused")
 

@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import argparse
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import fcntl
 import json
 import os
@@ -214,15 +214,13 @@ def _write_new(path: Path, value: dict[str, Any]) -> None:
     finally:
         os.close(fd)
         if not complete:
-            try:
+            with suppress(FileNotFoundError):
                 current = path.lstat()
                 if (current.st_dev, current.st_ino) == (
                     identity.st_dev,
                     identity.st_ino,
                 ):
                     path.unlink()
-            except FileNotFoundError:
-                pass
     parent = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         os.fsync(parent)
@@ -1432,10 +1430,8 @@ def _run_command(
             os.killpg(process.pid, signal.SIGTERM)
             process.wait(timeout=2)
         except (OSError, subprocess.TimeoutExpired):
-            try:
+            with suppress(ProcessLookupError):
                 os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
             process.wait()
         if isinstance(primary, subprocess.TimeoutExpired):
             raise ExecutorError("command-failed") from primary

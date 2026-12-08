@@ -5,6 +5,7 @@ remain separate from these actual Xray, nginx and QUIC observations.
 """
 from __future__ import annotations
 
+from contextlib import suppress
 import copy
 import importlib.util
 import json
@@ -232,9 +233,7 @@ if kill -0 "$owned_pid" 2>/dev/null; then exit 42; fi
         request(stack, cert)
     finally:
         if process is not None:
-            try:
+            with suppress(ProcessLookupError):
                 os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
             process.wait(timeout=5)
         stack.close()

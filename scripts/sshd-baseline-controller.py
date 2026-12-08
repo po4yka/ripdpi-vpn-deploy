@@ -8,6 +8,7 @@ installs recovery, changes provider state, or accepts an arbitrary command.
 from __future__ import annotations
 
 import base64
+from contextlib import suppress
 import json
 import os
 from pathlib import Path
@@ -210,11 +211,9 @@ def _publish_failure(sink, reason):
         os.fsync(parent)
     finally:
         if created:
-            try:
+            with suppress(OSError):
                 os.unlink(temporary, dir_fd=parent)
                 os.fsync(parent)
-            except OSError:
-                pass
         os.close(parent)
 
 
@@ -442,10 +441,8 @@ def execute(request, environment, *, rpc=transaction_rpc, sftp=fresh_sftp, proof
                       if isinstance(error, _PrepareOutcomeUnknown) else str(error)
                       if isinstance(error, BaselineError) and str(error) in FAILURE_REASONS
                       else "controller-failure")
-            try:
+            with suppress(OSError, UnicodeError):
                 _publish_failure(failure_sink, reason)
-            except (OSError, UnicodeError):
-                pass
         if isinstance(error, _PrepareOutcomeUnknown):
             raise error.interruption from None
         raise

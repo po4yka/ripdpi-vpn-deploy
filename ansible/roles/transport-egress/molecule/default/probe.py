@@ -1,4 +1,5 @@
 """Actual native frontend TCP and UDP echo, never a replacement proxy."""
+from contextlib import suppress
 import socket, struct
 
 def exact(conn, count):
@@ -29,13 +30,11 @@ for target in (bytes([1])+socket.inet_aton('192.0.2.81'),bytes([3,19])+b'denied-
         conn.sendall(b'\x05\x01\x00');assert exact(conn,2)==b'\x05\x00'
         conn.sendall(b'\x05\x01\x00'+target+struct.pack('!H',9000)+b'payload')
         received=b''
-        try:
+        with suppress(OSError):
             while b'payload' not in received:
                 part=conn.recv(4096)
                 if not part:break
                 received+=part
-        except OSError:
-            pass
         assert b'payload' not in received
 with control(1)[0] as conn:
     conn.sendall(b'genuine-tcp-echo');assert exact(conn,16)==b'genuine-tcp-echo'

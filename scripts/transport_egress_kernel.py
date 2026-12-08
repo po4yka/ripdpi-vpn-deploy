@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import suppress
 import fcntl
 import hashlib
 import json
@@ -412,10 +413,8 @@ def admit_owners(raw, namespace=False):
             continue
         match = re.search(r'(?:^| )uid:([0-9]+)(?: |$)', line)
         actual = int(match.group(1)) if match else 0
-        try:
+        with suppress(ValueError):
             address = str(normalize_address(address.strip('[]')))
-        except ValueError:
-            pass
         if fields[0] == 'udp' and address == relay['address'] and actual != relay_uid:
             if not (namespace and actual == 0 and connected_elsewhere(fields[5], raw['warp']['host_address'])):
                 raise BoundaryError('foreign-relay-owner')

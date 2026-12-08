@@ -10,6 +10,7 @@ credential, private path, certificate, endpoint, or command output.
 from __future__ import annotations
 
 import argparse
+from contextlib import suppress
 import json
 import os
 from pathlib import Path
@@ -1148,7 +1149,7 @@ def prepare(root_path: Path, config_path: Path, telegram_path: Path) -> None:
                 os.close(ssh_descriptor)
     except Exception:
         if root_descriptor >= 0:
-            try:
+            with suppress(OSError):
                 _remove_contents(root_descriptor)
                 bound = os.open(
                     root_name,
@@ -1160,8 +1161,6 @@ def prepare(root_path: Path, config_path: Path, telegram_path: Path) -> None:
                         os.rmdir(root_name, dir_fd=parent_descriptor)
                 finally:
                     os.close(bound)
-            except OSError:
-                pass
         raise
     finally:
         if root_descriptor >= 0:

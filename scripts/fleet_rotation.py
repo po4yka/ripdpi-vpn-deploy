@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import suppress
 import fcntl
 import hashlib
 import json
@@ -167,21 +168,17 @@ class Journal:
             self.sync_directory()
         except BaseException:
             if not self.pending_path.exists():
-                try:
+                with suppress(OSError):
                     descriptor = os.open(self.pending_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
                     with os.fdopen(descriptor, "wb") as handle:
                         handle.write(previous)
                         handle.flush()
                         os.fsync(handle.fileno())
                     self.sync_directory()
-                except OSError:
-                    pass
             raise
         finally:
-            try:
+            with suppress(FileNotFoundError):
                 os.unlink(name)
-            except FileNotFoundError:
-                pass
 
     def sync_directory(self):
         directory = os.open(self.directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)

@@ -1,6 +1,7 @@
 """Actual local process-boundary cases transferred from Rust lifecycle tests."""
 
 import array
+from contextlib import suppress
 import fcntl
 import json
 import os
@@ -103,10 +104,8 @@ class Fixture:
             child.wait()
         for path in self.root.glob("*.pids"):
             for pid in path.read_text().splitlines():
-                try:
+                with suppress(ProcessLookupError):
                     os.kill(int(pid), signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
 
 
 def ready(predicate, child=None, timeout=5):
