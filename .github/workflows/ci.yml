@@ -309,6 +309,7 @@ jobs:
           persist-credentials: false
 
       - uses: ./.github/actions/free-runner-disk
+        if: contains(matrix.roles, 'observability_')
 
       - uses: ./.github/actions/setup-ci-python
         with:
@@ -583,6 +584,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/free-runner-disk
+        if: matrix.goals == 'test-native-runtime'
       - uses: ./.github/actions/setup-disposable-ci
       - name: Verify the real mtg release and FakeTLS configuration
         run: sudo env "PATH=$PATH" make test-mtg-native-compatibility
@@ -689,7 +691,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/free-runner-disk
       - uses: ./.github/actions/setup-ci-python
         with:
           galaxy: "true"
@@ -766,7 +767,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/free-runner-disk
       - uses: ./.github/actions/setup-disposable-ci
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
@@ -990,6 +990,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/free-runner-disk
+        if: startsWith(matrix.role, 'observability_')
       - uses: ./.github/actions/setup-ci-python
         with:
           galaxy: "true"
@@ -1016,8 +1017,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-
-      - uses: ./.github/actions/free-runner-disk
 
       - uses: ./.github/actions/setup-ci-python
         with:
