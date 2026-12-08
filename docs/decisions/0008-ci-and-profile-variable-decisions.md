@@ -26,6 +26,12 @@ The action removes the unused preinstalled tool trees (dotnet, Android, GHC, Swi
 
 Applies to: `.github/actions/free-runner-disk/action.yml`.
 
+#### Runner disk cleanup runs only before the observability disk preflights
+
+Only the `observability_agent` queue boundary and the `observability_control_plane` disk guard refuse to run when free disk space falls under a reserve. The cleanup runs only in the matrix rows that execute those roles: Molecule rows with an `observability_` role, the `observability_` failure scenarios, and the `test-native-runtime` parts of the native runtime lane, which run `tests/unit/test_observability_p2_runtime.py`. The full-stack and transport acceptance lanes converge no observability role. They passed on `main` before the cleanup existed, with 85 GiB free on the hosted runner. The cleanup took 1.4 minutes in each job, and the native transport lanes are the critical path of a `main` run.
+
+Applies to: `.github/workflows/ci.yml`, `tests/unit/test_ci_tooling_cache.py`.
+
 #### Python and Galaxy caches do not weaken the pins
 
 The shared Python setup enables the `setup-python` pip cache for `requirements.txt`, and the install still runs `pip install --require-hashes --no-deps`. A download-cache hit does not bypass pip's version and hash checks, so the cache does not weaken the supply-chain pin.
