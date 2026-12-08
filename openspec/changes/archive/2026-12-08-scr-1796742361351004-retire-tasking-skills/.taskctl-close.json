@@ -1,0 +1,11 @@
+{
+  "change": "scr-1796742361351004-retire-tasking-skills",
+  "evidence_summary": "Implementation aed3b169 (PR #931); local tests and taskctl verify passed; main ci run 48114714859 passed on 4fbb48ae; change archived as 2026-12-08-scr-1796742361351004-retire-tasking-skills.",
+  "execution_sha256": "076a4fa8733376d386c2d340a473254b3ca1e489e33e18977384f11fb49ed0b7",
+  "issue_sha256": "d401a81cfb4b4fa57e02018b75e06d5e3f095dfb42e5b306fcc53b18ff1f42d9",
+  "outcome": "done",
+  "prepared_at": "2026-12-08T18:15:56Z",
+  "reason": "The generated tasking skills, their aliases and the generated-asset lock are retired; taskctl enforces the tracked-work lifecycle.",
+  "schema": 1,
+  "task_id": "SCR-1796742361351004"
+}
