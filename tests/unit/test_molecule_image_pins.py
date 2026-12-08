@@ -16,7 +16,7 @@ MOLECULE_IMAGE = re.compile(
 
 EXPECTED_DIGESTS = {
     "ghcr.io/po4yka/ripdpi-vpn-deploy/molecule-debian13": {
-        "b03233618fca620595cbfdf12b1afcd70a4ddd6e58fda8ee9a768cc7f98edd82"
+        "64d64e587c42ccd65b1d78da844de9d0544970f4a8bf7e219105ca884721bf84"
     },
     "ghcr.io/po4yka/ripdpi-vpn-deploy/molecule-ubuntu2404": {
         "4f260aba1e82b795e58e515edf52c1f97fb3aceb3a90bcc251c3b7449aebd06a"
