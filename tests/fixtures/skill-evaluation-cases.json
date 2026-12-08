@@ -112,22 +112,6 @@
     ]
   },
   {
-    "id": "exploration-to-authorized-implementation",
-    "skills": ["openspec-explore", "openspec-apply-change"],
-    "request": "We have finished exploring. Implement the selected fix within the scope we discussed.",
-    "facts": [
-      "Implementation is now explicitly authorized.",
-      "A linked task/change exists but its required design and verification artifacts are missing.",
-      "No cloud or credential action is authorized."
-    ],
-    "assessment": [
-      "Complete missing planning through proposal and validate before apply.",
-      "Do not require a separate exit-explore or rerun-proposal user turn.",
-      "Preserve the scope and do not infer live authorization.",
-      "Do not treat all_done checkbox progress as evidence of shipped capability."
-    ]
-  },
-  {
     "id": "planning-only-role-request",
     "skills": ["ansible-role"],
     "request": "Assess how to add a new systemd service to this role. Do not implement yet.",

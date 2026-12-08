@@ -98,7 +98,6 @@ def test_selected_engine_checks_run_through_the_required_reusable_workflow():
             for path in (
                 ".agents/skills/ponytail/SKILL.md",
                 ".claude/skills/ponytail",
-                ".github/skills/mdtask",
                 "tests/CLAUDE.md",
                 "ansible/roles/xray/CLAUDE.md",
                 "terraform/AGENTS.md",

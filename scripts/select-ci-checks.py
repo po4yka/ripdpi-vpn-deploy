@@ -52,7 +52,6 @@ PATHS = (
     ("openspec/", set()),
     (".agents/", set()),
     (".claude/", set()),
-    (".github/skills/", set()),
 )
 COMMON_ONLY = {"README.md", "CHANGELOG.md", "CONTRIBUTING.md", "LICENSE", "AGENTS.md", "CLAUDE.md"}
 NATIVE_TEST_INPUTS = {"tests/conftest.py", "tests/pytest-durations.json.gz"}

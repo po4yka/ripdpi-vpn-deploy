@@ -28,31 +28,6 @@ PROJECT_CONFIG_PATH = Path("tools/tasking/project.json")
 PROJECT_CONFIG_SCHEMA = 1
 FEDERATION_CONTRACT_VERSION = 1
 FEDERATION_CONTRACT_PATH = Path("tools/tasking/federation-contract-v1.json")
-GENERATED_SKILL_NAMES = (
-    "mdtask",
-    "mdtask-create",
-    "mdtask-next",
-    "openspec-apply-change",
-    "openspec-archive-change",
-    "openspec-explore",
-    "openspec-propose",
-    "openspec-sync-specs",
-    "openspec-update-change",
-    "sdd",
-)
-ALIAS_SKILL_NAMES = (*GENERATED_SKILL_NAMES, "repo-task-board")
-GENERATED_ASSET_PATHS = frozenset(
-    (
-        ".agents/skills/.openspec-target",
-        *(f".agents/skills/{name}/SKILL.md" for name in GENERATED_SKILL_NAMES),
-        ".agents/skills/openspec-explore/references/exploration-examples.md",
-        ".agents/skills/openspec-sync-specs/references/spec-merge-examples.md",
-    )
-)
-COMPATIBILITY_SKILL_ROOTS = {
-    ".claude/skills": "../../.agents/skills",
-    ".github/skills": "../../.agents/skills",
-}
 STATUS_ORDER = ("doing", "review", "blocked", "todo", "backlog")
 STATUSES = frozenset((*STATUS_ORDER, "done", "dropped"))
 KINDS = frozenset(("feature", "bug", "chore", "research", "epic"))
@@ -3275,58 +3250,6 @@ def validate_upstreams(root: Path, documents: list[Document]) -> None:
                 )
 
 
-def validate_generated_assets(root: Path) -> None:
-    lock_path = root / "tools/tasking/generated-assets.lock.json"
-    if not lock_path.is_file():
-        fail("missing tools/tasking/generated-assets.lock.json")
-    payload = json.loads(lock_path.read_text(encoding="utf-8"))
-    if (
-        payload.get("schema") != 1
-        or payload.get("mdtask") != "0.1.17"
-        or payload.get("openspec") != "1.14.3"
-    ):
-        fail("generated asset lock does not match pinned tool versions")
-    files = payload.get("files")
-    if not isinstance(files, dict) or set(files) != GENERATED_ASSET_PATHS:
-        missing = (
-            sorted(GENERATED_ASSET_PATHS - set(files or {}))
-            if isinstance(files, dict)
-            else sorted(GENERATED_ASSET_PATHS)
-        )
-        extra = (
-            sorted(set(files or {}) - GENERATED_ASSET_PATHS)
-            if isinstance(files, dict)
-            else []
-        )
-        fail(
-            f"generated asset lock has wrong canonical set: missing={missing}, extra={extra}"
-        )
-    for relative, expected in files.items():
-        path = root / relative
-        if not path.is_file():
-            fail(f"generated asset missing: {relative}")
-        actual = hashlib.sha256(path.read_bytes()).hexdigest()
-        if actual != expected:
-            fail(f"generated asset drift: {relative}")
-    for alias_root, target_root in COMPATIBILITY_SKILL_ROOTS.items():
-        for name in ALIAS_SKILL_NAMES:
-            alias = root / alias_root / name
-            expected = f"{target_root}/{name}"
-            if not alias.is_symlink():
-                fail(
-                    "generated skill alias missing or not a symlink: "
-                    f"{alias.relative_to(root)}"
-                )
-            actual = os.readlink(alias)
-            if actual != expected:
-                fail(
-                    f"generated skill alias retargeted: {alias.relative_to(root)} "
-                    f"expected {expected!r}, got {actual!r}"
-                )
-            if not alias.exists() or not (alias / "SKILL.md").is_file():
-                fail(f"generated skill alias target missing: {alias.relative_to(root)}")
-
-
 _BLOB_TEXT: dict[str, str] = {}
 _TREE_SNAPSHOTS: dict[str, dict[str, HistoricalTaskSnapshot]] = {}
 _ISSUE_TREES: dict[str, str] = {}
@@ -4025,7 +3948,6 @@ def validate_repository(
     board = root / "docs/tasks/board.md"
     if not board.is_file() or board.read_text(encoding="utf-8") != expected:
         fail("docs/tasks/board.md is stale; run ./taskctl generate-board")
-    validate_generated_assets(root)
     if upstreams:
         validate_upstreams(root, documents)
     if base:

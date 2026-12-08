@@ -57,34 +57,8 @@ class TaskctlFixture(TestCase):
             "tools/tasking",
         ):
             (self.root / relative).mkdir(parents=True, exist_ok=True)
-        generated_files: dict[str, str] = {}
-        for relative in taskctl.GENERATED_ASSET_PATHS:
-            asset = self.root / relative
-            asset.parent.mkdir(parents=True, exist_ok=True)
-            asset.write_text(f"fixture for {relative}\n", encoding="utf-8")
-            generated_files[relative] = hashlib.sha256(asset.read_bytes()).hexdigest()
-        repository_skill = self.root / ".agents/skills/repo-task-board/SKILL.md"
-        repository_skill.parent.mkdir(parents=True, exist_ok=True)
-        repository_skill.write_text("repository task board fixture\n", encoding="utf-8")
-        for alias_root, target_root in taskctl.COMPATIBILITY_SKILL_ROOTS.items():
-            root = self.root / alias_root
-            root.mkdir(parents=True, exist_ok=True)
-            for name in taskctl.ALIAS_SKILL_NAMES:
-                (root / name).symlink_to(f"{target_root}/{name}")
         self.write_project_config()
         self.write_federation_contract(self.root)
-        (self.root / "tools/tasking/generated-assets.lock.json").write_text(
-            json.dumps(
-                {
-                    "mdtask": "0.1.17",
-                    "openspec": "1.14.3",
-                    "schema": 1,
-                    "files": generated_files,
-                }
-            )
-            + "\n",
-            encoding="utf-8",
-        )
 
     def write_project_config(
         self,
@@ -552,96 +526,14 @@ class TaskctlContractTest(TaskctlFixture):
         with self.assertRaisesRegex(taskctl.ContractError, "not a valid mdtask"):
             taskctl.load_state(self.root)
 
-    def test_generated_asset_drift_is_rejected(self) -> None:
+    def test_validation_needs_no_tasking_skill_or_lock(self) -> None:
         self.add_simple_task()
         self.write_board()
-        (self.root / ".agents/skills/mdtask/SKILL.md").write_text("drift\n", encoding="utf-8")
 
-        with self.assertRaisesRegex(taskctl.ContractError, "generated asset drift"):
-            taskctl.validate_repository(self.root, base=None, upstreams=False)
+        taskctl.validate_repository(self.root, base=None, upstreams=False)
 
-    def test_generated_asset_lock_cannot_omit_canonical_skill(self) -> None:
-        lock_path = self.root / "tools/tasking/generated-assets.lock.json"
-        payload = json.loads(lock_path.read_text(encoding="utf-8"))
-        del payload["files"][".agents/skills/mdtask/SKILL.md"]
-        lock_path.write_text(json.dumps(payload) + "\n", encoding="utf-8")
-
-        with self.assertRaisesRegex(taskctl.ContractError, "wrong canonical set"):
-            taskctl.validate_generated_assets(self.root)
-
-    def test_generated_reference_drift_is_rejected(self) -> None:
-        for relative in (
-            ".agents/skills/openspec-explore/references/exploration-examples.md",
-            ".agents/skills/openspec-sync-specs/references/spec-merge-examples.md",
-        ):
-            with self.subTest(path=relative):
-                path = self.root / relative
-                original = path.read_bytes()
-                path.write_bytes(original + b"changed example\n")
-                try:
-                    with self.assertRaisesRegex(taskctl.ContractError, "generated asset drift"):
-                        taskctl.validate_generated_assets(self.root)
-                finally:
-                    path.write_bytes(original)
-
-    def test_generated_skill_alias_cannot_be_retargeted(self) -> None:
-        alias = self.root / ".claude/skills/repo-task-board"
-        alias.unlink()
-        alias.symlink_to("../../.github/skills/repo-task-board")
-
-        with self.assertRaisesRegex(taskctl.ContractError, "alias retargeted"):
-            taskctl.validate_generated_assets(self.root)
-
-    def test_generated_skill_alias_cannot_be_omitted(self) -> None:
-        (self.root / ".github/skills/repo-task-board").unlink()
-
-        with self.assertRaisesRegex(taskctl.ContractError, "alias missing"):
-            taskctl.validate_generated_assets(self.root)
-
-    def test_generated_contract_constants_match_independent_literal_oracle(self) -> None:
-        expected_assets = {
-            ".agents/skills/.openspec-target",
-            ".agents/skills/mdtask-create/SKILL.md",
-            ".agents/skills/mdtask-next/SKILL.md",
-            ".agents/skills/mdtask/SKILL.md",
-            ".agents/skills/openspec-apply-change/SKILL.md",
-            ".agents/skills/openspec-archive-change/SKILL.md",
-            ".agents/skills/openspec-explore/SKILL.md",
-            ".agents/skills/openspec-explore/references/exploration-examples.md",
-            ".agents/skills/openspec-propose/SKILL.md",
-            ".agents/skills/openspec-sync-specs/SKILL.md",
-            ".agents/skills/openspec-sync-specs/references/spec-merge-examples.md",
-            ".agents/skills/openspec-update-change/SKILL.md",
-            ".agents/skills/sdd/SKILL.md",
-        }
-        skill_names = {
-            "mdtask",
-            "mdtask-create",
-            "mdtask-next",
-            "openspec-apply-change",
-            "openspec-archive-change",
-            "openspec-explore",
-            "openspec-propose",
-            "openspec-sync-specs",
-            "openspec-update-change",
-            "repo-task-board",
-            "sdd",
-        }
-        expected_aliases = {
-            (f".claude/skills/{name}", f"../../.agents/skills/{name}")
-            for name in skill_names
-        } | {
-            (f".github/skills/{name}", f"../../.agents/skills/{name}")
-            for name in skill_names
-        }
-        actual_aliases = {
-            (f"{alias_root}/{name}", f"{target_root}/{name}")
-            for alias_root, target_root in taskctl.COMPATIBILITY_SKILL_ROOTS.items()
-            for name in taskctl.ALIAS_SKILL_NAMES
-        }
-
-        self.assertEqual(expected_assets, taskctl.GENERATED_ASSET_PATHS)
-        self.assertEqual(expected_aliases, actual_aliases)
+        self.assertFalse((self.root / ".agents").exists())
+        self.assertFalse((self.root / "tools/tasking/generated-assets.lock.json").exists())
 
     def test_transition_state_machine_rejects_terminal_shortcut(self) -> None:
         self.assertTrue(taskctl.transition_allowed("doing", "review"))

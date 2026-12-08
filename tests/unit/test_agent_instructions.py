@@ -50,6 +50,21 @@ def test_root_instructions_stay_within_the_always_loaded_budget() -> None:
     assert size <= MAX_ROOT_BYTES, f"root instructions are {size} bytes (limit {MAX_ROOT_BYTES}); enforce a rule with a check instead"
 
 
+def test_retired_tasking_skills_stay_out_of_the_tree() -> None:
+    retired = {
+        "mdtask", "mdtask-create", "mdtask-next", "openspec-apply-change", "openspec-archive-change",
+        "openspec-explore", "openspec-propose", "openspec-sync-specs", "openspec-update-change",
+        "repo-task-board", "sdd",
+    }
+    tracked = _tracked(".agents/skills", ".claude/skills", ".github/skills", "tools/tasking/generated-assets.lock.json")
+    found = sorted(
+        path for path in tracked
+        if set(PurePosixPath(path).parts[2:3]) & retired
+        or path.endswith((".openspec-target", "generated-assets.lock.json"))
+    )
+    assert not found, f"tracked work is enforced by ./taskctl, not by skills: {found}"
+
+
 def test_skills_have_portable_frontmatter() -> None:
     for skill in _skill_dirs():
         text = (skill / "SKILL.md").read_text()
