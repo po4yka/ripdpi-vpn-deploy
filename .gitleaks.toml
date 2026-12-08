@@ -58,6 +58,7 @@ tags = ["vpn", "secret"]
 description = "Synthetic preshared keys in contract goldens and unit fixtures"
 paths = [
     '''^contract/ripdpi-bundle\.golden-full\.json$''',
+    '''^contract/ripdpi-bundle\.health-expired\.json$''',
     '''^tests/unit/test_emit_bundle_host_selection\.py$''',
     '''^tests/unit/test_retire_unbound_staging_client\.py$''',
     '''^tests/unit/test_secrets_schema\.py$''',
@@ -73,6 +74,7 @@ tags = ["vpn", "secret"]
 description = "Synthetic values in contract goldens and test fixtures"
 paths = [
     '''^contract/ripdpi\-bundle\.golden\-full\.json$''',
+    '''^contract/ripdpi\-bundle\.health\-expired\.json$''',
     '''^tests/fixtures/singbox\-killswitch\-valid\.json$''',
     '''^tests/fixtures/xhttp\-payload\-tcp\-reserve\.json$''',
     '''^tests/unit/test_awg_encrypted_transactions\.py$''',
@@ -106,6 +108,7 @@ tags = ["vpn", "secret"]
 description = "Synthetic values in contract goldens and test fixtures"
 paths = [
     '''^contract/ripdpi\-bundle\.golden\-full\.json$''',
+    '''^contract/ripdpi\-bundle\.health\-expired\.json$''',
     '''^tests/fixtures/singbox\-killswitch\-valid\.json$''',
     '''^tests/unit/test_awg_encrypted_transactions\.py$''',
     '''^tests/unit/test_device_lifecycle_probe\.py$''',
