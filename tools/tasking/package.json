@@ -15,6 +15,6 @@
     "mdtask": "0.1.17"
   },
   "overrides": {
-    "cross-spawn": "7.1.0"
+    "cross-spawn": "7.1.1"
   }
 }
