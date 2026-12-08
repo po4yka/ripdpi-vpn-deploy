@@ -49,6 +49,7 @@ Toolchains are pinned in `mise.toml`; if a non-interactive shell resolves a diff
 - `docs/README.md` lists every page; `docs/STYLE.md` sets the rules `tests/unit/test_docs_index.py` enforces. Generated references (`make docs-reference`) are never edited by hand.
 - Before collecting or moving credentials, issuing or revoking access, changing operator configuration or preparing recovery, read [the local kit contract](docs/how-to/local-operator-kit.md). After an interruption or worktree change, follow [operator maintenance](docs/how-to/operator-maintenance.md) before reusing live inputs or retrying a transaction.
 - Design decisions live in `docs/decisions/`; change recipes (new role, provider, vpnd command, AWG cohort) in [the change recipes](docs/how-to/change-recipes.md). When the user says "remember", record a rule as a test or lint, and a reason as a decision record.
+- Tracked work goes through `./taskctl` (`./taskctl --help`); `docs/tasks/README.md` is the policy, and `./taskctl validate` enforces it.
 - Skills live in `.agents/skills/<name>/SKILL.md`. Execution skills: `vpn-bootstrap` (fresh nodes), `vpn-deploy` (existing-node rollout), `vpn-acceptance` (evidence), `vpn-cleanup` (temporary-resource retirement); preparing a PR does not authorize their live recipes.
 - Canonical sources for contracts, schemas, toggles and pins are listed in [the source-of-truth reference](docs/reference/source-of-truth.md).
 

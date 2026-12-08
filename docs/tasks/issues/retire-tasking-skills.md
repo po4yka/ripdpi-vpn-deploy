@@ -2,11 +2,11 @@
 id: SCR-1796742361351004
 title: Retire generated tasking skills in favour of taskctl enforcement
 kind: chore
-status: backlog
+status: doing
 area: scripts
 priority: low
 risk: standard
-owner: unassigned
+owner: Repository maintainer
 parent: null
 blocked_by: []
 spec_mode: required

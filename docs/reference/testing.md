@@ -156,7 +156,7 @@ Backup configuration regressions require a real `restic` executable on `PATH` (v
 | `tools/probe-matrix-mtproto/` | Compiled Go helper tests |
 | `tests/unit/` | Native runtime tests, alongside the complete common pytest suite |
 | `tests/bats/` | Bats tests |
-| Agent instructions: `AGENTS.md`/`CLAUDE.md` outside `docs/`, `.agents/`, `.claude/`, `.github/skills/` | None |
+| Agent instructions: `AGENTS.md`/`CLAUDE.md` outside `docs/`, `.agents/`, `.claude/` | None |
 | `scripts/` (except `scripts/tests/`) | On a PR, the consumers that the script graph finds: files that name the script or import it, followed through other scripts, Makefile rules and variables, composite actions and reusable workflows. An unknown consumer selects the full graph. The match is textual, so the main push ignores the graph and runs every check that the PR skipped |
 | Fixtures, tooling/configuration, CI or any unmapped path | Full graph |
 
