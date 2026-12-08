@@ -96,6 +96,7 @@ Facts, tables and contracts.
 | [vpnd commands](reference/vpnd-commands.md) | Generated mirror of the vpnd parser: global options, commands and subcommands | — |
 | [Direct XHTTP delivery profiles](reference/xhttp-delivery-profiles.md) | Direct XHTTP delivery profiles: primary and alternate endpoints, SNI and host rules | — |
 | [Xray observability](reference/xray-observability.md) | Loopback-only StatsService, redacted node_exporter counters, freshness checks and failure interpretation | — |
+| [Source of truth](reference/source-of-truth.md) | Canonical location of each contract, schema, toggle and pin, and the consumers that must follow it | CORE |
 | [Xray-core release-line tracker](reference/xray-release-line.md) | Xray-core release-line tracker with per-release breaking changes and the production pin policy | CORE |
 
 ## Explanation

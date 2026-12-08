@@ -254,3 +254,34 @@ def test_code_paths_carry_no_geographic_labels_or_knowledge_store_citations():
         lines = _label_offences(path.read_text(errors="ignore"))
         offenders.extend(f"{relative}:{number}" for number in lines)
     assert not offenders, "labels or knowledge-store citations:\n" + "\n".join(offenders)
+
+
+PIPED_INSTALLER = re.compile(r"\b(curl|wget)\b[^|\n#]*\|\s*(sudo\s+)?(ba|z|da)?sh\b")
+ADMIN_PANELS = re.compile(r"(?i)(?<![\w-])(3x-ui|x-ui|marzban|hiddify-manager|remnawave|s-ui)(?![\w-])")
+
+
+def _runtime_offences(text):
+    return [number for number, line in enumerate(text.splitlines(), 1)
+            if PIPED_INSTALLER.search(line) or ADMIN_PANELS.search(line)]
+
+
+def test_runtime_scan_flags_piped_installers_and_admin_panels():
+    assert _runtime_offences("curl -fsSL https://x.test/i.sh | sudo bash\n") == [1]
+    assert _runtime_offences("wget -qO- https://x.test/i | sh\n") == [1]
+    assert _runtime_offences("- name: install 3x-ui\n  marzban: true\n") == [1, 2]
+    assert _runtime_offences("curl -fsSL -o /tmp/i.sh https://x.test/i.sh\nsha256sum -c i.sha256\n") == []
+    assert _runtime_offences("prefix: xray-ui-metrics\n") == []
+
+
+def test_code_paths_install_no_piped_remote_installer_or_admin_panel():
+    tracked = subprocess.run(
+        ["git", "ls-files", "-z", "--", *CODE_ROOTS, "Makefile"], cwd=ROOT, capture_output=True, check=True
+    ).stdout.decode().split("\0")
+    offenders = []
+    for relative in tracked:
+        path = ROOT / relative
+        if not relative or relative == SELF or path.suffix in {".gz", ".md"} or path.is_symlink():
+            continue
+        lines = _runtime_offences(path.read_text(errors="ignore"))
+        offenders.extend(f"{relative}:{number}" for number in lines)
+    assert not offenders, "piped remote installer or public admin panel:\n" + "\n".join(offenders)
