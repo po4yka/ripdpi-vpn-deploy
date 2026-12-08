@@ -1,11 +1,11 @@
 ---
 task_id: SCR-1796742361351004
 change: scr-1796742361351004-retire-tasking-skills
-commit_sha: b113f5f1c6dae92729cd1b46835a065954183da2
+commit_sha: aed3b169b5dcb4c8e24d3ebdde0248adbf24b560
 local: passed
-local_evidence: "At this commit (rebased onto main 2626ef67; the narrow tests were rerun after the rebase): pytest scripts/tests/test_taskctl.py tests/unit/test_agent_instructions.py tests/unit/test_task_contract_workflow.py tests/unit/test_ci_dependency_selection.py exit 0 (275 passed); make -k -j 4 check exit 2 only on local environment targets (vpnd-package-check setuptools pin, liveness-profile-check without sing-box, test-unit without pytest-xdist, one known vpnd-test failure); task-check, validate, ansible-lint and docs checks passed."
-remote_ci: required
-remote_ci_evidence: null
+local_evidence: "At this commit (the rebase merge of b113f5f1 with the same patch-id; the narrow tests were rerun after the rebase onto main 2626ef67): pytest scripts/tests/test_taskctl.py tests/unit/test_agent_instructions.py tests/unit/test_task_contract_workflow.py tests/unit/test_ci_dependency_selection.py exit 0 (275 passed); make -k -j 4 check exit 2 only on local environment targets (vpnd-package-check setuptools pin, liveness-profile-check without sing-box, test-unit without pytest-xdist, one known vpnd-test failure); task-check, validate, ansible-lint and docs checks passed."
+remote_ci: passed
+remote_ci_evidence: "ci run 48114714859 (https://github.com/po4yka/ripdpi-vpn-deploy/actions/runs/48114714859) passed on main 4fbb48ae2c22656954574f05ab6a9bb36fe239af, which contains the implementation commit aed3b169; the pytest and molecule checks of pull request #931 were cancelled when it merged, so this main run is the remote evidence."
 dry_run: not_applicable
 dry_run_evidence: Repository tooling and agent text only; no deployment plan applies.
 staging: not_applicable
