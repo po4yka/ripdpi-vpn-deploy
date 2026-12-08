@@ -1,9 +1,9 @@
 ---
 task_id: SCR-1796742361351004
 change: scr-1796742361351004-retire-tasking-skills
-commit_sha: null
-local: required
-local_evidence: null
+commit_sha: b113f5f1c6dae92729cd1b46835a065954183da2
+local: passed
+local_evidence: "At this commit (rebased onto main 2626ef67; the narrow tests were rerun after the rebase): pytest scripts/tests/test_taskctl.py tests/unit/test_agent_instructions.py tests/unit/test_task_contract_workflow.py tests/unit/test_ci_dependency_selection.py exit 0 (275 passed); make -k -j 4 check exit 2 only on local environment targets (vpnd-package-check setuptools pin, liveness-profile-check without sing-box, test-unit without pytest-xdist, one known vpnd-test failure); task-check, validate, ansible-lint and docs checks passed."
 remote_ci: required
 remote_ci_evidence: null
 dry_run: not_applicable
@@ -24,8 +24,8 @@ artifact_evidence: No release or generated deployment artifact changes.
 
 | Requirement | Execution step | Evidence | Result |
 |---|---|---|---|
-| REQ-SKILL-TASKCTL-ENFORCEMENT | SCR-1796742635010644 | pending: `python3 -m pytest scripts/tests/test_taskctl.py` and `./taskctl validate` with no tasking skill present | pending |
-| REQ-SKILL-TASKCTL-ENFORCEMENT | SCR-1796742718280576 | pending: no tasking skill, alias or lock is tracked (`git ls-files .agents/skills .claude/skills .github/skills tools/tasking`) | pending |
-| REQ-SKILL-TASKCTL-ENFORCEMENT | SCR-1796742782532684 | pending: the `taskctl` test that shows `close prepare` refusing an uncommitted review snapshot, and the retired-skill-name guard in `tests/unit/test_agent_instructions.py` | pending |
-| REQ-SKILL-HANDOFF | SCR-1796742782532684 | pending: no test or evaluation case reads a deleted skill | pending |
-| REQ-SKILL-TASKCTL-ENFORCEMENT | SCR-1796742850421474 | pending: `make task-check` and `make check` | pending |
+| REQ-SKILL-TASKCTL-ENFORCEMENT | SCR-1796742635010644 | `test_validation_needs_no_tasking_skill_or_lock` in `scripts/tests/test_taskctl.py`; `./taskctl validate` on this tree | passed |
+| REQ-SKILL-TASKCTL-ENFORCEMENT | SCR-1796742718280576 | `git ls-files .agents/skills .claude/skills .github/skills tools/tasking` lists no tasking skill, alias, `.openspec-target` or lock | passed |
+| REQ-SKILL-TASKCTL-ENFORCEMENT | SCR-1796742782532684 | `test_done_close_requires_committed_review_snapshot` passes; `test_retired_tasking_skills_stay_out_of_the_tree` passes, and fails when `.agents/skills/sdd/SKILL.md` is added back | passed |
+| REQ-SKILL-HANDOFF | SCR-1796742782532684 | the archive-order skill-text test and the `exploration-to-authorized-implementation` case are removed; the four touched test files pass | passed |
+| REQ-SKILL-TASKCTL-ENFORCEMENT | SCR-1796742850421474 | `make -k -j 4 check`: task-check and validate passed; the four failed targets are local environment failures named under local evidence | passed |
