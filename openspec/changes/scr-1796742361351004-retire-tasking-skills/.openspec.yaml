@@ -1,0 +1,4 @@
+schema: ripdpi-deploy-change
+created: 2026-12-08
+goal: SCR-1796742361351004 Retire generated tasking skills in favour of taskctl
+  enforcement
