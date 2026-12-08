@@ -24,5 +24,5 @@ Task ID: `ANS-1796396521355533`
 
 ## Impact
 
-- Ansible: `ansible/playbooks/tasks/tls-identity-preflight.yml`, the defaults of the roles that serve the operator certificate, `ansible/CLAUDE.md`.
+- Ansible: `ansible/playbooks/tasks/tls-identity-preflight.yml`, the defaults of the roles that serve the operator certificate.
 - Tests: the preflight tests in `tests/unit/`.

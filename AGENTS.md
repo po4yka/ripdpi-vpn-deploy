@@ -44,26 +44,18 @@ Verify in proportion to risk. Make all related edits first, then run the narrowe
 
 Toolchains are pinned in `mise.toml`; if a non-interactive shell resolves a different `python3`, run commands through `mise exec -- <cmd>`. An operator-local `.fleet.mk` feeds every `make` call, so confirm a Make-driven test failure against a clean checkout before treating it as a regression. Known local-only failures: real `sops` under an untrusted mise `HOME`, liveness profile tests when local sing-box or Xray differs from the CI pin, and tests that fail only under `-n auto`.
 
-### Writing tests
-
-Each test must protect a behavior or regression that existing tests do not catch. Extend the matching test or its parametrization instead of writing a near copy. Assert behavior you can observe by running the code; use a source assertion only for a contract that cannot run offline (Make and workflow wiring, security properties of Ansible, systemd, Terraform and templates, version pins). Take expected values from literals, fixtures or an independent method, never from the implementation. Fake only external boundaries, and do not add production parameters only to inject test wiring. When you delete or simplify a test, name the test that still catches the regression.
-
 ## Where knowledge lives
 
 - `docs/README.md` lists every page; `docs/STYLE.md` sets the rules `tests/unit/test_docs_index.py` enforces. Generated references (`make docs-reference`) are never edited by hand.
 - Before collecting or moving credentials, issuing or revoking access, changing operator configuration or preparing recovery, read [the local kit contract](docs/how-to/local-operator-kit.md). After an interruption or worktree change, follow [operator maintenance](docs/how-to/operator-maintenance.md) before reusing live inputs or retrying a transaction.
-- Folder `CLAUDE.md` files hold each subtree's design decisions and pitfalls; detailed history is in the sibling `DESIGN-NOTES.md`. When a change makes a note false, update it in the same change. When the user says "remember", record it in the folder's `CLAUDE.md`.
+- Design decisions live in `docs/decisions/`; change recipes (new role, provider, vpnd command, AWG cohort) in [the change recipes](docs/how-to/change-recipes.md). When the user says "remember", record a rule as a test or lint, and a reason as a decision record.
 - Skills live in `.agents/skills/<name>/SKILL.md`. Execution skills: `vpn-bootstrap` (fresh nodes), `vpn-deploy` (existing-node rollout), `vpn-acceptance` (evidence), `vpn-cleanup` (temporary-resource retirement); preparing a PR does not authorize their live recipes.
 - Canonical sources for contracts, schemas, toggles and pins are listed in [the source-of-truth reference](docs/reference/source-of-truth.md).
 
-## Tasks and specifications
-
-Use the `repo-task-board` skill for portfolio task work; `docs/tasks/README.md` holds the policy. Only `./taskctl` performs lifecycle transitions and validation. OpenSpec is required for features, infrastructure behaviour, schemas, security/network changes, deployment lifecycle and cross-repository contracts.
-
 ## Code and commits
 
-- Make the smallest complete change; reuse before writing new code; add no abstraction nobody asked for. Ponytail never removes security checks, secret handling or required gates.
-- Tracked source carries no comments (`scripts/check-comments.py`); a non-obvious why goes in `docs/decisions/` or the folder `CLAUDE.md`, a known shortcut in a task.
+- Make the smallest complete change; reuse before writing new code; add no abstraction nobody asked for. Never remove security checks, secret handling or required gates to make a change smaller.
+- Tracked source carries no comments (`scripts/check-comments.py`); a non-obvious why goes in `docs/decisions/`, a known shortcut in a task.
 - Conventional Commits; `CHANGELOG.md` is never edited by hand. No mention of AI assistants or their vendors in commit messages. Commit the task's own changes with explicit paths; keep diffs focused.
 - Stage everything that belongs to the commit and confirm that `git diff --name-only` is empty before `git commit`: pre-commit moves unstaged changes into a patch file for the whole hook run, and a hook auto-fix conflict can lose that patch. On a cold hook cache, run `python3 -m pre_commit install-hooks` first; if `git ls-files -s` then lists foreign paths, `git read-tree HEAD` rebuilds the index. A gitleaks "go version does not match" failure means an inherited `GOROOT`: commit with `env -u GOROOT git commit`.
 

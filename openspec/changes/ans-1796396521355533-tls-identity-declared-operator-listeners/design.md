@@ -15,7 +15,7 @@ The preflight reads variables only and contacts no service. Site pre-tasks and t
 
 ## Contracts and ownership
 
-- `ansible/playbooks/tasks/tls-identity-preflight.yml`, the defaults of the serving roles, `ansible/CLAUDE.md`, the preflight tests. One writer.
+- `ansible/playbooks/tasks/tls-identity-preflight.yml`, the defaults of the serving roles, the preflight tests. One writer.
 
 ## Risks / Trade-offs
 

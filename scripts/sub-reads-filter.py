@@ -2,8 +2,7 @@
 """Filter the subscription read-audit JSONL stream by time / route / count.
 
 Reads JSONL on stdin, writes JSONL on stdout. Replaces the inline `eval`
-pipeline that previously lived in scripts/sub-reads.sh — see
-scripts/CLAUDE.md "Never eval" rule.
+pipeline that previously lived in scripts/sub-reads.sh.
 
 Argument values are read from argv, not spliced into source — so operator
 input cannot inject Python or shell.

@@ -6,7 +6,7 @@ Status: Accepted — 2026-12-04
 
 ## Context
 
-The `scripts/` tree holds the operator entry points and their Python helpers: the task lifecycle tool (`scripts/tasks/taskctl.py`), the template render environment used by snapshot and role-render tests, the OpenTofu wrapper and its backend, state and plan-policy helpers, local test harnesses, and the recipient destination boundary (destination policy, egress configuration, kernel policy and the SOCKS normalizer). The decisions below were previously recorded only as source comments. The comment ban removed those comments. This record keeps the decisions that no other document holds. Decisions that the folder notes, reference pages or a remaining script header already state stay there, for example: [the scripts design notes](../../scripts/DESIGN-NOTES.md), [the transport-egress role notes](../../ansible/roles/transport-egress/CLAUDE.md), [the recipient destination boundary](../reference/transport-egress.md) and [the AmneziaWG cohort reference](../reference/awg-cohorts.md).
+The `scripts/` tree holds the operator entry points and their Python helpers: the task lifecycle tool (`scripts/tasks/taskctl.py`), the template render environment used by snapshot and role-render tests, the OpenTofu wrapper and its backend, state and plan-policy helpers, local test harnesses, and the recipient destination boundary (destination policy, egress configuration, kernel policy and the SOCKS normalizer). The decisions below were previously recorded only as source comments. The comment ban removed those comments. This record keeps the decisions that no other document holds. Decisions that reference pages or a remaining script header already state stay there, for example: [the recipient destination boundary](../reference/transport-egress.md) and [the AmneziaWG cohort reference](../reference/awg-cohorts.md).
 
 ## Decision
 
@@ -228,7 +228,7 @@ Applies to: `scripts/transport_destination_policy.py`
 
 #### Names are lowercased before the IDNA codec
 
-`canonical_name` lowercases names with `str.lower()` before IDNA encoding. Case normalization first means that patch-level Unicode changes in the codec cannot give uppercase deviation characters a different admission policy; Python 3.12.15 changed the codec behaviour for uppercase sharp-s. The rule that the policy never casefolds stays in [the scripts design notes](../../scripts/DESIGN-NOTES.md).
+`canonical_name` lowercases names with `str.lower()` before IDNA encoding. Case normalization first means that patch-level Unicode changes in the codec cannot give uppercase deviation characters a different admission policy; Python 3.12.15 changed the codec behaviour for uppercase sharp-s. The policy never casefolds.
 
 Applies to: `scripts/transport_destination_policy.py`
 

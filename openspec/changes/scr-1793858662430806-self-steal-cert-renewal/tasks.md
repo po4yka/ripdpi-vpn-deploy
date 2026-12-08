@@ -6,7 +6,7 @@ The P0 self-steal certificate is reissued off-node before it expires, into a new
 
 ## Ownership
 
-- `scripts/renew-self-steal-cert.py`, `scripts/install-operator-crons.sh`, the `renew-self-steal-cert` Make target, `docs/how-to/certificates.md`, `ansible/roles/reality-self-steal/CLAUDE.md`, `tests/unit/test_renew_self_steal_cert.py`.
+- `scripts/renew-self-steal-cert.py`, `scripts/install-operator-crons.sh`, the `renew-self-steal-cert` Make target, `docs/how-to/certificates.md`, `tests/unit/test_renew_self_steal_cert.py`.
 
 ## Execution
 

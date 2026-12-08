@@ -7,12 +7,10 @@ keep every existing gate.
 
 ## Ownership
 
-- vpnd lane: `vpnd/src/vpnd/commands/`, `vpnd/tests/test_deploy_lifecycle.py`,
-  `vpnd/CLAUDE.md`.
+- vpnd lane: `vpnd/src/vpnd/commands/`, `vpnd/tests/test_deploy_lifecycle.py`.
 - Vultr lane: `terraform/providers/vultr/` root, tests and notes.
 - Play lane: `ansible/playbooks/` smoke-test, verify and security-verify,
-  the shared env task, Makefile recipes, `tests/unit/test_operator_verb_scope.py`,
-  `ansible/CLAUDE.md`.
+  the shared env task, Makefile recipes, `tests/unit/test_operator_verb_scope.py`.
 - Hetzner lane: `scripts/blue-green.sh`, `scripts/new-cohort.sh`,
   `tests/unit/test_blue_green_lifecycle.py`, Hetzner notes.
 - Primary owns planning, task and board writes, review and commits.

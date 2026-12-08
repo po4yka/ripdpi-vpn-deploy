@@ -91,7 +91,7 @@ The Makefile comments state the threat directly:
 - "The included fleet file remains trusted executable Make configuration."
   (line 716)
 
-`scripts/DESIGN-NOTES.md` (checkout discovery) adds that discovery identifies
+Checkout discovery identifies
 variables by origin and rejects them without expanding values, including recipe
 controls such as `SHELL` and `.SHELLFLAGS` that Make itself consumes.
 `vpnd/src/vpnd/runner/make.py` refuses a value because "make expands
@@ -332,8 +332,6 @@ adds value.
   `test_tailnet_network_make_boundary.py`, `test_operator_automation.py`,
   `test_operator_maintenance.py` and the others that the drift test names): keep
   passing; a new refusal case is added in the step that migrates the group.
-- `scripts/CLAUDE.md` and `scripts/DESIGN-NOTES.md`: one note on the
-  declaration and the macro, replacing per-goal boundary prose where it exists.
 - No Terraform root, Ansible role, cloud-init template, secrets schema,
   `vpnd` code or CI workflow changes. Documentation that tells operators to
   install tools (`mise install`) gains the Make pin in step 3. `docs/reference/make-targets.md` changes

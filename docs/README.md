@@ -49,6 +49,7 @@ Complete one task against real infrastructure. Every guide names its preconditio
 | [Multi-cohort host](how-to/multi-cohort.md) | Run several VLESS+REALITY inbounds on one host, each with its own port, flow mode, finalmask and clients | — |
 | [Multi-operator RBAC](how-to/multi-operator.md) | Per-scope SOPS rules, role-scoped secrets files and audit-log boundaries for more than one operator | TACTICAL |
 | [Per-ASN payload-size throttling probe](how-to/payload-throttle.md) | Probe for a silent per-path throughput penalty above a response-size threshold | — |
+| [Add a role, provider, vpnd command or AmneziaWG cohort](how-to/change-recipes.md) | Every place that must change together for each kind of addition | TACTICAL |
 | [Build and maintain an operator-owned public site](how-to/public-site.md) | Create a site identity, write its content, build and check the bundle, deploy it and add articles | TACTICAL |
 | [Run operations from the ops repository](how-to/ops-workflows.md) | Write and validate the request files that run operations from the private ops repository | TACTICAL |
 | [Manage Porkbun DNS records](how-to/dns.md) | Change and adopt the DNS records of the managed Porkbun domains through the pinned OpenTofu root | TACTICAL |
@@ -182,6 +183,6 @@ Historical audits and notes kept for provenance. Links from these pages are not 
 |---|---|
 | [tasks/](tasks/README.md) | Portfolio tasks and execution records, managed only through `./taskctl` |
 | [demo/](demo/README.md) | Static demo of the recipient page served by the subscription host |
-| [measurements/](measurements/CLAUDE.md) | Measurement report template and dated reports |
+| [measurements/](measurements/access-attempt-unblock-TEMPLATE.md) | Measurement report template and dated reports |
 | [OBSERVABILITY-OPERATIONS.md](OBSERVABILITY-OPERATIONS.md) | Redirect stub kept for immutable closed task records |
 | [RIPDPI-BUNDLE.md](RIPDPI-BUNDLE.md) | Redirect stub kept for the bundle schema vendored in the client repository |

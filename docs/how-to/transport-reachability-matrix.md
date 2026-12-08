@@ -124,7 +124,7 @@ Each selected profile consumes a separate disposable VPS. Cost depends on the pr
 
 ## Template for the dated publish doc
 
-Save the consolidated two-vantage table as a dated field report at `docs/measurements/transport-reachability-matrix-<YYYY-MM-DD>.md` (the folder contract in `docs/measurements/CLAUDE.md` applies: lower-case topic, date suffix, raw data before interpretation) using:
+Save the consolidated two-vantage table as a dated field report at `docs/measurements/transport-reachability-matrix-<YYYY-MM-DD>.md` (lower-case topic, date suffix, raw data before interpretation) using:
 
 ```markdown
 # Transport reachability matrix — <YYYY-MM-DD>

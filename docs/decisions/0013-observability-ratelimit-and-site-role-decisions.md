@@ -8,7 +8,7 @@ Status: Accepted — 2026-12-04
 
 This record covers eight Ansible roles: `observability_deadman`, `observability_kuma`, `payload_origin`, `policy-ratelimit`, `probe-matrix-target`, `public-site`, `real-vps-awg-nat` and `reality-self-steal`. [The tiering decision](0002-role-and-doc-tiering.md) and [`ansible/role-tiers.yml`](../../ansible/role-tiers.yml) classify six of them as TACTICAL and `probe-matrix-target` and `real-vps-awg-nat` as RESEARCH. Most decisions below belong to TACTICAL roles, so this record uses the TACTICAL tier. The tier of each role does not change.
 
-Before this record, the decisions below existed only as source comments. The repository comment ban removed those comments. The code that they explained remains. Decisions that a role `CLAUDE.md` or a how-to page already records are not repeated here. Examples are the apticron opt-in in [the package_updates notes](../../ansible/roles/package_updates/CLAUDE.md), the digest-keyed AWG toolchain directory in [the real-vps-awg-nat how-to](../how-to/real-vps-awg-nat.md), and the `base64` pipe lookup for operator site files in [the nginx-xhttp notes](../../ansible/roles/nginx-xhttp/CLAUDE.md).
+Before this record, the decisions below existed only as source comments. The repository comment ban removed those comments. The code that they explained remains. Decisions that a how-to page already records are not repeated here. An example is the digest-keyed AWG toolchain directory in [the real-vps-awg-nat how-to](../how-to/real-vps-awg-nat.md).
 
 ## Decision
 

@@ -1,7 +1,7 @@
 {
  ".fleet.mk.example": 2,
  ".github/workflows/release-please.yml": 1,
- "ansible/group_vars/all.yml": 134,
+ "ansible/group_vars/all.yml": 133,
  "ansible/group_vars/vpn-p1-web.yml": 3,
  "ansible/group_vars/vpn-p2-udp.yml": 5,
  "ansible/roles/amneziawg/files/awg_source_correction.py": 2,

@@ -23,8 +23,6 @@ $EDITOR terraform/providers/hetzner/environments/prod.tfvars
 HCLOUD_TOKEN=... make PROVIDER=hetzner ENV=prod init plan
 ```
 
-See `terraform/providers/hetzner/CLAUDE.md` for design decisions and pitfalls.
-
 <!-- BEGIN_TF_DOCS -->
 ## Requirements
 

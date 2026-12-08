@@ -22,7 +22,7 @@ SKILL_NAME = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 BACKTICK = re.compile(r"`([^`\s]+)`")
 FILE_NAME = re.compile(r"/[^/]*\.[a-z][a-z0-9]*$")
 RELATIVE = re.compile(r"`(\.\.?/[^`\s]+)")
-MAX_NOTE_LINES = 300
+MAX_ROOT_BYTES = 12_000
 
 
 def _tracked(*patterns: str) -> list[str]:
@@ -40,32 +40,14 @@ def test_root_claude_md_imports_the_canonical_agents_md() -> None:
     assert not (ROOT / "AGENTS.md").is_symlink()
 
 
-def test_every_nested_claude_md_has_an_agents_md_symlink() -> None:
-    missing = []
-    for claude_md in _tracked("*/CLAUDE.md"):
-        agents_md = ROOT / claude_md.removesuffix("CLAUDE.md") / "AGENTS.md"
-        if not agents_md.is_symlink() or agents_md.readlink() != Path("CLAUDE.md"):
-            missing.append(str(agents_md.relative_to(ROOT)))
-    assert not missing, f"AGENTS.md must be a symlink to the sibling CLAUDE.md: {missing}"
+def test_agent_instructions_exist_only_at_the_root() -> None:
+    nested = _tracked("*/CLAUDE.md", "*/AGENTS.md", "*DESIGN-NOTES.md")
+    assert not nested, f"put a decision in docs/decisions/ and a rule in a test or lint, not in a folder note: {nested}"
 
 
-def test_every_nested_agents_md_points_at_a_tracked_claude_md() -> None:
-    tracked_claude = set(_tracked("*/CLAUDE.md"))
-    orphaned = []
-    for agents_md in _tracked("*/AGENTS.md"):
-        path = ROOT / agents_md
-        if (
-            not path.is_symlink()
-            or path.readlink() != Path("CLAUDE.md")
-            or agents_md.removesuffix("AGENTS.md") + "CLAUDE.md" not in tracked_claude
-        ):
-            orphaned.append(agents_md)
-    assert not orphaned, f"AGENTS.md must be a symlink to a tracked sibling CLAUDE.md: {orphaned}"
-
-
-def test_folder_notes_stay_within_the_always_loaded_budget() -> None:
-    oversized = [path for path in _tracked("*CLAUDE.md") if len((ROOT / path).read_text().splitlines()) > MAX_NOTE_LINES]
-    assert not oversized, f"move detail to a sibling DESIGN-NOTES.md (limit {MAX_NOTE_LINES} lines): {oversized}"
+def test_root_instructions_stay_within_the_always_loaded_budget() -> None:
+    size = sum(len((ROOT / name).read_bytes()) for name in ("AGENTS.md", "CLAUDE.md"))
+    assert size <= MAX_ROOT_BYTES, f"root instructions are {size} bytes (limit {MAX_ROOT_BYTES}); enforce a rule with a check instead"
 
 
 def test_skills_have_portable_frontmatter() -> None:
@@ -96,7 +78,7 @@ def test_agent_instructions_reference_existing_paths() -> None:
     tracked = set(_tracked())
     tracked_dirs = {str(parent) for path in tracked for parent in PurePosixPath(path).parents if str(parent) != "."}
     top_level = {path.split("/")[0] for path in tracked if "/" in path}
-    documents = _tracked("AGENTS.md", "*CLAUDE.md", ".agents/skills/**/*.md", "*DESIGN-NOTES.md")
+    documents = _tracked("AGENTS.md", "CLAUDE.md", ".agents/skills/**/*.md")
     stale = []
     for document in documents:
         folder = PurePosixPath(document).parent

@@ -6,7 +6,7 @@ Status: Accepted — 2026-12-04
 
 ## Context
 
-This record covers the root operator surface (`Makefile`, `pytest.ini`) and the operator scripts under `scripts/`: secrets bootstrap, blue-green replacement, state backup, address admission, reachability and reputation checks, Tailnet bootstrap, and the offline validators that `make ci-fast` runs. These decisions were recorded only as source comments. The comment ban removed those comments, so this record keeps the reasons. Decisions that [the testing reference](../reference/testing.md), [the deploy runbook](../how-to/deploy.md), [the certificates guide](../how-to/certificates.md), [the reachability matrix guide](../how-to/transport-reachability-matrix.md), the comments in `secrets/prod.secrets.example.yaml`, `scripts/DESIGN-NOTES.md` or a role `CLAUDE.md` already state are not repeated here.
+This record covers the root operator surface (`Makefile`, `pytest.ini`) and the operator scripts under `scripts/`: secrets bootstrap, blue-green replacement, state backup, address admission, reachability and reputation checks, Tailnet bootstrap, and the offline validators that `make ci-fast` runs. These decisions were recorded only as source comments. The comment ban removed those comments, so this record keeps the reasons. Decisions that [the testing reference](../reference/testing.md), [the deploy runbook](../how-to/deploy.md), [the certificates guide](../how-to/certificates.md), [the reachability matrix guide](../how-to/transport-reachability-matrix.md), the comments in `secrets/prod.secrets.example.yaml`, already state are not repeated here.
 
 ## Decision
 

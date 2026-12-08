@@ -26,8 +26,6 @@ $EDITOR terraform/providers/upcloud/environments/prod.tfvars
 UPCLOUD_TOKEN=... make PROVIDER=upcloud ENV=prod init plan
 ```
 
-See `terraform/providers/upcloud/CLAUDE.md` for design decisions and pitfalls.
-
 ## Stateless provider-firewall promotion
 
 The UpCloud Public & Utility firewall does not track connections. A fresh node therefore uses `enable_provider_firewall = false` while Terraform still manages the complete future ruleset. After cloud-init and Ansible have installed the guest stateful firewall, verify strict SSH, DNS, outbound TCP/UDP and the public listeners, then set `enable_provider_firewall = true`. The promotion plan must be an in-place update of the same server; any replacement is a stop condition. Promote before the next Terraform change: the plan policy refuses a plan that changes resources while the existing server keeps the firewall off. It allows the first creation, a plan that still creates the firewall rules after an interrupted first apply, and a plan with no resource change.

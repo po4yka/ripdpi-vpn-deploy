@@ -6,7 +6,7 @@ Convenience CLI for [vpn-deploy](../).
 Ansible playbooks and SOPS-encrypted secrets. Make and `scripts/` remain the
 canonical operator surface. The command definition in
 [`src/vpnd/cli.py`](src/vpnd/cli.py) drives parsing, help, completions and man
-pages. Design decisions live in [`CLAUDE.md`](CLAUDE.md).
+pages. Design decisions live in [`docs/decisions/`](../docs/decisions/README.md).
 
 ## Install
 

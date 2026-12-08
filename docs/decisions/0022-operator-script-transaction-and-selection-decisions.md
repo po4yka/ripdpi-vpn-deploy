@@ -6,7 +6,7 @@ Status: Accepted — 2026-12-04
 
 ## Context
 
-The operator scripts under `scripts/` build public site bundles, run the real-VPS AWG/NAT evidence lane, validate and monitor REALITY targets, run executable recovery, render the Ansible inventory, renew the self-steal certificate, restore Terraform state, rotate SOPS documents, select CI checks and serve the payload probe. Some of their non-obvious choices were recorded only as source comments. The comment ban removed those comments. This record keeps the decisions that no other document holds. Subsystem notes that already exist stay in [the scripts design notes](../../scripts/DESIGN-NOTES.md), [the public site how-to](../how-to/public-site.md), [REALITY target monitoring](../reference/reality-target-monitoring.md), [the real-VPS AWG/NAT lane](../how-to/ci-real-vps-awg-nat.md) and [executable recovery](../how-to/executable-recovery.md), and are not repeated here.
+The operator scripts under `scripts/` build public site bundles, run the real-VPS AWG/NAT evidence lane, validate and monitor REALITY targets, run executable recovery, render the Ansible inventory, renew the self-steal certificate, restore Terraform state, rotate SOPS documents, select CI checks and serve the payload probe. Some of their non-obvious choices were recorded only as source comments. The comment ban removed those comments. This record keeps the decisions that no other document holds. Subsystem notes that already exist stay in [the public site how-to](../how-to/public-site.md), [REALITY target monitoring](../reference/reality-target-monitoring.md), [the real-VPS AWG/NAT lane](../how-to/ci-real-vps-awg-nat.md) and [executable recovery](../how-to/executable-recovery.md), and are not repeated here.
 
 ## Decision
 

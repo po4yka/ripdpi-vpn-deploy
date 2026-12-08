@@ -6,7 +6,7 @@ Status: Accepted — 2026-12-04
 
 ## Context
 
-The `scripts/` tree holds the template render check, the transport activation check, the disposable CI deployment tooling (secrets generation, the loopback liveness sentinel and the real-deploy executor), the client payload renderer, the client delivery identity and drift check, the cloud-init schema container client, the console bootstrap guest helper, the secrets decryption wrapper, the deploy controller with its maintenance silence, `destroy.sh` and the device lifecycle and migration CLIs. The decisions below were previously recorded only as source comments. The comment ban removed those comments. This record keeps the decisions that no other document holds. Decisions that other pages already state stay there: [the CI real-deploy runbook](../how-to/ci-real-deploy.md), [the deploy runbook](../how-to/deploy.md), [the protocol liveness reference](../reference/protocol-liveness.md), [the client notes](../reference/client-notes.md), [the RIPDPI bundle reference](../reference/ripdpi-bundle.md), [the device lifecycle runbook](../how-to/device-lifecycle.md), [Tailnet management](../how-to/tailnet-management.md), [the scripts design notes](../../scripts/DESIGN-NOTES.md) and decision record 0017, the operator scripts and Make surface decisions.
+The `scripts/` tree holds the template render check, the transport activation check, the disposable CI deployment tooling (secrets generation, the loopback liveness sentinel and the real-deploy executor), the client payload renderer, the client delivery identity and drift check, the cloud-init schema container client, the console bootstrap guest helper, the secrets decryption wrapper, the deploy controller with its maintenance silence, `destroy.sh` and the device lifecycle and migration CLIs. The decisions below were previously recorded only as source comments. The comment ban removed those comments. This record keeps the decisions that no other document holds. Decisions that other pages already state stay there: [the CI real-deploy runbook](../how-to/ci-real-deploy.md), [the deploy runbook](../how-to/deploy.md), [the protocol liveness reference](../reference/protocol-liveness.md), [the client notes](../reference/client-notes.md), [the RIPDPI bundle reference](../reference/ripdpi-bundle.md), [the device lifecycle runbook](../how-to/device-lifecycle.md), [Tailnet management](../how-to/tailnet-management.md) and decision record 0017, the operator scripts and Make surface decisions.
 
 ## Decision
 
@@ -220,7 +220,7 @@ Applies to: `scripts/deploy-controller.py`
 
 #### Ansible's temporary root keeps its default
 
-The secrets precheck runs with `TMPDIR` set to the run's private directory, for the reason in [the scripts folder notes](../../scripts/CLAUDE.md). Ansible's own temporary root is not moved into that directory, because the nested paths would exceed the socket path limit of macOS.
+The secrets precheck runs with `TMPDIR` set to the run's private directory. Ansible's own temporary root is not moved into that directory, because the nested paths would exceed the socket path limit of macOS.
 
 Applies to: `scripts/deploy-controller.py`
 

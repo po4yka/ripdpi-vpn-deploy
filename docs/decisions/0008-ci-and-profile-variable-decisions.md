@@ -8,7 +8,7 @@ Status: Accepted — 2026-12-04
 
 This record covers two areas. The first is the GitHub Actions layer: the composite actions under `.github/actions/` and the workflows under `.github/workflows/`. The second is the Ansible variable layer under `ansible/group_vars/`: the canonical `all.yml` and the deploy profile files `vpn-*.yml`.
 
-Until this record, the decisions below existed only as source comments. The repository comment ban removed those comments. The code they explained remains. Decisions that another page already records stay on that page and are not repeated here: see [the testing reference](../reference/testing.md), [the Ansible folder notes](../../ansible/CLAUDE.md) and [the deploy profile reference](../reference/deploy-profiles.md).
+Until this record, the decisions below existed only as source comments. The repository comment ban removed those comments. The code they explained remains. Decisions that another page already records stay on that page and are not repeated here: see [the testing reference](../reference/testing.md) and [the deploy profile reference](../reference/deploy-profiles.md).
 
 ## Decision
 

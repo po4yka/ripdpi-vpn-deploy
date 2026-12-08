@@ -6,7 +6,7 @@ The subscription-host role no longer carries the unread `subscription.bootstrap_
 
 ## Ownership
 
-`ansible/roles/subscription-host/defaults/main.yml`, `ansible/roles/subscription-host/tasks/enable.yml`, `ansible/roles/subscription-host/CLAUDE.md`, the role's unit tests. One writer.
+`ansible/roles/subscription-host/defaults/main.yml`, `ansible/roles/subscription-host/tasks/enable.yml`, the role's unit tests. One writer.
 
 ## Verification
 

@@ -21,7 +21,7 @@ See `proposal.md`. The canary (`scripts/serve-payload-probe.py`, content algorit
 
 ## Contracts and ownership
 
-- Ansible: `ansible/roles/payload_origin/` (tasks, defaults, handlers, templates, meta, Molecule, `CLAUDE.md`), `ansible/playbooks/payload-origin.yml`, `Makefile` syntax check, `tests/unit/test_payload_origin.py`, render snapshots.
+- Ansible: `ansible/roles/payload_origin/` (tasks, defaults, handlers, templates, meta, Molecule), `ansible/playbooks/payload-origin.yml`, `Makefile` syntax check, `tests/unit/test_payload_origin.py`, render snapshots.
 - Scripts: the enrollment chain (`scripts/fleet_inspection.py`, `bootstrap-tailnet.py`, `install-sshd-recovery.py`, `ssh-ownership.py`) admits the inventory section `payload-origin` only with provider `hetzner`, `env=prod` and build environment `prod`, as it admits `egress` only with `egress-proxy`; tests extend the existing pairing cases.
 - Docs: `docs/how-to/payload-origin.md`, links from `docs/how-to/payload-throttle.md` and `docs/reference/protocol-liveness.md`, `docs/README.md`, `docs/reference/testing.md`.
 - Ops repository (live phase): `config/tfvars/hetzner/prod.tfvars`, A/AAAA records in the root that serves the chosen zone (Vultr DNS or Porkbun), Tailnet policy tag and grant, inventory group `payload-origin`.

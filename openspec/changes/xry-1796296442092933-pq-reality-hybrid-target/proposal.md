@@ -31,5 +31,4 @@ VLESS Encryption (`mlkem768x25519plus`) stays on HOLD under `docs/decisions/0006
 ## Impact
 
 - Scripts: `scripts/reality_target_validation.py`, `scripts/reality-target-monitor-probe.sh`, and their unit and native tests.
-- Docs: `scripts/CLAUDE.md` records the new admission rule beside the existing REALITY validation note.
 - Clients: none. The client fingerprint already offers the hybrid group.

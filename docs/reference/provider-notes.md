@@ -187,8 +187,7 @@ The Ansible role `dns-morph-bridge` adds a bootstrap-channel listener on UDP/53 
 - **Operational noise:** UDP/53 attracts indiscriminate scanner traffic. The role caps the active-probing-defense path via `dns_morph_bridge.events_per_minute_max` (default 5000/min) to keep log volume bounded.
 - **Provider compatibility:** any provider that allows arbitrary UDP inbound rules. UpCloud and Hetzner accept UDP/53 in their hypervisor firewall; Vultr requires an explicit rule on the firewall group.
 
-The role's binary is operator-supplied (`dns_morph_bridge_secrets. binary_url` + `.binary_sha256`); no public release artifact exists. Build on a trusted workstation and publish to an internal artifact store before enabling. See `ansible/roles/dns-morph-bridge/CLAUDE.md` for the per-role design notes.
-
+The role's binary is operator-supplied (`dns_morph_bridge_secrets. binary_url` + `.binary_sha256`); no public release artifact exists. Build on a trusted workstation and publish to an internal artifact store before enabling.
 The signing key is a private 32-byte Ed25519 seed in canonical padded base64. Set `dns_morph_bridge.upstream_endpoint` to a data-plane `host:port` or `[IPv6]:port`. Controller preflight rejects invalid keys and missing endpoints before host changes, including in check mode. Only isolated tests may set the explicit boolean `dns_morph_bridge_allow_echo_only: true` to permit an empty endpoint. Molecule uses a shell stub to check files and lifecycle; it does not prove a DNS-Morph handshake, wire compatibility or end-to-end forwarding.
 
 ## P5 rendezvous transport tier

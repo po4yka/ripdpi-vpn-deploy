@@ -210,15 +210,8 @@ Do not add `Co-Authored-By:` trailers; the commit-message hook rejects them.
 
 ## Adding a role, template or script
 
-- **New Ansible role:** follow the recipe in [`ansible/CLAUDE.md`](ansible/CLAUDE.md).
-  In short: write the role under `ansible/roles/<name>/`, reference it in
-  `ansible/playbooks/site.yml` behind a `vpn.enable_<name>` toggle, add the
-  toggle to `ansible/group_vars/all.yml` and every profile, classify it in
-  `ansible/role-tiers.yml`, add any new secret keys to
-  `secrets/prod.secrets.example.yaml` (the coverage validator fails PRs
-  that miss this), add a Molecule scenario and the CI matrix entry or a
-  justified skip in the coverage matrix, give the role a `CLAUDE.md` with
-  an `AGENTS.md -> CLAUDE.md` symlink, and update the governance counts.
+- **New Ansible role, Terraform provider, vpnd command or AmneziaWG cohort:**
+  follow [the change recipes](docs/how-to/change-recipes.md).
 - **New template:** reference only variables that exist in role defaults,
   group_vars or the secrets schema. `*.json.j2` renders are validated as
   JSON; nginx `*.conf.j2` templates under a role whose directory name
@@ -228,10 +221,6 @@ Do not add `Co-Authored-By:` trailers; the commit-message hook rejects them.
   add `# shellcheck disable=SCXXXX  # reason` for justified exceptions.
   Include a top-of-file comment block describing usage, environment and
   exit codes, and list the script in the Makefile if it is operator-facing.
-  Conventions are in [the bash-scripting skill](.agents/skills/bash-scripting/SKILL.md).
-- **New Terraform provider:** [`terraform/CLAUDE.md`](terraform/CLAUDE.md).
-- **New vpnd subcommand:** [`vpnd/CLAUDE.md`](vpnd/CLAUDE.md).
-- **New AmneziaWG cohort:** [`ansible/roles/amneziawg/CLAUDE.md`](ansible/roles/amneziawg/CLAUDE.md).
 
 ## Documentation
 
@@ -241,10 +230,6 @@ Do not add `Co-Authored-By:` trailers; the commit-message hook rejects them.
 - `docs/reference/make-targets.md`, `docs/reference/vpnd-commands.md` and
   `docs/llms.txt` are generated: run `make docs-reference` after changing
   the Makefile help text, the vpnd command tree or any page.
-- If your PR touches `ansible/roles/<X>/`, `terraform/providers/<X>/`,
-  `scripts/`, `tests/` or `vpnd/src/`, also update the folder's `CLAUDE.md`
-  (Design decisions / What's done well / Pitfalls). A CI warn-gate
-  surfaces omissions.
 - Cross-repository references use qualified IDs such as
   `po4yka/RIPDPI#TRN-...`; validate them with
   `make task-federation PEER_ROOT=../RIPDPI`.

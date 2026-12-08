@@ -18,7 +18,7 @@ See `proposal.md`. Lab evidence is in the "Negotiated groups, local loopback lab
 
 ## Contracts and ownership
 
-- Ansible: the three role templates, `ansible/roles/nginx-xhttp/tasks/tls-prepare.yml`, and `ansible/roles/nginx-xhttp/CLAUDE.md`.
+- Ansible: the three role templates, and `ansible/roles/nginx-xhttp/tasks/tls-prepare.yml`.
 - Tests: snapshot goldens for both lists, the unit tests that read the directive, and Molecule converge on Debian 13 and Ubuntu 24.04.
 - No secrets, schema or client contract change.
 

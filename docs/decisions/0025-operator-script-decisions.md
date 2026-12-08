@@ -6,8 +6,7 @@ Status: Accepted — 2026-12-04
 
 ## Context
 
-The operator scripts under `scripts/` validate transport, secrets, ops-repository and extra-vars inputs, probe protocol liveness, watch the warm spare, guard Vultr staging cleanup, wait for public DNS and report checkout state. Some of their non-obvious choices were recorded only as source comments. The comment ban removed those comments. This record keeps the decisions that no other document holds. Subsystem notes that already exist stay in [the scripts design notes](../../scripts/DESIGN-NOTES.md) and are not repeated here.
-
+The operator scripts under `scripts/` validate transport, secrets, ops-repository and extra-vars inputs, probe protocol liveness, watch the warm spare, guard Vultr staging cleanup, wait for public DNS and report checkout state. Some of their non-obvious choices were recorded only as source comments. The comment ban removed those comments. This record keeps the decisions that no other document holds.
 ## Decision
 
 ### Transport and bundle validation

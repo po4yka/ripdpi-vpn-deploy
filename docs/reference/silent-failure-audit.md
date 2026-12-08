@@ -59,13 +59,11 @@ Seven controls, eight findings (watchdog splits into two). All `BROKEN`. No `VER
 - `loglevel: "warning"` does **not** suppress access logs: `app/log/log.go` routes `*log.AccessMessage` unconditionally, gating only `*log.GeneralMessage` by severity. Loglevel is a red herring here — the token simply never appears.
 - The only path that ever writes `rejected` is a post-TLS VLESS header parse failure (already-authenticated client sending a malformed header) — irrelevant to the prober threat model.
 
-**Silent failure mode.** Daemon runs, counters stay at `vpn_policy_ratelimit_events_total 0` / `bans_total 0`, `policy_offenders` is never populated. An operator reads the zero as "no probing," not "detector dead." The role's `CLAUDE.md` ("per-IP rate limit on failed handshakes") describes a capability that does not exist.
-
+**Silent failure mode.** Daemon runs, counters stay at `vpn_policy_ratelimit_events_total 0` / `bans_total 0`, `policy_offenders` is never populated. An operator reads the zero as "no probing," not "detector dead."
 **Remediation.**
 - *Recommended (covers real probers):* move rate-limiting to nftables on the REALITY port, independent of any app log — e.g. `tcp dport 443 ct state new meter probe_meter { ip saddr timeout 60s limit rate over 20/minute } add @policy_offenders { ip saddr timeout 300s }`. This fires before REALITY runs, so it sees actual probers.
 - *Partial (authenticated blackhole traffic only):* change `EVENT_RE` to match the real token, e.g. `re.compile(r"\[.*?->\s*block\]")`. Does **not** cover probers (no log line exists for them).
 - Add a meta-alert: `vpn_policy_ratelimit_events_total == 0` for a long window should page "detector may be broken," not be read as quiet.
-- Correct the role `CLAUDE.md` to state REALITY handshake failures are invisible to a log-tailer.
 
 ---
 
@@ -73,8 +71,7 @@ Seven controls, eight findings (watchdog splits into two). All `BROKEN`. No `VER
 
 **Current status: both findings RESOLVED.** Node-local authenticated checks and client-path rotation authority are separate; the classifier uses real policy rejection signals rather than claiming external probe visibility.
 
-**Finding 2 — transport-liveness. Contract.** The probes (`systemctl is-active xray`, `ss -lnt | grep :PORT`, `xray run -test -config`, `</dev/tcp/127.0.0.1/PORT`) are assumed to prove the public REALITY transport works. The role `CLAUDE.md` claims "probes hit the public surface, not internals" — false.
-
+**Finding 2 — transport-liveness. Contract.** The probes (`systemctl is-active xray`, `ss -lnt | grep :PORT`, `xray run -test -config`, `</dev/tcp/127.0.0.1/PORT`) are assumed to prove the public REALITY transport works.
 **Why it is BROKEN.** None of the four probes performs a TLS/REALITY handshake. All four pass green when: the node's IP is blocked at transit; a rotated `privateKey`/`shortId` is in SOPS but not yet applied (old config still listening); or `realitySettings.target` is unreachable (probe-forwarding silently fails). `</dev/tcp/127.0.0.1/PORT` proves only that a socket accepts a TCP connection on loopback — it never sends a ClientHello. The verifier's strongest rescue (a crashed misconfig would not be listening) covers only process death, which `is-active` already covers redundantly; it does not cover the degraded-but-running modes that are the actual threat.
 
 **Finding 3 — `active_probing` class.** Lines 84-90 grep the same access.log for `REJECT|graylist`. Identical analysis to control #1: the tokens never appear, so `recent_reject` is always 0 and the `active_probing` alert class never fires regardless of probe volume. (Verifier note: the dispatcher's separator is `->`, not `>>` as the analyst wrote — immaterial, since neither contains `REJECT`/`graylist`.)
@@ -84,7 +81,6 @@ Seven controls, eight findings (watchdog splits into two). All `BROKEN`. No `VER
 **Remediation.**
 - Add a real handshake probe against the public IP:443, minimum `openssl s_client -connect <ip>:443 -servername <server_names[0]> -brief` (proves TLS terminates); ideally a VLESS+REALITY check (candidate `vpnd probe` subcommand).
 - Change the grep to a token Xray actually emits: `grep -c -E ' rejected | -> *block\]'` (lowercase, bracket-aware), and fix the `graylist` reference in `docs/how-to/incident.md`.
-- Correct the role `CLAUDE.md` "public surface" claim.
 
 **Resolution (2026-07-10).** The watchdog's local diagnostics and self-dial can validate node configuration but remain explicitly non-authoritative for transit reachability. `docs/reference/protocol-liveness.md` defines the separate rotation signal: managed client-path sentinels complete authenticated traffic through REALITY, XHTTP, Hysteria2, and AmneziaWG; an operator-side evaluator requires fresh direct controls, a configurable failed-vantage quorum, and three consecutive failures before issuing an environment- and policy-bound OTP. Unknown, stale, malformed, authentication, dependency, and sub-quorum results cannot trigger promotion, and the OTP is revalidated before the existing operator-confirmed blue-green flow starts.
 
@@ -116,8 +112,7 @@ The verifier's rebuttals (LAN exemption by design; Android-only; possibly-IPv4-o
 
 **Why it is BROKEN — all four fail independently:**
 1. `ansible/roles/monitoring/tasks/main.yml:21-24` sets node_exporter `ARGS` to `--web.listen-address=… --collector.systemd --collector.processes --no-collector.wifi`. **No `--collector.textfile.directory`.** The honeypot writes to `/var/lib/node_exporter/textfile` (a non-default path); the metrics are never scraped.
-2. No Prometheus server, alert rule, or alertmanager exists anywhere in the repo (`find … -iname '*.rules*' -o -iname 'alertmanager*'` → empty). `ansible/roles/monitoring/CLAUDE.md` confirms "No alerting included — by design."
-3. `scripts/probing-summary-remote.py` `main()` unconditionally `return 0` (line 204); no threshold check, no notification call.
+2. No Prometheus server, alert rule, or alertmanager exists anywhere in the repo (`find … -iname '*.rules*' -o -iname 'alertmanager*'` → empty).3. `scripts/probing-summary-remote.py` `main()` unconditionally `return 0` (line 204); no threshold check, no notification call.
 4. The operator installs the cron block with a read-only state identity. The scheduled probe writes its diagnostics to syslog and returns a failed status if the probe or logger fails.
 
 **Silent failure mode.** Honeypot accepts connections, increments counters, writes its textfile — `systemctl status honeypot` is green — while no metric reaches a scraper and no human is ever paged. Detection produces a report someone must remember to open.
@@ -196,7 +191,7 @@ The eight findings share one shape: **a control trusts an external contract it n
 
 3. **Verification must exercise the real surface, not a proxy for it.** A loopback TCP open is not a REALITY handshake; `restic backup` exit 0 is not `restic check`; `rclone size` is not snapshot recency; `openssl rsa -modulus` is not an EC key comparison; a static `route.final` read is not a `route.rules[]` scan. Each fix replaces a proxy signal with a direct one.
 
-4. **Make the alert path infrastructure, not operator discipline.** The honeypot and burn-check both terminate in `logger` with no automated escalation. "Alerting is operator-side" (ansible/roles/monitoring/CLAUDE.md) means a real probe wave or a burned IP reaches no one unless someone proactively reads a report. At minimum, wire threshold-driven ntfy/Pushover (the watchdog already has the code) into the honeypot and burn-check paths.
+4. **Make the alert path infrastructure, not operator discipline.** The honeypot and burn-check both terminate in `logger` with no automated escalation. Operator-side alerting means a real probe wave or a burned IP reaches no one unless someone proactively reads a report. At minimum, wire threshold-driven ntfy/Pushover (the watchdog already has the code) into the honeypot and burn-check paths.
 
 5. **A skipped check must be loud.** The EC modulus guard and the burn-check early-exit both *skip silently*. Prefer fail-closed: when a check cannot run (EC key in an RSA-only path, API unreachable), emit an explicit "could not verify" finding rather than passing.
 

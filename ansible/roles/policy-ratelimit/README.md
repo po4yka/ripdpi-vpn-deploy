@@ -46,7 +46,7 @@ Access-log messages bypass severity filtering entirely (`app/log/log.go`: `*log.
 
 - **VLESS-layer rejections** — a malformed request after a *successful* REALITY handshake yields a `rejected` access status (`common/log/access.go` `AccessRejected = "rejected"`).
 
-A source IP that trips these `rejects_per_window` times inside `window_seconds` is added to the `policy_offenders` nftables set for `ban_seconds`. The source IP on these lines is the **client's real IP**, so the carrier-NAT caveat in `CLAUDE.md` applies: a strict threshold can ban a whole NAT pool.
+A source IP that trips these `rejects_per_window` times inside `window_seconds` is added to the `policy_offenders` nftables set for `ban_seconds`. The source IP on these lines is the **client's real IP**, so the NAT-pool caveat applies: a strict threshold can ban a whole NAT pool.
 
 ## Observability: the dead-contract gauge
 
