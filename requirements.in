@@ -1,7 +1,7 @@
-ansible-core==2.21.6
-ansible-lint==26.11.0
+ansible-core==2.21.7
+ansible-lint==26.11.1
 jmespath==1.1.0
-molecule==26.11.0
+molecule==26.11.1
 molecule-plugins[docker]==26.11.0
 # Keep the Linux Docker-driver dependency in the shared lock when compiling on macOS.
 selinux==0.3.0
@@ -35,7 +35,7 @@ setuptools==84.2.1
 wheel==0.48.0
 ruff==0.17.6
 mypy==2.4.1
-hypothesis==6.170.17
-mutmut==3.8.1
+hypothesis==6.170.25
+mutmut==3.9.0
 pip-audit==2.10.1
 pip==26.3
