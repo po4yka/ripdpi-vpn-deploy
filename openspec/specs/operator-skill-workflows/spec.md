@@ -2,7 +2,9 @@
 
 ## Purpose
 Provide discoverable project skills that guide the actual node lifecycle and role implementation without adding execution authority or duplicating runtime enforcement.
+
 ## Requirements
+
 ### Requirement: REQ-SKILL-LIFECYCLE — Route distinct operator work
 
 The project MUST provide vpn-bootstrap, vpn-deploy, vpn-acceptance, vpn-cleanup and ansible-role skills with discriminating triggers, canonical command references, completion criteria and conditional supporting references.
@@ -26,15 +28,6 @@ The operator skills MUST distinguish source, CI, provider, host, protocol/client
 - **WHEN** a required authenticated protocol check fails or is unverified
 - **THEN** acceptance reports that claim as incomplete and completes authorized cleanup without issuing a success claim.
 
-### Requirement: REQ-SKILL-HANDOFF — Continue authorized implementation
-
-OpenSpec skills MUST keep planning-only requests read-only for implementation, and MUST permit an explicitly authorized implementation request to continue through validated planning and apply without a redundant new user turn.
-
-#### Scenario: Missing apply artifact
-
-- **WHEN** implementation is already authorized and required planning artifacts are missing
-- **THEN** apply uses proposal to fill and validate the missing artifacts before resuming, asking only for material unresolved scope or authority decisions.
-
 ### Requirement: REQ-SKILL-EVALUATION — Exercise decision boundaries
 
 The project MUST retain realistic evaluation requests and expected observable boundaries for skill selection, authorization, failed dry-run, interrupted cleanup and incomplete live evidence.
@@ -43,3 +36,22 @@ The project MUST retain realistic evaluation requests and expected observable bo
 
 - **WHEN** the skills are evaluated without the expected answer being provided to the evaluating agent
 - **THEN** the observed proposed actions can be compared with the retained criteria without executing live operations or treating the evaluation as live proof.
+
+### Requirement: REQ-SKILL-TASKCTL-ENFORCEMENT — Enforce tracked work through taskctl
+
+The tracked-work lifecycle MUST be enforced by `./taskctl` commands and `./taskctl validate`, and MUST NOT depend on agent skill files. The repository MUST NOT ship generated tasking skills, and `./taskctl validate` MUST succeed when no tasking skill, skill alias or generated-asset lock is present. Removing the skills MUST NOT remove any lifecycle refusal that `taskctl` enforces.
+
+#### Scenario: Validation without tasking skills
+
+- **WHEN** the repository contains no tasking skill, no tasking skill alias and no `tools/tasking/generated-assets.lock.json`
+- **THEN** `./taskctl validate` succeeds for an otherwise valid portfolio.
+
+#### Scenario: Lifecycle refusal without skill text
+
+- **WHEN** an agent without any tasking skill tries to close a done OpenSpec task whose review snapshot is not committed in `HEAD`
+- **THEN** `./taskctl close prepare` refuses, as it did while the skills were present.
+
+#### Scenario: Stale board
+
+- **WHEN** an agent edits `docs/tasks/board.md` by hand
+- **THEN** `./taskctl validate` fails and names `./taskctl generate-board` as the fix.

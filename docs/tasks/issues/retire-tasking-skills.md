@@ -2,7 +2,7 @@
 id: SCR-1796742361351004
 title: Retire generated tasking skills in favour of taskctl enforcement
 kind: chore
-status: review
+status: done
 area: scripts
 priority: low
 risk: standard
@@ -14,6 +14,9 @@ openspec_change: scr-1796742361351004-retire-tasking-skills
 created: 2026-12-08
 updated: 2026-12-08
 related_tasks: []
+closed_at: "2026-12-08T18:15:56Z"
+closed_reason: The generated tasking skills, their aliases and the generated-asset lock are retired; taskctl enforces the tracked-work lifecycle.
+evidence_summary: "Implementation aed3b169 (PR #931); local tests and taskctl verify passed; main ci run 48114714859 passed on 4fbb48ae; change archived as 2026-12-08-scr-1796742361351004-retire-tasking-skills."
 ---
 
 ## Goal
