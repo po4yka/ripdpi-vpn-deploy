@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import suppress
 import datetime as dt
 import hashlib
 import json
@@ -65,13 +66,11 @@ def next_strike(previous_day: str | None, current_day: str, previous_count: int)
     if previous_day == current_day:
         return previous_count, False
     if previous_day:
-        try:
+        with suppress(ValueError):
             previous = dt.date.fromisoformat(previous_day)
             current = dt.date.fromisoformat(current_day)
             if current == previous + dt.timedelta(days=1):
                 return previous_count + 1, True
-        except ValueError:
-            pass
     return 1, True
 
 

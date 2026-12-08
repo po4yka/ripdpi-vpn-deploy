@@ -7,7 +7,7 @@ import subprocess
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 
 import pytest
@@ -42,7 +42,7 @@ def socks_peer(mode):
         listener.settimeout(.05)
 
         def reply(stream):
-            try:
+            with suppress(BrokenPipeError, ConnectionResetError):
                 with stream:
                     stream.settimeout(2)
                     greeting = b''
@@ -61,8 +61,6 @@ def socks_peer(mode):
                     elif mode != 'eof':
                         stream.sendall({'ready': b'\x05\x00', 'wrong-version': b'\x04\x00',
                                         'wrong-method': b'\x05\xff'}[mode])
-            except (BrokenPipeError, ConnectionResetError):
-                pass
 
         def accept():
             while not stop.is_set():

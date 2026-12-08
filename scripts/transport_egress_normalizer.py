@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from collections import deque
+from contextlib import suppress
 import errno
 import json
 import os
@@ -695,11 +696,9 @@ class Normalizer:
                 self._association(connection, source, item)
         except (OSError, ValueError):
             if phase != "relay":
-                try:
+                with suppress(OSError):
                     connection.sendall(b"\x05\xff" if phase == "greeting" else
                                        b"\x01\x01" if phase == "authentication" else FAILURE)
-                except OSError:
-                    pass
         finally:
             connection.close()
             if backend_control is not None:

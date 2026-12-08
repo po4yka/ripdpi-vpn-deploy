@@ -10,6 +10,7 @@ The optional ``--config`` argument exists for hermetic tests and local verificat
 from __future__ import annotations
 
 import argparse
+from contextlib import suppress
 import fcntl
 import hashlib
 import ipaddress
@@ -452,17 +453,13 @@ def process_result(profile: str, result: dict) -> dict:
 def stop_process(process: subprocess.Popen[str] | None) -> None:
     if process is None or process.poll() is not None:
         return
-    try:
+    with suppress(OSError, subprocess.TimeoutExpired):
         process.terminate()
         process.wait(timeout=2)
         return
-    except (OSError, subprocess.TimeoutExpired):
-        pass
-    try:
+    with suppress(OSError, subprocess.TimeoutExpired):
         process.kill()
         process.wait(timeout=2)
-    except (OSError, subprocess.TimeoutExpired):
-        pass
 
 
 def wait_for_ports(process: subprocess.Popen[str], ports: list[int], timeout: float = 3.0) -> bool:
@@ -472,11 +469,9 @@ def wait_for_ports(process: subprocess.Popen[str], ports: list[int], timeout: fl
         if process.poll() is not None:
             return False
         for port in list(pending):
-            try:
+            with suppress(OSError):
                 with socket.create_connection(("127.0.0.1", port), timeout=0.1):
                     pending.remove(port)
-            except OSError:
-                pass
         if pending:
             time.sleep(0.05)
     return not pending
@@ -597,7 +592,7 @@ def probe_runtime_profiles(runtime: str, settings: dict, config: dict, control_a
             return [process_result(profile, {"verdict": "error", "duration_ms": None,
                                              "error_kind": "cleanup"}) for profile in sorted(profile_ports)]
         if any(item["verdict"] in BLOCKED for item in results):
-            try:
+            with suppress(OSError):
                 if AUTH_ERROR.search(log_path.read_text(encoding="utf-8", errors="replace")):
                     results = [
                         {
@@ -619,8 +614,6 @@ def probe_runtime_profiles(runtime: str, settings: dict, config: dict, control_a
                         else item
                         for item in results
                     ]
-            except OSError:
-                pass
         return results
     except (OSError, subprocess.TimeoutExpired) as exc:
         return [
@@ -629,10 +622,8 @@ def probe_runtime_profiles(runtime: str, settings: dict, config: dict, control_a
         ]
     finally:
         stop_process(process)
-        try:
+        with suppress(OSError):
             log_path.unlink()
-        except OSError:
-            pass
 
 
 def namespace_exists(name: str) -> bool:

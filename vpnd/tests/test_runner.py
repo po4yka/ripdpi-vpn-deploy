@@ -1,3 +1,4 @@
+from contextlib import suppress
 from pathlib import Path
 from dataclasses import replace
 import asyncio
@@ -578,16 +579,12 @@ def test_capture_timeout_terminates_real_make_child_and_grandchild(tmp_path):
         finally:
             if not capture.done():
                 capture.cancel()
-                try:
+                with suppress(asyncio.CancelledError):
                     await capture
-                except asyncio.CancelledError:
-                    pass
             if pids.exists():
                 for pid in pids.read_text().splitlines():
-                    try:
+                    with suppress(ProcessLookupError):
                         os.kill(int(pid), signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
 
     asyncio.run(exercise())
 
@@ -688,16 +685,12 @@ def test_owned_capture_reserves_exited_leader_until_pipe_cleanup(tmp_path):
         finally:
             if not task.done():
                 task.cancel()
-                try:
+                with suppress(asyncio.CancelledError):
                     await task
-                except asyncio.CancelledError:
-                    pass
             if pids.exists():
                 for pid in pids.read_text().splitlines():
-                    try:
+                    with suppress(ProcessLookupError):
                         os.kill(int(pid), signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
 
     asyncio.run(exercise())
 

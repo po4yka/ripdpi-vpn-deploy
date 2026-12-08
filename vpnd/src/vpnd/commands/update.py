@@ -1,6 +1,7 @@
 """Bounded advisory release check; corrupt or unwritable cache is nonfatal."""
 
 import asyncio
+from contextlib import suppress
 import json
 import os
 import signal
@@ -83,10 +84,8 @@ def _fetch_network(url, request_timeout):
             socket_handle.settimeout(remaining)
 
             def expire():
-                try:
+                with suppress(OSError):
                     socket_handle.shutdown(socket.SHUT_RDWR)
-                except OSError:
-                    pass
 
             watchdog = threading.Timer(remaining, expire)
             watchdog.daemon = True
@@ -181,10 +180,8 @@ def fetch_latest_tag_with_timeout(url, request_timeout):
         return tag
     except BaseException:
         if child is not None and child.returncode is None:
-            try:
+            with suppress(ProcessLookupError):
                 os.killpg(child.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
             child.communicate()
         raise
     finally:

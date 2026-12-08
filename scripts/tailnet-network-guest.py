@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import argparse
 import base64
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import fcntl
 import hashlib
 import hmac
@@ -178,10 +178,8 @@ def _atomic(path: Path, content: bytes, mode=0o600, uid=None, gid=None):
     finally:
         if fd >= 0:
             os.close(fd)
-        try:
+        with suppress(FileNotFoundError):
             os.unlink(temporary)
-        except FileNotFoundError:
-            pass
 
 
 def canonical_fragment(raw: bytes) -> bytes:
@@ -330,14 +328,10 @@ class Runtime:
             try:
                 output = process.communicate(timeout=timeout)[0]
             except subprocess.TimeoutExpired:
-                try:
+                with suppress(ProcessLookupError):
                     os.killpg(process.pid, 9)
-                except ProcessLookupError:
-                    pass
-                try:
+                with suppress(subprocess.TimeoutExpired):
                     process.communicate(timeout=1)
-                except subprocess.TimeoutExpired:
-                    pass
                 raise Refusal("runtime-command-failed") from None
         except OSError:
             raise Refusal("runtime-command-failed") from None
@@ -454,11 +448,9 @@ class Transaction:
         if create and not self.paths.state.exists():
             _directory(self.paths.state.parent)
             created = False
-            try:
+            with suppress(FileExistsError):
                 self.paths.state.mkdir(mode=0o700)
                 created = True
-            except FileExistsError:
-                pass
             if created:
                 directory_fd = os.open(
                     self.paths.state,

@@ -10,7 +10,7 @@ its separately supplied systemd credential.
 from __future__ import annotations
 
 import argparse
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, suppress
 from datetime import UTC, datetime
 import hashlib
 import hmac
@@ -87,26 +87,23 @@ class BoundedPulseServer(ThreadingHTTPServer):
     def process_request_thread(self, connection: Any, address: Any) -> None:
         deadline = None
         try:
-            connection.settimeout(self.request_budget_seconds)
-            if self.tls_context is not None:
-                connection = self.tls_context.wrap_socket(
-                    connection, server_side=True, do_handshake_on_connect=False
-                )
+            with suppress(OSError, ValueError, DeadmanError):
+                connection.settimeout(self.request_budget_seconds)
+                if self.tls_context is not None:
+                    connection = self.tls_context.wrap_socket(
+                        connection, server_side=True, do_handshake_on_connect=False
+                    )
 
-            def expire() -> None:
-                try:
-                    connection.shutdown(socket.SHUT_RDWR)
-                except OSError:
-                    pass
+                def expire() -> None:
+                    with suppress(OSError):
+                        connection.shutdown(socket.SHUT_RDWR)
 
-            deadline = threading.Timer(self.request_budget_seconds, expire)
-            deadline.daemon = True
-            deadline.start()
-            if self.tls_context is not None:
-                connection.do_handshake()
-            self.finish_request(connection, address)
-        except (OSError, ValueError, DeadmanError):
-            pass
+                deadline = threading.Timer(self.request_budget_seconds, expire)
+                deadline.daemon = True
+                deadline.start()
+                if self.tls_context is not None:
+                    connection.do_handshake()
+                self.finish_request(connection, address)
         finally:
             if deadline is not None:
                 deadline.cancel()
@@ -427,10 +424,8 @@ def _save_state(path: Path, data: dict[str, Any]) -> None:
     finally:
         if descriptor >= 0:
             os.close(descriptor)
-        try:
+        with suppress(FileNotFoundError):
             os.unlink(temporary)
-        except FileNotFoundError:
-            pass
 
 
 def accept_pulse(

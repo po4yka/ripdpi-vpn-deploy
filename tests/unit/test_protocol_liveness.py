@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import suppress
 import json
 import os
 import runpy
@@ -553,10 +554,8 @@ def test_collector_reclaims_probe_sessions_and_quiet_children(tmp_path, interrup
             process.kill()
         process.wait(timeout=5)
         for _, group, _ in records:
-            try:
+            with suppress(ProcessLookupError):
                 os.killpg(group, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
         process.stdout.close()
         process.stderr.close()
 

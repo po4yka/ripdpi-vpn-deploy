@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+from contextlib import suppress
 import hashlib
 import ipaddress
 import json
@@ -443,10 +444,8 @@ def atomic_json(path: Path, value: dict) -> None:
 def record_state(payload: dict, config: dict, config_path: Path, state_dir: Path) -> None:
     state_path = state_dir / "decision-state.json"
     previous: dict = {}
-    try:
+    with suppress(OSError, json.JSONDecodeError):
         previous = json.loads(state_path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        pass
     config_hash = hashlib.sha256(config_path.read_bytes()).hexdigest()
     same_candidate = (
         previous.get("config_sha256") == config_hash

@@ -177,10 +177,8 @@ def _bounded(
         raise PromotionError("provider-command-timeout") from None
     finally:
         if process.poll() is None:
-            try:
+            with suppress(ProcessLookupError):
                 os.killpg(process.pid, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
         process.wait()
         for stream in (process.stdin, process.stdout, process.stderr):
             if stream:

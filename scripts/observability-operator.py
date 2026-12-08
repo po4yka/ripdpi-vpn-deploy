@@ -7,6 +7,7 @@ import argparse
 import base64
 import binascii
 import collections
+from contextlib import suppress
 import hashlib
 import importlib.util
 import json
@@ -590,10 +591,8 @@ def _bounded_role_guard_command(
                 raise OperatorError("ansible command failed") from None
         return returncode, bytes(output)
     finally:
-        try:
+        with suppress(ProcessLookupError):
             os.killpg(process.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
         process.wait()
         process.stdout.close()
 

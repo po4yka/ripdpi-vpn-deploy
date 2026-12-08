@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+from contextlib import suppress
 import hashlib
 import os
 from pathlib import Path
@@ -49,11 +50,9 @@ def install(source: Path, destination: Path, expected: str) -> None:
         target_info = target.lstat()
         if not stat.S_ISREG(target_info.st_mode) or target_info.st_nlink != 1:
             raise ValueError("invalid target boundary")
-        try:
+        with suppress(ValueError, subprocess.SubprocessError):
             if stat.S_IMODE(target_info.st_mode) == 0o600 and matches(target, expected):
                 return
-        except (ValueError, subprocess.SubprocessError):
-            pass
     private = key.read_bytes()
     if len(private) > 4096:
         raise ValueError("invalid key size")

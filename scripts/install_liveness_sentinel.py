@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import argparse
 import base64
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import copy
 import fcntl
 import hashlib
@@ -773,11 +773,9 @@ def install(config_path, sid, client, registry_path, *, read_awg_stdin=False, st
                 raise InstallError("candidate-too-large")
             pending["pending"][sid] = entry
             _save(pending_path, pending)
-            try:
+            with suppress(InstallError):
                 _ssh(sentinel, _remote_command(REMOTE_STAGE, generation), environment, bundle,
                      timeout=60, executor=executor)
-            except InstallError:
-                pass
             receipt = _wait_receipt(sentinel, entry, environment, executor)
             _publish(registry_path, registry, pending_path, pending, sid, entry)
             _audit(mapping, client, sid, environment)

@@ -1,7 +1,7 @@
 """Actual SOCKS and destination sockets; owned gateway fixtures are not native proof."""
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import selectors
 import socket
 import struct
@@ -46,21 +46,20 @@ class Destination:
 
     def _serve(self, connection):
         try:
-            connection.settimeout(0.05)
-            while not self.stopped.is_set():
-                try:
-                    data = connection.recv(4096)
-                except socket.timeout:
-                    continue
-                if not data:
-                    break
-                self.payloads.append(data)
-                if self.reset_after_bytes:
-                    connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
-                    break
-                connection.sendall(data)
-        except OSError:
-            pass
+            with suppress(OSError):
+                connection.settimeout(0.05)
+                while not self.stopped.is_set():
+                    try:
+                        data = connection.recv(4096)
+                    except socket.timeout:
+                        continue
+                    if not data:
+                        break
+                    self.payloads.append(data)
+                    if self.reset_after_bytes:
+                        connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+                        break
+                    connection.sendall(data)
         finally:
             connection.close()
             self.connections.discard(connection)
@@ -111,38 +110,37 @@ class Gateway:
         host = None
         target = None
         try:
-            connection.settimeout(2)
-            normalizer._frame(connection, wire.greeting)
-            connection.sendall(b"\x05\x02")
-            normalizer._frame(connection, lambda data: wire.authentication(
-                data, "gateway-direct", "synthetic-backend-secret-" + "b" * 20))
-            connection.sendall(b"\x01\x00")
-            _, command, host, port = normalizer._frame(connection, wire.request)
-            assert command == 1
-            self.records.append((host, port, time.monotonic()))
-            if self.on_request:
-                self.on_request(host)
-            route = self.routes.get(host, "refuse")
-            if route == "refuse":
-                connection.sendall(wire.FAILURE)
-            elif route == "abrupt":
-                connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
-            elif route == "stall":
-                connection.settimeout(0.05)
-                while not self.stopped.is_set():
-                    try:
-                        data = connection.recv(4096)
-                    except socket.timeout:
-                        continue
-                    if not data:
-                        break
-                    self.payloads.append((host, data))
-            else:
-                target = socket.create_connection(route.address, timeout=1)
-                connection.sendall(wire.reply("127.0.0.1", self.port))
-                self._relay(connection, target, host)
-        except (OSError, ValueError):
-            pass
+            with suppress(OSError, ValueError):
+                connection.settimeout(2)
+                normalizer._frame(connection, wire.greeting)
+                connection.sendall(b"\x05\x02")
+                normalizer._frame(connection, lambda data: wire.authentication(
+                    data, "gateway-direct", "synthetic-backend-secret-" + "b" * 20))
+                connection.sendall(b"\x01\x00")
+                _, command, host, port = normalizer._frame(connection, wire.request)
+                assert command == 1
+                self.records.append((host, port, time.monotonic()))
+                if self.on_request:
+                    self.on_request(host)
+                route = self.routes.get(host, "refuse")
+                if route == "refuse":
+                    connection.sendall(wire.FAILURE)
+                elif route == "abrupt":
+                    connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+                elif route == "stall":
+                    connection.settimeout(0.05)
+                    while not self.stopped.is_set():
+                        try:
+                            data = connection.recv(4096)
+                        except socket.timeout:
+                            continue
+                        if not data:
+                            break
+                        self.payloads.append((host, data))
+                else:
+                    target = socket.create_connection(route.address, timeout=1)
+                    connection.sendall(wire.reply("127.0.0.1", self.port))
+                    self._relay(connection, target, host)
         finally:
             if target is not None:
                 target.close()

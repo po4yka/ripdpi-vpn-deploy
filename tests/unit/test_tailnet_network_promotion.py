@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 import ast, fcntl, hashlib, importlib.util, json, os
+from contextlib import suppress
 from pathlib import Path
 import pytest
 
@@ -61,10 +62,8 @@ def test_executor_closes_earlier_input_when_a_later_open_fails(tmp_path, monkeyp
         with pytest.raises(OSError):
             os.fstat(read_fd)
     finally:
-        try:
+        with suppress(OSError):
             os.close(read_fd)
-        except OSError:
-            pass
         os.close(write_fd)
 
 
@@ -96,10 +95,8 @@ def test_controller_closes_earlier_input_when_a_later_open_fails(tmp_path, monke
         with pytest.raises(OSError):
             os.fstat(read_fd)
     finally:
-        try:
+        with suppress(OSError):
             os.close(read_fd)
-        except OSError:
-            pass
         os.close(write_fd)
 
 
@@ -251,10 +248,8 @@ def test_saved_plan_is_private_unlinked_and_uses_native_fd_path(tmp_path):
         if saved is not None:
             saved.close()
         if fd >= 0:
-            try:
+            with suppress(OSError):
                 os.close(fd)
-            except OSError:
-                pass
 
 
 def test_adapter_has_no_apply_authority_without_both_injected_guards(tmp_path):
@@ -1455,10 +1450,8 @@ def test_actual_builtin_terraform_data_plan_can_be_saved_if_terraform_exists(tmp
         if saved is not None:
             saved.close()
         if fd >= 0:
-            try:
+            with suppress(OSError):
                 os.close(fd)
-            except OSError:
-                pass
 
 
 def test_provider_target_binds_exact_state_environment_node_and_open_inode(

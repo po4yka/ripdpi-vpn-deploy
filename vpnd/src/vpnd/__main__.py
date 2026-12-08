@@ -1,6 +1,7 @@
 """CLI dispatch; parse errors happen before context or external invocation."""
 
 import asyncio
+from contextlib import suppress
 import importlib
 import signal
 import selectors
@@ -44,10 +45,8 @@ async def dispatch(args):
         done, _ = await asyncio.wait((task, interrupted), return_when=asyncio.FIRST_COMPLETED)
         if interrupted in done:
             task.cancel()
-            try:
+            with suppress(asyncio.CancelledError):
                 await task
-            except asyncio.CancelledError:
-                pass
             return interrupted.result()
         result = await task
         return 0 if result is None else result

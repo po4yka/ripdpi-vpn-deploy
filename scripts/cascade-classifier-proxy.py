@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import suppress
 import hmac
 import ipaddress
 import json
@@ -182,10 +183,8 @@ class ClassifierProxyHandler(socketserver.BaseRequestHandler):
                 connection.sendall(b"\x05\x00\x00" + atyp + packed + int(bound[1]).to_bytes(2, "big"))
                 _relay(connection, outbound)
         except (ConnectionError, DatasetUnavailable, PolicyError, OSError, UnicodeError):
-            try:
+            with suppress(OSError):
                 connection.sendall(SOCKS_GENERAL_FAILURE)
-            except OSError:
-                pass
 
 
 class ClassifierProxyServer(socketserver.ThreadingTCPServer):

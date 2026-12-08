@@ -9,6 +9,7 @@ the controller cannot replace the planned rollback with provider API calls.
 from __future__ import annotations
 
 import argparse
+from contextlib import suppress
 import fcntl
 import hashlib
 import importlib.util
@@ -142,10 +143,8 @@ def _ensure_private_directory(path: Path):
     _safe_directory(path.parent)
     parent = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
-        try:
+        with suppress(FileExistsError):
             os.mkdir(path.name, 0o700, dir_fd=parent)
-        except FileExistsError:
-            pass
     finally:
         os.close(parent)
     _safe_directory(path)
@@ -824,10 +823,8 @@ def serve(args):
                         UnicodeError,
                     ):
                         response = canonical({"error": "rollback-uncertain"})
-                    try:
+                    with suppress(BrokenPipeError, ConnectionError, socket.timeout):
                         connection.sendall(response)
-                    except (BrokenPipeError, ConnectionError, socket.timeout):
-                        pass
                     if request_terminal:
                         terminal = True
                         break
@@ -836,15 +833,11 @@ def serve(args):
     finally:
         listener.close()
         executor.close()
-        try:
+        with suppress(FileNotFoundError):
             path.unlink()
-        except FileNotFoundError:
-            pass
         if bound:
-            try:
+            with suppress(FileNotFoundError):
                 executor.store.pid.unlink()
-            except FileNotFoundError:
-                pass
         if terminal or executor.store.get() is None:
             executor.terraform_snapshot.remove()
 

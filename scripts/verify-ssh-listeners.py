@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import suppress
 import ipaddress
 import os
 import re
@@ -29,9 +30,8 @@ class VerificationError(Exception):
 def _terminate_failed_query(process: subprocess.Popen[bytes]) -> None:
     """Kill and reap a query process group after a bounded failure."""
     try:
-        os.killpg(process.pid, signal.SIGKILL)
-    except ProcessLookupError:
-        pass
+        with suppress(ProcessLookupError):
+            os.killpg(process.pid, signal.SIGKILL)
     except OSError:
         if process.poll() is None:
             process.kill()
@@ -39,10 +39,8 @@ def _terminate_failed_query(process: subprocess.Popen[bytes]) -> None:
         process.wait(timeout=1)
     except subprocess.TimeoutExpired:
         process.kill()
-        try:
+        with suppress(subprocess.TimeoutExpired):
             process.wait(timeout=1)
-        except subprocess.TimeoutExpired:
-            pass
 
 
 def run_bounded(

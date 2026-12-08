@@ -1,3 +1,4 @@
+from contextlib import suppress
 import socket
 import threading
 import time
@@ -72,18 +73,17 @@ def server(status, body, stall=0):
 
     def serve():
         try:
-            conn, _ = listener.accept()
-            with conn:
-                conn.settimeout(5)
-                requests.append(conn.recv(4096).decode())
-                if stall:
-                    time.sleep(stall)
-                else:
-                    conn.sendall(
-                        f"HTTP/1.1 {status}\r\nContent-Length: {len(body)}\r\nConnection: close\r\n\r\n{body}".encode()
-                    )
-        except TimeoutError:
-            pass
+            with suppress(TimeoutError):
+                conn, _ = listener.accept()
+                with conn:
+                    conn.settimeout(5)
+                    requests.append(conn.recv(4096).decode())
+                    if stall:
+                        time.sleep(stall)
+                    else:
+                        conn.sendall(
+                            f"HTTP/1.1 {status}\r\nContent-Length: {len(body)}\r\nConnection: close\r\n\r\n{body}".encode()
+                        )
         finally:
             listener.close()
 
@@ -204,19 +204,16 @@ def test_total_timeout_bounds_a_trickling_header():
 
     def serve():
         try:
-            conn, _ = listener.accept()
-            with conn:
-                conn.settimeout(3)
-                requests.append(conn.recv(4096).decode())
-                accepted.set()
-                try:
-                    for byte in b"HTTP/1.1 200 OK\r\nX-Slow: " + b"x" * 100:
-                        conn.sendall(bytes([byte]))
-                        time.sleep(0.05)
-                except OSError:
-                    pass
-        except (TimeoutError, OSError):
-            pass
+            with suppress(TimeoutError, OSError):
+                conn, _ = listener.accept()
+                with conn:
+                    conn.settimeout(3)
+                    requests.append(conn.recv(4096).decode())
+                    accepted.set()
+                    with suppress(OSError):
+                        for byte in b"HTTP/1.1 200 OK\r\nX-Slow: " + b"x" * 100:
+                            conn.sendall(bytes([byte]))
+                            time.sleep(0.05)
         finally:
             listener.close()
 

@@ -10,6 +10,7 @@ The adapter does not create or delete provider resources itself.
 from __future__ import annotations
 
 import argparse
+from contextlib import suppress
 import hashlib
 import http.client
 import ipaddress
@@ -128,10 +129,8 @@ def _private_parent(path: Path, label: str, *, exact: bool = True) -> tuple[int,
             os.close(fd)
             fd = next_fd
     except OSError as exc:
-        try:
+        with suppress(UnboundLocalError):
             os.close(fd)
-        except UnboundLocalError:
-            pass
         raise GuardError(f"{label} parent is unavailable or unsafe") from exc
     info = os.fstat(fd)
     mode = stat.S_IMODE(info.st_mode)
@@ -204,11 +203,9 @@ def _publish_transition_journal(
     parent, name = _private_parent(journal_path, label)
     try:
         pending_name = pending_path.name
-        try:
+        with suppress(FileNotFoundError):
             if os.stat(name, dir_fd=parent, follow_symlinks=False):
                 raise GuardError(f"{label} already exists")
-        except FileNotFoundError:
-            pass
         current = os.stat(pending_name, dir_fd=parent, follow_symlinks=False)
         if (current.st_dev, current.st_ino) != pending_identity:
             raise GuardError(f"{label} pending identity changed")
@@ -219,10 +216,8 @@ def _publish_transition_journal(
         os.fsync(parent)
         return pending_identity
     except BaseException:
-        try:
+        with suppress(GuardError):
             _tombstone_unlink(pending_path, pending_identity, label)
-        except GuardError:
-            pass
         raise
     finally:
         os.close(parent)

@@ -1,6 +1,7 @@
 """Argv-only process runner with explicit capture group lifetime."""
 
 import asyncio
+from contextlib import suppress
 from dataclasses import dataclass
 from enum import Enum
 import os
@@ -175,13 +176,11 @@ class Cmd:
 
     @staticmethod
     def _terminate(child, owned):
-        try:
+        with suppress(ProcessLookupError):
             if owned:
                 os.killpg(child.pid, signal.SIGKILL)
             elif child.returncode is None:
                 child.kill()
-        except ProcessLookupError:
-            pass
 
     async def _execute(self, explain, capture, detailed):
         self.print_explain()

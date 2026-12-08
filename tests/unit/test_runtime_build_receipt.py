@@ -14,7 +14,7 @@ import sys
 import tempfile
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Iterator
 
@@ -2750,10 +2750,8 @@ def test_re_sessioned_descendant_is_outside_foreground_group_contract(
         os.kill(int(escaped_pid_path.read_text()), 0)
     finally:
         if escaped_pid_path.is_file():
-            try:
+            with suppress(ProcessLookupError):
                 os.kill(int(escaped_pid_path.read_text()), signal.SIGKILL)
-            except ProcessLookupError:
-                pass
 
 
 def test_cancellation_observed_after_spawn_reaps_before_lock_release(
@@ -2865,10 +2863,8 @@ def test_cli_interrupt_terminates_and_reaps_the_build_process_group(
         assert not escaped.exists()
         assert not (receipt_root / "fixture-runtime.json").exists()
     finally:
-        try:
+        with suppress(ProcessLookupError):
             os.killpg(process_group, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
 
 
 @pytest.mark.parametrize("value", ["", "A" * 64, "0" * 63, "0" * 65])

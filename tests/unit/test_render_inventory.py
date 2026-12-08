@@ -10,6 +10,7 @@ stdout.  We capture stdout for the comparison.
 from __future__ import annotations
 
 import base64
+from contextlib import suppress
 import hashlib
 import importlib.util
 import json
@@ -513,10 +514,8 @@ def test_wait_bounds_connected_ssh_and_kills_its_descendants(tmp_path):
             groups.add(json.loads(pids_file.read_text())[2])
         for group in groups:
             assert group != os.getpgrp()
-            try:
+            with suppress(ProcessLookupError):
                 os.killpg(group, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
         process.communicate()
 
 
@@ -548,10 +547,8 @@ def test_wait_interruption_kills_only_its_ssh_process_group(tmp_path, interrupt)
             groups.add(json.loads(pids_file.read_text())[2])
         for group in groups:
             assert group != os.getpgrp()
-            try:
+            with suppress(ProcessLookupError):
                 os.killpg(group, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
         process.communicate()
 
 
@@ -596,10 +593,8 @@ runpy.run_path(sys.argv[0], run_name="__main__")
             groups.add(int(spawned.read_text()))
         for group in groups:
             assert group != os.getpgrp()
-            try:
+            with suppress(ProcessLookupError):
                 os.killpg(group, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
         process.communicate()
 
 

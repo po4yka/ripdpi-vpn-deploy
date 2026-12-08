@@ -1,6 +1,7 @@
 """Static receiver-contract regression tests for the observability control plane."""
 
 import argparse
+from contextlib import suppress
 from pathlib import Path
 import os
 import re
@@ -991,10 +992,8 @@ def _tls_fixture_server(
         try:
             handler(tls_connection)
         finally:
-            try:
+            with suppress(OSError):
                 tls_connection.close()
-            except OSError:
-                pass
             listener.close()
 
     thread = threading.Thread(target=serve)

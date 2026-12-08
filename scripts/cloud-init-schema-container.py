@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import suppress
 import io
 import os
 from pathlib import Path
@@ -170,10 +171,8 @@ def _feed_and_wait(
                     break
                 offset += written
     finally:
-        try:
+        with suppress(BrokenPipeError):
             stream.close()
-        except BrokenPipeError:
-            pass
     remaining = deadline - time.monotonic()
     if remaining <= 0:
         raise subprocess.TimeoutExpired(process.args, timeout)
