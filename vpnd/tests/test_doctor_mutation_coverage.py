@@ -309,6 +309,12 @@ P = "/work/x.txt"
         ("a /tmp/vpn-1.secrets.yaml", None, M),
         ("only /tmp/vpn-1 here\nkeep .secrets.yaml here\n", None, "only /tmp/vpn-1 here\nkeep .secrets.yaml here\n"),
         ("/tmp/vpn-1.txt\nprod.secrets.yaml\n", P, "/tmp/vpn-1.txt\nprod.secrets.yaml\n"),
+        ("cd /X\nkeep\n", "/X/x.txt", f"{M}\nkeep\n"),
+        ("load /X\nkeep\n", "/X", f"{M}\nkeep\n"),
+        ("/workA\n/workb\n/work9\n", P, "/workA\n/workb\n/work9\n"),
+        ("keep / here\n", "/x.txt", "keep / here\n"),
+        ("keep\n", "/", "keep\n"),
+        ("d/other\n", "d/x.txt", "d/other\n"),
     ],
 )
 def test_redact_secrets_exact_output(redaction_guard, text, path, expected):

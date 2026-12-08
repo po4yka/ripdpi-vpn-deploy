@@ -92,8 +92,29 @@ def test_make_secret_path_rejects_all_c0_and_c1_controls_without_disclosing_valu
 
 
 def test_make_identifier_allowlist_accepts_uppercase_ascii():
-    for key, value in [("ENV", "StageA"), ("PRESET", "TCPA-1"), ("TAG", "READY_tag")]:
+    for key, value in [
+        ("ENV", "StageA"),
+        ("PRESET", "TCPA-1"),
+        ("TAG", "READY_tag"),
+        ("CLIENT", "PhoneA"),
+    ]:
         make.validate_kv(key, value)
+
+
+@pytest.mark.parametrize("value", [".", ".."])
+def test_make_identifier_refuses_dot_components_and_names_its_rule(value):
+    with pytest.raises(ValueError) as failure:
+        make.validate_kv("ENV", value)
+    assert str(failure.value) == (
+        f"refusing to spawn make: variable ENV value {value!r} fails the identifier "
+        "[A-Za-z0-9._-] rule — make expands command-line variable values inside recipe shells"
+    )
+
+
+def test_make_bare_goal_announces_itself(tmp_path, capsys):
+    scaffold(tmp_path)
+    make.goal(context(tmp_path), "check-prereqs").print_explain()
+    assert capsys.readouterr().err.startswith("→ make check-prereqs\n  $ ")
 
 
 def test_late_cancellation_checks_stop_under_the_shared_spawn_lock(monkeypatch):

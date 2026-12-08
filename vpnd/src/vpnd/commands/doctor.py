@@ -46,9 +46,11 @@ def path_pattern(secrets_path):
     separator, and a resolved macOS path starts with /private.
     """
     spellings = []
-    directory = os.path.dirname(secrets_path)
-    for path in (secrets_path, directory if os.path.isabs(directory) else ""):
-        for spelling in (path, os.path.realpath(path)) if path.strip("/") else ():
+    paths = [secrets_path]
+    if os.path.isabs(secrets_path):
+        paths.append(os.path.dirname(secrets_path))
+    for path in paths:
+        for spelling in (path, os.path.realpath(path)):
             if spelling.strip("/") and spelling not in spellings:
                 spellings.append(spelling)
     return re.compile(
