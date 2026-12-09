@@ -50,11 +50,11 @@ def test_root_instructions_stay_within_the_always_loaded_budget() -> None:
     assert size <= MAX_ROOT_BYTES, f"root instructions are {size} bytes (limit {MAX_ROOT_BYTES}); enforce a rule with a check instead"
 
 
-def test_retired_tasking_skills_stay_out_of_the_tree() -> None:
+def test_retired_skills_stay_out_of_the_tree() -> None:
     retired = {
         "mdtask", "mdtask-create", "mdtask-next", "openspec-apply-change", "openspec-archive-change",
         "openspec-explore", "openspec-propose", "openspec-sync-specs", "openspec-update-change",
-        "repo-task-board", "sdd",
+        "repo-task-board", "sdd", "vpn-deploy", "vpn-bootstrap", "security-review", "ansible-role",
     }
     tracked = _tracked(".agents/skills", ".claude/skills", ".github/skills", "tools/tasking/generated-assets.lock.json")
     found = sorted(
@@ -62,7 +62,7 @@ def test_retired_tasking_skills_stay_out_of_the_tree() -> None:
         if set(PurePosixPath(path).parts[2:3]) & retired
         or path.endswith((".openspec-target", "generated-assets.lock.json"))
     )
-    assert not found, f"tracked work is enforced by ./taskctl, not by skills: {found}"
+    assert not found, f"retired skills: use ./taskctl and the runbooks in docs/ instead: {found}"
 
 
 def test_skills_have_portable_frontmatter() -> None:
@@ -132,7 +132,7 @@ def test_skill_evaluation_cases_are_usable_and_reference_available_skills() -> N
     for case in cases:
         assert set(case) == {"id", "skills", "request", "facts", "assessment"}
         assert case["request"].strip()
-        assert case["skills"] and set(case["skills"]) <= names
+        assert set(case["skills"]) <= names
         for field in ("facts", "assessment"):
             assert case[field] and all(isinstance(item, str) and item.strip() for item in case[field])
 

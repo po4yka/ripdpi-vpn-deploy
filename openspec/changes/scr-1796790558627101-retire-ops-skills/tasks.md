@@ -10,9 +10,9 @@ The repository ships only the `vpn-acceptance` and `vpn-cleanup` skills. Every e
 
 ## Execution
 
-- [ ] SCR-1796790727972862 Delete the vpn-deploy, vpn-bootstrap, security-review and ansible-role skills and their .claude aliases #chore !low @item:SCR-1796790558627101
-- [ ] SCR-1796790817301488 Relax the evaluation-case check, clear the skill names of the five retired-skill cases and extend the retired-skill guard #chore !low @item:SCR-1796790558627101
-- [ ] SCR-1796790904250579 Replace the execution-skill line in AGENTS.md and run the local gates listed under Verification #chore !low @item:SCR-1796790558627101
+- [x] SCR-1796790727972862 Delete the vpn-deploy, vpn-bootstrap, security-review and ansible-role skills and their .claude aliases #chore !low @item:SCR-1796790558627101
+- [x] SCR-1796790817301488 Relax the evaluation-case check, clear the skill names of the five retired-skill cases and extend the retired-skill guard #chore !low @item:SCR-1796790558627101
+- [x] SCR-1796790904250579 Replace the execution-skill line in AGENTS.md and run the local gates listed under Verification #chore !low @item:SCR-1796790558627101
 
 ## Verification
 
