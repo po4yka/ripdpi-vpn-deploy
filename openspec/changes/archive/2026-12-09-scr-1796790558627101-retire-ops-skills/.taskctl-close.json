@@ -1,0 +1,11 @@
+{
+  "change": "scr-1796790558627101-retire-ops-skills",
+  "evidence_summary": "Implementation 8dffde6c (PR #939); local tests, docs-check, task-check and the guard mutation check passed; main ci run 48235515479 passed in attempt 2; change archived.",
+  "execution_sha256": "8b1fdfdb856eedbefe30d577c10e37731fbc24b209a7b2c1c291c49a7805f406",
+  "issue_sha256": "8dea00ba6cccc58c300aabd633be5982d28784e664e73ed4582dc526fe887924",
+  "outcome": "done",
+  "prepared_at": "2026-12-09T06:26:17Z",
+  "reason": "The vpn-deploy, vpn-bootstrap, security-review and ansible-role skills are retired; vpn-acceptance and vpn-cleanup stay, and deployment and bootstrap follow the deploy runbook.",
+  "schema": 1,
+  "task_id": "SCR-1796790558627101"
+}
