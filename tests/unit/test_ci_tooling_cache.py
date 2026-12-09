@@ -30,16 +30,27 @@ OLD_CONTEXTS = {
 }
 
 
-def run_native_package_install(tmp_path, failed_calls):
+NATIVE_PACKAGE_JOBS = {
+    "transport-runtime-acceptance": ("--snapshot 20261101T120000Z", (
+        "nftables=1.0.9-1ubuntu0.1", "libnftables1=1.0.9-1ubuntu0.1",
+        "nginx=1.24.0-2ubuntu7.19", "nginx-common=1.24.0-2ubuntu7.19")),
+    "transport-native-acceptance": ("-o Acquire::Retries=5", (
+        "nftables=1.0.9-1ubuntu0.2", "libnftables1=1.0.9-1ubuntu0.2")),
+}
+
+
+def run_native_package_install(tmp_path, job_name, failed_calls):
     """Run the job's container install script with stub apt-get failing its first calls."""
-    job = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]["transport-runtime-acceptance"]
-    step = next(step["run"] for step in job["steps"] if "apt-get" in step.get("run", ""))
+    job = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"][job_name]
+    step = next(step["run"] for step in job["steps"]
+                if "apt-get" in step.get("run", "") and "docker exec" in step["run"])
     body = re.search(r"/bin/bash -eu -c '(.*?)'\n", step, re.DOTALL).group(1)
     calls, stubs = tmp_path / "apt-get.calls", tmp_path / "bin"
     stubs.mkdir()
     for name, script in {
         "apt-get": f'echo "$*" >> "{calls}"\n[ "$(wc -l < "{calls}")" -gt {failed_calls} ]\n',
-        "sleep": "exit 0\n", "chmod": "exit 0\n",
+        "sleep": "exit 0\n", "chmod": "exit 0\n", "install": "exit 0\n", "mount": "exit 0\n",
+        "chown": "exit 0\n",
     }.items():
         (stubs / name).write_text("#!/bin/sh\n" + script)
         (stubs / name).chmod(0o755)
@@ -48,24 +59,27 @@ def run_native_package_install(tmp_path, failed_calls):
     return result, calls.read_text().splitlines()
 
 
+@pytest.mark.parametrize("job_name", sorted(NATIVE_PACKAGE_JOBS))
 @pytest.mark.parametrize("failed_calls", [0, 1, 3])
-def test_native_package_pins_retry_the_snapshot_until_it_serves_them(tmp_path, failed_calls):
-    result, calls = run_native_package_install(tmp_path, failed_calls)
+def test_native_package_pins_retry_the_archive_until_it_serves_them(tmp_path, job_name, failed_calls):
+    source, pins = NATIVE_PACKAGE_JOBS[job_name]
+    result, calls = run_native_package_install(tmp_path, job_name, failed_calls)
     assert result.returncode == 0, result.stderr
-    assert calls and all("--snapshot 20261101T120000Z" in call for call in calls)
+    assert calls and all(source in call for call in calls)
     assert all("APT::Update::Error-Mode=any" in call for call in calls if call.endswith(" update"))
     install = calls[-1].split()
     assert "install" in install
-    for pin in ("nftables=1.0.9-1ubuntu0.1", "libnftables1=1.0.9-1ubuntu0.1",
-                "nginx=1.24.0-2ubuntu7.19", "nginx-common=1.24.0-2ubuntu7.19"):
+    for pin in pins:
         assert pin in install
 
 
-def test_native_package_install_fails_after_bounded_snapshot_outage(tmp_path):
-    result, calls = run_native_package_install(tmp_path, failed_calls=1000)
+@pytest.mark.parametrize("job_name", sorted(NATIVE_PACKAGE_JOBS))
+def test_native_package_install_fails_after_bounded_archive_outage(tmp_path, job_name):
+    source, _ = NATIVE_PACKAGE_JOBS[job_name]
+    result, calls = run_native_package_install(tmp_path, job_name, failed_calls=1000)
     assert result.returncode == 1
     assert "::error::" in result.stdout + result.stderr
-    assert len(calls) == 5 and all("--snapshot 20261101T120000Z" in call for call in calls)
+    assert len(calls) == 5 and all(source in call for call in calls)
 
 
 def test_runner_apt_installs_refresh_lists_through_the_shared_action():
