@@ -1,0 +1,4 @@
+schema: ripdpi-deploy-change
+created: 2026-12-09
+goal: SCR-1796790558627101 Retire the vpn-deploy, vpn-bootstrap, security-review
+  and ansible-role skills
