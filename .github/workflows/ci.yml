@@ -803,11 +803,21 @@ jobs:
           docker cp "$GITHUB_WORKSPACE/.cache/native-transport-semantics/bin/hysteria" four-transport-native:/usr/local/sbin/hysteria
           docker start four-transport-native
           docker exec four-transport-native /bin/bash -eu -c '
-            apt-get update
-            apt-get install -y --no-install-recommends \
-              nftables=1.0.9-1ubuntu0.2 libnftables1=1.0.9-1ubuntu0.2 \
-              iproute2 iptables openssl curl ca-certificates openssh-server \
-              python3-yaml make unzip nginx logrotate tcpdump age git
+            apt_options=(-o Acquire::Retries=5)
+            for attempt in 1 2 3 4 5; do
+              if apt-get "${apt_options[@]}" -o APT::Update::Error-Mode=any update &&
+                apt-get "${apt_options[@]}" install -y --no-install-recommends \
+                  nftables=1.0.9-1ubuntu0.2 libnftables1=1.0.9-1ubuntu0.2 \
+                  iproute2 iptables openssl curl ca-certificates openssh-server \
+                  python3-yaml make unzip nginx logrotate tcpdump age git; then
+                break
+              fi
+              if [ "$attempt" = 5 ]; then
+                echo "::error::Ubuntu archive failed 5 times; the pinned packages were not installed"
+                exit 1
+              fi
+              sleep $((attempt * 30))
+            done
             chmod 0755 /var/log
             install -d -m 0755 /usr/local/libexec
             mount --make-rshared /run
