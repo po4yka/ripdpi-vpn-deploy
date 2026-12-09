@@ -7,17 +7,27 @@ Provide discoverable project skills that guide the actual node lifecycle and rol
 
 ### Requirement: REQ-SKILL-LIFECYCLE — Route distinct operator work
 
-The project MUST provide vpn-bootstrap, vpn-deploy, vpn-acceptance, vpn-cleanup and ansible-role skills with discriminating triggers, canonical command references, completion criteria and conditional supporting references.
+The project MUST provide vpn-acceptance and vpn-cleanup skills with discriminating triggers, canonical command references, completion criteria and conditional supporting references. Deployment, bootstrap, role implementation and security review MUST follow the runbooks in `docs/` and the decision boundaries in `AGENTS.md`, and the repository MUST NOT ship skills named vpn-deploy, vpn-bootstrap, security-review or ansible-role.
 
 #### Scenario: Existing-node deployment
 
 - **WHEN** an operator requests an authorized update of named existing nodes
-- **THEN** vpn-deploy checks exact inventory scope, uses dry-run before deploy and retains existing authorization within its bounds, without reenrolling the nodes.
+- **THEN** the agent follows the deploy runbook: it checks exact inventory scope, uses dry-run before deploy and retains existing authorization within its bounds, without reenrolling the nodes.
 
 #### Scenario: Initial staging bootstrap
 
 - **WHEN** an operator requests one authorized disposable staging node
-- **THEN** vpn-bootstrap establishes the guarded cleanup manifest before guest writes and finishes documented recovery, Tailnet and ownership prerequisites before handing off to deployment.
+- **THEN** the agent follows the deploy and Tailnet runbooks: it establishes the guarded cleanup manifest before guest writes and finishes documented recovery, Tailnet and ownership prerequisites before deployment.
+
+#### Scenario: Unbound staging retirement
+
+- **WHEN** an operator asks to finish authorized cleanup after bootstrap failed before onboarding
+- **THEN** vpn-cleanup retires the unbound client before the unbound executor, does not fabricate a binding, and keeps deployment acceptance failed.
+
+#### Scenario: Retired skill returns
+
+- **WHEN** a skill directory named vpn-deploy, vpn-bootstrap, security-review or ansible-role is tracked under `.agents/skills/` or `.claude/skills/`
+- **THEN** `tests/unit/test_agent_instructions.py` fails and names the path.
 
 ### Requirement: REQ-SKILL-OUTCOMES — Preserve acceptance and cleanup boundaries
 
@@ -30,12 +40,17 @@ The operator skills MUST distinguish source, CI, provider, host, protocol/client
 
 ### Requirement: REQ-SKILL-EVALUATION — Exercise decision boundaries
 
-The project MUST retain realistic evaluation requests and expected observable boundaries for skill selection, authorization, failed dry-run, interrupted cleanup and incomplete live evidence.
+The project MUST retain realistic evaluation requests and expected observable boundaries for skill selection, authorization, failed dry-run, interrupted cleanup and incomplete live evidence. A case whose skill was retired MUST stay, with an empty skill list, so that the path without that skill can be evaluated again.
 
 #### Scenario: Independent evaluation
 
 - **WHEN** the skills are evaluated without the expected answer being provided to the evaluating agent
 - **THEN** the observed proposed actions can be compared with the retained criteria without executing live operations or treating the evaluation as live proof.
+
+#### Scenario: Case for a retired skill
+
+- **WHEN** an evaluation case covers work whose skill was retired
+- **THEN** the case keeps its request, facts and assessment, names no skill, and the fixture check accepts it.
 
 ### Requirement: REQ-SKILL-TASKCTL-ENFORCEMENT — Enforce tracked work through taskctl
 

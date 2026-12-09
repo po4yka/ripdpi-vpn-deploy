@@ -2,7 +2,7 @@
 id: SCR-1796790558627101
 title: Retire the vpn-deploy, vpn-bootstrap, security-review and ansible-role skills
 kind: chore
-status: review
+status: done
 area: scripts
 priority: low
 risk: standard
@@ -14,6 +14,9 @@ openspec_change: scr-1796790558627101-retire-ops-skills
 created: 2026-12-09
 updated: 2026-12-09
 related_tasks: []
+closed_at: "2026-12-09T06:26:17Z"
+closed_reason: The vpn-deploy, vpn-bootstrap, security-review and ansible-role skills are retired; vpn-acceptance and vpn-cleanup stay, and deployment and bootstrap follow the deploy runbook.
+evidence_summary: "Implementation 8dffde6c (PR #939); local tests, docs-check, task-check and the guard mutation check passed; main ci run 48235515479 passed in attempt 2; change archived."
 ---
 
 ## Goal
