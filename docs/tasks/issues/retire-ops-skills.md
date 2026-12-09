@@ -2,7 +2,7 @@
 id: SCR-1796790558627101
 title: Retire the vpn-deploy, vpn-bootstrap, security-review and ansible-role skills
 kind: chore
-status: doing
+status: review
 area: scripts
 priority: low
 risk: standard
