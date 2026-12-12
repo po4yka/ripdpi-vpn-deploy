@@ -1,4 +1,4 @@
-FROM ghcr.io/po4yka/ripdpi-vpn-deploy/molecule-ubuntu2404@sha256:4f260aba1e82b795e58e515edf52c1f97fb3aceb3a90bcc251c3b7449aebd06a
+FROM ghcr.io/po4yka/ripdpi-vpn-deploy/molecule-ubuntu2404@sha256:0eb01285c802cbcc2bd777f246824fc7ca42070d0def96d5f97470b0c2f42fcb
 
 SHELL ["/bin/sh", "-euxc"]
 

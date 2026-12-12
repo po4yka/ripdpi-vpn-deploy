@@ -400,11 +400,11 @@ def seed_archive(user_data: str, instance_id: str) -> bytes:
 _IMAGE_REFERENCES = {
     "debian13": (
         "ghcr.io/po4yka/ripdpi-vpn-deploy/molecule-debian13"
-        "@sha256:64d64e587c42ccd65b1d78da844de9d0544970f4a8bf7e219105ca884721bf84"
+        "@sha256:3de49f55101730ba5cc85f0ab5b83c9362e3187471839bfaf6e1e1981089a13f"
     ),
     "ubuntu2404": (
         "ghcr.io/po4yka/ripdpi-vpn-deploy/molecule-ubuntu2404"
-        "@sha256:4f260aba1e82b795e58e515edf52c1f97fb3aceb3a90bcc251c3b7449aebd06a"
+        "@sha256:0eb01285c802cbcc2bd777f246824fc7ca42070d0def96d5f97470b0c2f42fcb"
     ),
 }
 
