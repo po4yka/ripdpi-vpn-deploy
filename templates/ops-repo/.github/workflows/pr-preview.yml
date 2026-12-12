@@ -250,13 +250,12 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r public/requirements.txt
-      - name: Classify again before any secret
+      - name: Classify again and apply only the validated cohort move to the base inventory
         run: |
           python="$RUNNER_TEMP/venv/bin/python"
           "$python" public/scripts/validate-ops-request.py --root ops --pr "$BASE_SHA" "$HEAD_SHA"
-          "$python" public/scripts/validate-ops-environments.py --root ops --pr "$BASE_SHA" "$HEAD_SHA" > /dev/null
-      - name: Apply only the validated cohort changes to the base inventory
-        run: git -C ops show "$HEAD_SHA:config/inventories/current.ini" > ops/config/inventories/current.ini
+          "$python" public/scripts/validate-ops-environments.py --root ops --pr "$BASE_SHA" "$HEAD_SHA" \
+            --write-inventory ops/config/inventories/current.ini > /dev/null
       - uses: ./public/.github/actions/install-sops-age
       - name: Join the Tailnet with the pre-signed key
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c  # v4.4.0
