@@ -368,6 +368,38 @@ with pathlib.Path({str(workspace['calls'])!r}).open('a') as stream:
         missing.stdout + missing.stderr + decrypted.stdout + decrypted.stderr + result.stdout + result.stderr)
 
 
+@pytest.mark.parametrize("change", ["none", "tags", "pins", "secrets", "key", "selection", "site", "overrides"])
+def test_reviewed_runtime_rejects_changed_inputs_before_remote_use(workspace, change):
+    directory = workspace["root"].parent / "review"
+    directory.mkdir(mode=0o700)
+    path = directory / "binding"
+    site = directory / "public"
+    page = write(site / "site/index.html", "reviewed")
+    write(site / "site/404.html", "missing")
+    overrides = write(directory / "overrides.yml", yaml.safe_dump({"nginx_xhttp_public_site_dir": str(site)}))
+    checked = invoke(workspace, limit="node-one", DEPLOY_REVIEW_FILE=str(path), ANSIBLE_EXTRA_VARS_FILE=str(overrides))
+    assert checked.returncode == 0, checked.stderr
+    assert path.stat().st_mode & 0o777 == 0o600
+    if change in ("pins", "secrets", "key"):
+        original = workspace["known_hosts" if change == "pins" else change]
+        original.write_bytes(original.read_bytes() + b"\n")
+    if change == "site":
+        page.write_text("changed")
+    if change == "overrides":
+        overrides.write_text(overrides.read_text() + "ansible_port: 2222\n")
+    workspace["calls"].unlink()
+    result = invoke(workspace, target="deploy", limit="node-two" if change == "selection" else "node-one",
+                    ANSIBLE_TAGS="baseline" if change == "tags" else "",
+                    ANSIBLE_EXTRA_VARS_FILE=str(overrides),
+                    DEPLOY_REVIEW_SHA256=path.read_text().strip())
+    if change == "none":
+        assert result.returncode == 0, result.stderr
+        assert any(entry["program"] == "ansible-playbook" for entry in calls(workspace))
+    else:
+        assert result.returncode != 0 and "runtime inputs changed" in result.stderr
+        assert all(entry["program"] not in {"ssh", "ansible-playbook"} for entry in calls(workspace))
+
+
 def test_dry_run_checks_the_same_tags_as_the_deploy(workspace):
     result = invoke(workspace, target="dry-run", limit="node-one", ANSIBLE_TAGS="baseline,firewall,backup")
     assert result.returncode == 0, result.stderr

@@ -42,7 +42,7 @@ def authority(tmp_path, monkeypatch):
     identities = []
     for index in range(3):
         key = tmp_path / f'key-{index}'
-        subprocess.run(['age-keygen', '-o', str(key)], capture_output=True, check=True)
+        subprocess.run(['age-keygen', '-pq=false', '-o', str(key)], capture_output=True, check=True)
         identities.append(key)
         recipients.append(subprocess.check_output(['age-keygen', '-y', str(key)], text=True).strip())
     monkeypatch.setenv('SOPS_AGE_KEY_FILE', str(identities[0]))

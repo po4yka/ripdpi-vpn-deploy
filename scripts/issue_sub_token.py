@@ -145,11 +145,15 @@ def issue(args):
         return 0
     else:
         if args.refresh_token:
-            print('refresh options — reused: format,expires; overridden: ' + ('format' if args.format is not None else 'none'))
+            keys = ('format', 'expires')
+            reused = ','.join(name for name in keys if getattr(args, name) is None)
+            changed = ','.join(name for name in keys if getattr(args, name) is not None)
+            print(f"refresh options — reused: {reused or 'none'}; overridden: {changed or 'none'}")
             if os.environ.get('HOSTS') or os.environ.get('COHORTS'):
                 print('ignored: emitter HOSTS/COHORTS from the environment — registry authoritative on refresh')
         print('Subscription URL (long-lived, refresh-able):\n  ' + publication['url'])
-        print('Revoke: append the token hash to subscription.revoked_tokens and re-deploy.')
+        print('Refresh keeps the same URL. Use the device lifecycle to revoke device access.')
+        print('For URL-only revocation, add the token SHA-256 digest to subscription.revoked_tokens and re-deploy.')
     if args.qr:
         if shutil.which('qrencode') is None:
             print('qrencode not installed; skip --qr', file=sys.stderr)
@@ -169,16 +173,28 @@ def issue(args):
     return 0
 
 
+class PrivateParser(argparse.ArgumentParser):
+    def error(self, message):
+        self.exit(2, 'subscription-delivery: invalid arguments. See --help.\n')
+
+
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = PrivateParser(description=__doc__, allow_abbrev=False)
     parser.add_argument('client')
     parser.add_argument('--format', choices=['singbox', 'ripdpi'])
     parser.add_argument('--expires')
-    parser.add_argument('--refresh-token')
+    parser.add_argument('--refresh-token-stdin', action='store_true',
+                        help='Read one existing bearer token from stdin and keep its URL')
     parser.add_argument('--print-token-only', action='store_true')
     parser.add_argument('--qr', action='store_true')
     args = parser.parse_args()
     try:
+        args.refresh_token = None
+        if args.refresh_token_stdin:
+            token = sys.stdin.read(67).removesuffix('\n')
+            if not re.fullmatch(r'[A-Za-z0-9_-]{16,64}', token):
+                raise ValueError('invalid-refresh-token')
+            args.refresh_token = token
         return issue(args)
     except CommittedPublication:
         print('subscription-delivery: committed-durability-uncertain; reconcile remote delivery and encrypted registry before retrying', file=sys.stderr)

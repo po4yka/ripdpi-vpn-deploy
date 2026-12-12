@@ -26,6 +26,8 @@ Use this procedure when the client address is blocked but the provider network s
 
 ## 1. Attach the new address
 
+For each plan below, review the target and changes. Set `reviewed_plan` to the `TF_PLAN_APPROVAL` value printed by that plan before you apply it.
+
 In the node's private tfvars, append one new name. Names are 1-31 lowercase letters, digits or hyphens; use a new name for every rotation so the provider allocates a new address.
 
 ```hcl
@@ -34,7 +36,7 @@ service_ipv4_generations = ["g1", "g2"]
 
 ```bash
 make PROVIDER=<provider> ENV=<env> plan
-make PROVIDER=<provider> ENV=<env> apply
+make PROVIDER=<provider> ENV=<env> apply TF_PLAN_APPROVAL="$reviewed_plan"
 make PROVIDER=<provider> ENV=<env> inventory
 ```
 
@@ -75,7 +77,7 @@ service_ipv4_generations = ["g2"]
 
 ```bash
 make PROVIDER=<provider> ENV=<env> plan
-make PROVIDER=<provider> ENV=<env> apply
+make PROVIDER=<provider> ENV=<env> apply TF_PLAN_APPROVAL="$reviewed_plan"
 make PROVIDER=<provider> ENV=<env> inventory
 make PROVIDER=<provider> ENV=<env> deploy ANSIBLE_LIMIT=<alias>
 ```

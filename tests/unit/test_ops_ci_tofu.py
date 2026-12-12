@@ -19,7 +19,9 @@ init:
 \t@echo initialized
 plan:
 \t@printf 'saved plan bytes' > "$(TF_PLAN_FILE)"; echo "Terraform policy check: 4 passed"
+\t@echo "$(PROVIDER)/$(ENV):$$(sha256sum "$(TF_PLAN_FILE)" | cut -d ' ' -f 1)" > "$(TF_PLAN_APPROVAL_FILE)"
 apply:
+\t@test "$(TF_PLAN_APPROVAL)" = "$(PROVIDER)/$(ENV):$$(sha256sum "$(TF_PLAN_FILE)" | cut -d ' ' -f 1)"
 \t@cp "$(TF_PLAN_FILE)" "$$APPLIED"; echo "Apply complete! Resources: 0 added, 1 changed, 0 destroyed."
 destroy:
 \t@case "$(word 1,$(DESTROY_ARGS))" in \\
@@ -66,6 +68,16 @@ def test_plan_prints_the_digest_of_the_plan_it_encrypted(workspace):
     summary = (workspace["tmp"] / "summary.md").read_text()
     assert "### Plan hetzner/prod" in summary and "- update: 1" in summary and "4 passed" in summary
     assert not (workspace["tmp"] / "runner/ops-tofu").exists()
+
+
+def test_preview_rejects_change_after_policy_review(workspace):
+    encrypted = workspace["tmp"] / "plan.age"
+    (workspace["tmp"] / "ws/public/Makefile").write_text(
+        MAKEFILE.replace("apply:\n", '\t@echo changed > "$(TF_PLAN_FILE)"\napply:\n')
+    )
+    result = run(workspace, "plan", "hetzner/prod", str(encrypted))
+    assert result.returncode != 0 and "differs from the policy review" in result.stderr
+    assert not encrypted.exists()
 
 
 @pytest.mark.parametrize(("preview", "mode", "effect", "other", "done"), [

@@ -32,13 +32,14 @@
     a { color: var(--accent); text-decoration: none; }
     a:hover { text-decoration: underline; }
     .btn {
-      display: inline-block; padding: 10px 14px; border-radius: 8px;
+      display: inline-block; padding: 10px 14px; border-radius: 8px; overflow-wrap: anywhere;
       background: var(--accent); color: #0b1220 !important; font-weight: 600;
     }
     .btn.secondary { background: #2a3142; color: var(--fg) !important; }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
     .qr { background: #fff; padding: 12px; border-radius: 8px; display: inline-block; }
-    .qr img { display: block; width: 220px; height: 220px; }
+    .qr img { display: block; width: 220px; max-width: 100%; height: auto; }
+    .row > div { min-width: 0; }
     details { margin-top: 16px; }
     summary { cursor: pointer; color: var(--dim); }
     .footnote { color: var(--dim); font-size: 13px; margin-top: 32px; }
@@ -48,7 +49,7 @@
 <body>
   <div class="wrap">
     <h1>Connect to {{ host }}</h1>
-    <p class="sub">For <strong>{{ client_name }}</strong>. One profile, four steps: install an app, import this profile, connect.</p>
+    <p class="sub">For <strong>{{ client_name }}</strong>. Keep this page private. Import the subscription in the app below.</p>
 
     <noscript>
       <div class="card">
@@ -58,8 +59,9 @@
       </div>
     </noscript>
 
+    {% if ripdpi_deeplink %}
     <div class="card">
-      <h3>1. Add to RIPDPI</h3>
+      <h3>Add to RIPDPI</h3>
       <div class="row">
         {% if include_qr %}<div class="qr"><img src="qr-ripdpi.svg" alt="RIPDPI QR code"></div>{% endif %}
         <div>
@@ -72,24 +74,27 @@
       </div>
     </div>
 
+    {% endif %}
+
+    {% if singbox_deeplink %}
     <div class="card">
-      <h3>2. Or use sing-box / subscription URL</h3>
+      <h3>Add to sing-box</h3>
       <div class="row">
         {% if include_qr %}<div class="qr"><img src="qr.svg" alt="QR code"></div>{% endif %}
         <div>
           <a class="btn secondary" href="{{ singbox_deeplink }}">Open in sing-box</a>
-          <div class="row">
-            <a class="btn secondary" href="{{ subscription_url }}">Subscription URL</a>
-          </div>
-          <details>
-            <summary>Show the raw URL</summary>
-            <p class="mono">{{ subscription_url }}</p>
-          </details>
         </div>
       </div>
     </div>
 
-    <h2>3. Install a VPN app</h2>
+    {% endif %}
+
+    <div class="card">
+      <h3>Manual import</h3>
+      <p>Copy this subscription URL into the app. The URL returns the configuration.</p>
+      <a class="mono" href="{{ subscription_url }}">{{ subscription_url }}</a>
+    </div>
+
     {% for app in apps %}
     <div class="card">
       <h3>{{ app.platform }}</h3>
@@ -105,13 +110,13 @@
     </div>
     {% endfor %}
 
-    <h2>4. Connect</h2>
+    <h2>Connect</h2>
     <div class="card">
       <p>After importing the profile, toggle the VPN on in the app. If something looks wrong:</p>
       <ul>
         <li>Phone clock right? (off by more than 90 seconds breaks the handshake.)</li>
         <li>On Wi-Fi? Try cellular — some networks block this kind of traffic.</li>
-        <li>Still stuck? Send a screenshot of the app's connection log to whoever shared this page with you.</li>
+        <li>Still stuck? Report the error category. Keep URLs, QR codes and connection logs private.</li>
       </ul>
     </div>
 

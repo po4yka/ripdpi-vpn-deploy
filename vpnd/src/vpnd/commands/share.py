@@ -7,6 +7,7 @@ import re
 import sys
 from vpnd.text import trim_whitespace
 from vpnd.pages import qr, recipient
+from vpnd.pages.generation import generation
 from vpnd.protected_file import open_private, write_private
 from vpnd.runner import make
 from vpnd.runner import Cmd, terraform
@@ -67,21 +68,16 @@ def read_token(args):
 def per_platform_apps():
     return [
         recipient.AppCard(
-            "iOS",
-            recipient.Link("Streisand", "https://apps.apple.com/app/streisand/id6450534064"),
-            [recipient.Link("v2RayTun", "https://apps.apple.com/app/v2raytun/id6476628951")],
+            "iOS", recipient.Link("App Store", "https://apps.apple.com/app/sing-box/id6451272673")
         ),
         recipient.AppCard(
             "Android",
-            recipient.Link("v2rayNG", "https://github.com/2dust/v2rayNG/releases/latest"),
-            [recipient.Link("Hiddify", "https://github.com/hiddify/hiddify-app/releases/latest")],
+            recipient.Link("Google Play", "https://play.google.com/store/apps/details?id=io.nekohasekai.sfa"),
+            [recipient.Link("GitHub Releases", "https://github.com/SagerNet/sing-box/releases")],
         ),
         recipient.AppCard(
             "macOS / Windows / Linux",
-            recipient.Link(
-                "sing-box", "https://sing-box.sagernet.org/installation/package-manager/"
-            ),
-            [recipient.Link("Hiddify", "https://github.com/hiddify/hiddify-app/releases/latest")],
+            recipient.Link("Installation instructions", "https://sing-box.sagernet.org/installation/package-manager/"),
         ),
     ]
 
@@ -134,63 +130,52 @@ async def run(ctx, args):
 async def publish(ctx, args, out, token):
     ctx.secure_secrets_file()
     if ctx.explain:
-        print("→ would emit: sing-box bundle, recipient page, QR (if --qr)", file=sys.stderr)
+        print("→ would emit: format-specific recipient bundle and optional QR", file=sys.stderr)
         return 0
     secrets = Secrets.load(ctx.secrets_file)
-    client = secrets.find_client(args.client)
-    if client is None:
-        raise ValueError(f"client '{args.client}' not found in the decrypted secrets file")
     sub_host = secrets.subscription_host()
     fallback = secrets.nginx_xhttp.server_name
     sub_host = sub_host if sub_host and trim_whitespace(sub_host) else fallback
     if not sub_host or not trim_whitespace(sub_host):
         raise ValueError("missing subscription.server_name or nginx_xhttp.server_name in secrets")
-    host = fallback if fallback and trim_whitespace(fallback) else sub_host
-    secrets.require_subscription_grant(args.client, token)
+    profile = secrets.require_subscription_grant(args.client, token)
     port = await subscription_port(ctx, secrets)
     base = f"https://{sub_host}" + (f":{port}" if port != 443 else "")
     urls = build_sub_urls(base, token)
-    singbox = await make.target_with(ctx, "emit-singbox", [("CLIENT", args.client)]).capture(False)
-    deep = "ripdpi://import?sub=" + urlencode(urls.subscription_url)
+    singbox = None
+    if profile == "singbox":
+        singbox = await make.target_with(ctx, "emit-singbox", [("CLIENT", args.client)]).capture(False)
+    deep = "ripdpi://import?sub=" + urlencode(urls.subscription_url) if profile == "ripdpi" else ""
     page = recipient.render(
         recipient.RecipientCtx(
-            client.name,
-            host,
+            args.client,
+            sub_host,
             ctx.env,
             ctx.provider,
             urls.subscription_url,
-            urls.singbox_deeplink,
+            urls.singbox_deeplink if singbox else "",
             deep,
-            per_platform_apps(),
+            per_platform_apps() if singbox else [],
             include_qr=args.qr,
         )
     )
 
-    def emit():
-        try:
-            out.mkdir(parents=True, mode=0o700)
-            out.chmod(0o700)
-        except FileExistsError:
-            if not out.is_dir():
-                raise
-        if not args.qr:
-            for name in ("qr.svg", "qr-ripdpi.svg"):
-                path = out / name
-                if path.exists() or path.is_symlink():
-                    with open_private(path):
-                        pass
-                    path.unlink()
-        write_private(out / "config.singbox.json", singbox.stdout.encode())
-        if args.qr:
-            qr.write_svg(urls.qr_uri if args.type == "uri" else urls.qr_singbox, out / "qr.svg")
-            qr.write_svg(deep, out / "qr-ripdpi.svg")
-        write_private(out / "index.html", page.encode())
+    image = "qr-ripdpi.svg" if deep else "qr.svg"
 
-    await asyncio.to_thread(emit)
+    def emit():
+        with generation(out) as stage:
+            if singbox:
+                write_private(stage / "config.singbox.json", singbox.stdout.encode())
+            if args.qr:
+                qr.write_svg(urls.qr_uri if args.type == "uri" else deep or urls.qr_singbox, stage / image)
+            write_private(stage / "index.html", page.encode())
+        return stage
+
+    published = await asyncio.to_thread(emit)
     print(
-        f"\nshare bundle: {out}\n  recipient URL:  written only into the protected bundle\n  landing page:   {out / 'index.html'}"
+        f"\nshare bundle: {published}\n  subscription URL: inside the private page\n  local page: {published / 'index.html'}"
     )
     if args.qr:
-        print(f"  QR (svg):       {out / 'qr.svg'}")
-    print("\n  Hand the recipient the URL — it has the QR, deep link, and per-platform app cards.")
+        print(f"  QR (svg): {published / image}")
+    print("\n  The subscription URL serves configuration. Publish the page separately for browser access.")
     return 0

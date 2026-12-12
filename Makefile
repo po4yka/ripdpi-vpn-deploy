@@ -108,6 +108,22 @@ recovery:
 	  set -- "$${RECOVERY_ACTION_LITERAL}" "--manifest=$${RECOVERY_MANIFEST_LITERAL}"; \
 	  if test -n "$${RECOVERY_APPROVAL_LITERAL}"; then set -- "$$@" "--approve=$${RECOVERY_APPROVAL_LITERAL}"; fi; \
 	  exec python3 scripts/recovery.py "$$@"
+else ifneq ($(filter device-request,$(MAKECMDGOALS)),)
+ifneq ($(MAKECMDGOALS),device-request)
+$(error device request requires exactly one make goal)
+endif
+override REQUEST_ACTION := $(value ACTION)
+override REQUEST_FLEET := $(value DEVICE_FLEET)
+override REQUEST_DEVICE := $(value DEVICE_NAME)
+override REQUEST_MANIFEST := $(value DEVICE_MANIFEST)
+override REQUEST_OUTPUT := $(value DEVICE_OUTPUT)
+override REQUEST_EXPIRES := $(value DEVICE_EXPIRES)
+export REQUEST_ACTION REQUEST_FLEET REQUEST_DEVICE REQUEST_MANIFEST REQUEST_OUTPUT REQUEST_EXPIRES
+unexport ACTION DEVICE_FLEET DEVICE_NAME DEVICE_MANIFEST DEVICE_OUTPUT DEVICE_EXPIRES MAKEFLAGS MFLAGS
+MAKEOVERRIDES :=
+.PHONY: device-request
+device-request:
+	@exec python3 scripts/control_plane.py
 else ifneq ($(filter device-lifecycle,$(MAKECMDGOALS)),)
 ifneq ($(MAKECMDGOALS),device-lifecycle)
 $(error device lifecycle requires exactly one make goal)
@@ -121,7 +137,7 @@ MAKEOVERRIDES :=
 .PHONY: device-lifecycle
 device-lifecycle:
 	@set -eu; \
-	  case "$${DEVICE_COMMAND_LITERAL}" in plan|prepare|run|resume|status) ;; *) echo 'ACTION=plan|prepare|run|resume|status required' >&2; exit 2 ;; esac; \
+	  case "$${DEVICE_COMMAND_LITERAL}" in plan|prepare|run|resume|status|verify) ;; *) echo 'ACTION=plan|prepare|run|resume|status|verify required' >&2; exit 2 ;; esac; \
 	  test -n "$${DEVICE_MANIFEST_LITERAL}" || { echo 'DEVICE_MANIFEST required' >&2; exit 2; }; \
 	  set -- "$${DEVICE_COMMAND_LITERAL}" "--manifest=$${DEVICE_MANIFEST_LITERAL}"; \
 	  if test -n "$${DEVICE_APPROVAL_LITERAL}"; then set -- "$$@" "--approve=$${DEVICE_APPROVAL_LITERAL}"; fi; \
@@ -874,7 +890,7 @@ help:
 	@echo "  validate                   fmt + validate + gitleaks + ansible-lint"
 	@echo "  decrypt                    sops --decrypt → $(SECRETS_FILE)"
 	@echo "  plan                       tofu plan -out=$(TFPLAN)"
-	@echo "  apply                      tofu apply $(TFPLAN)"
+	@echo "  apply TF_PLAN_APPROVAL=…   Apply the exact provider, environment and plan printed at review"
 	@echo "  inventory                  Render Ansible inventory from TF outputs"
 	@echo "  wait                       Wait for cloud-init to finish"
 	@echo "  pre-deploy-check           spot-check-secrets + check-certs (auto for deploy/verify; SKIP_PRECHECK=1 skips all but the placeholder check)"
@@ -908,7 +924,8 @@ help:
 	@echo "  drift-since-tag            Diff fleet against last vpn-deploy-known-good-* tag"
 	@echo "  blue-green GREEN_ENV=… GREEN_SOPS_FILE=… DEVICE_MIGRATION_PLAN=…  Replace with device handover"
 	@echo "  recovery ACTION=… RECOVERY_MANIFEST=…  Execute or resume an exact reviewed replacement"
-	@echo "  device-lifecycle ACTION=… DEVICE_MANIFEST=…  Issue, refresh or revoke one device across the declared fleet"
+	@echo "  device-request ACTION=… DEVICE_FLEET=… DEVICE_NAME=… DEVICE_MANIFEST=…  Create a private device request"
+	@echo "  device-lifecycle ACTION=… DEVICE_MANIFEST=…  Review, apply, resume or verify a device operation"
 	@echo "  device-migration ACTION=… DEVICE_MIGRATION_PLAN=…  Plan, prepare, publish and verify device handover"
 	@echo "  fleet-rotate PLAN=…        Authenticated survivor floor and exact-plan resume"
 	@echo "  protocol-liveness LIVENESS_CONFIG=…  Pull sentinel probes and evaluate quorum"
@@ -1056,6 +1073,10 @@ ifneq ($(filter command line environment,$(origin TF_PLAN_FILE)),)
 override TF_PLAN_FILE := $(value TF_PLAN_FILE)
 endif
 plan apply: export TF_PLAN_FILE := $(TF_PLAN_FILE)
+override TF_PLAN_APPROVAL_FILE := $(value TF_PLAN_APPROVAL_FILE)
+override TF_PLAN_APPROVAL := $(value TF_PLAN_APPROVAL)
+plan: export TF_PLAN_APPROVAL_FILE := $(TF_PLAN_APPROVAL_FILE)
+apply: export TF_PLAN_APPROVAL := $(TF_PLAN_APPROVAL)
 plan: export PROVIDER := $(PROVIDER)
 plan: export ENV := $(ENV)
 plan:
@@ -1064,7 +1085,7 @@ plan:
 	  case "$$TF_PLAN_FILE" in ""|/*) ;; *) echo 'TF_PLAN_FILE must be absolute' >&2; exit 2 ;; esac; \
 	  $(TF_ENV) plan -lock=false \
 	  -var-file="$$tfvars" \
-	  -out="$${TF_PLAN_FILE:-$$ENV.tfplan}"
+	  -out="$${TF_PLAN_FILE:-$$ENV.tfplan}" >/dev/null
 	PROVIDER=$(PROVIDER) ENV=$(ENV) ./scripts/policy-plan.sh check
 
 apply:
@@ -1148,6 +1169,8 @@ override DEPLOY_CI_TAILNET_HANDOFF := $(value DEPLOY_CI_TAILNET_HANDOFF)
 override DEPLOY_PROMOTION_CONFIG_FILE := $(value DEPLOY_PROMOTION_CONFIG_FILE)
 override DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE := $(value DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE)
 override DEPLOY_REQUIRE_NO_CHANGES := $(value DEPLOY_REQUIRE_NO_CHANGES)
+override DEPLOY_REVIEW_FILE := $(value DEPLOY_REVIEW_FILE)
+override DEPLOY_REVIEW_SHA256 := $(value DEPLOY_REVIEW_SHA256)
 override TAILNET_NETWORK_CONFIG := $(value TAILNET_NETWORK_CONFIG)
 endif
 deploy dry-run deploy-canary: override DEPLOY_SOURCE_REVISION :=
@@ -1165,6 +1188,8 @@ deploy dry-run: export DEPLOY_PROMOTION_CONFIG_FILE := $(DEPLOY_PROMOTION_CONFIG
 deploy dry-run: export DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE := $(DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE)
 deploy dry-run: export DEPLOY_ENV = $(ENV)
 deploy dry-run: export DEPLOY_PROVIDER = $(PROVIDER)
+dry-run: export DEPLOY_REVIEW_FILE := $(DEPLOY_REVIEW_FILE)
+deploy: export DEPLOY_REVIEW_SHA256 := $(DEPLOY_REVIEW_SHA256)
 deploy: export DEPLOY_SILENCE_OWNER := $(value DEPLOY_SILENCE_OWNER)
 deploy: export DEPLOY_SILENCE_COLLECTOR := $(value DEPLOY_SILENCE_COLLECTOR)
 deploy: export DEPLOY_SILENCE_ENVIRONMENT := $(value DEPLOY_SILENCE_ENVIRONMENT)

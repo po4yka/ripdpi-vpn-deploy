@@ -165,7 +165,8 @@ class PublisherIO:
 
     def read_route(self, alias, token, expected, *, expected_status=200):
         request = {'origin': self.plan['publication']['origin'], 'address': self.hosts[alias]['service'],
-                   'token': token, 'expected_b64': base64.b64encode(expected).decode(), 'expected_status': expected_status}
+                   'token': token, 'expected_size': len(expected), 'expected_sha256': sha(expected),
+                   'expected_status': expected_status}
         status, _ = run_command([sys.executable, str(ROOT / 'scripts/device_migration_route.py')],
                                 input_data=encoded(request), capture=True, timeout=15, output_limit=4096,
                                 environment=os.environ.copy())

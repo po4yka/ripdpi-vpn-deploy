@@ -110,7 +110,7 @@ A fresh node needs recovery, enrollment and SSH admission before runtime deploym
 - Set up the workstation and build the first node: [contributor setup](CONTRIBUTING.md#first-time-setup), [quickstart](docs/tutorials/quickstart.md)
 - Deploy a reviewed change to an existing node: [deployment runbook](docs/how-to/deploy.md)
 - Configure public HTTPS or inspect certificate renewal: [certificates](docs/how-to/certificates.md)
-- Issue or revoke device access: [device lifecycle](docs/how-to/device-lifecycle.md), [rotation](docs/how-to/rotate.md)
+- Issue, refresh, rotate, replace or revoke access with the [operator CLI](vpnd/README.md#device-operations) or [device lifecycle](docs/how-to/device-lifecycle.md). See [rotation](docs/how-to/rotate.md) for node changes.
 
 **Operate and recover**
 
@@ -122,7 +122,7 @@ A fresh node needs recovery, enrollment and SSH admission before runtime deploym
 - Review daily security findings or collect private host reports: [security checks](docs/how-to/security-checks.md)
 
 > [!WARNING]
-> Live Make targets use real credentials and do not ask for confirmation. Review the exact account, environment, costs and replacements before `make apply`.
+> Live Make targets use real credentials and do not ask for confirmation. Review the exact account, environment, costs and replacements. Copy the `TF_PLAN_APPROVAL` value from the reviewed `make plan` output into `reviewed_plan` and run `make apply TF_PLAN_APPROVAL="$reviewed_plan"`.
 
 <details>
 <summary>Plan a new installation (stops before resource mutation)</summary>

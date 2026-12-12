@@ -16,7 +16,8 @@ plan="$work/plan.tfplan"
 printf 'include %s/ops/fleet.mk\n' "$GITHUB_WORKSPACE" > public/.fleet.mk
 export PATH="$RUNNER_TEMP/venv/bin:$PATH" TF_BACKEND_ROOT="$GITHUB_WORKSPACE/ops/config/backend"
 tofu_make() {
-  make -C public --no-print-directory PROVIDER="$provider" ENV="$environment" "$@"
+  env -u TF_PLAN_FILE -u TF_PLAN_APPROVAL -u TF_PLAN_APPROVAL_FILE \
+    make -C public --no-print-directory PROVIDER="$provider" ENV="$environment" "$@"
 }
 summarize() {
   (cd public && PROVIDER="$provider" ENV="$environment" scripts/terraform-env.sh show -json "$plan") | python3 -c '
@@ -30,17 +31,22 @@ print("\n".join([f"### {sys.argv[1]}"] + [f"- {action}: {count}" for action, cou
 tofu_make init > "$work/init.log" 2>&1 || { grep -E '^(Error|│ Error)' "$work/init.log" | head -n 20 >&2; exit 1; }
 if [ "$mode" = plan ] || [ "$mode" = destroy-plan ]; then
   if [ "$mode" = plan ]; then
-    tofu_make plan TF_PLAN_FILE="$plan" > "$work/plan.log" 2>&1 \
+    tofu_make plan TF_PLAN_FILE="$plan" TF_PLAN_APPROVAL_FILE="$work/checked" > "$work/plan.log" 2>&1 \
       || { grep -E 'Error|policy check' "$work/plan.log" | head -n 20 >&2; exit 1; }
   else
     tofu_make destroy DESTROY_ARGS="--save-plan $plan" > "$work/plan.log" 2>&1 \
       || { grep -E '^(Error|│ Error)|refusing|does not delete expected resource' "$work/plan.log" | head -n 20 >&2; exit 1; }
   fi
+  digest="$(sha256sum "$plan" | cut -d ' ' -f 1)"
+  if [ "$mode" = plan ] && [ "$(< "$work/checked")" != "$target:$digest" ]; then
+    echo "the saved plan differs from the policy review" >&2
+    exit 1
+  fi
   summarize "${mode^} $target"
   grep -E 'Terraform policy check' "$work/plan.log" >> "$GITHUB_STEP_SUMMARY" || true
   if [ $# -eq 3 ]; then
     age -r "$PLAN_AGE_RECIPIENT" -o "$3" "$plan"
-    sha256sum "$plan" | cut -d ' ' -f 1
+    printf '%s\n' "$digest"
   fi
   exit 0
 fi
@@ -54,7 +60,7 @@ age -d -i "$work/age.key" -o "$plan" "$3" \
 summarize "${mode^} $target"
 status=0
 if [ "$mode" = apply ]; then
-  tofu_make apply TF_PLAN_FILE="$plan" > "$work/apply.log" 2>&1 || status=$?
+  tofu_make apply TF_PLAN_FILE="$plan" TF_PLAN_APPROVAL="$target:$4" > "$work/apply.log" 2>&1 || status=$?
 else
   tofu_make destroy DESTROY_ARGS="--apply-saved-plan $plan" > "$work/apply.log" 2>&1 || status=$?
 fi

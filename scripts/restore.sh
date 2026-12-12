@@ -94,8 +94,8 @@ print_prerequisites() {
   printf '  Select reviewed operator SSH key, provider, environment and exact deploy_alias.\n'
   printf '  Provision with separate ordered goals (PROVIDER=%s ENV=%s):\n' "$PROVIDER" "$ENV"
   printf '          make init\n          make plan\n'
-  printf '  Review and authorize the exact saved plan before apply.\n'
-  printf '          make apply\n          make inventory\n'
+  printf '  Review and authorize the exact saved plan. Set reviewed_plan to the TF_PLAN_APPROVAL value printed by make plan.\n'
+  printf "          make apply TF_PLAN_APPROVAL=\"\$reviewed_plan\"\n          make inventory\n"
   printf '  Authenticate and pin public SSH identity before first SSH contact.\n'
   printf '          make wait\n'
   printf "          make install-ssh-recovery ANSIBLE_LIMIT=\"\$deploy_alias\" SSH_RECOVERY_EXCLUSIVE_WINDOW=1 SSH_RECOVERY_INVENTORY_SECTION=vpn\n"
@@ -136,10 +136,14 @@ print_path_b() {
   printf '  Review the selected changes before the first tagged deploy.\n'
   printf "          ANSIBLE_TAGS=\"baseline,firewall,backup\" make deploy ANSIBLE_LIMIT=\"\$deploy_alias\"\n"
   printf '          make clean\n'
-  printf '  Make the trusted restic repository available; inspect its selected snapshot.\n'
-  printf '  In the pinned exact-node SSH session:\n'
-  printf '          sudo restic -r /var/backups/vpn-restic --password-file /etc/restic/password restore latest --target / --exclude /var/lib/hysteria/acme --exclude /etc/hysteria/config.yaml --exclude /etc/systemd/system/hysteria-server.service\n'
-  printf '  Root restoration can overwrite SSH/recovery/source authority. Stop and inspect it.\n'
+  printf '  Inspect the source host and vpn-stack tag. Set snapshot_id to the reviewed full 64-character snapshot ID.\n'
+  cat <<'STAGE'
+  Use Bash in the pinned exact-node SSH session:
+          [[ "$snapshot_id" =~ ^[0-9a-f]{64}$ ]] || exit 1
+          stage=$(sudo mktemp -d /run/vpn-restore-XXXXXXXXXXXX) || exit 1
+          sudo restic -r /var/backups/vpn-restic --password-file /etc/restic/password restore "$snapshot_id" --target "$stage" --verify --exclude /var/lib/hysteria/acme --exclude /etc/hysteria/config.yaml --exclude /etc/systemd/system/hysteria-server.service || exit 1
+STAGE
+  printf '  Review the staged files. Promote only approved artifacts. Preserve SSH, recovery and source authority.\n'
   printf '  Repeat required foundation, bootstrap and ownership admission; refresh private mappings.\n'
   print_convergence
   printf '\n[restore dry-run] Path B complete — no state modified\n'

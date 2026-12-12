@@ -23,7 +23,7 @@ import yaml
 
 import deployment_silence
 import fleet_inspection
-from opslib.safe_io import unique_object
+from opslib.safe_io import create_private, unique_object
 from public_site_inputs import SiteInputError, read_site
 from bootstrap_readiness import (CommandTimeout, ReadinessError, SshTransportError,
                                  cancellation, run_command, wait_for_bootstrap)
@@ -737,7 +737,7 @@ def prepare_host_playbooks(root, directory, index, host, memberships, metadata, 
 
 
 def transaction_inputs(mode, hosts, identity, directory, root, environment, *,
-                       memberships=None, deployed_secrets=None, listener_free_hosts=frozenset()):
+                       memberships=None, deployed_secrets=None, listener_free_hosts=frozenset(), review=None):
     try:
         raw = read_input(os.environ["DEPLOY_SSH_CONTEXTS_FILE"], private=True, exact_mode=0o600)
         contexts = json.loads(raw, object_pairs_hook=unique_object)
@@ -755,7 +755,7 @@ def transaction_inputs(mode, hosts, identity, directory, root, environment, *,
     generation, _manifest = bundle_manifest()
     promotions = None
     failure_receipts = None
-    if mode == "deploy":
+    if mode == "deploy" or review is not None:
         try:
             promotion_raw = read_input(
                 os.environ["DEPLOY_PROMOTION_CONFIG_FILE"], private=True, exact_mode=0o600)
@@ -783,6 +783,11 @@ def transaction_inputs(mode, hosts, identity, directory, root, environment, *,
         }
         if len(receipt_targets) != len(failure_receipts):
             raise DeployError("SSH failure receipt paths collide")
+        if review is not None:
+            review.update(contexts=contexts, generation=generation, promotions=promotions,
+                          failure_receipts={alias: [str(path), ident] for alias, (path, ident) in failure_receipts.items()})
+            if mode != "deploy":
+                promotions = failure_receipts = None
     import no_listener_promotion
     result = {}
     promotion_paths = []
@@ -885,6 +890,16 @@ def prepare_network_exposure_inputs(root, directory, values, hosts, environment)
     return result, [artifact_fence, key_fence]
 
 
+def review_digest(review, identity, files, input_fences, site_fences):
+    review.update(source=identity, inputs=[hashlib.sha256(path.read_bytes()).hexdigest() for path in files],
+                  fences=[(str(item[0]), item[-1][-1].hex()) for item in input_fences],
+                  sites=[(name, [(entry[0], entry[-1].hex() if entry[-1] else None)
+                                 for entry in entries if len(entry) == 3]) for name, entries in site_fences],
+                  settings={key: os.environ.get("DEPLOY_" + key, "") for key in
+                            ("ENV", "PROVIDER", "LIMIT", "TAGS", "SKIP_PRECHECK")})
+    return hashlib.sha256(json.dumps(review, sort_keys=True, allow_nan=False).encode()).hexdigest()
+
+
 @approved_inputs()
 def controller(mode):
     if os.environ.get("ANSIBLE_DEBUG", "false").lower() not in ("false", "0", "no", "off"):
@@ -968,9 +983,14 @@ def controller(mode):
                 raise DeployError("duplicate effective transport")
             identities.add(pair)
             commands.append(fleet_inspection.ssh_command(host, known_hosts))
+        review_file = os.environ.get("DEPLOY_REVIEW_FILE")
+        expected_review = os.environ.get("DEPLOY_REVIEW_SHA256")
+        if (review_file and mode != "dry-run") or (expected_review and mode != "deploy"):
+            raise DeployError("invalid runtime review mode")
+        review = {} if review_file or expected_review else None
         transactions = transaction_inputs("deploy" if mode == "deploy" else "check",
                                           hosts, identity, directory, root, environment,
-                                          memberships=memberships, deployed_secrets=secret_data,
+                                          memberships=memberships, deployed_secrets=secret_data, review=review,
                                           listener_free_hosts=listener_free_hosts(
                                               root, hosts, memberships, metadata, override_values,
                                               _global_lines, secret_data))
@@ -990,6 +1010,11 @@ def controller(mode):
                 input_fences.append(handoff_fence)
             except (ValueError, KeyError, TypeError, UnicodeError, Refusal):
                 raise DeployError("CI Tailnet handoff refused") from None
+        if review is not None:
+            reviewed = review_digest(review, identity, [_inventory, secrets, known_hosts, *[Path(h["key"]) for h in hosts]],
+                                     input_fences, site_fences)
+            if expected_review and reviewed != expected_review:
+                raise DeployError("runtime inputs changed since dry-run")
         tailnet_hosts = tailnet_enabled_for_selection(
             root, hosts, memberships, metadata, override_values)
         site_environment = tailnet_site_environment(
@@ -1085,6 +1110,12 @@ def controller(mode):
         finally:
             for _host, command, _playbooks, _arguments in prepared:
                 close_master(multiplexed(command, sockets))
+        if review_file:
+            path, _parent = fresh_private_output(review_file)
+            try:
+                create_private(path, (reviewed + "\n").encode())
+            except OSError:
+                raise DeployError("cannot publish runtime review") from None
 
 
 def main():

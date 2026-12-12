@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import datetime as dt
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -448,7 +449,7 @@ def test_refresh_bearer_with_leading_dash_remains_a_literal_value(lab, monkeypat
     deliver()
     assert capsys.readouterr().out.strip() == token
     before = capture.read_bytes()
-    result = subprocess.run(['bash', str(ROOT / 'scripts/issue-sub-token.sh'), 'phone', '--refresh-token', token, '--print-token-only'], capture_output=True, text=True, timeout=30)
+    result = subprocess.run(['bash', str(ROOT / 'scripts/issue-sub-token.sh'), 'phone', '--refresh-token-stdin', '--print-token-only'], input=token, capture_output=True, text=True, timeout=30)
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == token
     assert capture.read_bytes() == before
@@ -563,7 +564,8 @@ def test_partial_publication_reports_reconcile_before_retry(lab, monkeypatch, ca
     argv = ['issue_sub_token.py', 'phone', '--format', 'ripdpi', '--print-token-only']
     if state != 'first':
         deliver()
-        argv.append('--refresh-token=' + capsys.readouterr().out.strip())
+        argv.append('--refresh-token-stdin')
+        monkeypatch.setattr(sys, 'stdin', io.StringIO(capsys.readouterr().out))
         if state == 'refresh':
             change(path, lambda doc: doc['hysteria']['clients'][0].update(password=MARKER + '-rotated'))
     before = path.read_bytes()
@@ -619,7 +621,8 @@ def test_preflight_failure_retains_ordinary_refusal(lab, monkeypatch, capsys, re
     argv = ['issue_sub_token.py', 'phone', '--format', 'ripdpi', '--print-token-only']
     if refresh:
         deliver()
-        argv.append('--refresh-token=' + capsys.readouterr().out.strip())
+        argv.append('--refresh-token-stdin')
+        monkeypatch.setattr(sys, 'stdin', io.StringIO(capsys.readouterr().out))
     before = path.read_bytes()
     previous = capture.read_bytes() if capture.exists() else None
     monkeypatch.setenv('DELIVERY_FAULT', 'preflight')

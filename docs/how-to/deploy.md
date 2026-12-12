@@ -130,6 +130,8 @@ flowchart LR
 > [!WARNING]
 > Both blocks use live SSH and decrypted secrets. `make decrypt` writes plaintext to `SECRETS_FILE`. Run `make clean` yourself after SIGKILL, power loss or an abandoned run.
 
+Direct `make deploy` has no prompt. Use the two blocks below in the same shell for the same alias. The first block binds the review to the runtime inputs. The second block refuses changes to those inputs. A deploy without a review digest is independent of the preview. Use that path for the journal recovery procedure below.
+
 ```bash
 # Replace with the exact inventory alias.
 deploy_alias='vpn-p0-node-a'
@@ -138,6 +140,9 @@ export DEPLOY_SSH_CONTEXTS_FILE="$HOME/.config/vpn-provision/ssh-contexts.json"
 export DEPLOY_PROMOTION_CONFIG_FILE="$HOME/.config/vpn-provision/promotion-configs.json"
 export DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE="$HOME/.config/vpn-provision/ssh-baseline-failure-receipts.json"
 unset TAILSCALE_AUTH_KEY
+unset review_file
+review_dir=$(mktemp -d "$HOME/.vpn-review.XXXXXXXX") || exit 1
+review_file="$review_dir/runtime"
 
 (
   trap 'rc=$?; trap "" INT QUIT TERM HUP; [ "$rc" -eq 0 ] || make clean || :; exit "$rc"' EXIT
@@ -150,7 +155,7 @@ unset TAILSCALE_AUTH_KEY
   make decrypt
   # gitleaks + lint must pass
   make validate
-  make dry-run ANSIBLE_LIMIT="$deploy_alias" ANSIBLE_TAGS=
+  make dry-run ANSIBLE_LIMIT="$deploy_alias" ANSIBLE_TAGS= DEPLOY_REVIEW_FILE="${review_file:?missing review path}"
 )
 ```
 
@@ -164,14 +169,15 @@ Continue in the same shell only after the preflight block succeeds and you have 
   trap 'exit 129' HUP
   trap 'exit 131' QUIT
   set -e
-  make deploy ANSIBLE_LIMIT="$deploy_alias" ANSIBLE_TAGS=
+  IFS= read -r reviewed_runtime < "${review_file:?missing review path}"
+  make deploy ANSIBLE_LIMIT="$deploy_alias" ANSIBLE_TAGS= DEPLOY_REVIEW_SHA256="${reviewed_runtime:?missing review digest}"
   make verify ANSIBLE_LIMIT="$deploy_alias"
   # Also run by deploy/verify.
   make source-drift ANSIBLE_LIMIT="$deploy_alias"
 )
 ```
 
-Each subshell stops on a failed command and keeps its status. A failed or interrupted preflight runs `make clean` itself; a successful preflight keeps the decrypted file for the deploy block. The deploy block runs `make clean` on every exit, and exits 1 when only `make clean` fails. Do not run the deploy block after a failed preflight. Run `make clean` if you abandon the operation after a successful preflight. SIGKILL and power loss skip the traps; run `make clean` by hand after them. The exported mapping paths are consumed by both controller commands; `dry-run` uses only the contexts mapping and does not write failure receipts. The empty command-line `ANSIBLE_TAGS=` forces the full graph even if the shell or `.fleet.mk` selects tags; preserve it on both commands.
+Each subshell stops on a failed command and keeps its status. A failed or interrupted preflight runs `make clean` itself; a successful preflight keeps the decrypted file for the deploy block. The deploy block runs `make clean` on every exit, and exits 1 when only `make clean` fails. Do not run the deploy block after a failed preflight. Run `make clean` if you abandon the operation after a successful preflight. SIGKILL and power loss skip the traps; run `make clean` by hand after them. The exported mapping paths are consumed by both controller commands; the reviewed `dry-run` checks all three mappings and does not write failure receipts. Remove the private review file and its empty directory after use. The empty command-line `ANSIBLE_TAGS=` forces the full graph even if the shell or `.fleet.mk` selects tags; preserve it on both commands.
 
 One exception to "do not run the deploy block after a failed preflight": when `make dry-run` stops with `interrupted-protected-ingress-transaction` or `interrupted-nginx-publication`, the node still holds a recovery journal, and dry-run refuses and changes nothing until a deploy recovers it. The first category means a previous deploy was killed (Ctrl-C, lost SSH or the controller timeout) after protected ingress capture and before commit completion, leaving the site journal. A durable `committing` phase means readiness already selected the new generation: recovery finishes its egress commit and retains that ingress. The second means an ordinary nginx publication was interrupted and only its pending journal remains. Before recovering, review every change the refused dry-run reported before the refusal (baseline, package updates, firewall, intrusion prevention, geodata, tailnet management), because the deploy applies them first. Confirm that no other deploy targets the node: the controller's operation locks (see [Preview several nodes at once](#preview-several-nodes-at-once)) cover runs from this operator machine only, and compensation assumes exclusive use. For `interrupted-nginx-publication`, first run `make source-drift ANSIBLE_LIMIT='<exact-alias>'`: it must pass, and the decrypted secrets must be the ones last deployed, because that recovery converges the complete graph from the checked-out source. If it reports drift, check out the revision it names as deployed for this recovery, confirm `make source-drift` passes there, and rerun `make dry-run ANSIBLE_LIMIT='<exact-alias>' ANSIBLE_TAGS=` at that revision. That revision can recover the journal only if it already contains the pending-journal recovery, which shows as the same `interrupted-nginx-publication` refusal. A revision from before that recovery fails with the older helper's generic refusal instead, and its deploy cannot recover the journal: do not deploy there. Escalate to the owner, who either recovers the journal by hand or approves reviewing the deployable difference between the deployed and current revisions in place of the preview the dry-run cannot give, followed by the recovery from the current revision. When the refusal matches, the changes it reports before the refusal are the pre-block changes this recovery applies: review those, because the refused dry-run you reviewed above came from the newer revision. Then run, with the same exported inputs as the deploy block, for that exact alias. The failed preflight already removed its decrypted file, so this block decrypts again and cleans on every exit:
 
@@ -269,6 +275,10 @@ Select the private ops checkout and include its `fleet.mk` from the ignored `.fl
 > [!CAUTION]
 > `make apply` changes real provider resources and can bill. Stop at any destroy or replace in the plan.
 
+After review, set `reviewed_plan` to the exact `TF_PLAN_APPROVAL` value that `make plan` printed. It includes the provider, environment and SHA-256 of the private copy that passed policy. Apply refuses a missing value, another target or changed bytes. Review a new plan if a check fails. For a private automation run, set `TF_PLAN_FILE` to an absolute plan path and `TF_PLAN_APPROVAL_FILE` to an unused path in a private directory with mode `0700`. Keep the approved value separate from the plan until apply.
+
+`vpnd deploy` uses a private plan and asks for two separate reviews. The first permits the infrastructure change. After inventory and readiness checks, the second permits the runtime change shown by the dry-run. Both `vpnd deploy` and `vpnd reconverge` compare the selected inventory, source, private inputs, SSH context, promotion settings, sites and tags with the dry-run before convergence. A declined runtime review leaves any completed infrastructure change in place.
+
 ```bash
 : "${ANSIBLE_SSH_PRIVATE_KEY_FILE:?Select and export the reviewed key for this node first}"
 # initialize/select the chosen PROVIDER + ENV workspace
@@ -279,7 +289,7 @@ make plan
 # infrastructure rollback, not config rollback. See rollback.md
 # § "Level 3 — blue-green VPS replacement".
 # only if the plan was non-destructive
-make apply
+make apply TF_PLAN_APPROVAL="$reviewed_plan"
 make inventory
 # cloud-init must finish before either guest installer
 make wait

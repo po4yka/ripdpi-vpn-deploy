@@ -1,4 +1,5 @@
 """Exercise policy/apply identity and canonical drift comparisons offline."""
+import hashlib
 import json
 import os
 import shutil
@@ -43,6 +44,7 @@ sys.exit(int(os.environ['REFUSE']))
 ''')
     result = subprocess.run(['bash', str(scripts / 'policy-plan.sh'), 'apply'],
                             env={**os.environ, 'CALLS':str(log), 'ORIGINAL':str(plan),
+                                 'TF_PLAN_APPROVAL': 'upcloud/prod:' + hashlib.sha256(b'reviewed-plan').hexdigest(),
                                  'REFUSE':str(int(refuse)), 'PROVIDER':'upcloud', 'ENV':'prod'},
                             capture_output=True, text=True)
     calls = [json.loads(line) for line in log.read_text().splitlines()]
@@ -65,7 +67,8 @@ def test_only_an_applied_unchanged_plan_is_removed(tmp_path, refuse):
     executable(scripts / 'terraform-env.sh', '#!/bin/sh\n[ "$1" = show ] && echo "{}"\nexit 0\n')
     executable(scripts / 'check-tf-plan.sh', '#!/bin/sh\ncat >/dev/null\nexit "$REFUSE"\n')
     result = subprocess.run(['bash', str(scripts / 'policy-plan.sh'), 'apply'],
-                            env={**os.environ, 'REFUSE': str(int(refuse)), 'PROVIDER': 'upcloud', 'ENV': 'prod'},
+                            env={**os.environ, 'REFUSE': str(int(refuse)), 'PROVIDER': 'upcloud', 'ENV': 'prod',
+                                 'TF_PLAN_APPROVAL': 'upcloud/prod:' + hashlib.sha256(b'reviewed-plan').hexdigest()},
                             capture_output=True, text=True)
     assert (result.returncode != 0) == refuse, result.stderr
     assert plan.exists() == refuse
@@ -196,6 +199,15 @@ esac
     executable(tmp_path / 'bin/make', '''#!/usr/bin/env python3
 import json, os, sys
 args=sys.argv[1:]
+fields = dict(a.split('=', 1) for a in args if '=' in a)
+if 'plan' in args:
+    with open(fields['TF_PLAN_APPROVAL_FILE'], 'x') as stream:
+        stream.write('upcloud/green:' + 'a' * 64 + '\\n')
+if 'dry-run' in args:
+    with open(fields['DEPLOY_REVIEW_FILE'], 'x') as stream:
+        stream.write('b' * 64 + '\\n')
+if 'deploy' in args:
+    assert fields['DEPLOY_REVIEW_SHA256'] == 'b' * 64
 with open(os.environ['CALLS'], 'a') as f:
     f.write(json.dumps({'args':args, 'limit':os.environ.get('ANSIBLE_LIMIT'),
                        'secrets':os.environ.get('SECRETS_FILE'), 'environment':os.environ.get('ENV'),

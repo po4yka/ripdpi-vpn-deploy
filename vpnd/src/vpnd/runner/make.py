@@ -45,7 +45,11 @@ def goal(ctx, name):
     """A Make goal without command-line variables, for goals that refuse them."""
     return (
         Cmd.new("make")
-        .env_remove("MAKELEVEL", "MAKEFLAGS", "MAKEFILES", "MFLAGS", "GNUMAKEFLAGS")
+        .env_remove(
+            "MAKELEVEL", "MAKEFLAGS", "MAKEFILES", "MFLAGS", "GNUMAKEFLAGS", "MAKEOVERRIDES",
+            "TF_PLAN_FILE", "TF_PLAN_APPROVAL", "TF_PLAN_APPROVAL_FILE",
+            "DEPLOY_REVIEW_FILE", "DEPLOY_REVIEW_SHA256",
+        )
         .args([name])
         .cwd(ctx.root)
         .describe(f"make {name}")

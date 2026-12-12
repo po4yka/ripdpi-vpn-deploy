@@ -8,12 +8,16 @@ from . import version
 COMMANDS = {
     "deploy": "Interactive deploy wizard for an enrolled node.",
     "reconverge": "Idempotent re-deploy against existing hosts.",
-    "share": "Bundled recipient handoff (URL, QR, sing-box and app cards).",
+    "share": "Publish a private recipient generation for the selected grant.",
+    "device": "Create a private device request from a reusable fleet profile.",
+    "operation": "Review, apply or inspect a device operation.",
+    "recovery": "Run or inspect an approved recovery workflow.",
     "doctor": "Diagnostic bundle.",
     "probe": "Profile-aware probing.",
     "probe-matrix": "Multi-protocol simultaneity DPI probe across a configured matrix.",
     "preflight": "Pre-deploy guards.",
     "fleet": "Fleet-wide operations.",
+    "node": "Provision, replace or retire one provider environment.",
     "host": "Local host registry.",
     "ai-docs": "Machine-readable docs endpoints.",
     "update": "Check for a newer vpnd release (cached 24 h).",
@@ -103,10 +107,52 @@ def build_parser():
     for command in ("doctor", "probe", "reconverge"):
         nodes[command].add_argument("--host", action=UniqueStore)
     flag(nodes["reconverge"], "--dry-run")
+    workflows = {
+        "device": {
+            "issue": "Enroll a new device.",
+            "refresh": "Update configuration and retain the active links.",
+            "rotate": "Replace the subscription grant and retire previous links.",
+            "replace": "Replace the device credentials and retire previous access.",
+            "revoke": "Remove device access across the declared fleet.",
+        },
+        "operation": {
+            "plan": "Review the exact target and obtain its approval digest.",
+            "prepare": "Save encrypted intent for the approved operation.",
+            "run": "Execute prepared intent.",
+            "resume": "Reconcile the interrupted operation.",
+            "status": "Read the stored operation result.",
+            "verify": "Check current access separately from stored completion.",
+        },
+        "recovery": {
+            "run": "Start recovery and stop at review boundaries.",
+            "resume": "Continue a reviewed replacement.",
+            "status": "Show retained recovery evidence.",
+        },
+    }
+    for command, actions in workflows.items():
+        group = nodes[command].add_subparsers(dest="action", required=True)
+        for action, summary in actions.items():
+            node = group.add_parser(action, help=summary, description=summary, allow_abbrev=False)
+            globals_on(node)
+            node.add_argument("--manifest", type=Path, required=True, action=UniqueStore,
+                              help="New private request file." if command == "device"
+                              else "Existing private operation file.")
+            if command == "device":
+                node.add_argument("device", help="Exact device name.")
+                node.add_argument("--fleet", type=Path, required=True, action=UniqueStore,
+                                  help="Private fleet profile.")
+                if action != "revoke":
+                    node.add_argument("--out", type=Path, action=UniqueStore,
+                                      required=action != "refresh", help="New private recipient artifact.")
+                if action in {"issue", "replace", "rotate"}:
+                    node.add_argument("--expires", action=UniqueStore, help="Date or RFC 3339 instant.")
+            elif action in {"prepare", "resume"} or (command == "recovery" and action == "run"):
+                node.add_argument("--approve", required=action == "prepare", action=UniqueStore,
+                                  help="Digest from the exact reviewed operation.")
     share = nodes["share"]
     share.add_argument("client")
     flag(share, "--qr")
-    share.add_argument("--type", choices=["singbox", "uri"], default="singbox", action=UniqueStore)
+    share.add_argument("--type", choices=["app", "uri"], default="app", action=UniqueStore)
     share.add_argument("--out", type=Path, action=UniqueStore)
     tokens = share.add_mutually_exclusive_group(required=True)
     tokens.add_argument("--token-stdin", action=UniqueFlag, default=False)
@@ -132,13 +178,32 @@ def build_parser():
     flag(matrix, "--json")
     flag(nodes["preflight"], "--skip-certs")
     fleet = nodes["fleet"].add_subparsers(dest="action", required=True)
-    for name in ("status", "rotate", "drift"):
+    for name in ("status", "rotate", "drift", "plan", "apply"):
         node = fleet.add_parser(name, allow_abbrev=False)
         globals_on(node)
         if name == "rotate":
             node.add_argument("--plan", required=True, type=Path, action=UniqueStore)
             flag(node, "--resume")
             flag(node, "--dry-run")
+        elif name in {"plan", "apply"}:
+            node.add_argument("--plan", required=True, type=Path, action=UniqueStore)
+            if name == "apply":
+                node.add_argument("--approve", required=True, action=UniqueStore)
+    nodes_group = nodes["node"].add_subparsers(dest="action", required=True)
+    for action, summary in (
+        ("provision", "Review and apply infrastructure, then render inventory before enrollment."),
+        ("replace", "Run a reviewed blue-green replacement with device migration."),
+        ("retire", "Run interactive retirement with hostname and destruction confirmation."),
+    ):
+        node = nodes_group.add_parser(action, description=summary, help=summary, allow_abbrev=False)
+        globals_on(node)
+        if action == "replace":
+            node.add_argument("--green-env", required=True, action=UniqueStore, help="New environment.")
+            node.add_argument("--green-sops", required=True, type=Path, action=UniqueStore,
+                              help="Encrypted authority for the new node.")
+            node.add_argument("--migration", required=True, type=Path, action=UniqueStore,
+                              help="Private device migration plan.")
+            flag(node, "--dry-run", help="Print the replacement sequence without applying it.")
     host = nodes["host"].add_subparsers(dest="action", required=True)
     for name in ("list", "show", "add", "remove"):
         node = host.add_parser(name, allow_abbrev=False)
@@ -166,7 +231,7 @@ def build_parser():
         "share": {
             "client": "Client name.",
             "qr": "Also emit a QR code image.",
-            "type": "QR payload type (default: singbox).",
+            "type": "With --qr, encode the app import link (default: app) or subscription URL (uri).",
             "out": "Output directory (default: ./share/<client>/).",
             "token_stdin": "Read the opaque subscription token from stdin.",
             "token_file": "Read the opaque subscription token from a 0600 file.",
@@ -198,12 +263,16 @@ def build_parser():
         },
     }
     for name, messages in descriptions.items():
-        for action in nodes[name]._actions:
-            if action.dest in messages:
-                action.help = messages[action.dest]
+        for option in nodes[name]._actions:
+            if option.dest in messages:
+                option.help = messages[option.dest]
     nested = {
         "fleet": {
             "status": ("Summary table across every host:env pair.", {}),
+            "plan": ("Review infrastructure for one provider environment.",
+                     {"plan": "New saved plan in a private directory."}),
+            "apply": ("Apply the reviewed infrastructure plan.",
+                      {"plan": "Existing private plan.", "approve": "Exact TF_PLAN_APPROVAL from plan."}),
             "rotate": (
                 "Coordinated rotation across the fleet.",
                 {

@@ -143,6 +143,7 @@ step() { echo; echo "==> $*"; }
 
 run_make() {
   env -u MAKELEVEL -u MAKEFLAGS -u MAKEFILES -u MFLAGS -u GNUMAKEFLAGS -u MAKEOVERRIDES \
+    -u TF_PLAN_FILE -u TF_PLAN_APPROVAL -u TF_PLAN_APPROVAL_FILE -u DEPLOY_REVIEW_FILE -u DEPLOY_REVIEW_SHA256 \
     make -C "$REPO_ROOT" "$@"
 }
 
@@ -196,7 +197,7 @@ cleanup_secrets() {
       shred -u -- "$file" 2>/dev/null || rm -f -- "$file"
     fi
   done
-  rm -f -- "$GREEN_PLAN_FILE"
+  rm -f -- "$GREEN_PLAN_FILE" "$GREEN_PLAN_FILE.approval" "$GREEN_PLAN_FILE.runtime"
   rmdir "$SECRETS_DIR" 2>/dev/null || true
 }
 trap cleanup_secrets EXIT
@@ -255,15 +256,16 @@ green_provision() {
   fi
   BLUE_GREEN_MANAGEMENT_KEY_FILE="$green_management_key" BLUE_GREEN_RESERVED_KEY_DIGESTS="$blue_first_key:$registered_blue_key" \
     SOPS_FILE="$GREEN_SOPS_FILE" \
-    ENV="$GREEN_ENV" PROVIDER="$PROVIDER" run_make "$1" "TF_PLAN_FILE=$GREEN_PLAN_FILE"
+    ENV="$GREEN_ENV" PROVIDER="$PROVIDER" run_make "$@" "TF_PLAN_FILE=$GREEN_PLAN_FILE"
 }
 green_provision init
-green_provision plan
+green_provision plan "TF_PLAN_APPROVAL_FILE=$GREEN_PLAN_FILE.approval"
+IFS= read -r green_approval < "$GREEN_PLAN_FILE.approval"
 if ! confirm "Review the green plan above. Apply it?"; then
   echo "Aborting before apply; no green resources were changed." >&2
   exit 1
 fi
-green_provision apply
+green_provision apply "TF_PLAN_APPROVAL=$green_approval"
 
 step "4/8  Establish authenticated green ownership, then render and deploy"
 
@@ -329,13 +331,15 @@ fi
 run_migration prepare --approve "$DEVICE_MIGRATION_APPROVAL"
 sops --decrypt "$GREEN_SOPS_FILE" > "$GREEN_SECRETS_FILE"
 SECRETS_FILE="$GREEN_SECRETS_FILE" SOPS_FILE="$GREEN_SOPS_FILE" ANSIBLE_LIMIT="$GREEN_ALIAS" \
-  ENV="$GREEN_ENV" PROVIDER="$PROVIDER" run_make dry-run
+  ENV="$GREEN_ENV" PROVIDER="$PROVIDER" run_make dry-run "DEPLOY_REVIEW_FILE=$GREEN_PLAN_FILE.runtime"
+IFS= read -r green_review < "$GREEN_PLAN_FILE.runtime"
+[[ "$green_review" =~ ^[a-f0-9]{64}$ ]] || { echo 'invalid green dry-run review' >&2; exit 1; }
 if ! confirm "Review the green dry-run above. Deploy it?"; then
   echo "Aborting before deploy. Green is provisioned; clean up later with: PROVIDER=${PROVIDER} ENV=${GREEN_ENV} make destroy" >&2
   exit 1
 fi
 SECRETS_FILE="$GREEN_SECRETS_FILE" SOPS_FILE="$GREEN_SOPS_FILE" ANSIBLE_LIMIT="$GREEN_ALIAS" \
-  ENV="$GREEN_ENV" PROVIDER="$PROVIDER" run_make deploy
+  ENV="$GREEN_ENV" PROVIDER="$PROVIDER" run_make deploy "DEPLOY_REVIEW_SHA256=$green_review"
 
 step "5/8  Verify + smoke-test green"
 for goal in verify smoke-test; do

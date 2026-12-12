@@ -15,12 +15,12 @@ SAMPLE = (REPO / "tests/fixtures/secrets-sample.yml").read_text()
 SHARE_TOKEN = "test-token_12345"
 
 
-def with_grant(contents, token=SHARE_TOKEN):
+def with_grant(contents, token=SHARE_TOKEN, profile="singbox"):
     data = yaml.safe_load(contents)
     digest = sha256(token.encode()).hexdigest()
     data.setdefault("client_registry", {})["phone"] = {
         "status": "delivered", "token_hash_prefix": digest[:8], "token_sha256": digest,
-        "token_expires": "",
+        "token_expires": "", "delivery_options": {"format": profile},
     }
     return yaml.safe_dump(data)
 

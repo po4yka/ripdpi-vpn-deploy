@@ -17,7 +17,7 @@ The root's variable validation and the `porkbun_scope` plan policy both refuse a
 
 ## Change a record
 
-Edit `records` in the ops tfvars, then run `make PROVIDER=porkbun ENV=prod plan`, review the plan, and run `make PROVIDER=porkbun ENV=prod apply`. A domain change replaces the record; the provider cannot move a record between domains.
+Edit `records` in the ops tfvars, then run `make PROVIDER=porkbun ENV=prod plan`. Review the plan, set `reviewed_plan` to its printed `TF_PLAN_APPROVAL` value and run `make PROVIDER=porkbun ENV=prod apply TF_PLAN_APPROVAL="$reviewed_plan"`. A domain change replaces the record. The provider cannot move a record between domains.
 
 ## Adopt existing records
 
@@ -29,7 +29,7 @@ Adoption brings records that already exist at Porkbun under the root without cha
 4. Make a plan without imports into a private file of its own, never the default `prod.tfplan`: this plan creates a copy of every live record and must never be applied. Run `TF_PLAN_FILE=<kit>/porkbun-no-imports.tfplan make PROVIDER=porkbun ENV=prod plan`, then save its JSON with `umask 077; PROVIDER=porkbun ENV=prod scripts/terraform-env.sh show -json <kit>/porkbun-no-imports.tfplan > <kit>/porkbun-no-imports.json`. Do not print plan JSON to a terminal or a session transcript. Records already adopted show as unchanged; every other record must be a create.
 5. Generate the import blocks: `scripts/porkbun-import-blocks.py blocks --plan <kit>/porkbun-no-imports.json --live <live.json> --exclude <domain>:<id> --out terraform/ops/porkbun/imports.tf`. Every planned record needs exactly one identical live record, and every live record must be planned or named with `--exclude` (for example a record another service manages). The script refuses otherwise and names the keys and IDs, never the content. Then delete both no-imports files. `imports.tf` names real domains and record IDs and is ignored by Git.
 6. Make the import plan into a second private file, `TF_PLAN_FILE=<kit>/porkbun-import.tfplan make PROVIDER=porkbun ENV=prod plan`, save its JSON the same way, and run `scripts/porkbun-import-blocks.py check --plan <kit>/porkbun-import.json --imports terraform/ops/porkbun/imports.tf`. It accepts only a plan that imports exactly those IDs with no create, update, replace or delete.
-7. Apply that same file, `TF_PLAN_FILE=<kit>/porkbun-import.tfplan make PROVIDER=porkbun ENV=prod apply`, delete `imports.tf` and the plan files, and make one more plan. It must report no changes.
+7. Set `reviewed_plan` to the import plan's printed approval value. Apply that same file with `TF_PLAN_FILE=<kit>/porkbun-import.tfplan make PROVIDER=porkbun ENV=prod apply TF_PLAN_APPROVAL="$reviewed_plan"`. Delete `imports.tf` and the plan files and make one more plan. It must report no changes.
 
 ## Pitfalls
 

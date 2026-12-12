@@ -60,7 +60,7 @@ Variables (override on command line):
   validate                   fmt + validate + gitleaks + ansible-lint
   decrypt                    sops --decrypt → $SECRETS_FILE
   plan                       tofu plan -out=$TFPLAN
-  apply                      tofu apply $TFPLAN
+  apply TF_PLAN_APPROVAL=…   Apply the exact provider, environment and plan printed at review
   inventory                  Render Ansible inventory from TF outputs
   wait                       Wait for cloud-init to finish
   pre-deploy-check           spot-check-secrets + check-certs (auto for deploy/verify; SKIP_PRECHECK=1 skips all but the placeholder check)
@@ -94,7 +94,8 @@ Variables (override on command line):
   drift-since-tag            Diff fleet against last vpn-deploy-known-good-* tag
   blue-green GREEN_ENV=… GREEN_SOPS_FILE=… DEVICE_MIGRATION_PLAN=…  Replace with device handover
   recovery ACTION=… RECOVERY_MANIFEST=…  Execute or resume an exact reviewed replacement
-  device-lifecycle ACTION=… DEVICE_MANIFEST=…  Issue, refresh or revoke one device across the declared fleet
+  device-request ACTION=… DEVICE_FLEET=… DEVICE_NAME=… DEVICE_MANIFEST=…  Create a private device request
+  device-lifecycle ACTION=… DEVICE_MANIFEST=…  Review, apply, resume or verify a device operation
   device-migration ACTION=… DEVICE_MIGRATION_PLAN=…  Plan, prepare, publish and verify device handover
   fleet-rotate PLAN=…        Authenticated survivor floor and exact-plan resume
   protocol-liveness LIVENESS_CONFIG=…  Pull sentinel probes and evaluate quorum

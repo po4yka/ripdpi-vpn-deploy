@@ -1,12 +1,16 @@
 """Deploy delegates the canonical ordered Make pipeline."""
 
 import asyncio
+from contextlib import nullcontext
+from pathlib import Path
+import re
 import sys
+import tempfile
+from ..protected_file import open_private
 from ..runner.make import goal, target, target_with
 from . import StopSignals, confirm_async, render_summary, require_deploy_inputs, require_review
 
 PLAN_TARGETS = ("check-prereqs", "validate", "decrypt", "init", "plan")
-DECRYPT_STEP = PLAN_TARGETS.index("decrypt")
 APPLY_TARGETS = ("apply", "inventory", "wait")
 BARE_GOALS = {"check-prereqs"}
 
@@ -16,15 +20,61 @@ def plan_steps(ctx, args):
         goal(ctx, name) if name in BARE_GOALS else target(ctx, name)
         for name in PLAN_TARGETS + APPLY_TARGETS
     ]
-    steps.append(
-        target_with(ctx, "deploy", [("SKIP_PRECHECK", "1")])
-        if args.skip_precheck
-        else target(ctx, "deploy")
-    )
-    steps += [target(ctx, "verify"), target(ctx, "smoke-test")]
+    steps += runtime_steps(ctx, skip_precheck=args.skip_precheck)
+    steps.append(target(ctx, "smoke-test"))
     if args.tag_on_success:
         steps.append(target(ctx, "tag-known-good"))
     return steps
+
+
+def runtime_steps(ctx, *, skip_precheck=False, limit=None, dry_run=False):
+    steps = []
+    for name in ("dry-run",) if dry_run else ("dry-run", "deploy", "verify"):
+        command = (
+            target_with(ctx, name, [("SKIP_PRECHECK", "1")])
+            if skip_precheck and name != "verify"
+            else target(ctx, name)
+        )
+        if limit is not None:
+            command.env("ANSIBLE_LIMIT", limit)
+        steps.append(command)
+    return steps
+
+
+def read_approval(path, prefix=""):
+    with open_private(path) as stream:
+        value = stream.read(256).decode("ascii")
+    if not re.fullmatch(re.escape(prefix) + r"[0-9a-f]{64}\n", value):
+        raise ValueError("invalid review record")
+    return value.rstrip()
+
+
+async def run_reviewed(ctx, steps, stop):
+    goals = {cmd.argv[0] for cmd in steps}
+    with nullcontext(None) if ctx.explain else tempfile.TemporaryDirectory(prefix="vpnd-") as tmp:
+        directory = Path(tmp).resolve() if tmp else None
+        for cmd in steps:
+            stop.check()
+            name = cmd.argv[0]
+            if directory and name in {"plan", "apply"}:
+                cmd.arg(f"TF_PLAN_FILE={directory / 'plan.tfplan'}")
+                if name == "plan":
+                    cmd.arg(f"TF_PLAN_APPROVAL_FILE={directory / 'plan.approval'}")
+                else:
+                    approval = read_approval(directory / "plan.approval", f"{ctx.provider}/{ctx.env}:")
+                    cmd.arg(f"TF_PLAN_APPROVAL={approval}")
+                    await require_review(ctx, "Review the Terraform plan above. Apply it?", stop)
+            if directory and name == "dry-run" and "deploy" in goals:
+                cmd.arg(f"DEPLOY_REVIEW_FILE={directory / 'runtime.approval'}")
+            if directory and name == "deploy":
+                approval = read_approval(directory / "runtime.approval")
+                cmd.arg(f"DEPLOY_REVIEW_SHA256={approval}").sensitive(approval)
+                await require_review(ctx, "Review the dry-run above. Deploy it?", stop)
+            stop.check()
+            await cmd.run(ctx.explain)
+            stop.check()
+            if name == "decrypt":
+                ctx.secure_secrets_file()
 
 
 def build_plan_summary(ctx, args):
@@ -42,7 +92,7 @@ def build_plan_summary(ctx, args):
 async def run(ctx, args):
     require_deploy_inputs(ctx)
     print(
-        "Deploy wizard for an enrolled node\nBundles: validate → decrypt → plan → apply → inventory → wait → preflight → site → verify.",
+        "Deploy wizard for an enrolled node\nValidate → decrypt → plan → apply → inventory → wait → dry-run → deploy → verify → smoke test.",
         file=sys.stderr,
     )
     render_summary("Deploy plan", build_plan_summary(ctx, args))
@@ -53,19 +103,13 @@ async def run(ctx, args):
     error = None
     with StopSignals() as stop:
         try:
-            for index, cmd in enumerate(steps):
-                stop.check()
-                if index == len(PLAN_TARGETS):
-                    await require_review(ctx, "Review the Terraform plan above. Apply it?", stop)
-                    stop.check()
-                await cmd.run(ctx.explain)
-                if index == DECRYPT_STEP:
-                    ctx.secure_secrets_file()
-            stop.check()
+            await run_reviewed(ctx, steps, stop)
         except (Exception, asyncio.CancelledError) as outcome:
             error = stop.outcome(outcome)
         await stop.cleanup(ctx, error)
     if not ctx.explain:
         print(
-            f"\nDeploy complete.\n\n  active profiles:  P0 REALITY, P1 nginx-xhttp, P2 hysteria + amneziawg (per group_vars)\n  env:              {ctx.env}\n  provider:         {ctx.provider}\n\n  next:\n    share a client: vpnd share <name> --qr\n    diagnose: vpnd doctor\n    re-deploy: vpnd reconverge\n\n  runbooks: docs/how-to/deploy.md, docs/how-to/rollback.md, docs/how-to/incident.md"
+            f"\nDeploy complete. Verification and smoke tests passed for {ctx.provider}/{ctx.env}.\n"
+            "To share a client, use vpnd share <name> --qr --token-file <private-file>.\n"
+            "For diagnostics, run vpnd doctor."
         )

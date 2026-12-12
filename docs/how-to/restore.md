@@ -58,7 +58,8 @@ export ANSIBLE_SSH_PRIVATE_KEY_FILE="$HOME/.ssh/vpn_deploy"
 make init
 make plan
 # Review the saved plan and obtain authorization for its exact resource changes.
-make apply
+# Set reviewed_plan to the TF_PLAN_APPROVAL value printed by make plan.
+make apply TF_PLAN_APPROVAL="$reviewed_plan"
 make inventory
 # Authenticate the new public host key through the provider console or another
 # authenticated channel. Pin it in known_hosts before the first SSH contact.
@@ -127,15 +128,19 @@ ANSIBLE_TAGS="baseline,firewall,backup" make deploy ANSIBLE_LIMIT="$deploy_alias
 )
 ```
 
-Make the approved restic repository available on the replacement node. A local-only repository requires a trusted disk snapshot; a remote repository requires its reviewed credentials and target. Open the pinned exact-node SSH session with the selected operator key. On that node, inspect the selected snapshot before restoring its server artifacts:
+Make the approved restic repository available on the replacement node. A local-only repository requires a trusted disk snapshot. A remote repository requires its reviewed credentials and target. Open the pinned exact-node SSH session with the selected operator key. Inspect the snapshot host, tags, timestamp and paths. Copy the full ID of the approved snapshot. Use Bash for this procedure.
 
 ```bash
-sudo restic -r /var/backups/vpn-restic --password-file /etc/restic/password snapshots
+sudo restic -r /var/backups/vpn-restic --password-file /etc/restic/password snapshots --tag vpn-stack --json
+printf 'Approved full snapshot ID: '
+IFS= read -r snapshot_id
+[[ "$snapshot_id" =~ ^[0-9a-f]{64}$ ]] || exit 1
+stage=$(sudo mktemp -d /run/vpn-restore-XXXXXXXXXXXX) || exit 1
 sudo restic -r /var/backups/vpn-restic --password-file /etc/restic/password \
-    restore latest --target / \
+    restore "$snapshot_id" --target "$stage" --verify \
     --exclude /var/lib/hysteria/acme \
     --exclude /etc/hysteria/config.yaml \
-    --exclude /etc/systemd/system/hysteria-server.service
+    --exclude /etc/systemd/system/hysteria-server.service || exit 1
 ```
 
 Native Hysteria ACME requires separate fresh-node admission. Never restore its cache or unit directly into the replacement host. Select a full snapshot ID, restore that exact snapshot into a root-owned mode-0700 directory under `/run/vpn-acme-restore-<8-to-32-alphanumeric-characters>`, and retain that ID. The live `/var/lib/hysteria` parent must be root-owned mode 0750; the cache must be an empty, separate mode-0700 directory owned by the current Hysteria user and group. The Hysteria service must not exist yet.
@@ -144,7 +149,7 @@ For the initial full dry-run and deploy, pass a same-owner mode-0600 `ANSIBLE_EX
 
 After successful deploy, remove these one-time overrides and the private scratch directory. Ordinary convergence does not copy or change cache contents. A certificate already near its renewal window cannot pass disconnected warm admission; inspect it before choosing fresh online issuance instead. Warm admission proves immediate authenticated service. Only a separate online renewal proves that the CA still accepts the restored account key.
 
-A root restore can overwrite recovery files, SSH policy and deployment source metadata. Stop before ordinary deployment: inspect those changes, reinstall the current recovery foundation if its generation changed, and repeat the bootstrap, ownership and fresh dual-path admission required by **Fresh-node prerequisites**. Retain the observed handoff and refresh the three private mappings; restored files are not fresh proof. Do not delete a failure receipt to make a retry pass.
+A root restore can overwrite recovery files, SSH policy and deployment source metadata. Keep the restored tree in the private staging directory. Stop if restoration or verification fails. Compare the staged files with the reviewed configuration and promote only individually approved server artifacts. Never copy the tree onto the root filesystem. Preserve SSH, recovery, credential and source authority. Remove the private staging directory after verification. Repeat the bootstrap, ownership and fresh dual-path admission required by **Fresh-node prerequisites**. Retain the observed handoff and refresh the three private mappings. Do not delete a failure receipt to make a retry pass.
 
 After that admission succeeds, use the full **Path A** convergence block to compare and reconcile restored files with current source. Review unexpected drift before deploy, then run scoped authenticated client acceptance. Path B does not make a fresh node ready by copying configuration files alone.
 

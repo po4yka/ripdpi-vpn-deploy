@@ -2,7 +2,7 @@
 
 Covers REQ-REFRESH-OPTIONS and the registry-write side of
 REQ-REGISTRY-LIFECYCLE:
-  * a bare --refresh-token reuses format/hosts recorded in client_registry;
+  * a bare --refresh-token-stdin reuses format/hosts recorded in client_registry;
   * an unregistered token fails closed before any remote write;
   * a successful issuance records status/options in the encrypted document.
 """
@@ -164,10 +164,12 @@ def _owned_command(arguments, **kwargs):
                 child.communicate(timeout=2)
 
 
-def _run_issuer(env: dict[str, str], *args: str) -> subprocess.CompletedProcess:
+def _run_issuer(env: dict[str, str], *args: str, refresh=None) -> subprocess.CompletedProcess:
     arguments = ["bash", str(ISSUER), "phone", *args]
-    with _owned_command(arguments, text=True, env=env, cwd=REPO_ROOT) as child:
-        stdout, stderr = child.communicate(timeout=30)
+    if refresh is not None:
+        arguments.append("--refresh-token-stdin")
+    with _owned_command(arguments, stdin=subprocess.PIPE, text=True, env=env, cwd=REPO_ROOT) as child:
+        stdout, stderr = child.communicate(input=refresh, timeout=30)
         return subprocess.CompletedProcess(arguments, child.returncode, stdout, stderr)
 
 
@@ -247,16 +249,36 @@ def test_issuer_harness_timeout_reaps_its_owned_session():
 
 def test_bare_refresh_reuses_registry_format_and_hosts(tmp_path: Path) -> None:
     env, payload_file, _, _ = _harness(tmp_path)
-    result = _run_issuer(env, "--refresh-token", REGISTERED_TOKEN)
+    result = _run_issuer(env, "--print-token-only", refresh=REGISTERED_TOKEN + "\n")
     assert result.returncode == 0, result.stderr + result.stdout
-    assert "reused: format,expires" in result.stdout
+    assert REGISTERED_TOKEN not in result.args
+    assert result.stdout.strip() == REGISTERED_TOKEN
     payload = json.loads(payload_file.read_text())
     assert "ripdpi" in payload
 
 
+@pytest.mark.parametrize("token", ["", "a" * 15, "a" * 65, REGISTERED_TOKEN + "\nanother-token"])
+def test_invalid_stdin_never_issues_a_new_token(tmp_path, token):
+    env, payload, ssh_marker, source = _harness(tmp_path)
+    before = source.read_bytes()
+    result = _run_issuer(env, refresh=token)
+    assert result.returncode == 2 and not result.stdout and REGISTERED_TOKEN not in result.stderr
+    assert not ssh_marker.exists() and not payload.exists() and source.read_bytes() == before
+
+
+@pytest.mark.parametrize("script", [ISSUER, REPO_ROOT / "scripts/issue_sub_token.py"])
+def test_obsolete_argv_token_is_refused_without_echoing_it(tmp_path, script):
+    env, payload, ssh_marker, _ = _harness(tmp_path)
+    result = subprocess.run(["bash" if script == ISSUER else sys.executable, str(script), "phone",
+                             "--refresh-token", REGISTERED_TOKEN], text=True, capture_output=True,
+                            env=env, timeout=10)
+    assert result.returncode == 2 and REGISTERED_TOKEN not in result.stdout + result.stderr
+    assert not ssh_marker.exists() and not payload.exists()
+
+
 def test_refresh_unregistered_token_fails_closed(tmp_path: Path) -> None:
     env, payload_file, ssh_marker, _ = _harness(tmp_path)
-    result = _run_issuer(env, "--refresh-token", "totally-unregistered-token")
+    result = _run_issuer(env, refresh="totally-unregistered-token")
     assert result.returncode != 0
     assert "client_registry entry" in result.stderr
     assert not payload_file.exists()
@@ -270,7 +292,7 @@ def test_refresh_requires_full_token_digest(tmp_path):
     entry['token_sha256'] = entry['token_hash_prefix'] + '0' * 56
     secrets_file.write_text(json.dumps(document))
     before = secrets_file.read_bytes()
-    result = _run_issuer(env, '--refresh-token', REGISTERED_TOKEN)
+    result = _run_issuer(env, refresh=REGISTERED_TOKEN)
     assert result.returncode != 0 and result.stderr.strip() == 'subscription-delivery: private transaction refused'
     assert not result.stdout
     assert not payload_file.exists() and not ssh_marker.exists()
@@ -288,7 +310,7 @@ def test_refresh_refuses_foreign_or_ambiguous_client_before_publication(tmp_path
     secrets_file.write_text(json.dumps(document))
     before = secrets_file.read_bytes()
 
-    result = _run_issuer(env, "--refresh-token", REGISTERED_TOKEN)
+    result = _run_issuer(env, refresh=REGISTERED_TOKEN)
 
     assert result.returncode != 0
     assert ("ambiguous" if ambiguous else "requested client") in result.stderr
@@ -419,8 +441,7 @@ def test_refresh_explicit_override_wins_and_is_logged(tmp_path: Path) -> None:
         env,
         "--format",
         "singbox",
-        "--refresh-token",
-        REGISTERED_TOKEN,
+        refresh=REGISTERED_TOKEN,
     )
     assert result.returncode == 0, result.stderr + result.stdout
     assert "overridden: format" in result.stdout
@@ -468,14 +489,15 @@ def test_refresh_reports_ignored_emitter_environment(tmp_path: Path) -> None:
     """
     env, _, _, _ = _harness(tmp_path)
     env["HOSTS"] = "vultr:some-other-host"
-    result = _run_issuer(env, "--refresh-token", REGISTERED_TOKEN)
+    result = _run_issuer(env, refresh=REGISTERED_TOKEN)
     assert result.returncode == 0, result.stderr + result.stdout
     assert "ignored: emitter HOSTS/COHORTS" in result.stdout
 
 
 def test_refresh_without_emitter_environment_is_quiet(tmp_path: Path) -> None:
     env, _, _, _ = _harness(tmp_path)
-    result = _run_issuer(env, "--refresh-token", REGISTERED_TOKEN)
+    result = _run_issuer(env, refresh=REGISTERED_TOKEN)
+    assert "reused: format,expires" in result.stdout
     assert result.returncode == 0, result.stderr + result.stdout
     assert "ignored:" not in result.stdout
 
@@ -713,7 +735,7 @@ def test_refresh_restores_persisted_awg_host_across_multiple_enabled_hosts(tmp_p
         env.pop(name, None)
     if ambient:
         env['AWG_HOST'] = 'vultr:prod' if selected_host == 'upcloud:prod' else 'upcloud:prod'
-    refreshed = _run_issuer(env, '--refresh-token', token)
+    refreshed = _run_issuer(env, refresh=token)
     assert refreshed.returncode == 0, refreshed.stderr
     assert json.loads(payload_file.read_text())['ripdpi']['amneziawg'] == original
     assert json.loads(secrets_file.read_text())['client_registry']['phone']['awg_delivery_host'] == selected_host
@@ -724,7 +746,7 @@ def test_refresh_requires_recorded_delivery_selection(tmp_path):
     document = json.loads(secrets_file.read_text())
     del document['client_registry']['phone']['awg_delivery_host']
     secrets_file.write_text(json.dumps(document))
-    result = _run_issuer(env, '--refresh-token', REGISTERED_TOKEN)
+    result = _run_issuer(env, refresh=REGISTERED_TOKEN)
     assert result.returncode != 0 and 'delivery selection' in result.stderr
     assert not ssh_marker.exists()
 

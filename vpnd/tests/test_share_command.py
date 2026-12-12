@@ -25,14 +25,14 @@ def args(root, out=None):
     return SimpleNamespace(
         client="phone",
         qr=True,
-        type="singbox",
+        type="app",
         out=out,
         token_stdin=False,
         token_file=root / "token",
     )
 
 
-@pytest.mark.parametrize("qr_type", ["singbox", "uri"])
+@pytest.mark.parametrize("qr_type", ["app", "uri"])
 def test_share_generates_a_bundle_for_a_canonical_xray_client(tmp_path, monkeypatch, qr_type):
     qr_targets = {}
     write_svg = qr.write_svg
@@ -54,8 +54,10 @@ def test_share_generates_a_bundle_for_a_canonical_xray_client(tmp_path, monkeypa
     options = args(tmp_path, out)
     options.type = qr_type
     asyncio.run(share.run(ctx, options))
-    assert (out / "config.singbox.json").read_text() == '{"outbounds":[]}\n'
-    page = (out / "index.html").read_text()
+    current = out / "current"
+    assert (current / "config.singbox.json").read_text() == '{"outbounds":[]}\n'
+    page = (current / "index.html").read_text()
+    assert "ripdpi://" not in page and "qr-ripdpi.svg" not in page
     assert "phone" in page and f"https://sub.example.com:8444/sub/{SHARE_TOKEN}" in page
     link = re.search(r'href="(sing-box://[^"]+)"', page)
     assert link is not None
@@ -63,11 +65,12 @@ def test_share_generates_a_bundle_for_a_canonical_xray_client(tmp_path, monkeypa
     assert target == f"https://sub.example.com:8444/sub/{SHARE_TOKEN}"
     assert qr_targets["qr.svg"] == (target if qr_type == "uri" else unescape(link.group(1)))
     assert out.stat().st_mode & 0o777 == 0o755
-    for name in ["config.singbox.json", "index.html", "qr.svg", "qr-ripdpi.svg"]:
-        assert (out / name).stat().st_mode & 0o777 == 0o600
+    assert current.stat().st_mode & 0o777 == 0o700
+    for name in ["config.singbox.json", "index.html", "qr.svg"]:
+        assert (current / name).stat().st_mode & 0o777 == 0o600
     for name in stale:
         assert (out / name).read_text() == "interrupted old write"
-    assert len(list(out.iterdir())) == 8
+    assert len(list(out.iterdir())) == 6
 
 
 def test_invalid_tokens_from_stdin_and_file_fail_before_emission(tmp_path):
@@ -84,7 +87,7 @@ def test_invalid_tokens_from_stdin_and_file_fail_before_emission(tmp_path):
             assert not (tmp_path / "emitted").exists() and not (tmp_path / "share").exists()
 
 
-@pytest.mark.parametrize("fault", ["other", "legacy", "prefix", "duplicate", "expired", "revoked", "inactive"])
+@pytest.mark.parametrize("fault", ["other", "legacy", "prefix", "duplicate", "expired", "revoked", "inactive", "format"])
 def test_share_checks_full_grant_before_emitting_any_artifact(tmp_path, fault):
     ctx = setup(tmp_path)
     data = yaml.safe_load(ctx.secrets_file.read_text())
@@ -103,6 +106,8 @@ def test_share_checks_full_grant_before_emitting_any_artifact(tmp_path, fault):
         entry["token_expires"] = "2000-01-01T00:00:00Z"
     elif fault == "revoked":
         data["subscription"] = {"revoked_tokens": [digest.upper()]}
+    elif fault == "format":
+        entry["delivery_options"]["format"] = "native"
     else:
         entry["status"] = "revoked"
     private(ctx.secrets_file, yaml.safe_dump(data))
@@ -141,9 +146,11 @@ def test_cli_bundle_artifacts_are_private_even_with_permissive_umask(tmp_path):
         os.umask(old)
     assert output.returncode == 0, output.stderr
     assert out.stat().st_mode & 0o777 == 0o700
-    for name in ["config.singbox.json", "index.html", "qr.svg", "qr-ripdpi.svg"]:
-        assert (out / name).stat().st_mode & 0o777 == 0o600
-    assert len(list(out.iterdir())) == 4
+    assert SHARE_TOKEN not in output.stdout + output.stderr
+    assert str((out / "current").resolve()) in output.stdout
+    for name in ["config.singbox.json", "index.html", "qr.svg"]:
+        assert (out / "current" / name).stat().st_mode & 0o777 == 0o600
+    assert len(list((out / "current").iterdir())) == 3
 
 
 def test_token_file_gate_rejects_symlink(tmp_path):
@@ -193,7 +200,7 @@ def test_share_resolves_default_and_profile_listener_port(tmp_path, port):
     options = args(tmp_path)
     options.qr = False
     asyncio.run(share.run(ctx, options))
-    page = (tmp_path / 'share/phone/index.html').read_text()
+    page = (tmp_path / 'share/phone/current/index.html').read_text()
     assert f'https://sub.example.com:{port}/sub/{SHARE_TOKEN}' in page
     assert '<img ' not in page
 
@@ -202,7 +209,7 @@ def test_explicit_port_wins_and_bad_port_refuses_before_emission(tmp_path):
     ctx = setup(tmp_path, SAMPLE + '\nsubscription:\n  server_name: sub.example.com\n  port: 443\n')
     (tmp_path / 'scripts/terraform-env.sh').unlink()
     asyncio.run(share.run(ctx, args(tmp_path)))
-    assert f'https://sub.example.com/sub/{SHARE_TOKEN}' in (tmp_path / 'share/phone/index.html').read_text()
+    assert f'https://sub.example.com/sub/{SHARE_TOKEN}' in (tmp_path / 'share/phone/current/index.html').read_text()
     private(ctx.secrets_file, with_grant(SAMPLE + '\nsubscription:\n  server_name: sub.example.com\n  port: 65536\n'))
     (tmp_path / 'Makefile').write_text('emit-singbox:\n\t@touch emitted\n')
     with pytest.raises(ValueError, match='1..65535'):
@@ -214,16 +221,80 @@ def test_refresh_without_qr_removes_old_token_images(tmp_path):
     ctx = setup(tmp_path)
     options = args(tmp_path)
     asyncio.run(share.run(ctx, options))
-    out = tmp_path / 'share/phone'
+    out = tmp_path / 'share/phone/current'
+    old = out.resolve()
     assert (out / 'qr.svg').exists()
     private(tmp_path / 'token', 'R' * 64)
     private(ctx.secrets_file, with_grant(SAMPLE, 'R' * 64))
     options.qr = False
     asyncio.run(share.run(ctx, options))
     page = (out / 'index.html').read_text()
+    assert not old.exists() and out.resolve() != old
     assert 'R' * 64 in page and SHARE_TOKEN not in page
     assert '<img ' not in page
     assert not (out / 'qr.svg').exists() and not (out / 'qr-ripdpi.svg').exists()
+
+
+@pytest.mark.parametrize('failure', ['page', 'activation'])
+def test_interrupted_regeneration_keeps_one_complete_prior_bundle(tmp_path, monkeypatch, failure):
+    ctx = setup(tmp_path)
+    options = args(tmp_path)
+    asyncio.run(share.run(ctx, options))
+    root = tmp_path / 'share/phone'
+    current = root / 'current'
+    before = {item.name: item.read_bytes() for item in current.iterdir()}
+    old = current.resolve()
+    private(tmp_path / 'token', 'R' * 64)
+    private(ctx.secrets_file, with_grant(SAMPLE, 'R' * 64))
+    write = share.write_private
+    replace = os.replace
+
+    def interrupt_page(path, payload):
+        if path.name == 'index.html':
+            assert (path.parent / 'qr.svg').read_bytes() != before['qr.svg']
+            raise OSError('page failure')
+        write(path, payload)
+
+    def interrupt_activation(src, dest, **kwargs):
+        if dest == 'current':
+            raise OSError('activation failure')
+        replace(src, dest, **kwargs)
+
+    if failure == 'page':
+        monkeypatch.setattr(share, 'write_private', interrupt_page)
+    else:
+        monkeypatch.setattr(os, 'replace', interrupt_activation)
+    with pytest.raises(OSError, match=failure):
+        asyncio.run(share.run(ctx, options))
+    assert current.resolve() == old
+    assert set(root.iterdir()) == {current, old}
+    assert {item.name: item.read_bytes() for item in current.iterdir()} == before
+
+
+def test_ripdpi_grant_emits_only_its_own_import_without_xray_or_singbox(tmp_path):
+    ctx = setup(tmp_path)
+    private(ctx.secrets_file, with_grant('subscription:\n  server_name: sub.example.com\n  port: 443\n',
+                                         profile='ripdpi'))
+    (tmp_path / 'Makefile').write_text('emit-singbox:\n\t@exit 1\n')
+    asyncio.run(share.run(ctx, args(tmp_path)))
+    current = tmp_path / 'share/phone/current'
+    assert {item.name for item in current.iterdir()} == {'index.html', 'qr-ripdpi.svg'}
+    page = (current / 'index.html').read_text()
+    assert 'ripdpi://import?sub=' in page and 'qr-ripdpi.svg' in page
+    assert 'sing-box' not in page and 'qr.svg' not in page
+
+
+def test_share_refuses_current_link_outside_the_bundle(tmp_path):
+    ctx = setup(tmp_path)
+    out = tmp_path / 'bundle'
+    out.mkdir()
+    foreign = tmp_path / 'foreign'
+    foreign.mkdir()
+    retained = private(foreign / 'index.html', 'keep')
+    (out / 'current').symlink_to(foreign)
+    with pytest.raises(ValueError, match='target'):
+        asyncio.run(share.run(ctx, args(tmp_path, out)))
+    assert retained.read_text() == 'keep'
 
 
 def test_share_refuses_foreign_qr_symlink_without_deleting_target(tmp_path):
@@ -251,7 +322,7 @@ def test_share_default_output_allows_symlinked_root_and_refuses_escaped_share_di
     options = args(real_root)
     options.qr = False
     asyncio.run(share.run(ctx, options))
-    assert (real_root / 'share/phone/index.html').is_file()
+    assert (real_root / 'share/phone/current/index.html').is_file()
 
     outside = tmp_path / 'outside'
     outside.mkdir()

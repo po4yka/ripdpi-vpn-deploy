@@ -139,6 +139,100 @@ def test_unknown_probe_blocks_completion_without_rolling_credentials_back(operat
     assert operation.run()['phase'] == 'complete'
 
 
+def test_recipient_route_must_serve_exact_payload_before_release(operation, monkeypatch):
+    prepare(operation)
+    path = Path(operation.manifest['delivery']['output'])
+    expected = base64.b64decode(operation._journal()['artifact'])
+    read_route = operation.io.read_route
+
+    def wrong_payload(host, token, payload, **kwargs):
+        return read_route(host, token, payload + b' ', **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(operation.io, 'read_route', wrong_payload)
+        with pytest.raises(ValueError, match='route-mismatch'):
+            operation.run()
+    assert not path.exists()
+    assert operation.run()['phase'] == 'complete'
+    assert path.read_bytes() == expected
+
+
+def test_failed_final_probe_withholds_the_recipient_artifact(operation, monkeypatch):
+    prepare(operation)
+    probe = operation.io.probe
+
+    def fail_second(*args):
+        result = probe(*args)
+        operation.io.probe_state = 'unknown'
+        return result
+
+    monkeypatch.setattr(operation.io, 'probe', fail_second)
+    with pytest.raises(ValueError, match='native-probe'):
+        operation.run()
+    assert operation.status()['grants_confirmed'] == 1
+    assert not Path(operation.manifest['delivery']['output']).exists()
+
+
+def test_new_process_refuses_changed_inventory_content(operation):
+    operation.io.fences = {operation.manifest['inventory']: 'a' * 64}
+    prepare(Lifecycle(operation.manifest, operation.io))
+    operation.io.fences = {operation.manifest['inventory']: 'b' * 64}
+    with pytest.raises(ValueError, match='manifest-changed'):
+        Lifecycle(operation.manifest, operation.io).run()
+    assert not operation.io.events
+
+
+def test_revoke_published_but_unfinished_issue(operation):
+    prepare(operation)
+    operation.io.fail_after = True
+    with pytest.raises(OSError):
+        operation.run()
+    result = operation.run(operation.status()['revocation_approval'])
+    assert result['action'] == 'revoke' and result['phase'] == 'complete'
+    assert not Path(operation.manifest['delivery']['output']).exists()
+    rows = operation.snapshots()['upcloud:prod']['rows']
+    assert len(rows) == 1 and all(row['revoked'] for row in rows.values())
+
+
+@pytest.mark.parametrize('action', ['rotate', 'replace'])
+@pytest.mark.parametrize('emergency', [False, True])
+def test_replace_credentials_or_rotate_grants(operation, action, emergency):
+    prepare(operation)
+    operation.run()
+    before = client_payload.read_document(operation.journal_path)['client_registry']['new-phone']
+    manifest = copy.deepcopy(operation.manifest)
+    manifest.update(id='33333333-3333-4333-8333-333333333333', action=action)
+    manifest['delivery']['output'] += '.next'
+    change = Lifecycle(manifest, operation.io)
+    prepare(change)
+    if emergency:
+        change.io.fail_after = True
+        with pytest.raises(OSError):
+            change.run()
+        pending = change.status()
+        change.io.fail_runtime = True
+        with pytest.raises(OSError, match='runtime acknowledgement lost'):
+            change.run(pending['revocation_approval'])
+        assert change.status() == pending
+        assert change.run(pending['revocation_approval'])['action'] == 'revoke'
+        assert not Path(manifest['delivery']['output']).exists()
+        rows = change.snapshots()['upcloud:prod']['rows']
+        assert len(rows) == 1 and rows[before['token_sha256']]['revoked']
+        return
+    assert change.run()['phase'] == 'complete'
+    assert change.verify()['verified']
+    after = client_payload.read_document(operation.journal_path)['client_registry']['new-phone']
+    assert (before['awg_private_key'] == after['awg_private_key']) == (action == 'rotate')
+    assert before['token_sha256'] != after['token_sha256']
+    rows = change.snapshots()['upcloud:prod']['rows']
+    assert rows[before['token_sha256']]['revoked'] and not rows[after['token_sha256']]['revoked']
+    assert Path(manifest['delivery']['output']).is_file()
+    assert not {'after', 'profiles', 'retired_profiles', 'grants', 'artifact', 'canaries'} & change._journal().keys()
+    assert operation.status()['archived'] is True
+    with pytest.raises(ValueError, match='not-prepared'):
+        operation.run()
+
+
 def test_lost_publisher_ack_reuses_same_token_and_exact_artifact(operation):
     prepare(operation)
     intended = copy.deepcopy(operation._journal())
@@ -146,8 +240,10 @@ def test_lost_publisher_ack_reuses_same_token_and_exact_artifact(operation):
     with pytest.raises(OSError):
         operation.run()
     assert operation.run()['phase'] == 'complete'
-    actual = operation._journal()
-    assert actual['grants'] == intended['grants'] and actual['artifact'] == intended['artifact']
+    actual = operation.snapshots()['upcloud:prod']['rows']
+    assert {k: v['document_b64'] for k, v in actual.items()} == {k: v['after'] for k, v in intended['grants']['upcloud:prod'].items()}
+    assert Path(operation.manifest['delivery']['output']).read_bytes() == base64.b64decode(intended['artifact'])
+    assert 'artifact' not in operation._journal()
 
 
 @pytest.mark.parametrize('stage', ['prepared', 'runtime', 'published'])
@@ -230,18 +326,20 @@ def test_capacity_failure_leaves_original_ciphertext_and_no_intent(operation, mo
 
 
 def test_operation_65_compacts_completed_records_and_fences_replay(operation):
-    original = client_payload.read_document(operation.journal_path)
     prepare(operation)
     operation.run()
     revoke = Lifecycle(dict(operation.manifest, id='22222222-2222-4222-8222-222222222222', action='revoke', delivery=None), operation.io)
     stale = revoke.inspect()[-1]['approval']
 
     def full_history(doc):
-        refresh = dict(doc['device_operations'][operation.manifest['id']], action='refresh',
-                       before={operation.journal_host: hashlib.sha256(encoded(original)).hexdigest()},
-                       after={operation.journal_host: original}, profiles={}, grants={}, artifact=None, adopted=[], published=[])
-        earlier = {f'00000000-0000-4000-8000-{i:012d}': dict(refresh, manifest_sha256=f'{i:064x}') for i in range(63)}
-        doc['device_operations'] = earlier | doc['device_operations']
+        receipt = doc['device_operations'][operation.manifest['id']]
+        receipt['history'] = [
+            {'operation_id': f'00000000-0000-4000-8000-{i:012d}', 'manifest_sha256': f'{i:064x}',
+             'result_sha256': f'{i + 1:064x}', 'device': 'new-phone', 'action': 'refresh'}
+            for i in range(63)
+        ]
+        receipt.pop('checksum')
+        receipt['checksum'] = hashlib.sha256(encoded(receipt)).hexdigest()
         return doc, {}
 
     operate(operation.journal_path, full_history)
@@ -454,16 +552,20 @@ def test_forged_terminal_phase_without_evidence_is_rejected(operation):
 def test_completed_run_rechecks_actual_runtime_and_native_access(operation):
     prepare(operation)
     operation.run()
+    sealed = Path(operation.journal_path).read_bytes()
+    assert operation.verify()['verified']
     operation.io.probe_state = 'unknown'
     with pytest.raises(ValueError, match='native-probe'):
         operation.run()
+    assert Path(operation.journal_path).read_bytes() == sealed
+    assert operation.status()['phase'] == 'complete'
 
 
 @pytest.mark.parametrize('expires_during_refresh', [False, True])
 def test_refresh_keeps_all_existing_links_and_expiry(operation, monkeypatch, expires_during_refresh):
     prepare(operation)
     operation.run()
-    issued = operation._journal()['after']['upcloud:prod']['client_registry']['new-phone']
+    private = client_payload.read_document(operation.journal_path)['client_registry']['new-phone']['awg_private_key']
     snapshots = operation.snapshots()['upcloud:prod']['rows']
     first_token, first = next(iter(snapshots.items()))
     other = json.loads(base64.b64decode(first['document_b64']))
@@ -493,7 +595,7 @@ def test_refresh_keeps_all_existing_links_and_expiry(operation, monkeypatch, exp
     assert entry['token_sha256'] == first_token
     assert entry['token_expires'] == entry['delivery_options']['expires'] == ''
     assert json.loads(base64.b64decode(after[second_token]['document_b64']))['expires'] == other['expires']
-    assert entry['awg_private_key'] == issued['awg_private_key']
+    assert entry['awg_private_key'] == private
 
 
 def test_running_publisher_must_actually_deny_revoked_canary(operation, monkeypatch):
@@ -652,7 +754,7 @@ def test_revocation_cleanup_lost_ack_does_not_leak_probe_documents(operation, mo
     after = revoke.snapshots()[host]['rows']
     assert after.keys() == before.keys()
     assert sum(row['revoked'] for row in after.values()) == 1
-    assert all(row['cleaned'] for row in revoke._journal()['canaries'].values())
+    assert 'canaries' not in revoke._journal()
 
 
 def test_grant_only_revoke_reconciles_every_node_and_resumes_actual_tls_denial(operation):

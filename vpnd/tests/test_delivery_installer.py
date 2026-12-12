@@ -398,10 +398,12 @@ def test_real_offline_install_uses_packaged_assets_outside_checkout(tmp_path):
         cwd=tmp_path,
         env=environment,
     )
+    output = output / "current"
     assert (output / "index.html").is_file() and SHARE_TOKEN in (
         output / "index.html"
     ).read_text()
-    for name in ["index.html", "config.singbox.json", "qr.svg", "qr-ripdpi.svg"]:
+    assert not (output / "qr-ripdpi.svg").exists()
+    for name in ["index.html", "config.singbox.json", "qr.svg"]:
         assert stat.S_IMODE((output / name).stat().st_mode) == 0o600
     docs = tmp_path / "docs-output"
     subprocess.run(

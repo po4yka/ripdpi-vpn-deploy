@@ -43,7 +43,7 @@ entry={'command':args[0], 'path':str(plan), 'content':plan.read_text(),
 with open(os.environ['CALL_LOG'],'a') as handle: handle.write(json.dumps(entry)+'\\n')
 if args[0]=='show':
     if os.environ.get('SHOW_FAIL'): sys.exit(3)
-    print(os.environ['STUB_PLAN_JSON'])
+    print(os.environ['STUB_PLAN_JSON'] if '-json' in args else 'Reviewed ' + plan.read_text())
     if os.environ.get('CHANGE_SOURCE'):
         pathlib.Path(os.environ['SOURCE_PLAN']).write_text('changed after policy snapshot')
 if args[0]=='apply': sys.exit(int(os.environ.get('APPLY_EXIT','0')))
@@ -57,6 +57,7 @@ if args[0]=='apply': sys.exit(int(os.environ.get('APPLY_EXIT','0')))
         "PATH": f"{bins}:{os.environ['PATH']}", "CALL_LOG": str(tmp_path / "calls.jsonl"),
         "STUB_PLAN_JSON": json.dumps(doc), "PROVIDER": provider_name, "ENV": "prod",
         "TMPDIR": str(private), "SOURCE_PLAN": str(provider / "prod.tfplan"),
+        "TF_PLAN_APPROVAL": provider_name + "/prod:" + hashlib.sha256(b"original saved plan").hexdigest(),
     }
     return repo, env
 
@@ -69,6 +70,38 @@ def _run(repo: Path, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
 def _calls(env: dict[str, str]) -> list[dict]:
     path = Path(env["CALL_LOG"])
     return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
+
+
+@pytest.mark.parametrize("change", ["none", "plan", "missing", "environment", "provider"])
+def test_apply_requires_the_exact_policy_review(tmp_path, change):
+    repo, env = _setup(tmp_path)
+    destination = tmp_path / "review"
+    destination.mkdir(mode=0o700)
+    approval = destination / "approval"
+    env.pop("TF_PLAN_APPROVAL")
+    checked = subprocess.run(["bash", str(repo / "scripts/policy-plan.sh"), "check"],
+                             env=env | {"TF_PLAN_APPROVAL_FILE": str(approval)}, cwd=repo,
+                             capture_output=True, text=True, check=True)
+    saved = approval.read_text().strip()
+    assert "TF_PLAN_APPROVAL=" + saved in checked.stdout
+    assert "Reviewed original saved plan" in checked.stdout
+    assert _calls(env)[0]["path"] == _calls(env)[1]["path"]
+    assert saved == "upcloud/prod:" + hashlib.sha256(b"original saved plan").hexdigest()
+    assert approval.stat().st_mode & 0o777 == 0o600
+    if change == "plan":
+        Path(env["SOURCE_PLAN"]).write_text("another compliant plan")
+    elif change == "environment":
+        saved = saved.replace("prod", "staging")
+    elif change == "provider":
+        saved = saved.replace("upcloud", "vultr")
+    if change != "missing":
+        env["TF_PLAN_APPROVAL"] = saved
+    applied = _run(repo, env)
+    assert (applied.returncode == 0) == (change == "none")
+    assert [entry["command"] for entry in _calls(env)] == (
+        ["show", "show", "show", "apply"] if change == "none" else ["show", "show"])
+    if change != "none":
+        assert "TF_PLAN_APPROVAL" in applied.stderr and Path(env["SOURCE_PLAN"]).exists()
 
 
 def test_safe_plan_applies_same_private_snapshot_and_cleans_up(tmp_path: Path) -> None:

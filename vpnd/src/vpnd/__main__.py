@@ -11,7 +11,8 @@ from .config import Context
 
 
 async def execute(args):
-    module = importlib.import_module(".commands." + args.command.replace("-", "_"), package="vpnd")
+    name = "operations" if args.command in {"device", "operation", "recovery"} else args.command.replace("-", "_")
+    module = importlib.import_module(".commands." + name, package="vpnd")
     if args.command == "completions":
         result = module.run(args)
         if hasattr(result, "__await__"):
@@ -68,10 +69,10 @@ def main(argv=None):
     previous = {}
     if args.command not in {"doctor", "probe-matrix"}:
         for sig in (signal.SIGINT, signal.SIGTERM):
-            if args.command in {"deploy", "reconverge"} and signal.getsignal(sig) == signal.SIG_IGN:
+            if args.command in {"deploy", "reconverge", "node"} and signal.getsignal(sig) == signal.SIG_IGN:
                 continue
             previous[sig] = signal.signal(sig, signal.SIG_DFL)
-    factory = _terminal_loop if sys.platform == "darwin" and args.command in {"deploy", "reconverge"} else None
+    factory = _terminal_loop if sys.platform == "darwin" and args.command in {"deploy", "reconverge", "node"} else None
     try:
         return asyncio.run(dispatch(args), loop_factory=factory)
     except KeyboardInterrupt:

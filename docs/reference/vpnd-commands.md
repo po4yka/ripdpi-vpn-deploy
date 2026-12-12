@@ -34,12 +34,16 @@ Accepted only before the command name:
 |---|---|
 | `vpnd deploy` | Interactive deploy wizard for an enrolled node. |
 | `vpnd reconverge` | Idempotent re-deploy against existing hosts. |
-| `vpnd share` | Bundled recipient handoff (URL, QR, sing-box and app cards). |
+| `vpnd share` | Publish a private recipient generation for the selected grant. |
+| `vpnd device` | Create a private device request from a reusable fleet profile. |
+| `vpnd operation` | Review, apply or inspect a device operation. |
+| `vpnd recovery` | Run or inspect an approved recovery workflow. |
 | `vpnd doctor` | Diagnostic bundle. |
 | `vpnd probe` | Profile-aware probing. |
 | `vpnd probe-matrix` | Multi-protocol simultaneity DPI probe across a configured matrix. |
 | `vpnd preflight` | Pre-deploy guards. |
 | `vpnd fleet` | Fleet-wide operations. |
+| `vpnd node` | Provision, replace or retire one provider environment. |
 | `vpnd host` | Local host registry. |
 | `vpnd ai-docs` | Machine-readable docs endpoints. |
 | `vpnd update` | Check for a newer vpnd release (cached 24 h). |
@@ -65,18 +69,163 @@ Idempotent re-deploy against existing hosts.
 
 ### `vpnd share`
 
-Bundled recipient handoff (URL, QR, sing-box and app cards).
+Publish a private recipient generation for the selected grant.
 
 | Argument | Required | Purpose |
 |---|---|---|
 | `<client>` | yes | Client name. |
 | `--qr` | no | Also emit a QR code image. |
-| `--type singbox\|uri` | no | QR payload type (default: singbox). |
+| `--type app\|uri` | no | With --qr, encode the app import link (default: app) or subscription URL (uri). |
 | `--out` | no | Output directory (default: ./share/<client>/). |
 | `--token-stdin` | no | Read the opaque subscription token from stdin. |
 | `--token-file` | no | Read the opaque subscription token from a 0600 file. |
 
 Exactly one of `--token-stdin`, `--token-file`.
+
+### `vpnd device`
+
+Create a private device request from a reusable fleet profile.
+
+#### `vpnd device issue`
+
+Enroll a new device.
+
+| Argument | Required | Purpose |
+|---|---|---|
+| `--manifest` | yes | New private request file. |
+| `<device>` | yes | Exact device name. |
+| `--fleet` | yes | Private fleet profile. |
+| `--out` | yes | New private recipient artifact. |
+| `--expires` | no | Date or RFC 3339 instant. |
+
+#### `vpnd device refresh`
+
+Update configuration and retain the active links.
+
+| Argument | Required | Purpose |
+|---|---|---|
+| `--manifest` | yes | New private request file. |
+| `<device>` | yes | Exact device name. |
+| `--fleet` | yes | Private fleet profile. |
+| `--out` | no | New private recipient artifact. |
+
+#### `vpnd device rotate`
+
+Replace the subscription grant and retire previous links.
+
+| Argument | Required | Purpose |
+|---|---|---|
+| `--manifest` | yes | New private request file. |
+| `<device>` | yes | Exact device name. |
+| `--fleet` | yes | Private fleet profile. |
+| `--out` | yes | New private recipient artifact. |
+| `--expires` | no | Date or RFC 3339 instant. |
+
+#### `vpnd device replace`
+
+Replace the device credentials and retire previous access.
+
+| Argument | Required | Purpose |
+|---|---|---|
+| `--manifest` | yes | New private request file. |
+| `<device>` | yes | Exact device name. |
+| `--fleet` | yes | Private fleet profile. |
+| `--out` | yes | New private recipient artifact. |
+| `--expires` | no | Date or RFC 3339 instant. |
+
+#### `vpnd device revoke`
+
+Remove device access across the declared fleet.
+
+| Argument | Required | Purpose |
+|---|---|---|
+| `--manifest` | yes | New private request file. |
+| `<device>` | yes | Exact device name. |
+| `--fleet` | yes | Private fleet profile. |
+
+### `vpnd operation`
+
+Review, apply or inspect a device operation.
+
+#### `vpnd operation plan`
+
+Review the exact target and obtain its approval digest.
+
+| Argument | Required | Purpose |
+|---|---|---|
+| `--manifest` | yes | Existing private operation file. |
+
+#### `vpnd operation prepare`
+
+Save encrypted intent for the approved operation.
+
+| Argument | Required | Purpose |
+|---|---|---|
+| `--manifest` | yes | Existing private operation file. |
+| `--approve` | yes | Digest from the exact reviewed operation. |
+
+#### `vpnd operation run`
+
+Execute prepared intent.
+
+| Argument | Required | Purpose |
+|---|---|---|
+| `--manifest` | yes | Existing private operation file. |
+
+#### `vpnd operation resume`
+
+Reconcile the interrupted operation.
+
+| Argument | Required | Purpose |
+|---|---|---|
+| `--manifest` | yes | Existing private operation file. |
+| `--approve` | no | Digest from the exact reviewed operation. |
+
+#### `vpnd operation status`
+
+Read the stored operation result.
+
+| Argument | Required | Purpose |
+|---|---|---|
+| `--manifest` | yes | Existing private operation file. |
+
+#### `vpnd operation verify`
+
+Check current access separately from stored completion.
+
+| Argument | Required | Purpose |
+|---|---|---|
+| `--manifest` | yes | Existing private operation file. |
+
+### `vpnd recovery`
+
+Run or inspect an approved recovery workflow.
+
+#### `vpnd recovery run`
+
+Start recovery and stop at review boundaries.
+
+| Argument | Required | Purpose |
+|---|---|---|
+| `--manifest` | yes | Existing private operation file. |
+| `--approve` | no | Digest from the exact reviewed operation. |
+
+#### `vpnd recovery resume`
+
+Continue a reviewed replacement.
+
+| Argument | Required | Purpose |
+|---|---|---|
+| `--manifest` | yes | Existing private operation file. |
+| `--approve` | no | Digest from the exact reviewed operation. |
+
+#### `vpnd recovery status`
+
+Show retained recovery evidence.
+
+| Argument | Required | Purpose |
+|---|---|---|
+| `--manifest` | yes | Existing private operation file. |
 
 ### `vpnd doctor`
 
@@ -139,6 +288,46 @@ Coordinated rotation across the fleet.
 #### `vpnd fleet drift`
 
 Diff fleet state against the last known-good tag.
+
+#### `vpnd fleet plan`
+
+Review infrastructure for one provider environment.
+
+| Argument | Required | Purpose |
+|---|---|---|
+| `--plan` | yes | New saved plan in a private directory. |
+
+#### `vpnd fleet apply`
+
+Apply the reviewed infrastructure plan.
+
+| Argument | Required | Purpose |
+|---|---|---|
+| `--plan` | yes | Existing private plan. |
+| `--approve` | yes | Exact TF_PLAN_APPROVAL from plan. |
+
+### `vpnd node`
+
+Provision, replace or retire one provider environment.
+
+#### `vpnd node provision`
+
+Review and apply infrastructure, then render inventory before enrollment.
+
+#### `vpnd node replace`
+
+Run a reviewed blue-green replacement with device migration.
+
+| Argument | Required | Purpose |
+|---|---|---|
+| `--green-env` | yes | New environment. |
+| `--green-sops` | yes | Encrypted authority for the new node. |
+| `--migration` | yes | Private device migration plan. |
+| `--dry-run` | no | Print the replacement sequence without applying it. |
+
+#### `vpnd node retire`
+
+Run interactive retirement with hostname and destruction confirmation.
 
 ### `vpnd host`
 

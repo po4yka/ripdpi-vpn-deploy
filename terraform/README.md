@@ -11,10 +11,11 @@ Terraform requires every `module "x" { source = "…" }` to use a static path; y
 ## Switching providers
 
 ```bash
-make PROVIDER=upcloud   init plan apply
-make PROVIDER=hetzner   init plan apply
-make PROVIDER=vultr     init plan apply
-make PROVIDER=scaleway  init plan apply
+export PROVIDER=upcloud
+make init
+make plan
+read -r reviewed_plan
+make apply TF_PLAN_APPROVAL="$reviewed_plan"
 ```
 
 The Ansible layer is provider-neutral — only the inventory render script reads the common Terraform output contract. `nat_source_port_range` is empty for stateful provider firewalls and the inert exception root. Enabled UpCloud stateless filtering exports its exact admitted return range for guest NAT.
@@ -48,12 +49,14 @@ OpenTofu encrypts state on the client and stores it in the S3 backend selected b
 
 ```bash
 make PROVIDER=upcloud ENV=green init
-make PROVIDER=upcloud ENV=green plan apply
+make PROVIDER=upcloud ENV=green plan
+read -r reviewed_plan
+make PROVIDER=upcloud ENV=green apply TF_PLAN_APPROVAL="$reviewed_plan"
 ```
 
 Complete or reconcile any pending promotion or rollback on its original reviewed revision before switching. A retained snapshot from the old revision does not bind its backend. After upgrading the wrapper, run `make init` once for each selected provider and environment. OpenTofu reads the existing remote state. The local initialization cache and the plan encryption scope now depend on the exact backend file and workspace. After any backend file edit, initialize again and generate a new plan. Regenerate plans saved with an earlier release before applying them. The state encryption key is unchanged.
 
-`make plan` uses the read-only state identity without taking the writer lock. It saves an encrypted plan and checks its policy. Use the writer identity for `make apply`. OpenTofu takes the backend lock and checks the saved plan against the current state before it writes.
+`make plan` uses the read-only state identity without taking the writer lock. It saves an encrypted plan and checks its policy. Review that plan before you enter the printed `TF_PLAN_APPROVAL` value at the `read` prompt. The value binds the provider, environment and plan bytes. Use the writer identity for `make apply`. OpenTofu takes the backend lock and checks the saved plan against the current state before it writes.
 
 Operator scripts and `vpnd` use `scripts/terraform-env.sh`; do not invoke raw `tofu output`, `plan`, or `apply`, because it can select the wrong workspace. Back up state out-of-band; without it Terraform cannot follow blue-green or rotate the floating IP. See `docs/how-to/incident.md` § "State loss".
 

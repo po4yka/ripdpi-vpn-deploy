@@ -123,7 +123,7 @@ def test_first_check_defers_only_exact_planned_units(tmp_path, check, service, t
 ])
 def test_hybrid_backup_recipient_requires_a_host_age_that_encrypts_to_it(tmp_path, kind, host_age, accepted):
     identity = tmp_path / 'identity'
-    subprocess.run(['age-keygen', *(['-pq'] if kind == 'hybrid' else []), '-o', str(identity)], check=True, capture_output=True)
+    subprocess.run(['age-keygen', '-pq' if kind == 'hybrid' else '-pq=false', '-o', str(identity)], check=True, capture_output=True)
     recipient = subprocess.check_output(['age-keygen', '-y', str(identity)], text=True).strip()
     binary = tmp_path / 'age'
     if host_age == 'old':

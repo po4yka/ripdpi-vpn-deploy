@@ -140,3 +140,7 @@ class Secrets:
                 deadline = deadline.replace(tzinfo=UTC)
             if deadline.tzinfo is None or deadline <= datetime.now(UTC):
                 raise ValueError("invalid or expired subscription grant")
+        profile = mapping(entry.get("delivery_options", {})).get("format")
+        if profile not in ("singbox", "ripdpi"):
+            raise ValueError("missing or unsupported subscription grant format")
+        return profile

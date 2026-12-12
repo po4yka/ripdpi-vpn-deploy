@@ -60,11 +60,17 @@ def validate_overrides(path):
 
 
 def load_manifest(path):
-    value = json.loads(private_bytes(path, 131072), object_pairs_hook=unique_object)
+    return parse_manifest(private_bytes(path, 131072))
+
+
+def parse_manifest(raw):
+    if len(raw) > 131072:
+        raise ValueError('device-manifest-limit')
+    value = json.loads(raw, object_pairs_hook=unique_object)
     if (not isinstance(value, dict) or set(value) != {'schema_version', 'id', 'action', 'device', 'inventory',
             'known_hosts', 'journal_host', 'nodes', 'publishers', 'delivery', 'probe'}
             or type(value['schema_version']) is not int or value['schema_version'] != 1
-            or not matches(UUID, value['id']) or value['action'] not in ('issue', 'refresh', 'revoke')
+            or not matches(UUID, value['id']) or value['action'] not in ('issue', 'refresh', 'rotate', 'replace', 'revoke')
             or not matches(NAME, value['device'])):
         raise ValueError('invalid-device-manifest')
     for key in ('inventory', 'known_hosts'):
@@ -119,7 +125,9 @@ def load_manifest(path):
           or delivery['awg_host'] not in ('', *delivery['hosts']) or delivery['format'] not in ('ripdpi', 'singbox', 'native')
           or not isinstance(delivery['expires'], str)):
         raise ValueError('invalid-device-delivery')
-    elif value['action'] == 'issue' or delivery['format'] == 'native' or not publishers:
+    elif value['action'] == 'rotate' and (delivery['format'] == 'native' or not publishers):
+        raise ValueError('rotation-requires-published-delivery')
+    elif value['action'] != 'refresh' or delivery['format'] == 'native' or not publishers:
         delivery['output'] = safe_path(delivery['output'])
     elif delivery['output'] is not None:
         raise ValueError('refresh-preserves-existing-recipient-links')

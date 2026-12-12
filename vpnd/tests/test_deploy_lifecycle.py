@@ -76,11 +76,26 @@ set -eu
 target=$1
 shift
 for pair in "$@"; do
+  case "$pair" in TF_PLAN_FILE=*|TF_PLAN_APPROVAL_FILE=*|TF_PLAN_APPROVAL=*|DEPLOY_REVIEW_FILE=*|DEPLOY_REVIEW_SHA256=*) export "$pair" ;; esac
   case "$pair" in SECRETS_FILE=*) secret=${pair#SECRETS_FILE=} ;; HOST=*) host=${pair#HOST=} ;; ENV=*) export ENV=${pair#ENV=} ;; esac
 done
+test "${TF_PLAN_APPROVAL:-}" != stale
+test "${DEPLOY_REVIEW_SHA256:-}" != stale
+test "${TF_PLAN_APPROVAL_FILE:-}" != stale
+test "${DEPLOY_REVIEW_FILE:-}" != stale
+test "${TF_PLAN_FILE:-}" != stale
 printf 'make %s\n' "$target" >> "$FIXTURE_ROOT/calls"
 case "$target" in
-  dry-run|deploy|verify) if [ -n "${ANSIBLE_LIMIT:-}" ]; then test "$ANSIBLE_LIMIT" = fixture-node; fi ;;
+  plan)
+    test -n "$TF_PLAN_FILE"
+    printf 'upcloud/test:%064d\n' 1 > "$TF_PLAN_APPROVAL_FILE"; chmod 600 "$TF_PLAN_APPROVAL_FILE" ;;
+  apply) test "$TF_PLAN_APPROVAL" = "$(printf 'upcloud/test:%064d' 1)" ;;
+  dry-run|deploy|verify)
+    if [ -n "${ANSIBLE_LIMIT:-}" ]; then test "$ANSIBLE_LIMIT" = fixture-node; fi
+    if [ "$target" = dry-run ] && [ -n "${DEPLOY_REVIEW_FILE:-}" ]; then
+      printf '%064d\n' 2 > "$DEPLOY_REVIEW_FILE"; chmod 600 "$DEPLOY_REVIEW_FILE"
+    fi
+    if [ "$target" = deploy ]; then test "$DEPLOY_REVIEW_SHA256" = "$(printf '%064d' 2)"; fi ;;
   decrypt)
     if [ -n "${SCRIPT_DECRYPT:-}" ]; then
       SECRETS_FILE="$secret" SOPS_FILE="$SOPS_FIXTURE" bash "$SCRIPT_DECRYPT"
@@ -160,7 +175,7 @@ exit "${PLAYBOOK_EXIT:-0}"
             self.argv(args, yes),
             stdin=slave,
             stderr=slave,
-            stdout=subprocess.DEVNULL,
+            stdout=slave,
             env=self.environment(extra),
             preexec_fn=(lambda: signal.signal(ignore, signal.SIG_IGN)) if ignore else None,
         )
@@ -318,6 +333,7 @@ def test_pipeline_matches_makefile_order_before_unconditional_cleanup(tmp_path):
         "apply",
         "inventory",
         "wait",
+        "dry-run",
         "deploy",
         "verify",
         "smoke-test",
@@ -335,6 +351,7 @@ def test_skip_precheck_and_tag_on_success_flow_into_their_targets(tmp_path):
         )
     ]
     assert "SKIP_PRECHECK=1" in next(s for s in rendered if "make deploy " in s)
+    assert "SKIP_PRECHECK=1" in next(s for s in rendered if "make dry-run " in s)
     names = [s.split("make ", 1)[1].split()[0] for s in rendered]
     assert names[-3:] == ["verify", "smoke-test", "tag-known-good"]
 
@@ -478,7 +495,7 @@ def test_share_without_xdg_decrypts_once_through_the_canonical_script(tmp_path):
     assert f.calls().count("make decrypt\n") == 1 and f.calls().count("make emit-singbox\n") == 2
     assert f.calls().count("make clean\n") == 1
     assert plaintext.read_text() == source.read_text()
-    assert (tmp_path / "share/phone/index.html").is_file()
+    assert (tmp_path / "share/phone/current/index.html").is_file()
 
 
 @pytest.mark.parametrize("stop", ["error", "signal"])
@@ -583,7 +600,7 @@ def test_missing_controller_input_refuses_before_the_first_step(tmp_path, args, 
 REVIEW_GATES = (("deploy", "plan", "apply"), ("reconverge", "dry-run", "deploy"))
 REVIEWED_RUNS = {
     "deploy": "make check-prereqs\nmake validate\nmake decrypt\nmake init\nmake plan\nmake apply\n"
-    "make inventory\nmake wait\nmake deploy\nmake verify\nmake smoke-test\nmake clean\n",
+    "make inventory\nmake wait\nmake dry-run\nmake deploy\nmake verify\nmake smoke-test\nmake clean\n",
     "reconverge": "inventory\nmake decrypt\nmake init\nmake plan\nmake dry-run\nmake deploy\n"
     "make verify\nmake clean\n",
 }
@@ -603,13 +620,29 @@ def test_yes_cannot_answer_the_plan_or_dry_run_review(tmp_path, name, reviewed, 
 @pytest.mark.parametrize(("answer", "accepted"), ((b"\n", False), (b"n\n", False), (b"y\n", True)))
 def test_terminal_review_gates_the_mutation(tmp_path, name, reviewed, gated, answer, accepted):
     fixture = Fixture(tmp_path)
-    returncode, transcript = fixture.interactive([name], answer)
+    if name == "deploy" and accepted:
+        answer += b"y\n"
+    inherited = dict.fromkeys(("TF_PLAN_FILE", "TF_PLAN_APPROVAL_FILE", "TF_PLAN_APPROVAL",
+                               "DEPLOY_REVIEW_FILE", "DEPLOY_REVIEW_SHA256"), "stale")
+    returncode, transcript = fixture.interactive([name], answer, extra=inherited)
     calls = fixture.calls()
     assert (returncode == 0) is accepted, transcript
     assert f"make {reviewed}\n" in calls and (f"make {gated}\n" in calls) is accepted
     assert calls.endswith("make clean\n") and not fixture.secrets().exists()
     if accepted:
         assert calls == REVIEWED_RUNS[name]
+        if name == "deploy":
+            assert "Verification and smoke tests passed for upcloud/test." in transcript
+            assert "active profiles" not in transcript
+            assert "vpnd share <name> --qr --token-file <private-file>" in transcript
+
+
+def test_runtime_review_may_refuse_deploy_after_infrastructure_apply(tmp_path):
+    fixture = Fixture(tmp_path)
+    returncode, transcript = fixture.interactive(["deploy"], b"y\nn\n")
+    assert returncode != 0 and "Review the dry-run" in transcript
+    assert "make apply\n" in fixture.calls() and "make deploy\n" not in fixture.calls()
+    assert fixture.calls().endswith("make dry-run\nmake clean\n") and not fixture.secrets().exists()
 
 
 @pytest.mark.parametrize(("name", "reviewed", "gated"), REVIEW_GATES)
@@ -714,6 +747,8 @@ runpy.run_path(sys.argv[0], run_name="__main__")
 def test_queued_answers_keep_initial_and_review_authority_separate(tmp_path, name, reviewed, gated,
                                                                  answers, accepted):
     fixture = Fixture(tmp_path)
+    if name == "deploy" and accepted:
+        answers += b"y\n"
     returncode, transcript = fixture.interactive([name], answers, yes=False)
     assert (returncode == 0) is accepted, transcript
     assert (f"make {gated}\n" in fixture.calls()) is accepted
@@ -736,7 +771,7 @@ def test_ignored_signal_survives_review_and_make_children(tmp_path, name, review
     fixture = Fixture(tmp_path)
     record = tmp_path / "ignored"
     returncode, transcript = fixture.interactive(
-        [name], b"y\n", ignore=number,
+        [name], b"y\ny\n" if name == "deploy" else b"y\n", ignore=number,
         extra={"SIGNAL_RECORD": record, "IGNORED_SIGNAL": int(number)},
     )
     assert returncode == 0, transcript
@@ -816,6 +851,11 @@ def test_pipeline_retains_cleanup_through_repeated_cancellation(tmp_path, monkey
                 ctx.secrets_file.write_text("synthetic: true\n")
             if name == "plan" and primary == "step-error":
                 raise original
+            if name in {"plan", "dry-run"}:
+                field = "TF_PLAN_APPROVAL_FILE=" if name == "plan" else "DEPLOY_REVIEW_FILE="
+                record = Path(next(value.removeprefix(field) for value in command.argv if value.startswith(field)))
+                record.write_text(("upcloud/prod:" if name == "plan" else "") + "a" * 64 + "\n")
+                record.chmod(0o600)
             if name == "clean":
                 if reviewing.is_set():
                     assert len(removed) == 1 and removed[0] != stdin.fileno()
@@ -888,7 +928,10 @@ def test_launcher_uses_controlling_terminal_for_both_confirmations(tmp_path, nam
     transcript = b""
     try:
         deadline = time.monotonic() + 15
-        for marker, response in ((b"[Y/n]", b"y\n"), (b"[y/N]", answer)):
+        responses = [(b"[Y/n]", b"y\n"), (b"[y/N]", answer)]
+        if name == "deploy" and accepted:
+            responses.append((b"Review the dry-run", b"y\n"))
+        for marker, response in responses:
             while marker not in transcript:
                 assert time.monotonic() < deadline, transcript
                 if select.select([terminal], [], [], 0.05)[0]:
