@@ -9,9 +9,7 @@ from pathlib import Path
 import pytest
 import yaml
 import client_payload
-import device_lifecycle
 import device_lifecycle_credentials
-import encrypted_client_document
 from device_lifecycle import Lifecycle
 from device_migration_io import encoded
 from encrypted_client_document import operate
@@ -220,10 +218,10 @@ def test_capacity_failure_leaves_original_ciphertext_and_no_intent(operation, mo
     path = Path(operation.journal_path)
     before = path.read_bytes()
     if limit == 'journal':
-        monkeypatch.setattr(device_lifecycle, 'MAX_BYTES', 4096)
+        monkeypatch.setattr('device_lifecycle.MAX_BYTES', 4096)
         error = 'device-operation-journal-capacity'
     else:
-        monkeypatch.setattr(encrypted_client_document, 'MAX_BYTES', len(before) + 4096)
+        monkeypatch.setattr('encrypted_client_document.MAX_BYTES', len(before) + 4096)
         error = 'private-document-too-large'
     with pytest.raises(ValueError, match=error):
         prepare(operation)
