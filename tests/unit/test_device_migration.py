@@ -85,7 +85,7 @@ def migration(authorities, service, tmp_path, monkeypatch):
     source['client_registry']['phone']['delivery_options']['expires'] = ''
     authority(source, create=True)
     with delivery(service) as (token, get):
-        source['client_registry']['phone']['token_hash_prefix'] = token[:8]
+        source['client_registry']['phone'].update(token_hash_prefix=token[:8], token_sha256=token)
         payload, bindings = materialize('phone', source['client_registry']['phone']['delivery_options'],
                                  documents={source_node['secrets_file']: source}, source_paths=[source_node['secrets_file']],
                                  extended=True, endpoints={'upcloud:prod': '192.0.2.10'})
@@ -105,6 +105,18 @@ def migration(authorities, service, tmp_path, monkeypatch):
                                 'directory': '/var/lib/vpn-subscription', 'origin': 'https://delivery.example:8444'}}
         instance = Migration(plan, LocalPublisher(service), now=lambda: 1_800_000_000_000)
         yield instance, token, get
+
+
+def test_inspection_rejects_same_prefix_with_different_grant(migration):
+    instance, token, _ = migration
+
+    def change(document):
+        document['client_registry']['phone']['token_sha256'] = token[:-1] + ('0' if token[-1] != '0' else '1')
+        return document, None
+
+    operate(instance.source_path, change)
+    with pytest.raises(ValueError, match='canonical-grant-unavailable'):
+        instance.inspect()
 
 
 def prepare(migration):
@@ -149,6 +161,8 @@ def test_full_migration_preserves_url_exact_expiry_keys_and_requires_new_path(mi
     assert target['amneziawg_secrets']['instances'][0]['server_private_key'] == original_target['amneziawg_secrets']['instances'][0]['server_private_key']
     result = instance.publish()
     assert result['devices'][0]['state'] == 'published'
+    for document in instance.read():
+        assert document['client_registry']['phone']['token_sha256'] == token
     assert instance.io.verified == 1
     status, raw = get()
     payload = json.loads(raw)

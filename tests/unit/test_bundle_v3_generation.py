@@ -35,7 +35,7 @@ def _liveness(tmp_path: Path, evidence: list[dict]) -> str:
 
 def _evidence(sentinel: str, observed_at: int, **profiles: str) -> dict:
     verdicts = {name.replace("_", "-"): verdict for name, verdict in profiles.items()}
-    return {"sentinel": sentinel, "policy": "vpn-p0", "observed_at": observed_at, "profiles": verdicts,
+    return {"sentinel": sentinel, "policy": "vpn-p0", "observed_at": observed_at, "control": "ok", "profiles": verdicts,
             "endpoint_variants": {name: [{"variant": 1, "server_ref": name + "-upcloud-prod", "verdict": verdict}]
                                   for name, verdict in verdicts.items() if name != "p2-amneziawg"}}
 
@@ -151,8 +151,8 @@ def test_generator_emits_v3_with_health_and_field_report_that_validates(tmp_path
     observed = int(dt.datetime.now(dt.timezone.utc).timestamp()) - 60
     liveness = tmp_path / "last-evidence.json"
     liveness.write_text(json.dumps({"evidence": [
-        {"sentinel": "sentinel-a", "policy": "vpn-p2", "observed_at": observed, "profiles": {"p2-amneziawg": "blocked"}},
-        {"sentinel": "sentinel-b", "policy": "vpn-p2", "observed_at": observed, "profiles": {"p2-amneziawg": "blocked"}},
+        {"sentinel": "sentinel-a", "policy": "vpn-p2", "observed_at": observed, "control": "ok", "profiles": {"p2-amneziawg": "blocked"}},
+        {"sentinel": "sentinel-b", "policy": "vpn-p2", "observed_at": observed, "control": "ok", "profiles": {"p2-amneziawg": "blocked"}},
     ]}))
     health = tmp_path / "health.json"
     health.write_text(json.dumps({"liveness": str(liveness), "policies": {"vultr:p2": "vpn-p2"}, "ttl_seconds": 900}))

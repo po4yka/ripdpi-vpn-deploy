@@ -177,6 +177,8 @@ On success, the owner separately performs the approved initial copy and isolated
 
 ## Backup verification (recurring task)
 
+Before the first remote sync, select an empty destination. For a nonempty destination, the remote Restic `config` must match the local repository. If the check fails, verify the destination and repository identity before you retry.
+
 The `backup` role runs a daily snapshot and a weekly non-destructive restore drill. The drill restores the exact latest `vpn-stack` snapshot into private systemd runtime storage, validates the baseline and enabled transport artifacts, removes the restored secrets, and only then updates its success marker. When remote sync is enabled, the drill opens that offsite repository directly and does not fall back to the local copy.
 
 ```bash

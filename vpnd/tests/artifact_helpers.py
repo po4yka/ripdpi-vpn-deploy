@@ -1,15 +1,28 @@
 """Local synthetic command fixtures; never access operator state or providers."""
 
 import os
+from hashlib import sha256
 import shutil
 from pathlib import Path
 import subprocess
 import sys
+import yaml
 from vpnd.config import Context
 
 REPO = Path(__file__).resolve().parents[2]
 SOURCE = REPO / "vpnd/src"
 SAMPLE = (REPO / "tests/fixtures/secrets-sample.yml").read_text()
+SHARE_TOKEN = "test-token_12345"
+
+
+def with_grant(contents, token=SHARE_TOKEN):
+    data = yaml.safe_load(contents)
+    digest = sha256(token.encode()).hexdigest()
+    data.setdefault("client_registry", {})["phone"] = {
+        "status": "delivered", "token_hash_prefix": digest[:8], "token_sha256": digest,
+        "token_expires": "",
+    }
+    return yaml.safe_dump(data)
 
 
 def private(path, content):

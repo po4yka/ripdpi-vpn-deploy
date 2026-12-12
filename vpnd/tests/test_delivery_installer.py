@@ -345,7 +345,7 @@ def test_installations_share_a_persistent_exclusive_private_lock(tmp_path):
 
 
 def test_real_offline_install_uses_packaged_assets_outside_checkout(tmp_path):
-    from artifact_helpers import SAMPLE, private, scaffold
+    from artifact_helpers import SAMPLE, SHARE_TOKEN, private, scaffold, with_grant
 
     builder_spec = importlib.util.spec_from_file_location(
         "delivery_package_builder", ROOT / "scripts/build-vpnd-package.py"
@@ -369,8 +369,8 @@ def test_real_offline_install_uses_packaged_assets_outside_checkout(tmp_path):
         assert (prefix / "share/man/man1" / (name + ".1")).is_file()
     runtime = scaffold(tmp_path / "isolated")
     (runtime / "Makefile").write_text("emit-singbox:\n\t@printf '%s\\n' '{\"outbounds\":[]}'\n")
-    private(runtime / "runtime/vpn-test.secrets.yaml", SAMPLE)
-    token = private(runtime / "token", "synthetic-Token_123")
+    private(runtime / "runtime/vpn-test.secrets.yaml", with_grant(SAMPLE))
+    token = private(runtime / "token", SHARE_TOKEN)
     environment = installer.installation_environment()
     environment.update(
         XDG_RUNTIME_DIR=str(runtime / "runtime"),
@@ -398,7 +398,7 @@ def test_real_offline_install_uses_packaged_assets_outside_checkout(tmp_path):
         cwd=tmp_path,
         env=environment,
     )
-    assert (output / "index.html").is_file() and "synthetic-Token_123" in (
+    assert (output / "index.html").is_file() and SHARE_TOKEN in (
         output / "index.html"
     ).read_text()
     for name in ["index.html", "config.singbox.json", "qr.svg", "qr-ripdpi.svg"]:

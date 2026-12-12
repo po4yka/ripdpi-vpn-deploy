@@ -73,7 +73,7 @@ def test_bundle_distinguishes_primary_and_alternate_health(inputs, tmp_path, mon
     evidence = tmp_path / "evidence.json"
     evidence.write_text(json.dumps({"evidence": [
         {"sentinel": sentinel, "policy": "fixture-policy", "observed_at": observed, "profiles": {"p1-xhttp": "ok"},
-         "endpoint_variants": {"p1-xhttp": variants}}
+         "control": "ok", "endpoint_variants": {"p1-xhttp": variants}}
         for sentinel in ("fixture-a", "fixture-b")
     ]}))
     config = tmp_path / "health.json"

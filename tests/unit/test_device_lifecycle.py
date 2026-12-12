@@ -101,6 +101,15 @@ def prepare(instance):
     assert prepared['phase'] == 'prepared'
 
 
+def test_issue_does_not_prepare_an_intent_at_publisher_capacity(operation):
+    other = encoded({'schema_version': 1, 'client': 'other', 'expires': '', 'payload_b64': base64.b64encode(b'{}').decode()})
+    for index in range(256):
+        operation.io.service._publish_subscription(f'{index:064x}', other)
+    with pytest.raises(ValueError, match='publisher-capacity'):
+        prepare(operation)
+    assert not client_payload.read_document(operation.journal_path).get('device_operations')
+
+
 def test_issue_produces_real_encrypted_authority_grant_and_usable_private_output(operation):
     initial = client_payload.read_document(operation.journal_path)
     prepare(operation)
@@ -138,6 +147,44 @@ def test_lost_publisher_ack_reuses_same_token_and_exact_artifact(operation):
     assert operation.run()['phase'] == 'complete'
     actual = operation._journal()
     assert actual['grants'] == intended['grants'] and actual['artifact'] == intended['artifact']
+
+
+@pytest.mark.parametrize('stage', ['prepared', 'runtime', 'published'])
+def test_expired_issue_requires_review_then_resumes_full_revocation(operation, monkeypatch, stage):
+    manifest = copy.deepcopy(operation.manifest)
+    manifest['delivery']['expires'] = '2099-01-01T00:00:00Z'
+    issue = Lifecycle(manifest, operation.io)
+    prepare(issue)
+    token = next(iter(issue._journal()['grants']['upcloud:prod']))
+    if stage == 'runtime':
+        operation.io.probe_state = 'unknown'
+        with pytest.raises(ValueError, match='native-probe'):
+            issue.run()
+        operation.io.probe_state = None
+    if stage == 'published':
+        operation.io.fail_after = True
+        with pytest.raises(OSError):
+            issue.run()
+    issue.now = lambda: '2100-01-01T00:00:00Z'
+    monkeypatch.setattr(operation.io.service, '_expiry_due', lambda _: True)
+    approval = issue.status()['expiry_recovery_approval']
+    with pytest.raises(ValueError, match='expiry-recovery-approval'):
+        issue.run('0'*64)
+    assert issue.status()['action'] == 'issue'
+    operation.io.fail_after = True
+    with pytest.raises(OSError):
+        issue.run(approval)
+    result = Lifecycle(manifest, operation.io, now=issue.now).run()
+    assert result['phase'] == 'complete' and result['action'] == 'revoke'
+    assert not result['recipient_artifact'] and not Path(manifest['delivery']['output']).exists()
+    doc = client_payload.read_document(operation.journal_path)
+    assert all(row['name'] != 'new-phone' for row in doc['xray']['clients'])
+    assert token in doc['subscription']['revoked_tokens']
+    rows = issue.snapshots()['upcloud:prod']['rows']
+    if stage == 'published':
+        assert rows[token]['revoked'] and rows[token]['expired']
+    else:
+        assert token not in rows
 
 
 def test_lost_encrypted_write_ack_recognizes_exact_committed_postimage(operation):
@@ -353,7 +400,8 @@ def test_completed_run_rechecks_actual_runtime_and_native_access(operation):
         operation.run()
 
 
-def test_refresh_keeps_all_existing_links_and_expiry(operation):
+@pytest.mark.parametrize('expires_during_refresh', [False, True])
+def test_refresh_keeps_all_existing_links_and_expiry(operation, monkeypatch, expires_during_refresh):
     prepare(operation)
     operation.run()
     snapshots = operation.snapshots()['upcloud:prod']['rows']
@@ -366,10 +414,24 @@ def test_refresh_keeps_all_existing_links_and_expiry(operation):
     manifest.update(id='33333333-3333-4333-8333-333333333333', action='refresh')
     manifest['delivery']['output'] = None
     refresh = Lifecycle(manifest, operation.io)
+    operation.io.service._publish_subscription(first_token, encoded(other))
+    with pytest.raises(ValueError, match='exact-canonical-grant'):
+        refresh.inspect()
+    operation.io.service._publish_subscription(first_token, base64.b64decode(first['document_b64']))
     prepare(refresh)
-    assert refresh.run()['phase'] == 'complete'
+    if expires_during_refresh:
+        monkeypatch.setattr(operation.io.service, '_expiry_due', lambda _: True)
+    result = refresh.run()
+    assert result['phase'] == 'complete'
+    assert result['grants_confirmed'] == (1 if expires_during_refresh else 2)
+    assert result.get('grants_expired', 0) == int(expires_during_refresh)
     after = refresh.snapshots()['upcloud:prod']['rows']
     assert set(after) == {first_token, second_token}
+    if expires_during_refresh:
+        assert base64.b64decode(after[second_token]['document_b64']) == encoded(other)
+    entry = client_payload.read_document(operation.journal_path)['client_registry']['new-phone']
+    assert entry['token_sha256'] == first_token
+    assert entry['token_expires'] == entry['delivery_options']['expires'] == ''
     assert json.loads(base64.b64decode(after[second_token]['document_b64']))['expires'] == other['expires']
     assert client_payload.read_document(operation.journal_path)['client_registry']['new-phone']['awg_private_key'] == client_payload.read_document(operation.journal_path)['device_operations'][operation.manifest['id']]['after']['upcloud:prod']['client_registry']['new-phone']['awg_private_key']
 
@@ -484,9 +546,32 @@ def test_native_only_issue_refresh_and_revoke_have_usable_private_artifacts(oper
     assert all(row['name'] != 'new-phone' for item in final['amneziawg_secrets']['instances'] for row in item['peers'])
 
 
-def test_revocation_cleanup_lost_ack_does_not_leak_probe_documents(operation, monkeypatch):
+@pytest.mark.parametrize('full', [False, True], ids=['single-grant', 'full-publisher'])
+def test_revocation_cleanup_lost_ack_does_not_leak_probe_documents(operation, monkeypatch, full):
     prepare(operation)
     operation.run()
+    host = 'upcloud:prod'
+    if full:
+        row, = operation.snapshots()[host]['rows'].values()
+        remaining = 2 * 1024 * 1024 - len(base64.b64decode(row['document_b64']))
+        other = encoded({'schema_version': 1, 'client': 'other', 'expires': '',
+                         'payload_b64': base64.b64encode(b'{}').decode()})
+        for index in range(255):
+            size = remaining // (255 - index)
+            operation.io.service._publish_subscription(f'{index:064x}', other.ljust(size))
+            remaining -= size
+    before = operation.snapshots()[host]['rows']
+    assert len(before) == (256 if full else 1)
+    route = operation.io.route
+
+    def publish_probe(alias, action, token_hash, expected, document, *, cleanup=False):
+        result = original(alias, action, token_hash, expected, document)
+        if not cleanup:
+            operation.io.service._migration_snapshot()
+        return result
+
+    monkeypatch.setattr(route, 'publisher', publish_probe)
+    monkeypatch.setattr(operation.io, 'verify_routes', lambda host: route.verify_routes())
     manifest = copy.deepcopy(operation.manifest)
     manifest.update(id='88888888-8888-4888-8888-888888888888', action='revoke', delivery=None)
     revoke = Lifecycle(manifest, operation.io)
@@ -504,7 +589,9 @@ def test_revocation_cleanup_lost_ack_does_not_leak_probe_documents(operation, mo
     with pytest.raises(OSError):
         revoke.run()
     assert revoke.run()['phase'] == 'complete'
-    assert len(revoke.snapshots()['upcloud:prod']['rows']) == 1
+    after = revoke.snapshots()[host]['rows']
+    assert after.keys() == before.keys()
+    assert sum(row['revoked'] for row in after.values()) == 1
     assert all(row['cleaned'] for row in revoke._journal()['canaries'].values())
 
 

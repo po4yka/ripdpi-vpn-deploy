@@ -465,12 +465,12 @@ export RCLONE_CONFIG=/etc/rclone/rclone.conf
 REMOTE="{{ backup.remote.rclone_remote }}:{{ backup.remote.rclone_path }}/$(hostname)"
 
 remote_listing_status=0
-remote_listing="$(rclone lsf --files-only --include /config "$REMOTE")" || remote_listing_status=$?
-if (( remote_listing_status != 0 && remote_listing_status != 3 )); then
+remote_bytes="$(rclone lsf "$REMOTE" | wc -c)" || remote_listing_status=$?
+if (( remote_listing_status != 0 && (remote_listing_status != 3 || remote_bytes != 0) )); then
   printf '%s\n' 'backup: remote repository identity is unavailable; nothing was synced' >&2
   exit 1
 fi
-if [[ -n "$remote_listing" ]] && ! rclone cat "$REMOTE/config" | cmp -s - "$REPO/config"; then
+if (( remote_bytes > 0 )) && ! rclone cat "$REMOTE/config" | cmp -s - "$REPO/config"; then
   printf '%s\n' 'backup: the remote repository config is unreadable or differs from the local one; nothing was synced' >&2
   exit 1
 fi

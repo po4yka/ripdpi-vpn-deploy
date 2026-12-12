@@ -892,6 +892,31 @@ def test_working_alternate_retains_degraded_primary_without_rotation(tmp_path, p
         ]
 
 
+@pytest.mark.parametrize(("verdicts", "control", "expected"), [
+    (("ok", "reset"), "ok", "degraded"),
+    (("stalled", "reset"), "ok", "down"),
+    (("blocked", "blocked"), "unknown", "unknown"),
+    (("blocked", "reset"), "throttled", "down"),
+    (("ok", "ok"), "ok", "healthy"),
+])
+def test_bundle_health_uses_distinct_controlled_observations(tmp_path, verdicts, control, expected):
+    import datetime as dt
+    import bundle_health
+
+    config = yaml.safe_load(_config(tmp_path).read_text())
+    reports = {}
+    for sentinel, verdict in zip(config["sentinels"], verdicts, strict=True):
+        report = _report(sentinel["id"], _all(verdict), control=control)
+        for profile in report["profiles"]:
+            if profile["profile"] == "p1-xhttp":
+                profile["variants"][0]["server_ref"] = "p1-xhttp-primary"
+        reports[sentinel["id"]] = report
+    result = runpy.run_path(str(SCRIPT))["aggregate"](config, reports, [])
+    args = ("fullstack", "p1-xhttp", "p1-xhttp-primary", 2, dt.datetime.now(dt.timezone.utc), 120)
+    assert bundle_health.profile_status(result["evidence"], *args)[0] == expected
+    assert bundle_health.profile_status(result["evidence"][:1] * 2, *args)[0] == "unknown"
+
+
 def _ipv6_refused(report: dict, *, ipv4: str = "ok", ipv6_kind: str = "policy_refused") -> dict:
     awg = report["profiles"][-1]
     awg.update({"verdict": "blocked", "error_kind": "policy_refused", "fresh_handshake": True,

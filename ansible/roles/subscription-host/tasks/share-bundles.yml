@@ -18,9 +18,9 @@
     group: www-data
     mode: "0750"
 
-- name: Ensure share root directory
+- name: Ensure private grant root directory
   ansible.builtin.file:
-    path: /var/www/subscription-host/share
+    path: /var/www/subscription-host/grants
     state: directory
     follow: false
     owner: root
@@ -29,7 +29,7 @@
 
 - name: Ensure per-token share directories
   ansible.builtin.file:
-    path: "/var/www/subscription-host/share/{{ item.token }}"
+    path: "/var/www/subscription-host/grants/{{ item.token | hash('sha256') }}"
     state: directory
     follow: false
     owner: root
@@ -42,26 +42,37 @@
     label: "{{ item.client }}"
   when: (item.token | hash('sha256')) not in (subscription.revoked_tokens | default([]) | map('trim') | map('lower') | list)
 
-- name: Sync share bundle contents
+- name: Publish only the recipient page and its optional QR images
   ansible.builtin.copy:
-    src: "{{ item.local_path }}/"
-    dest: "/var/www/subscription-host/share/{{ item.token }}/"
+    src: "{{ item.0.local_path }}/{{ item.1 }}"
+    dest: "/var/www/subscription-host/grants/{{ item.0.token | hash('sha256') }}/{{ item.1 }}"
     owner: root
     group: www-data
     mode: "0640"
-    directory_mode: "0750"
-    force: true
+    follow: false
   no_log: true
   diff: false
-  loop: "{{ vpn.share_bundles | default([]) }}"
+  loop: "{{ vpn.share_bundles | default([]) | product(['index.html', 'qr.svg', 'qr-ripdpi.svg']) | list }}"
   loop_control:
-    label: "{{ item.client }}"
-  when: (item.token | hash('sha256')) not in (subscription.revoked_tokens | default([]) | map('trim') | map('lower') | list)
-  notify: Reload nginx
+    label: "{{ item.0.client }}"
+  when:
+    - (item.0.token | hash('sha256')) not in (subscription.revoked_tokens | default([]) | map('trim') | map('lower') | list)
+    - item.1 == 'index.html' or (item.0.local_path ~ '/' ~ item.1) is file
+
+- name: Retire stale QR images on a page-only refresh
+  ansible.builtin.file:
+    path: "/var/www/subscription-host/grants/{{ item.0.token | hash('sha256') }}/{{ item.1 }}"
+    state: absent
+  no_log: true
+  diff: false
+  loop: "{{ vpn.share_bundles | default([]) | product(['qr.svg', 'qr-ripdpi.svg']) | list }}"
+  loop_control:
+    label: "{{ item.0.client }}"
+  when: (item.0.local_path ~ '/' ~ item.1) is not file
 
 - name: Repair retained share tree permissions
   ansible.builtin.file:
-    path: /var/www/subscription-host/share
+    path: /var/www/subscription-host/grants
     state: directory
     follow: false
     recurse: true

@@ -81,7 +81,7 @@ Variables (override on command line):
   staging-cleanup-reissue    Refresh a registered idle node from its previous manifest
   staging-destroy            Destroy only the exact manifest-bound staging resources
   awg-evidence-provision     Provision the three-host AWG evidence lane (after decrypt)
-  smoke-test                 End-to-end traffic test through every enabled profile
+  smoke-test                 Test active REALITY, XHTTP, Hysteria2 and Snell paths on the host
   clean                      shred $SECRETS_FILE
 
 ── ROLLBACK / RECOVERY ────────────────────────────────────────────────

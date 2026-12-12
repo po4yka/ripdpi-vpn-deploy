@@ -27,6 +27,7 @@ from uuid import UUID
 
 import yaml
 from fleet_inspection import InspectionError
+from bundle_health import ALIVE, BLOCKED, VERDICTS
 from bootstrap_readiness import ReadinessError, cancellation, check_cancelled, run_command
 from liveness_generation import probe_deadline
 from disposable_liveness_executor import ExecutorError, executor_command, load_bound_executor, verify_report_binding
@@ -36,9 +37,6 @@ from opslib import safe_io
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCHEMA_PATH = REPO_ROOT / "contract" / "protocol-liveness.schema.json"
 PROFILES = set(json.loads(SCHEMA_PATH.read_text(encoding="utf-8"))["$defs"]["profile"]["enum"])
-VERDICTS = {"ok", "throttled", "stalled", "reset", "blocked", "unknown", "error"}
-ALIVE = {"ok", "throttled"}
-BLOCKED = {"stalled", "reset", "blocked"}
 CONTROL_REACHED = ALIVE
 REMOTE_COMMAND = ["sudo", "-n", "/usr/local/sbin/vpn-protocol-liveness"]
 RUNTIME_KEYS = {"sing_box", "xray", "awg", "awg_toolchain"}

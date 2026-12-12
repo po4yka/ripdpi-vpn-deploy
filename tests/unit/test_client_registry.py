@@ -77,7 +77,9 @@ def _harness(tmp_path: Path) -> tuple[dict[str, str], Path, Path, Path]:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
     secrets_file = tmp_path / "secrets.json"
-    secrets_file.write_text(json.dumps(yaml.safe_load(FIXTURE.read_text())))
+    document = yaml.safe_load(FIXTURE.read_text())
+    document['client_registry']['phone']['token_sha256'] = hashlib.sha256(REGISTERED_TOKEN.encode()).hexdigest()
+    secrets_file.write_text(json.dumps(document))
     secrets_file.chmod(0o600)
     payload_file = tmp_path / "payload.json"
     meta_file = tmp_path / "meta.json"
@@ -261,6 +263,20 @@ def test_refresh_unregistered_token_fails_closed(tmp_path: Path) -> None:
     assert not ssh_marker.exists()
 
 
+def test_refresh_requires_full_token_digest(tmp_path):
+    env, payload_file, ssh_marker, secrets_file = _harness(tmp_path)
+    document = json.loads(secrets_file.read_text())
+    entry = document['client_registry']['phone']
+    entry['token_sha256'] = entry['token_hash_prefix'] + '0' * 56
+    secrets_file.write_text(json.dumps(document))
+    before = secrets_file.read_bytes()
+    result = _run_issuer(env, '--refresh-token', REGISTERED_TOKEN)
+    assert result.returncode != 0 and result.stderr.strip() == 'subscription-delivery: private transaction refused'
+    assert not result.stdout
+    assert not payload_file.exists() and not ssh_marker.exists()
+    assert secrets_file.read_bytes() == before
+
+
 @pytest.mark.parametrize("ambiguous", [False, True])
 def test_refresh_refuses_foreign_or_ambiguous_client_before_publication(tmp_path, ambiguous):
     env, payload_file, ssh_marker, secrets_file = _harness(tmp_path)
@@ -422,6 +438,7 @@ def test_fresh_issuance_records_registry_entry(tmp_path: Path) -> None:
     entry = doc["client_registry"]["phone"]
     assert entry["status"] == "delivered"
     assert entry["token_hash_prefix"] == prefix
+    assert entry['token_sha256'] == hashlib.sha256(token.encode()).hexdigest()
     assert entry["hosts"] == ["upcloud:prod"]
     assert "singbox" in entry["formats"]
 

@@ -53,12 +53,12 @@ class Lifecycle:
         self.io.revalidate()
         return {host: self.io.read(node['secrets_file']) for host, node in self.nodes.items()}
 
-    def snapshots(self):
+    def snapshots(self, canaries=None):
         result = {}
         for pub in self.manifest['publishers']:
             host = pub['host']
             self.io.publisher(host, 'ready')
-            result[host] = parse_snapshot(self.io.publisher(host, 'snapshot'))
+            result[host] = parse_snapshot(self.io.publisher(host, 'snapshot'), canary=(canaries or {}).get(host))
         return result
 
     def inspect(self):
@@ -86,6 +86,12 @@ class Lifecycle:
                 entry = documents[host].get('client_registry', {}).get(self.name)
                 if self.action == 'refresh' and (not isinstance(entry, dict) or entry.get('status') not in ACTIVE):
                     raise ValueError('refresh-requires-active-device-authority-on-every-delivery-host')
+                if self.action == 'refresh' and not self.private:
+                    token = entry.get('token_sha256')
+                    matches = [rows[token] for rows in grants.values() if token in rows]
+                    if (len(matches) != 1 or entry.get('token_hash_prefix') != token[:8]
+                            or envelope(un64(matches[0]['document_b64']))[0]['expires'] != entry['token_expires']):
+                        raise ValueError('refresh-requires-exact-canonical-grant')
         for document in documents.values():
             if any(record.get('phase') != 'complete' for record in document.get('device_operations', {}).values()):
                 raise ValueError('resume-existing-device-operation-first')
@@ -115,7 +121,7 @@ class Lifecycle:
             return document, {}
         self.writer(self.journal_path, transform)
 
-    def _render(self, documents, format, expires):
+    def _render(self, documents, format, expires, *, token_hash=None):
         delivery = self.manifest['delivery']
         hosts = delivery['hosts']
         selected = options(format, hosts=hosts, cohorts=[self.nodes[host]['cohort'] for host in hosts],
@@ -125,6 +131,8 @@ class Lifecycle:
             source_paths=paths, private_only=True, extended=format == 'ripdpi', endpoints={host: self.io.endpoint(host) for host in hosts})
         for host in hosts:
             entry = documents[host]['client_registry'][self.name]
+            if token_hash is not None and token_hash != entry.get('token_sha256'):
+                continue
             auth = authority(documents[host], create=True)
             entry.update(status='delivered', hosts=list(hosts), cohorts=list(selected['cohorts']), delivery_sources=list(paths),
                          delivery_options=selected, token_expires=expires, awg_delivery_host=selected['awg_host'],
@@ -133,12 +141,15 @@ class Lifecycle:
             entry.pop('migration_delivery', None)
         return payload
 
+    def _issue_expired(self):
+        expires = self.manifest['delivery']['expires'] if self.action == 'issue' else ''
+        return bool(expires and datetime.fromisoformat(expires) <= datetime.fromisoformat(self.now()))
+
     def prepare(self, approval):
-        documents, _, grants, review = self.inspect()
+        documents, snapshots, grants, review = self.inspect()
         if approval != review['approval']:
             raise ValueError('exact-device-operation-approval-required')
-        expires = self.manifest['delivery']['expires'] if self.action == 'issue' else ''
-        if expires and datetime.fromisoformat(expires) <= datetime.now(UTC):
+        if self._issue_expired():
             raise ValueError('device-delivery-expired')
         before = {host: fingerprint(doc) for host, doc in documents.items()}
         after = {host: content(doc) for host, doc in documents.items()}
@@ -174,6 +185,8 @@ class Lifecycle:
                 artifact['subscription_url'] = self.manifest['publishers'][0]['origin'] + '/sub/' + token
             for selected in self.manifest['delivery']['hosts']:
                 after[selected]['client_registry'][self.name]['token_hash_prefix'] = '' if self.private else token_hash[:8]
+                if not self.private:
+                    after[selected]['client_registry'][self.name]['token_sha256'] = token_hash
                 native, _ = native_delivery(after[selected], profile(self.nodes[selected]['cohort']), self.name,
                                             selected, self.io.endpoint(selected))
                 for key in native:
@@ -196,25 +209,38 @@ class Lifecycle:
                         format = 'ripdpi' if 'ripdpi' in previous else 'singbox'
                         if any('protocol' in item for item in previous.get('outbounds', [])):
                             raise ValueError('unsupported-device-grant-format')
-                        payload = self._render(after, format, grant['expires'])
+                        payload = self._render(after, format, grant['expires'], token_hash=token_hash)
                         updated = encoded(dict(grant, payload_b64=b64(encoded(payload))))
                     journal['grants'][host][token_hash] = {'before': row['document_b64'], 'after': b64(updated)}
         if self.action == 'revoke':
-            for host in [pub['host'] for pub in self.manifest['publishers']]:
-                token = secrets.token_urlsafe(32)
-                payload = encoded({'device_revocation_nonce': secrets.token_hex(32)})
-                document = encoded({'schema_version': 1, 'client': 'device-revocation-check', 'expires': '', 'payload_b64': b64(payload)})
-                journal['canaries'][host] = {'token': token, 'document_b64': b64(document), 'positive': False, 'cleanup_started': False, 'cleaned': False}
-                after[host].setdefault('subscription', {}).setdefault('revoked_tokens', []).append(sha(token.encode()))
-        if self.action == 'revoke':
-            journal['revocation'] = revocation_intent(journal, self.manifest['id'])
+            self._prepare_revocation(journal)
+        else:
+            for host, changes in journal['grants'].items():
+                existing = snapshots[host]['rows']
+                size = sum(len(un64(row['document_b64'])) for row in existing.values())
+                for grant in changes.values():
+                    size += len(un64(grant['after'])) - (len(un64(grant['before'])) if grant['before'] else 0)
+                    if size > 2 * 1024 * 1024 or len(set(existing) | set(changes)) > 256:
+                        raise ValueError('device-publisher-capacity')
         self._save(journal)
         return self.status()
+
+    def _prepare_revocation(self, journal):
+        for pub in self.manifest['publishers']:
+            host = pub['host']
+            token = secrets.token_urlsafe(32)
+            payload = encoded({'device_revocation_nonce': secrets.token_hex(32)})
+            document = encoded({'schema_version': 1, 'client': 'device-revocation-check', 'expires': '', 'payload_b64': b64(payload)})
+            journal['canaries'][host] = {'token': token, 'document_b64': b64(document), 'positive': False, 'cleanup_started': False, 'cleaned': False}
+            journal['after'][host].setdefault('subscription', {}).setdefault('revoked_tokens', []).append(sha(token.encode()))
+        journal['revocation'] = revocation_intent(journal, self.manifest['id'])
 
     def _journal(self, *, renewing=False):
         journal = self.io.read(self.journal_path).get('device_operations', {}).get(self.manifest['id'])
         if not isinstance(journal, dict) or journal.get('manifest_sha256') != self.manifest_digest:
             raise ValueError('device-operation-not-prepared-or-manifest-changed')
+        if self.manifest['action'] == 'issue' and self.manifest['delivery']['expires'] and journal.get('action') == 'revoke':
+            self.action = 'revoke'
         self._validate_journal(journal, intent=not renewing)
         return copy.deepcopy(journal)
 
@@ -229,6 +255,9 @@ class Lifecycle:
             raise ValueError('device-revocation-intent-changed')
         hosts = set(self.nodes)
         grant_ids = {host + '/' + token for host, grants in journal['grants'].items() for token in grants}
+        expired = set(journal.get('expired', []))
+        if expired and (self.action != 'refresh' or expired - grant_ids or expired.intersection(journal['published'])):
+            raise ValueError('invalid-device-operation-journal')
         if (set(journal['before']) != hosts or set(journal['after']) != hosts
                 or not set(journal['profiles']) <= hosts or not set(journal['grants']) <= {p['host'] for p in self.manifest['publishers']}
                 or not set(journal['written']) <= hosts or not set(journal['adopted']) <= set(journal['written'])
@@ -239,7 +268,7 @@ class Lifecycle:
         affected = self._runtime_hosts(journal)
         if ((journal['phase'] != 'prepared' and set(journal['written']) != hosts)
                 or (journal['phase'] in ('runtime-adopted', 'complete') and set(journal['adopted']) != affected)
-                or (journal['phase'] == 'complete' and set(journal['published']) != grant_ids)
+                or (journal['phase'] == 'complete' and set(journal['published']) | expired != grant_ids)
                 or (journal['written'] and not all(c['positive'] for c in journal['canaries'].values()))
                 or (journal['phase'] == 'complete' and not all(c['cleaned'] for c in journal['canaries'].values()))):
             raise ValueError('incomplete-device-operation-evidence')
@@ -270,14 +299,16 @@ class Lifecycle:
             return set(self.nodes)
         return {host for host in self.nodes if journal['before'][host] != fingerprint(journal['after'][host])} | set(journal['profiles'])
 
-    def _fence(self, journal):
+    def _fence(self, journal, *, recovery_documents=None):
         if self.io.source_identity() != self._resume_source(journal):
             raise ValueError('device-source-changed')
-        for host, doc in self.documents().items():
+        if recovery_documents is None and self._issue_expired():
+            raise ValueError('device-delivery-expired')
+        for host, doc in (self.documents() if recovery_documents is None else recovery_documents).items():
             expected = {fingerprint(journal['after'][host])} if host in journal['written'] else {journal['before'][host], fingerprint(journal['after'][host])}
             if fingerprint(doc) not in expected:
                 raise ValueError('device-authority-changed-during-operation')
-        snapshots = self.snapshots()
+        snapshots = self.snapshots(journal['canaries'])
         for host, snapshot in snapshots.items():
             if snapshot['bootstrap']:
                 raise ValueError('new-bootstrap-grant-during-device-operation')
@@ -294,8 +325,10 @@ class Lifecycle:
                     raise ValueError('new-device-grant-during-operation')
                 if row['document_b64'] not in (known[token]['before'], known[token]['after']):
                     raise ValueError('device-grant-changed-during-operation')
-                if self.action != 'revoke' and (row['revoked'] or row['expired']):
+                if self.action != 'revoke' and (row['revoked'] or (row['expired'] and self.action != 'refresh' and recovery_documents is None)):
                     raise ValueError('device-grant-no-longer-active')
+                if host + '/' + token in journal.get('expired', []) and not row['expired']:
+                    raise ValueError('device-grant-expiry-changed')
             for token, grant in known.items():
                 if token not in current and grant['before'] is not None:
                     raise ValueError('device-grant-disappeared')
@@ -317,9 +350,34 @@ class Lifecycle:
                     row.get('runtime_healthy') is True or row.get('inactive_confirmed') is True)):
                 raise ValueError('device-revocation-runtime-witness-incomplete')
 
+    def _recover_issue(self, journal, approval):
+        if approval != sha(encoded(journal)):
+            raise ValueError('exact-device-expiry-recovery-approval-required')
+        self.io.verify_publisher_scope()
+        documents = self.documents()
+        snapshots = self._fence(journal, recovery_documents=documents)
+        after = revoke({host: content(doc) for host, doc in documents.items()}, self.name)
+        for host, grants in journal['grants'].items():
+            revoked = after[host].setdefault('subscription', {}).setdefault('revoked_tokens', [])
+            for token in list(grants):
+                if token not in revoked:
+                    revoked.append(token)
+                row = snapshots[host]['rows'].get(token)
+                if row is None:
+                    del grants[token]
+                else:
+                    grants[token]['before'] = row['document_b64']
+        self.action = 'revoke'
+        journal.update(action=self.action, phase='prepared', before={host: fingerprint(doc) for host, doc in documents.items()},
+                       after=after, artifact=None, written=[], adopted=[], published=[])
+        self._prepare_revocation(journal)
+        self._save(journal)
+
     def run(self, approval=None):
         journal = self._journal(renewing=approval is not None)
-        if approval is not None:
+        if self._issue_expired() and journal['phase'] != 'complete' and self.io.source_identity() == self._resume_source(journal):
+            self._recover_issue(journal, approval)
+        elif approval is not None:
             self._rebind(journal, approval)
         self.io.verify_publisher_scope()
         self._fence(journal)
@@ -364,6 +422,12 @@ class Lifecycle:
             for token, grant in grants.items():
                 snapshots = self._fence(journal)
                 row = snapshots[host]['rows'].get(token)
+                key = host + '/' + token
+                if self.action == 'refresh' and row and row['expired']:
+                    if key not in journal['published'] and key not in journal.get('expired', []):
+                        journal.setdefault('expired', []).append(key)
+                        self._save(journal)
+                    continue
                 if self.action == 'revoke':
                     if row is None or not row['revoked']:
                         raise ValueError('device-publisher-revocation-unconfirmed')
@@ -371,11 +435,11 @@ class Lifecycle:
                     response = self.io.publisher(host, 'publish', token, sha(un64(grant['before'])) if grant['before'] else None, un64(grant['after']))
                     if response.get('document_sha256') != sha(un64(grant['after'])):
                         raise ValueError('device-publication-acknowledgement-unconfirmed')
-                key = host + '/' + token
                 if key not in journal['published']:
                     journal['published'].append(key)
                     self._save(journal)
         if journal['artifact'] is not None:
+            self._fence(journal)
             self.io.output(self.manifest['delivery']['output'], un64(journal['artifact']))
         for host in sorted(affected):
             self.io.runtime(host, journal['after'][host], verify_only=True, revocation=journal['revocation'])
@@ -385,6 +449,8 @@ class Lifecycle:
         for host, grants in journal['grants'].items():
             for token, grant in grants.items():
                 row = snapshots[host]['rows'].get(token)
+                if host + '/' + token in journal.get('expired', []) and row and row['expired']:
+                    continue
                 if row is None or row['document_b64'] != grant['after'] or row['revoked'] != (self.action == 'revoke'):
                     raise ValueError('device-final-publication-unconfirmed')
         for host, canary in journal['canaries'].items():
@@ -425,6 +491,10 @@ class Lifecycle:
             source = self.io.source_identity()
         except Exception:  # noqa: BLE001 - a dirty checkout still reports stored evidence
             return result
+        if journal.get('expired'):
+            result['grants_expired'] = len(journal['expired'])
+        if self._issue_expired() and journal['phase'] != 'complete' and source == self._resume_source(journal):
+            result['expiry_recovery_approval'] = sha(encoded(journal))
         if source != self._resume_source(journal) and not journal['adopted']:
             result['source_rebind_approval'] = self._rebind_approval(journal, source)
         return result

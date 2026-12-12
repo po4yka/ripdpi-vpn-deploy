@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 import time
@@ -128,6 +129,14 @@ def test_native_hopping_no_net_admin_outbound_preserved_and_repeated_removal(fam
             for port in range(46000, 46016)
         )
         run("nft", "-f", "-", data=rendered)
+        verifier = runpy.run_path(str(ROOT / "scripts/verify-public-listeners.py"))
+        assert verifier["_hopping_redirect"](
+            run("nft", "-j", "list", "chain", "inet", "nat", "prerouting"),
+            verifier["PortSelector"]("udp", 46000, 46015),
+            stack.values["hysteria_port"],
+            frozenset({"ipv4", "ipv6"}),
+            {stack.token + "a", stack.token + "d"},
+        )
         run("nft", "-f", "-", data=rows)
 
         def counters():
@@ -169,6 +178,8 @@ def test_native_hopping_no_net_admin_outbound_preserved_and_repeated_removal(fam
             if sum(count > 0 for count in counters()) >= 2:
                 break
             assert time.monotonic() < deadline, "two-native-hop-destinations-unobserved"
+        sockets = verifier["_public_socket_ports"](run("ss", "-H", "-lntue"))
+        assert sockets["udp", 443] == {"ipv4", "ipv6"}
         echo = """import socket,sys
 s=socket.socket(socket.AF_INET6 if ':' in sys.argv[1] else socket.AF_INET,socket.SOCK_DGRAM)
 s.bind((sys.argv[1],46001));s.settimeout(10)

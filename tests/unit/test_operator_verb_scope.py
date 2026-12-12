@@ -165,6 +165,13 @@ def test_verification_recipes_pass_the_selected_environment(verb):
     assert "inventory/generated.ini" in text
 
 
+def test_source_drift_drops_inherited_task_selection():
+    result = make("-n", "source-drift", "DEPLOY_SOURCE_REVISION=revision", "DEPLOYABLE_SOURCE_DIGEST=digest",
+                  env={"ANSIBLE_RUN_TAGS": "maintenance", "ANSIBLE_SKIP_TAGS": "all"})
+    assert result.returncode == 0, result.stderr
+    assert "env -u ANSIBLE_SKIP_TAGS -u ANSIBLE_RUN_TAGS ansible-playbook ansible/playbooks/source-drift.yml" in result.stdout
+
+
 def test_inherited_skip_tags_would_bypass_the_guard(tmp_path):
     """The guard is always-tagged; this is why the Make verbs drop inherited tag selection before ansible-playbook."""
     result, output, marker = run_play(tmp_path, "rollback-config", None, extra_env={"ANSIBLE_SKIP_TAGS": "always"})

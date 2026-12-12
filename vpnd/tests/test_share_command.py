@@ -6,7 +6,8 @@ from html import unescape
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 import pytest
-from artifact_helpers import SAMPLE, scaffold, context, private, cli
+import yaml
+from artifact_helpers import SAMPLE, SHARE_TOKEN, with_grant, scaffold, context, private, cli
 from vpnd.commands import share
 from vpnd.pages import qr
 
@@ -14,8 +15,8 @@ from vpnd.pages import qr
 def setup(root, contents=None):
     scaffold(root)
     ctx = context(root)
-    private(ctx.secrets_file, contents or SAMPLE)
-    private(root / "token", "test-token_123\n")
+    private(ctx.secrets_file, with_grant(contents or SAMPLE))
+    private(root / "token", SHARE_TOKEN + "\n")
     (root / "Makefile").write_text("emit-singbox:\n\t@printf '%s\\n' '{\"outbounds\":[]}'\n")
     return ctx
 
@@ -55,11 +56,11 @@ def test_share_generates_a_bundle_for_a_canonical_xray_client(tmp_path, monkeypa
     asyncio.run(share.run(ctx, options))
     assert (out / "config.singbox.json").read_text() == '{"outbounds":[]}\n'
     page = (out / "index.html").read_text()
-    assert "phone" in page and "https://sub.example.com:8444/sub/test-token_123" in page
+    assert "phone" in page and f"https://sub.example.com:8444/sub/{SHARE_TOKEN}" in page
     link = re.search(r'href="(sing-box://[^"]+)"', page)
     assert link is not None
     target = parse_qs(urlsplit(unescape(link.group(1))).query)["url"][0]
-    assert target == "https://sub.example.com:8444/sub/test-token_123"
+    assert target == f"https://sub.example.com:8444/sub/{SHARE_TOKEN}"
     assert qr_targets["qr.svg"] == (target if qr_type == "uri" else unescape(link.group(1)))
     assert out.stat().st_mode & 0o777 == 0o755
     for name in ["config.singbox.json", "index.html", "qr.svg", "qr-ripdpi.svg"]:
@@ -73,7 +74,7 @@ def test_invalid_tokens_from_stdin_and_file_fail_before_emission(tmp_path):
     setup(tmp_path)
     (tmp_path / "Makefile").write_text("emit-singbox:\n\t@touch emitted\n")
     for source in ["stdin", "token file"]:
-        for token in ["", " \n\t", "token/invalid", "token<script>", "токен"]:
+        for token in ["", " \n\t", "a" * 15, "a" * 65, "token/invalid", "token<script>", "токен"]:
             private(tmp_path / "token", token)
             option = (
                 ["--token-stdin"] if source == "stdin" else ["--token-file", tmp_path / "token"]
@@ -81,6 +82,35 @@ def test_invalid_tokens_from_stdin_and_file_fail_before_emission(tmp_path):
             out = cli(tmp_path, "share", "phone", *option, input=token)
             assert out.returncode != 0 and source in out.stderr
             assert not (tmp_path / "emitted").exists() and not (tmp_path / "share").exists()
+
+
+@pytest.mark.parametrize("fault", ["other", "legacy", "prefix", "duplicate", "expired", "revoked", "inactive"])
+def test_share_checks_full_grant_before_emitting_any_artifact(tmp_path, fault):
+    ctx = setup(tmp_path)
+    data = yaml.safe_load(ctx.secrets_file.read_text())
+    registry = data["client_registry"]
+    entry = registry["phone"]
+    digest = entry["token_sha256"]
+    if fault == "other":
+        registry["other"] = registry.pop("phone")
+    elif fault == "legacy":
+        del entry["token_sha256"]
+    elif fault == "prefix":
+        entry["token_sha256"] = digest[:8] + "0" * 56
+    elif fault == "duplicate":
+        registry["other"] = dict(entry)
+    elif fault == "expired":
+        entry["token_expires"] = "2000-01-01T00:00:00Z"
+    elif fault == "revoked":
+        data["subscription"] = {"revoked_tokens": [digest.upper()]}
+    else:
+        entry["status"] = "revoked"
+    private(ctx.secrets_file, yaml.safe_dump(data))
+    (tmp_path / "Makefile").write_text("emit-singbox:\n\t@touch emitted\n")
+    with pytest.raises(ValueError, match="grant") as error:
+        asyncio.run(share.run(ctx, args(tmp_path)))
+    assert SHARE_TOKEN not in str(error.value) and digest not in str(error.value)
+    assert not (tmp_path / "emitted").exists() and not (tmp_path / "share").exists()
 
 
 def test_missing_or_blank_host_fails_before_creating_a_bundle(tmp_path):
@@ -141,7 +171,7 @@ def test_token_trim_preserves_rejected_control_separators(tmp_path, monkeypatch)
         values = args(tmp_path)
         values.token_stdin = source == "stdin"
         for character in ["\x1c", "\x1d", "\x1e", "\x1f"]:
-            for text in [character + "valid-token", "valid-token" + character]:
+            for text in [character + SHARE_TOKEN, SHARE_TOKEN + character]:
                 if source == "stdin":
                     monkeypatch.setattr("sys.stdin", io.StringIO(text))
                 else:
@@ -149,10 +179,10 @@ def test_token_trim_preserves_rejected_control_separators(tmp_path, monkeypatch)
                 with pytest.raises(ValueError, match="invalid token"):
                     share.read_token(values)
         if source == "stdin":
-            monkeypatch.setattr("sys.stdin", io.StringIO(WHITE_SPACE + "valid-token" + WHITE_SPACE))
+            monkeypatch.setattr("sys.stdin", io.StringIO(WHITE_SPACE + SHARE_TOKEN + WHITE_SPACE))
         else:
-            private(tmp_path / "token", WHITE_SPACE + "valid-token" + WHITE_SPACE)
-        assert share.read_token(values) == "valid-token"
+            private(tmp_path / "token", WHITE_SPACE + SHARE_TOKEN + WHITE_SPACE)
+        assert share.read_token(values) == SHARE_TOKEN
 
 
 @pytest.mark.parametrize('port', [8444, 9444])
@@ -164,7 +194,7 @@ def test_share_resolves_default_and_profile_listener_port(tmp_path, port):
     options.qr = False
     asyncio.run(share.run(ctx, options))
     page = (tmp_path / 'share/phone/index.html').read_text()
-    assert f'https://sub.example.com:{port}/sub/test-token_123' in page
+    assert f'https://sub.example.com:{port}/sub/{SHARE_TOKEN}' in page
     assert '<img ' not in page
 
 
@@ -172,8 +202,8 @@ def test_explicit_port_wins_and_bad_port_refuses_before_emission(tmp_path):
     ctx = setup(tmp_path, SAMPLE + '\nsubscription:\n  server_name: sub.example.com\n  port: 443\n')
     (tmp_path / 'scripts/terraform-env.sh').unlink()
     asyncio.run(share.run(ctx, args(tmp_path)))
-    assert 'https://sub.example.com/sub/test-token_123' in (tmp_path / 'share/phone/index.html').read_text()
-    private(ctx.secrets_file, SAMPLE + '\nsubscription:\n  server_name: sub.example.com\n  port: 65536\n')
+    assert f'https://sub.example.com/sub/{SHARE_TOKEN}' in (tmp_path / 'share/phone/index.html').read_text()
+    private(ctx.secrets_file, with_grant(SAMPLE + '\nsubscription:\n  server_name: sub.example.com\n  port: 65536\n'))
     (tmp_path / 'Makefile').write_text('emit-singbox:\n\t@touch emitted\n')
     with pytest.raises(ValueError, match='1..65535'):
         asyncio.run(share.run(ctx, args(tmp_path)))
@@ -186,11 +216,12 @@ def test_refresh_without_qr_removes_old_token_images(tmp_path):
     asyncio.run(share.run(ctx, options))
     out = tmp_path / 'share/phone'
     assert (out / 'qr.svg').exists()
-    private(tmp_path / 'token', 'replacement-token')
+    private(tmp_path / 'token', 'R' * 64)
+    private(ctx.secrets_file, with_grant(SAMPLE, 'R' * 64))
     options.qr = False
     asyncio.run(share.run(ctx, options))
     page = (out / 'index.html').read_text()
-    assert 'replacement-token' in page and 'test-token_123' not in page
+    assert 'R' * 64 in page and SHARE_TOKEN not in page
     assert '<img ' not in page
     assert not (out / 'qr.svg').exists() and not (out / 'qr-ripdpi.svg').exists()
 
@@ -216,7 +247,7 @@ def test_share_default_output_allows_symlinked_root_and_refuses_escaped_share_di
     link_root = tmp_path / 'link-root'
     link_root.symlink_to(real_root)
     ctx = context(link_root)
-    private(ctx.secrets_file, SAMPLE)
+    private(ctx.secrets_file, with_grant(SAMPLE))
     options = args(real_root)
     options.qr = False
     asyncio.run(share.run(ctx, options))

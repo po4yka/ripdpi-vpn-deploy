@@ -112,7 +112,7 @@ def nginx_server(*, routes_enabled=True, upstream=None, rate="5r/m", burst=1, ne
         )
         .replace("/etc/nginx/tls/subscription-host/server.key", str(key))
         .replace("/var/log/nginx/", str(base) + "/")
-        .replace("/var/www/subscription-host/share/", str(base) + "/share/")
+        .replace("/var/www/subscription-host/grants/", str(base) + "/grants/")
         .replace("/var/www/public-site", str(base) + "/site")
     )
     (base / "site").mkdir(mode=0o755)
@@ -211,15 +211,19 @@ def test_rate_limit_counts_an_ipv6_network_and_a_whole_ipv4_address():
 
 
 @pytest.mark.parametrize("routes_enabled", [True, False])
-def test_share_bundle_files_are_served_only_from_their_own_token_directory(routes_enabled):
-    token = "SyntheticShareBoundary00000001"
-    with nginx_server(routes_enabled=routes_enabled, rate="1000r/s", burst=50) as (origin, base):
-        bundle = base / "share" / token
+def test_share_bundle_files_are_served_only_from_their_own_token_directory(routes_enabled, service):
+    token, digest, _, meta = prepare_subscription(service)
+    with (
+        delivery_server(service) as backend,
+        nginx_server(routes_enabled=routes_enabled, upstream=backend.server_port, rate="1000r/s", burst=50) as (origin, base),
+    ):
+        bundle = base / "grants" / digest
         bundle.mkdir(parents=True)
         (bundle / "index.html").write_text("recipient-page")
         (bundle / "qr.svg").write_text("qr-image")
-        (base / "share" / "outside.txt").write_text("outside-bundle")
-        for path in (base / "share", bundle, *bundle.iterdir(), base / "share" / "outside.txt"):
+        (bundle / "config.singbox.json").write_text("must-not-serve")
+        (base / "grants" / "outside.txt").write_text("outside-bundle")
+        for path in (base / "grants", bundle, *bundle.iterdir(), base / "grants" / "outside.txt"):
             path.chmod(0o755 if path.is_dir() else 0o644)
         tls = ssl._create_unverified_context()
         for path, body in ((f"/share/{token}/", b"recipient-page"), (f"/share/{token}/index.html", b"recipient-page"),
@@ -228,13 +232,23 @@ def test_share_bundle_files_are_served_only_from_their_own_token_directory(route
                 assert response.status == 200 and response.read() == body
                 assert response.headers.get_all("Cache-Control") == ["no-store"]
         for path in (f"/share/{token}", f"/share/{token}/missing", f"/share/{token}/..%2Foutside.txt",
-                     f"/share/{token}/nested/qr.svg", "/share/" + "B" * 24 + "/"):
+                     f"/share/{token}/nested/qr.svg", "/share/" + "B" * 24 + "/",
+                     f"/share/{token}/config.singbox.json", f"/_vpn_share/{digest}/index.html"):
             with pytest.raises(urllib.error.HTTPError) as refused:
                 urllib.request.urlopen(origin + path, context=tls, timeout=2)
             assert refused.value.code == 404
+        meta.write_text('{"expires":0}')
+        for state in ("expired", "revoked"):
+            if state == "revoked":
+                meta.write_text("{}")
+                service.REVOKED_FILE.write_text(digest + "\n")
+            for asset in ("", "index.html", "qr.svg"):
+                with pytest.raises(urllib.error.HTTPError) as denied:
+                    urllib.request.urlopen(f"{origin}/share/{token}/{asset}", context=tls, timeout=2)
+                assert denied.value.code == 410
         time.sleep(0.1)
         logs = "\n".join(path.read_text() for path in base.glob("*.log"))
-        assert token not in logs, "nginx share diagnostics exposed the synthetic bearer URI"
+        assert token not in logs and digest not in logs, "nginx exposed a share identifier"
 
 
 def test_generated_import_and_qr_targets_cross_real_nginx_and_backend(service):

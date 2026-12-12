@@ -145,6 +145,7 @@ def _verify_listeners(
     ss_output: str,
     *,
     nft_output: str | None = None,
+    nat_output: str | None = None,
     ssh_port: int = 22,
     tailnet_sources: list[str] | None = None,
     include_tailnet_drop: bool = True,
@@ -160,7 +161,8 @@ def _verify_listeners(
     for command, variable in (("ss", "FAKE_SS_OUTPUT"), ("nft", "FAKE_NFT_OUTPUT")):
         executable = fake_bin / command
         executable.write_text(
-            f'#!/bin/sh\nprintf "%s\\n" "${variable}"\n', encoding="utf-8"
+            '#!/bin/sh\nif [ "$3" = chain ]; then printf "%s\\n" "$FAKE_NAT_OUTPUT"; exit; fi\n'
+            f'printf "%s\\n" "${variable}"\n', encoding="utf-8"
         )
         executable.chmod(executable.stat().st_mode | stat.S_IXUSR)
     encoded_contract = base64.b64encode(json.dumps(contract).encode()).decode()
@@ -181,6 +183,7 @@ def _verify_listeners(
         **os.environ,
         "FAKE_SS_OUTPUT": ss_output,
         "FAKE_NFT_OUTPUT": resolved_nft,
+        "FAKE_NAT_OUTPUT": nat_output or "",
         "PATH": f"{fake_bin}:{os.environ['PATH']}",
     }
     return subprocess.run(
@@ -201,6 +204,7 @@ def _verify_listeners(
                 [] if dhcpv6_servers is None else dhcpv6_servers
             ).encode()).decode(),
         ] + (["--native-acme"] if native_acme else [])
+        + (["--hopping-uplink", "uplink0"] if nat_output is not None else [])
         + (["--tailnet-ssh-range"] if tailnet_ssh_range else []),
         capture_output=True,
         env=env,
@@ -212,11 +216,15 @@ def _ss_line(protocol: str, address: str) -> str:
     return f"{protocol} LISTEN 0 128 {address} 0.0.0.0:*"
 
 
+def _dual_socket(protocol: str, port: int) -> str:
+    return _ss_line(protocol, f"*:{port}") + " v6only:0"
+
+
 @pytest.mark.parametrize('active', [False, True])
 @pytest.mark.parametrize('native_acme', [False, True])
 def test_native_acme_socket_is_transient_but_its_firewall_allowance_is_required(tmp_path, active, native_acme):
     contract = [_listener('hysteria-acme', 'tcp', port=80), _listener('hysteria', 'udp', port=443)]
-    sockets = _ss_line('udp', '0.0.0.0:443') + ('\n' + _ss_line('tcp', '0.0.0.0:80') if active else '')
+    sockets = _dual_socket("udp", 443) + ('\n' + _dual_socket("tcp", 80) if active else '')
     result = _verify_listeners(tmp_path, contract, sockets, native_acme=native_acme)
     assert result.returncode == (0 if native_acme or active else 1), result.stdout + result.stderr
     if not native_acme and not active: assert 'missing tcp 80' in result.stdout
@@ -289,6 +297,8 @@ def test_security_playbook_declares_transience_only_for_enabled_native_acme(
         'firewall_effective_dhcpv6_uplink_interface': 'uplink0',
         'firewall_effective_dhcpv6_server_addresses': ['2001:db8::20'],
         'vpn_subscription_only': subscription_only, 'hysteria': {'acme': {}} if native else {},
+        'hysteria_port_range': '46000-46015' if enabled else '',
+        'ansible_facts': {'default_ipv4': {'interface': 'uplink4'}, 'default_ipv6': {'interface': 'uplink6'}},
         'firewall_tailnet_ssh_admit_range': admit_range,
     })
     result = subprocess.run(['/bin/sh', '-c', command], capture_output=True, text=True)
@@ -299,7 +309,8 @@ def test_security_playbook_declares_transience_only_for_enabled_native_acme(
         '--collector-ingress-b64', 'e30=',
         '--tailnet-sources-b64', 'WyIxMDAuNjQuMC4yIl0=' if tailnet_enabled else 'W10=',
     ] + (['--native-acme'] if expected else []) + (
-        ['--tailnet-ssh-range'] if tailnet_enabled and admit_range else [])
+        ['--tailnet-ssh-range'] if tailnet_enabled and admit_range else []) + (
+        ['--hopping-uplink', 'uplink4', '--hopping-uplink', 'uplink6'] if enabled else [])
 
     tailnet_check = next(
         item
@@ -360,10 +371,12 @@ def test_private_socket_does_not_satisfy_public_listener_contract(
 def test_public_socket_satisfies_public_listener_contract(
     tmp_path: Path, address: str
 ) -> None:
+    family = "ipv6" if address.startswith("[") else "ipv4"
     result = _verify_listeners(
         tmp_path,
-        [_listener("xray", "tcp", port=443)],
+        [_listener("xray", "tcp", port=443) | {"family": family}],
         _ss_line("tcp", address),
+        nft_output=_nft_document(_family_rule("tcp", 443, family)),
     )
 
     assert result.returncode == 0, result.stdout + result.stderr
@@ -378,7 +391,7 @@ def test_blocked_wildcard_and_private_auxiliary_sockets_are_not_public_exposure(
         contract,
         "\n".join(
             [
-                _ss_line("tcp", "0.0.0.0:443"),
+                _dual_socket("tcp", 443),
                 _ss_line("tcp", "0.0.0.0:9100"),
                 _ss_line("udp", "0.0.0.0:68"),
                 _ss_line("tcp", "100.64.0.2:9090"),
@@ -397,7 +410,7 @@ def test_unexpected_firewall_exposure_fails_even_when_socket_is_listening(
     result = _verify_listeners(
         tmp_path,
         contract,
-        "\n".join([_ss_line("tcp", "0.0.0.0:443"), _ss_line("tcp", "0.0.0.0:9100")]),
+        "\n".join([_dual_socket("tcp", 443), _ss_line("tcp", "0.0.0.0:9100")]),
         nft_output=_nft_document(_nft_rule("tcp", 443), _nft_rule("tcp", 9100)),
     )
 
@@ -409,7 +422,7 @@ def test_missing_firewall_exposure_fails_for_listening_socket(tmp_path: Path) ->
     result = _verify_listeners(
         tmp_path,
         [_listener("xray", "tcp", port=443)],
-        _ss_line("tcp", "0.0.0.0:443"),
+        _dual_socket("tcp", 443),
         nft_output=_nft_document(),
     )
 
@@ -441,11 +454,31 @@ def test_listener_accept_must_match_its_contract_family(
     listener = _listener("xray", "tcp", port=443) | {"family": contract_family}
     rule = _nft_rule("tcp", 443) if rule_family is None else _family_rule("tcp", 443, rule_family)
     result = _verify_listeners(
-        tmp_path, [listener], _ss_line("tcp", "0.0.0.0:443"), nft_output=_nft_document(rule),
+        tmp_path, [listener], _dual_socket("tcp", 443), nft_output=_nft_document(rule),
     )
 
     assert result.returncode == (1 if stdout else 0), result.stdout + result.stderr
     assert result.stdout == stdout
+
+
+@pytest.mark.parametrize(("family", "binds", "missing"), [
+    ("ipv4", ["[::]:443 v6only:1"], "ipv4"),
+    ("ipv6", ["0.0.0.0:443"], "ipv6"),
+    ("ipv6", ["[::ffff:8.8.8.8]:443 v6only:0"], "ipv6"),
+    ("ipv4", ["[::ffff:8.8.8.8]:443 v6only:0"], None),
+    ("dual", ["0.0.0.0:443"], "ipv6"),
+    ("dual", ["[::]:443 v6only:1"], "ipv4"),
+    ("dual", ["*:443"], "ipv4"),
+    ("dual", ["*:443 v6only:0"], None),
+    ("dual", ["0.0.0.0:443", "[::]:443 v6only:1"], None),
+])
+def test_socket_coverage_requires_every_admitted_family(tmp_path, family, binds, missing):
+    listener = _listener("hysteria", "udp", port=443) | {"family": family}
+    rule = _nft_rule("udp", 443) if family == "dual" else _family_rule("udp", 443, family)
+    sockets = "\n".join(f"udp UNCONN 0 0 {bind.split()[0]} *:* {' '.join(bind.split()[1:])}" for bind in binds)
+    result = _verify_listeners(tmp_path, [listener], sockets, nft_output=_nft_document(rule))
+    assert result.returncode == (1 if missing else 0), result.stdout + result.stderr
+    assert result.stdout == (f"missing udp 443 on {missing}\n" if missing else "")
 
 
 def test_single_family_cdn_front_needs_only_its_origin_rule(tmp_path: Path) -> None:
@@ -462,7 +495,7 @@ def test_dual_cdn_front_needs_an_origin_rule_in_each_family(tmp_path: Path) -> N
     listener = _listener("cdn-front", "tcp", port=2083)
     origin = _nft_rule("tcp", 2083, source_address="198.51.100.0")
     result = _verify_listeners(
-        tmp_path, [listener], _ss_line("tcp", "0.0.0.0:2083"),
+        tmp_path, [listener], _dual_socket("tcp", 2083),
         nft_output=_nft_document(origin, origin),
     )
 
@@ -476,7 +509,7 @@ def test_family_restricted_tailnet_ssh_drop_is_not_the_required_drop(tmp_path: P
     drop["rule"]["expr"].insert(-1, {"match": {
         "op": "==", "left": {"meta": {"key": "iifname"}}, "right": "tailscale0"}})
     result = _verify_listeners(
-        tmp_path, [_listener("xray", "tcp", port=443)], _ss_line("tcp", "0.0.0.0:443"),
+        tmp_path, [_listener("xray", "tcp", port=443)], _dual_socket("tcp", 443),
         include_tailnet_drop=False,
         nft_output=_nft_document(drop, _nft_rule("tcp", 443)),
     )
@@ -490,7 +523,7 @@ def test_family_restricted_public_ssh_accept_is_rejected(tmp_path: Path) -> None
     ssh["rule"]["expr"].insert(0, {"match": {
         "op": "==", "left": {"meta": {"key": "nfproto"}}, "right": "ipv4"}})
     result = _verify_listeners(
-        tmp_path, [_listener("xray", "tcp", port=443)], _ss_line("tcp", "0.0.0.0:443"),
+        tmp_path, [_listener("xray", "tcp", port=443)], _dual_socket("tcp", 443),
         nft_output=_nft_document(ssh, _nft_rule("tcp", 443)),
     )
 
@@ -501,10 +534,41 @@ def test_family_restricted_public_ssh_accept_is_rejected(tmp_path: Path) -> None
 @pytest.mark.parametrize("family", ["ipv5", ["ipv4"]])
 def test_unknown_contract_family_is_invalid_input(tmp_path: Path, family) -> None:
     listener = _listener("xray", "tcp", port=443) | {"family": family}
-    result = _verify_listeners(tmp_path, [listener], _ss_line("tcp", "0.0.0.0:443"))
+    result = _verify_listeners(tmp_path, [listener], _dual_socket("tcp", 443))
 
     assert result.returncode == 2
     assert "invalid listener family" in result.stderr
+
+
+@pytest.mark.parametrize("family", ["dual", "ipv4", "ipv6"])
+@pytest.mark.parametrize("failure", [None, "uplink", "range", "target", "family", "socket", "no-nat"])
+def test_hopping_requires_exact_redirect_and_bound_destination(tmp_path, family, failure):
+    contract = [_listener("hysteria", "udp", port=443) | {"family": family},
+                _listener("hysteria", "udp", port_range="46000-46015") | {"family": family}]
+    rule = _nft_rule if family == "dual" else (lambda protocol, port: _family_rule(protocol, port, family))
+    firewall = _nft_document(rule("udp", 443), rule("udp", "46000-46015"))
+    nat = rule("udp", "46000-46016" if failure == "range" else "46000-46015")["rule"]
+    nat.update(table="nat", chain="prerouting")
+    nat["expr"][:0] = [
+        {"match": {"op": "==", "left": {"meta": {"key": "iifname"}},
+                   "right": {"set": ["other" if failure == "uplink" else "uplink0"]}}},
+        {"match": {"op": "==", "left": {"fib": {"result": "type", "flags": ["daddr"]}}, "right": "local"}},
+    ]
+    if failure == "family":
+        nat["expr"].insert(0, {"match": {"op": "==", "left": {"meta": {"key": "nfproto"}}, "right": "ipv4"}})
+    nat["expr"][-1:] = [{"counter": {"packets": 1, "bytes": 80}},
+                        {"redirect": {"port": 8443 if failure == "target" else 443}}]
+    chain = {"chain": {"family": "inet", "table": "nat", "name": "prerouting", "type": "nat",
+                       "hook": "prerouting", "prio": -100, "policy": "accept"}}
+    result = _verify_listeners(tmp_path, contract, "" if failure == "socket" else _dual_socket("udp", 443),
+                               nft_output=firewall, nat_output=_nft_document() if failure == "no-nat"
+                               else _nft_document(chain, {"rule": nat}))
+    if failure == "socket":
+        assert result.returncode == 1 and result.stdout == "missing udp 443\n"
+    elif failure:
+        assert result.returncode == 2 and "invalid Hysteria hopping redirect" in result.stderr
+    else:
+        assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_partial_udp_range_does_not_satisfy_public_listener_contract(
@@ -512,11 +576,11 @@ def test_partial_udp_range_does_not_satisfy_public_listener_contract(
 ) -> None:
     result = _verify_listeners(
         tmp_path,
-        [_listener("hysteria", "udp", port_range="20000-20002")],
+        [_listener("udp-service", "udp", port_range="20000-20002")],
         "\n".join(
             [
-                _ss_line("udp", "0.0.0.0:20000"),
-                _ss_line("udp", "0.0.0.0:20002"),
+                _dual_socket("udp", 20000),
+                _dual_socket("udp", 20002),
             ]
         ),
     )
@@ -528,8 +592,8 @@ def test_partial_udp_range_does_not_satisfy_public_listener_contract(
 def test_complete_udp_range_satisfies_public_listener_contract(tmp_path: Path) -> None:
     result = _verify_listeners(
         tmp_path,
-        [_listener("hysteria", "udp", port_range="20000-20002")],
-        "\n".join(_ss_line("udp", f"[::]:{port}") for port in range(20000, 20003)),
+        [_listener("udp-service", "udp", port_range="20000-20002")],
+        "\n".join(_dual_socket("udp", port) for port in range(20000, 20003)),
     )
 
     assert result.returncode == 0, result.stdout + result.stderr
@@ -540,7 +604,7 @@ def test_broad_transport_accept_is_rejected(tmp_path: Path) -> None:
     result = _verify_listeners(
         tmp_path,
         contract,
-        _ss_line("tcp", "0.0.0.0:443"),
+        _dual_socket("tcp", 443),
         nft_output=_nft_document(
             _nft_rule("tcp", 443), _nft_rule(broad_protocol="tcp")
         ),
@@ -561,7 +625,7 @@ def test_source_or_interface_restricted_rule_does_not_satisfy_public_contract(
         result = _verify_listeners(
             tmp_path,
             contract,
-            _ss_line("tcp", "0.0.0.0:443"),
+            _dual_socket("tcp", 443),
             nft_output=_nft_document(rule),
         )
 
@@ -575,7 +639,7 @@ def test_restricted_duplicate_cannot_hide_behind_public_rule(tmp_path: Path) -> 
     result = _verify_listeners(
         tmp_path,
         contract,
-        _ss_line("tcp", "0.0.0.0:443"),
+        _dual_socket("tcp", 443),
         nft_output=_nft_document(
             _nft_rule("tcp", 443),
             _nft_rule("tcp", 443, source_restricted=True),
@@ -1086,7 +1150,7 @@ def test_dhcpv6_predicates_do_not_relax_public_service_rules(tmp_path, predicate
     rule = _nft_rule('udp', 443)
     rule['rule']['expr'].insert(0, predicate)
     result = _verify_listeners(tmp_path, [_listener('hysteria', 'udp', port=443)],
-        _ss_line('udp', '0.0.0.0:443'), nft_output=_nft_document(rule))
+        _dual_socket("udp", 443), nft_output=_nft_document(rule))
     assert result.returncode == 1
     assert 'restricted or unsupported firewall udp 443' in result.stdout
 
@@ -1112,7 +1176,7 @@ def test_nft_port_set_is_rejected_fail_closed(tmp_path: Path) -> None:
     result = _verify_listeners(
         tmp_path,
         [_listener("xray", "tcp", port=443)],
-        _ss_line("tcp", "0.0.0.0:443"),
+        _dual_socket("tcp", 443),
         nft_output=_nft_document(port_set_rule),
     )
 
@@ -1144,7 +1208,7 @@ def test_negative_match_operator_is_rejected_fail_closed(
     result = _verify_listeners(
         tmp_path,
         [_listener("xray", "tcp", port=443)],
-        _ss_line("tcp", "0.0.0.0:443"),
+        _dual_socket("tcp", 443),
         nft_output=_nft_document(negative_rule),
     )
 
@@ -1159,7 +1223,7 @@ def test_unrecognized_accept_expression_is_rejected_fail_closed(tmp_path: Path) 
     result = _verify_listeners(
         tmp_path,
         [_listener("xray", "tcp", port=443)],
-        _ss_line("tcp", "0.0.0.0:443"),
+        _dual_socket("tcp", 443),
         nft_output=_nft_document(rule),
     )
 

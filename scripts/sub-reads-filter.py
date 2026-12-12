@@ -29,7 +29,7 @@ def main() -> int:
         "--route",
         type=str,
         default="",
-        choices=("", "sub", "bootstrap"),
+        choices=("", "sub", "bootstrap", "share"),
         help="If set, keep only records whose 'route' field matches.",
     )
     parser.add_argument(

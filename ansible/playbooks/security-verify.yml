@@ -246,6 +246,11 @@
             ) + (
               ['--tailnet-ssh-range'] if (vpn.enable_tailnet_management | default(false) | bool)
               and (firewall_tailnet_ssh_admit_range | default(false) | bool) else []
+            ) + (
+              ['--hopping-uplink', ansible_facts.get('default_ipv4', {}).get('interface', 'eth0'),
+               '--hopping-uplink', ansible_facts.get('default_ipv6', {}).get('interface',
+                 ansible_facts.get('default_ipv4', {}).get('interface', 'eth0'))]
+              if hysteria_port_range | default('') | length > 0 else []
             )
           ) | map('quote') | join(' ') }}
       register: security_unexpected_public_listeners

@@ -29,7 +29,8 @@ import bootstrap_readiness
 
 ROOT = Path(__file__).resolve().parents[2]
 PROTOCOLS = ("xray", "hysteria", "snell")
-TOGGLES = {"xray": "enable_xray_reality", "hysteria": "enable_hysteria", "snell": "enable_snell"}
+TOGGLES = {"xray": "enable_xray_reality", "hysteria": "enable_hysteria", "snell": "enable_snell",
+           "xhttp": "enable_nginx_xhttp", "naive": "enable_naive", "awg": "enable_amneziawg"}
 
 
 def _run_owned(argv, *, env=None, cwd=None, timeout=45):
@@ -115,6 +116,18 @@ if name == 'systemd-run':
         document = json.loads(config.read_text())
         targets = [row['port'] for outbound in document['outbounds']
                    for row in outbound.get('settings', {}).get('vnext', [])]
+        if os.environ.get('SMOKE_TRANSPORT') == 'xhttp':
+            inbound, = document['inbounds']
+            assert inbound['listen'] == '127.0.0.1' and inbound['port'] == 31080
+            outbound, = document['outbounds']
+            target, = outbound['settings']['vnext']
+            assert target['address'] == '127.0.0.1' and target['users'][0]['id'] == 'fixture-private-client'
+            stream = outbound['streamSettings']
+            assert outbound['protocol'] == 'vless' and stream['network'] == 'xhttp' and stream['security'] == 'tls'
+            assert stream['tlsSettings']['allowInsecure'] is False
+            sni = 'example.invalid' if target['port'] == 443 else 'fallback.invalid'
+            assert stream['tlsSettings']['serverName'] == stream['xhttpSettings']['host'] == sni
+            assert stream['xhttpSettings']['path'] == '/transport'
         with (state / 'remote-ports.jsonl').open('a') as stream:
             stream.write(json.dumps(targets) + '\n')
     unit = next(arg.split('=', 1)[1] for arg in args if arg.startswith('--unit='))
@@ -244,18 +257,16 @@ def smoke_run(tmp_path):
         path.chmod(0o700)
     config = tmp_path / 'ansible.cfg'
     config.write_text('[defaults]\nfact_caching=memory\n\n[connection]\npipelining=true\n')
-    template_dir = tmp_path / 'roles/snell/templates'
-    template_dir.mkdir(parents=True)
-    shutil.copyfile(
-        ROOT / 'ansible/roles/snell/templates/smoke-client.json.j2',
-        template_dir / 'smoke-client.json.j2',
-    )
-    playbook_dir = tmp_path / 'playbooks'
-    playbook_dir.mkdir()
+    for path in ('ansible/roles/snell/templates/smoke-client.json.j2', 'ansible/roles/snell/defaults/main.yml',
+                 'ansible/roles/watchdog/templates/reality-probe.json.j2',
+                 'ansible/playbooks/tasks/device-runtime-context.yml', 'scripts/device_runtime_context.py'):
+        (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / path, tmp_path / path)
+    playbook_dir = tmp_path / 'ansible/playbooks'
 
     def prepare(protocol='xray', *, subscription_only=False, disabled=False, failure='',
                 stop_failure=False, collision=False, render_failure=False, remove_failure=False, collected=False,
-                occupied_port=None, unit_dies='', snell_count=1, reality_ports=None):
+                occupied_port=None, unit_dies='', snell_count=1, reality_ports=None, external=False):
         source = copy.deepcopy(yaml.safe_load((ROOT / 'ansible/playbooks/smoke-test.yml').read_text())[0])
         included = yaml.safe_load((ROOT / 'ansible/playbooks/tasks/smoke-reality.yml').read_text())
         included = _replace_paths(included, workdir, units)
@@ -274,6 +285,7 @@ def smoke_run(tmp_path):
         source['vars']['p0_reality_flow_mode'] = shared_vars['p0_reality_flow_mode']
         source['vars']['p0_reality_shapes'] = shared_vars['p0_reality_shapes']
         source['vars']['xray_port'] = shared_vars['xray_port']
+        source['vars'].update(nginx_xhttp_public_port=443, nginx_xhttp_fallback_port=8443)
         source['vars']['hysteria_port'] = shared_vars['hysteria_port']
         source['vars']['hysteria_config_dir'] = shared_vars['hysteria_config_dir']
         source['vars']['p0_reality_shape_template'] = str(
@@ -284,11 +296,15 @@ def smoke_run(tmp_path):
             for name, toggle in TOGGLES.items()
         }
         source['vars']['vpn_subscription_only'] = subscription_only
+        if external:
+            source['vars']['vpn']['enable_amneziawg'] = True
         secrets = {} if subscription_only or disabled else {
             'xray': {'clients': [{'name': 'fixture', 'uuid': 'fixture-private-client', 'short_id': 'fixture-short'}],
-                     'reality_public_key': 'fixture-public-key', 'server_names': ['example.invalid']},
+                     'reality_public_key': 'fixture-public-key', 'server_names': ['example.invalid'],
+                     'xhttp_path': '/transport'},
             'hysteria': {'clients': [{'name': 'fixture', 'password': 'fixture-private-password'}]},
-            'nginx_xhttp': {'server_name': 'example.invalid'},
+            'nginx_xhttp': {'server_name': 'example.invalid', 'fallback_enabled': True,
+                            'fallback_server_name': 'fallback.invalid'},
             'snell': {'smoke_port_base': 32100, 'variants': [
                 {'id': 'v4-stream', 'listen_port': 4443, 'client_version': 4, 'mode': 'stream'}]},
             'snell_secrets': {'variants': [
@@ -297,10 +313,10 @@ def smoke_run(tmp_path):
         if reality_ports is not None:
             secrets['xray']['cohorts'] = [
                 {'name': 'cohort-' + str(index), 'port': port, 'clients': ['fixture'], 'flow_mode': 'vision'}
-                for index, port in enumerate(reality_ports)]
+                for index, port in enumerate(reality_ports)] + [{'name': 'retired', 'port': 2445, 'clients': []}]
         if render_failure:
             if protocol in ('xray', 'hysteria'):
-                secrets[protocol]['clients'] = []
+                del secrets[protocol]['clients'][0]['uuid' if protocol == 'xray' else 'password']
             else:
                 secrets['snell_secrets']['variants'] = []
         if snell_count == 2:
@@ -325,7 +341,7 @@ def smoke_run(tmp_path):
             SMOKE_COLLECTED='1' if collected else '0',
             SMOKE_OCCUPIED_PORT='' if occupied_port is None else str(occupied_port),
             SMOKE_UNIT_DIES=unit_dies, SMOKE_PROBE_COUNT=str(snell_count if protocol == 'snell' else 1),
-            ENV='fixture',
+            ENV='fixture', SMOKE_TRANSPORT=protocol,
         )
         inventory = tmp_path / 'hosts.ini'
         inventory.write_text('localhost env=fixture\n')
@@ -544,7 +560,7 @@ def test_smoke_concurrent_run_cannot_stop_or_remove_the_owner(smoke_run):
 def test_smoke_real_curl_cannot_bypass_closed_proxy_via_no_proxy(tmp_path, protocol, snell_index, bypass_variable):
     curl = shutil.which('curl')
     assert curl, 'real curl is required for proxy bypass regression'
-    names = {'xray': 'Probe through REALITY proxy', 'hysteria': 'Probe through Hysteria proxy',
+    names = {'xray': 'Probe through Xray proxy', 'hysteria': 'Probe through Hysteria proxy',
              'snell': 'Probe through every Snell variant'}
 
     def find_probe(tasks):
@@ -604,6 +620,30 @@ def test_smoke_real_curl_cannot_bypass_closed_proxy_via_no_proxy(tmp_path, proto
             server.shutdown()
             thread.join(timeout=5)
             assert not thread.is_alive()
+
+
+@pytest.mark.parametrize('failure', ['', 'curl'])
+def test_smoke_xhttp_checks_authenticated_primary_and_fallback(smoke_run, failure):
+    execute, _, calls, workdir, units, state, _ = smoke_run
+    result = execute(protocol='xhttp', failure=failure, external=True)
+    assert (result.returncode != 0) == bool(failure), result.stdout + result.stderr
+    ports = [json.loads(line) for line in (state / 'remote-ports.jsonl').read_text().splitlines()]
+    assert ports == ([[443]] if failure else [[443], [8443]])
+    assert sum(call['name'] == 'curl' for call in calls()) == len(ports)
+    assert sum(call['name'] == 'systemctl' and call['args'][0] == 'stop' for call in calls()) == len(ports)
+    assert not workdir.exists() and not list(units.iterdir())
+    assert 'fixture-private-' not in result.stdout + result.stderr
+    if not failure:
+        assert 'XHTTP: 204' in result.stdout
+        assert 'Incomplete coverage' in result.stdout and 'AmneziaWG' in result.stdout
+
+
+@pytest.mark.parametrize('protocol', ['awg', 'naive'])
+def test_smoke_external_only_cannot_claim_success(smoke_run, protocol):
+    execute, _, calls, workdir, _, _, _ = smoke_run
+    result = execute(protocol=protocol)
+    assert result.returncode != 0 and 'No local smoke probe' in result.stdout
+    assert not calls() and not workdir.exists()
 
 
 def test_smoke_visits_all_cohort_only_listeners_with_independent_cleanup(smoke_run):

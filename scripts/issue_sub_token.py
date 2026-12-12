@@ -70,6 +70,8 @@ def issue(args):
                 raise ValueError('ambiguous client_registry entries; re-issue')
             if matches[0] != args.client:
                 raise ValueError('token does not belong to requested client')
+            if existing.get('token_sha256') != token_hash:
+                raise ValueError('token digest mismatch or missing; re-issue')
             if not existing.get('formats') or not existing.get('hosts') or not isinstance(existing.get('awg_delivery_host'), str):
                 raise ValueError('registry lacks AWG delivery selection or delivery options; re-issue')
             saved = existing.get('delivery_options')
@@ -92,7 +94,7 @@ def issue(args):
         publication['sub_host'] = (doc.get('subscription') or {}).get('server_name') or (doc.get('nginx_xhttp') or {}).get('server_name')
         registry[args.client] = dict(awg_binding=None, awg_private_key='', awg_public_key_fingerprint='') | existing | dict(
             status='delivered', issued_at=datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
-            formats=[o['format']], hosts=o['hosts'], cohorts=o['cohorts'], token_hash_prefix=token_hash[:8], token_expires=o['expires'], awg_delivery_host=o['awg_host'],
+            formats=[o['format']], hosts=o['hosts'], cohorts=o['cohorts'], token_hash_prefix=token_hash[:8], token_sha256=token_hash, token_expires=o['expires'], awg_delivery_host=o['awg_host'],
             delivery_sources=source_paths, delivery_options=o, last_payload_identity=digest(args.client, o, payload, bindings, auth))
         registry[args.client].pop('migration_delivery', None)
         return doc, {}

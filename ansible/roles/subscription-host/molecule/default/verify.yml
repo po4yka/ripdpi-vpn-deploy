@@ -249,15 +249,18 @@
           - python3
           - -c
           - |
-            import pathlib, subprocess
+            import hashlib, pathlib, subprocess
             base = pathlib.Path('/var/www/subscription-host')
-            for path in (base, base / 'share', base / 'share/synthetic-share-token', base / 'share/synthetic-share-token/nested'):
+            grant = base / 'grants' / hashlib.sha256(b'synthetic-share-token').hexdigest()
+            assert not (base / 'share' / 'synthetic-share-token').exists()
+            for path in (base, base / 'grants', grant):
                 assert path.stat().st_mode & 0o777 == 0o750
-            config = base / 'share/synthetic-share-token/nested/config.json'
+            assert {entry.name for entry in grant.iterdir()} == {'index.html'}
+            config = grant / 'index.html'
             assert config.stat().st_mode & 0o777 == 0o640
             result = subprocess.run(['runuser', '-u', 'www-data', '--', 'cat', str(config)], capture_output=True)
-            assert result.returncode == 0 and result.stdout == b'{"synthetic":true}\n'
-            for command in (['ls', str(base / 'share')], ['cat', str(config)]):
+            assert result.returncode == 0 and result.stdout == b'synthetic-recipient\n'
+            for command in (['ls', str(base / 'grants')], ['cat', str(config)]):
                 result = subprocess.run(['runuser', '-u', 'nobody', '--', *command], capture_output=True)
                 assert result.returncode != 0 and not result.stdout
       changed_when: false
