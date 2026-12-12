@@ -5,6 +5,40 @@ Do not edit by hand — write [Conventional Commits](https://www.conventionalcom
 on `main` and the next merge of the auto-generated release PR will populate
 this file.
 
+## [6.0.0](https://github.com/po4yka/ripdpi-vpn-deploy/compare/vpnd-v5.0.0...vpnd-v6.0.0) (2026-12-12)
+
+
+### ⚠ BREAKING CHANGES
+
+* **operations:** Deployment requires a reviewed runtime digest or a matching recovery approval. Reissue subscription grants that have no publisher origin.
+* **operations:** apply requires the reviewed plan identity. Refresh tokens enter through stdin. Recipient files now live under the current generation. Finish pending device operations before upgrade.
+
+### Features
+
+* **operations:** bind fleet changes to reviews and verify device handoffs ([51227f2](https://github.com/po4yka/ripdpi-vpn-deploy/commit/51227f2c32bc3f5f99194d36cca7ec0b0fc79042))
+* **ops:** dry-run a cohort move in the pull request preview ([df0e02e](https://github.com/po4yka/ripdpi-vpn-deploy/commit/df0e02e33bcded1bc623d2e3a49915f5d9f4819d))
+
+
+### Bug Fixes
+
+* **deploy:** align transport policy and reclaim device and UDP capacity ([2761c70](https://github.com/po4yka/ripdpi-vpn-deploy/commit/2761c7010daa803e01ad1d953f647f780e4b1944))
+* **deploy:** enforce grant, network and backup checks ([dc88c15](https://github.com/po4yka/ripdpi-vpn-deploy/commit/dc88c151635fb604fc552caacacc1f407cd4112d))
+* **operations:** enforce reviewed deployments and recover device handoffs ([0ab7918](https://github.com/po4yka/ripdpi-vpn-deploy/commit/0ab7918928fd0791da7729fd3130f07f16198076))
+* **ops:** read the CI age identity from SOPS_AGE_KEY_PQ ([bf929f5](https://github.com/po4yka/ripdpi-vpn-deploy/commit/bf929f5f1e53de9177375ed703d7e4f36a95297c))
+* **ops:** rebuild the previewed inventory from the base ([bc7eac2](https://github.com/po4yka/ripdpi-vpn-deploy/commit/bc7eac2b5b90156d74e4e9120d2c4c6bb34e1948))
+* **security:** require patched Go for the MTProto helper ([3c31321](https://github.com/po4yka/ripdpi-vpn-deploy/commit/3c31321345577dc82e7ac41a5693d1c6dcb02c1c))
+
+
+### Documentation
+
+* **tasks:** record the cohort-move PR preview evidence ([ac2a84f](https://github.com/po4yka/ripdpi-vpn-deploy/commit/ac2a84fc149576a89c357ae2ffceb0c95230acc5))
+
+
+### Refactoring
+
+* **operations:** remove the delivery identity import cycle ([0a97988](https://github.com/po4yka/ripdpi-vpn-deploy/commit/0a9798812b542cbcd8aaeef983e0c84a3770caa9))
+* **scripts:** make validation returns and test imports explicit ([5f70f09](https://github.com/po4yka/ripdpi-vpn-deploy/commit/5f70f09848cc87a43191e39cc06bb74f513e39c3))
+
 ## [5.0.0](https://github.com/po4yka/ripdpi-vpn-deploy/compare/vpnd-v4.0.0...vpnd-v5.0.0) (2026-12-12)
 
 
