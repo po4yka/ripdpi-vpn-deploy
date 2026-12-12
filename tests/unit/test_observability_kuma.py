@@ -467,7 +467,7 @@ def render(name, **overrides):
 
 def test_container_exact_arch_pin_loopback_and_resource_bounds():
     unit = render('observability-kuma.service.j2')
-    assert 'ghcr.io/po4yka/ripdpi-vpn-deploy/observability-kuma@sha256:d879d3f7448ef7569f7a20f19ea6d1d72300138c28595e706b9a0f331165214b' in unit
+    assert 'ghcr.io/po4yka/ripdpi-vpn-deploy/observability-kuma@sha256:c9f18842ea7953a90a5c78f08babb04738b09d21f8cdf250a728b2746e81ebca' in unit
     for option in ['--publish 127.0.0.1:13001:3001', '--memory 536870912', '--memory-swap 536870912', '--cpus 0.25', '--pids-limit 128', '--user 1000:1000', '--cap-drop ALL', '--read-only', '--log-driver none']:
         assert option in unit
     assert 'docker.sock' not in unit and '--privileged' not in unit and '--network host' not in unit

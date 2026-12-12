@@ -6,8 +6,8 @@ observability_kuma:
   version: "2.5.9"
   image_repository: ghcr.io/po4yka/ripdpi-vpn-deploy/observability-kuma
   image_digests:
-    x86_64: sha256:38a6192834df7197fd73aea2247b562f869e8d46b89f930555fa81364d65a485
-    aarch64: sha256:d879d3f7448ef7569f7a20f19ea6d1d72300138c28595e706b9a0f331165214b
+    x86_64: sha256:c3cc22ba922e1e9d0bc4249f7a87c8608dbd608896907f7c5073bb90505975db
+    aarch64: sha256:c9f18842ea7953a90a5c78f08babb04738b09d21f8cdf250a728b2746e81ebca
   previous_image_references:
     x86_64: ghcr.io/po4yka/ripdpi-vpn-deploy/observability-kuma@sha256:fbffd791a9f2e660eb4c2ef249f88db8ffc34e85a095ca520ac8ff39a495ac5d
     aarch64: ghcr.io/po4yka/ripdpi-vpn-deploy/observability-kuma@sha256:9d704d2d98ce66f5397af8eea72ba9f1fb7ad959e2b10dd7ab2ea2c76a6789b4
