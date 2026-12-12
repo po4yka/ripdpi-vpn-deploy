@@ -90,9 +90,11 @@ async function mqttConsumer() {
 const watchdog = setTimeout(() => { console.error("Runtime compatibility deadline exceeded"); process.exit(1); }, 15000);
 (async () => {
     try {
+        const $ = app("cheerio").load('<main><p data-probe="ready">selector-ok</p></main>');
+        assert.equal($('main:has(p[data-probe="ready"]) > p:first').text(), "selector-ok");
         await sqliteAndModels();
         await mqttConsumer();
-        console.log("Kuma SQLite readback, model loading and MQTT consumer passed");
+        console.log("Kuma HTML selection, SQLite readback, model loading and MQTT consumer passed");
     } catch (error) {
         console.error(error);
         process.exitCode = 1;

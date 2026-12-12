@@ -137,7 +137,7 @@
     "prom-client": "~13.2.0",
     "prometheus-api-metrics": "~3.2.2",
     "promisify-child-process": "~4.1.2",
-    "protobufjs": "7.6.5",
+    "protobufjs": "7.6.6",
     "qs": "6.16.1",
     "radius": "~1.1.4",
     "redbean-node": "~0.3.3",
@@ -172,7 +172,7 @@
     "oracledb@6.10.0": true,
     "ssh2@1.17.0": true,
     "vue-demi@0.12.5": true,
-    "protobufjs@7.6.5": true
+    "protobufjs@7.6.6": true
   },
   "overrides": {
     "@tootallnate/once": "2.0.1",
@@ -182,6 +182,7 @@
     "brace-expansion@^1": "1.1.21",
     "brace-expansion@^2": "2.1.6",
     "cross-spawn": "7.1.1",
+    "css-what": "8.1.0",
     "follow-redirects": "1.16.2",
     "glob": "14.0.6",
     "ip-address": "10.7.4",
