@@ -294,7 +294,7 @@ def test_untrusted_input_defers_a_changed_or_symlinked_request(ops):
 
 @pytest.mark.parametrize(("files", "reason"), [
     ({"config/inventories/current.ini": "[vpn]\np0 ansible_host=\"{{ lookup('pipe', 'id') }}\"\n"},
-     "config/inventories/current.ini: changes to this path need the operator's merge"),
+     "config/inventories/current.ini: changes outside cohort group membership need the operator's merge"),
     ({"config/inventories/current.ini": "[vpn]\np0 ansible_host=192.0.2.9\n", "config/known_hosts": "other key\n"},
      "config/known_hosts: changes to this path need the operator's merge"),
     ({"config/tfvars/upcloud/p0-upcloud.tfvars": TFVARS.replace("ssh_port = 22", "ssh_port = 2222")},
@@ -316,6 +316,33 @@ def test_untrusted_input_defers_everything_else(ops, files, reason):
     head = commit(ops, files)
     code, verdict = classify(ops, base, head)
     assert code == 1 and verdict["verdict"] == "defer" and verdict["toggles"] == []
+    assert any(reason in line for line in verdict["reasons"]), verdict["reasons"]
+
+
+COHORTS = "[vpn]\np0 ansible_host=192.0.2.1\np1 ansible_host=192.0.2.2\n\n[vpn-p0]\np0\n\n[vpn-p2-udp]\np1\n"
+
+
+def test_untrusted_input_previews_a_cohort_move(ops):
+    base = commit(ops, {"config/inventories/current.ini": COHORTS})
+    head = commit(ops, {"config/inventories/current.ini": COHORTS.replace("[vpn-p0]\np0\n", "[vpn-p1-web]\np0\n")})
+    code, verdict = classify(ops, base, head)
+    assert code == 0 and verdict["verdict"] == "preview", verdict["reasons"]
+    assert verdict["cohorts"] == [{"path": "config/inventories/current.ini", "host": "p0", "from": "p0", "to": "p1-web"}]
+
+
+@pytest.mark.parametrize(("inventory", "reason"), [
+    (COHORTS.replace("[vpn-p0]\np0\n", "[vpn-unprofiled]\np0\n"), "changes outside cohort group membership"),
+    (COHORTS.replace("[vpn-p0]\np0\n", "[vpn-../group_vars/vpn-p0]\np0\n"), "changes outside cohort group membership"),
+    (COHORTS.replace("[vpn-p0]\np0\n", "[vpn-p0]\np0\n\n[vpn-p1-web]\np0\n"), "p0 must move from exactly one cohort"),
+    (COHORTS.replace("[vpn-p2-udp]\np1\n", "[vpn-p2-udp]\np1\np9\n"), "p9 must move from exactly one cohort"),
+    (COHORTS.replace("[vpn-p0]\np0\n", "[vpn-p1-web]\np0 ansible_host=192.0.2.9\n"), "changes outside cohort group membership"),
+    (COHORTS.replace("p1 ansible_host=192.0.2.2", "p1 ansible_host=192.0.2.9"), "changes outside cohort group membership"),
+], ids=["unprofiled-group", "path-traversal", "two-cohorts", "unknown-host", "host-variables-in-cohort", "host-variables"])
+def test_untrusted_input_defers_other_inventory_changes(ops, inventory, reason):
+    base = commit(ops, {"config/inventories/current.ini": COHORTS})
+    head = commit(ops, {"config/inventories/current.ini": inventory})
+    code, verdict = classify(ops, base, head)
+    assert code == 1 and verdict["verdict"] == "defer" and verdict["cohorts"] == []
     assert any(reason in line for line in verdict["reasons"]), verdict["reasons"]
 
 

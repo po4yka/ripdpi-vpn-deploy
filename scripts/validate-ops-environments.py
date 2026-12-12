@@ -12,8 +12,10 @@ validate pull-request input before its first secret, and have a catalog entry
 for every environment secret. Exit 0 when clean, 1 with findings.
 
 With --pr, the diff BASE..HEAD of OPS is classified before credentials load.
-Only boolean toggles on existing tfvars files and newly added request files may get
-an automatic credentialed preview; any other change waits for the operator's merge.
+Only boolean toggles on existing tfvars files, moves of an inventory host from one
+cohort group to another (each with a profile in this checkout's ansible/group_vars),
+and newly added request files may get an automatic credentialed preview; any other
+change waits for the operator's merge. A cohort move dry-runs the moved host.
 The caller validates the added requests with validate-ops-request.py --pr first.
 Prints a JSON verdict and exits 0 for "preview", 1 for "defer".
 
@@ -67,6 +69,11 @@ PR_HEAD = re.compile(r"github\.event\.pull_request\.head|github\.head_ref")
 PREVIEW_TOGGLES = {"enable_hysteria", "enable_backups", "enable_provider_firewall", "additional_public_ip"}
 TFVARS_PATH = re.compile(r"config/tfvars/[a-z0-9-]+/[A-Za-z0-9][A-Za-z0-9-]*\.tfvars")
 REQUEST_PATH = re.compile(r"requests/[a-z0-9][a-z0-9-]{2,62}\.yaml")
+INVENTORY_PATH = "config/inventories/current.ini"
+SECTION = re.compile(r"\[([^\]\s]+)\]")
+COHORT = re.compile(r"vpn-([a-z0-9][a-z0-9-]*)")
+HOST = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,62}")
+GROUP_VARS = Path(__file__).resolve().parents[1] / "ansible/group_vars"
 ASSIGNMENT = re.compile(r"^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*?)\s*$")
 CATALOG_FIELDS = ("scope", "expires_at", "revoke_procedure")
 
@@ -235,11 +242,48 @@ def tfvars_toggles(base_bytes: bytes, head_bytes: bytes, path: str) -> tuple[lis
     return toggles, reasons
 
 
+def inventory_cohorts(text: str) -> tuple[list[tuple[str | None, str]], dict[str, set[str]], set[str]]:
+    rest, members, hosts, section = [], {}, set(), None
+    for line in text.split("\n"):
+        stripped = line.strip()
+        if header := SECTION.fullmatch(stripped):
+            section = header.group(1)
+        named = COHORT.fullmatch(section or "")
+        cohort = named.group(1) if named and (GROUP_VARS / f"{section}.yml").is_file() else None
+        if cohort is not None and (header or HOST.fullmatch(stripped)):
+            if not header:
+                members.setdefault(stripped, set()).add(cohort)
+        elif stripped:
+            rest.append((section, line))
+            if section == "vpn" and not header and not stripped.startswith(("#", ";")):
+                hosts.add(stripped.split()[0])
+    return rest, members, hosts
+
+
+def cohort_moves(base_bytes: bytes, head_bytes: bytes, path: str) -> tuple[list[dict], list[str]]:
+    if any(re.search(rb"[^\x20-\x7e\t\n]", data) for data in (base_bytes, head_bytes)):
+        return [], [f"{path}: control or non-ASCII bytes need the operator's merge"]
+    base_rest, base_members, hosts = inventory_cohorts(base_bytes.decode("ascii"))
+    head_rest, head_members, _ = inventory_cohorts(head_bytes.decode("ascii"))
+    if base_rest != head_rest:
+        return [], [f"{path}: changes outside cohort group membership need the operator's merge"]
+    moves, reasons = [], []
+    for host in sorted(set(base_members) | set(head_members)):
+        before, after = base_members.get(host, set()), head_members.get(host, set())
+        if before == after:
+            continue
+        if host not in hosts or len(before) != 1 or len(after) != 1:
+            reasons.append(f"{path}: {host} must move from exactly one cohort to one other")
+        else:
+            moves.append({"path": path, "host": host, "from": next(iter(before)), "to": next(iter(after))})
+    return moves, reasons
+
+
 def classify(root: Path, base: str, head: str) -> dict:
     for revision in (base, head):
         if git(root, "cat-file", "-e", f"{revision}^{{commit}}").returncode:
             raise SystemExit(f"validate-ops-environments: unknown commit {revision}")
-    reasons, toggles, requests = [], [], []
+    reasons, toggles, cohorts, requests = [], [], [], []
     if git(root, "merge-base", "--is-ancestor", base, head).returncode:
         reasons.append("head does not descend from the trusted base")
     raw = git(root, "diff", "--raw", "-M", "-z", "--no-ext-diff", base, head)
@@ -260,15 +304,20 @@ def classify(root: Path, base: str, head: str) -> dict:
             reasons.append(f"{' -> '.join(paths)}: {status} change needs the operator's merge")
         elif meta[0] != meta[1] or "120000" in meta[:2]:
             reasons.append(f"{path}: mode or symlink change needs the operator's merge")
+        elif path == INVENTORY_PATH:
+            found, refused = cohort_moves(blob(root, base, path), blob(root, head, path), path)
+            cohorts += found
+            reasons += refused
         elif not TFVARS_PATH.fullmatch(path):
             reasons.append(f"{path}: changes to this path need the operator's merge")
         else:
             found, refused = tfvars_toggles(blob(root, base, path), blob(root, head, path), path)
             toggles += found
             reasons += refused
-    if not toggles and not requests and not reasons:
+    if not toggles and not cohorts and not requests and not reasons:
         reasons.append("no previewable change")
-    return {"verdict": "defer" if reasons else "preview", "reasons": reasons, "toggles": toggles, "requests": requests}
+    return {"verdict": "defer" if reasons else "preview", "reasons": reasons, "toggles": toggles, "cohorts": cohorts,
+            "requests": requests}
 
 
 def main() -> int:

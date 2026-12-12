@@ -85,7 +85,10 @@ jobs:
                   dry_run_targets += [target for target in request["targets"] if target not in dry_run_targets]
               elif request["targets"]:
                   host.append(request["operation"])
+          moves = verdict.get("cohorts", [])
+          dry_run_targets += [move["host"] for move in moves if move["host"] not in dry_run_targets]
           lines = [f"Verdict: {verdict['verdict']}"] + [f"- {reason}" for reason in verdict["reasons"]]
+          lines += [f"Cohort change: {move['host']} {move['from']} -> {move['to']}" for move in moves]
           planned = [item["mode"] + " " + item["target"] for item in plan_targets]
           lines += [f"Plan preview: {', '.join(planned)}"] if planned else []
           lines += [f"Dry-run preview: {', '.join(dry_run_targets)}"] if dry_run_targets else []
@@ -252,6 +255,8 @@ jobs:
           python="$RUNNER_TEMP/venv/bin/python"
           "$python" public/scripts/validate-ops-request.py --root ops --pr "$BASE_SHA" "$HEAD_SHA"
           "$python" public/scripts/validate-ops-environments.py --root ops --pr "$BASE_SHA" "$HEAD_SHA" > /dev/null
+      - name: Apply only the validated cohort changes to the base inventory
+        run: git -C ops show "$HEAD_SHA:config/inventories/current.ini" > ops/config/inventories/current.ini
       - uses: ./public/.github/actions/install-sops-age
       - name: Join the Tailnet with the pre-signed key
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c  # v4.4.0
@@ -259,7 +264,7 @@ jobs:
           authkey: ${{ secrets.TS_AUTHKEY }}
           tags: tag:ci-deploy
           version: "1.104.4"
-      - name: Dry-run the base configuration
+      - name: Dry-run the base configuration with the validated cohort changes
         env:
           TARGET: ${{ matrix.target }}
           SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY }}
