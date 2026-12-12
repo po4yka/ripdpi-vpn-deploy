@@ -85,6 +85,14 @@ Obtain approval for the exact device, fleet nodes, publishers, credential action
    make device-lifecycle ACTION=status DEVICE_MANIFEST="$DEVICE_MANIFEST"
    ```
 
+## Expiry and publisher limits
+
+If an unfinished issue expires, run `ACTION=status` with the original manifest. Review the device and fleet and obtain approval to revoke the partial issue. Set `DEVICE_APPROVAL` to `expiry_recovery_approval` from that status and run `ACTION=resume` with both variables as above. This converts the same journal to a revocation. It removes credentials, blocks the issued token even if publication was interrupted, and requires the normal revocation checks. If interrupted again, resume the same manifest. Do not distribute an artifact from the expired issue. After revocation completes, use a new operation ID for a new issue.
+
+Refresh preserves the canonical token and each link's expiry. It requires the full `token_sha256` in the registry and a matching publisher grant with the same expiry. Revoke and issue again if the registry holds only a prefix. If a grant expires during refresh, the controller skips that grant and reports it in `grants_expired`. It continues to check the other grants.
+
+Each publisher accepts up to 256 subscription documents and 2 MiB of document bytes in total. Prepare checks the proposed changes before it writes an intent. Temporary revocation and route probes have separate bounded space so that a full publisher can still revoke access.
+
 ## Verification
 
 Completion requires exact encrypted postimages, canonical runtime adoption and fresh native access checks. Issuance and refresh require authenticated traffic. Revocation requires absent runtime credentials plus rejected old authenticated traffic, a healthy independent HTTPS control and confirmed probe cleanup. A timeout or a generic connected state is insufficient. Revocation reconciles every declared runtime even when its source document no longer has a device row. If only published grants remain after prior cleanup, it still revokes them and verifies canonical runtime state on every node. `native_credential_profiles` reports the number of retained credential profiles available for native checks; zero does not claim an old-key traffic probe.

@@ -94,7 +94,7 @@ def _port(value: str) -> int:
 
 def _decode_contract(
     encoded: str,
-) -> tuple[dict[PortSelector, str], dict[PortSelector, frozenset[str]]]:
+) -> tuple[dict[PortSelector, str], dict[PortSelector, frozenset[str]], PortSelector | None]:
     try:
         raw = base64.b64decode(encoded, validate=True)
         doc = json.loads(raw)
@@ -104,6 +104,7 @@ def _decode_contract(
         raise ValueError("listener contract must be a JSON array")
     selectors: dict[PortSelector, str] = {}
     families: dict[PortSelector, frozenset[str]] = {}
+    hopping = None
     for index, listener in enumerate(doc):
         if not isinstance(listener, dict):
             raise ValueError(f"listener contract entry {index} must be an object")
@@ -113,6 +114,10 @@ def _decode_contract(
         if selector in selectors:
             raise ValueError(f"duplicate listener selector {selector.label}")
         name = str(listener.get("name") or "")
+        if name == "hysteria" and selector.protocol == "udp" and listener.get("port_range") is not None:
+            if hopping is not None:
+                raise ValueError("multiple Hysteria hopping ranges")
+            hopping = selector
         if name == "hysteria-acme" and selector != PortSelector("tcp", 80, 80):
             raise ValueError("native ACME challenge allowance requires exactly TCP/80")
         family = listener.get("family") or "dual"
@@ -120,7 +125,7 @@ def _decode_contract(
             raise ValueError(f"invalid listener family {family!r} for {selector.label}")
         selectors[selector] = name
         families[selector] = CONTRACT_FAMILIES[family]
-    return selectors, families
+    return selectors, families, hopping
 
 
 TAILNET_RANGES = frozenset({"100.64.0.0/10", "fd7a:115c:a1e0::/48"})
@@ -206,7 +211,7 @@ def _decode_dhcpv6_servers(encoded: str) -> frozenset[str]:
         raise ValueError("DHCPv6 servers must be bounded unique canonical IPv6 addresses") from exc
 
 
-def _rule_matches(expressions: list) -> tuple[str, list[dict]] | None:
+def _rule_matches(expressions: list, *, redirect: int | None = None) -> tuple[str, list[dict]] | None:
     matches = []
     verdicts = []
     for expression in expressions:
@@ -216,6 +221,8 @@ def _rule_matches(expressions: list) -> tuple[str, list[dict]] | None:
             verdicts.append('accept')
         elif expression == {"drop": None}:
             verdicts.append('drop')
+        elif redirect is not None and expression == {"redirect": {"port": redirect}}:
+            verdicts.append('redirect')
         elif set(expression) == {"counter"}:
             continue
         elif set(expression) == {"match"}:
@@ -552,20 +559,22 @@ def _split_local_address(value: str) -> tuple[str, int] | None:
     return host.split("%", 1)[0], port
 
 
-def _is_public_capable_bind(host: str) -> bool:
-    if host in {"*", "0.0.0.0", "::"}:
-        return True
-    if host.lower() == "localhost":
-        return False
+def _public_bind_families(host: str, options: list[str]) -> frozenset[str]:
+    if host in {"*", "::"}:
+        return BOTH_FAMILIES if "v6only:0" in options else CONTRACT_FAMILIES["ipv6"]
     try:
         address = ipaddress.ip_address(host)
     except ValueError:
-        return False
-    return address.is_global and not address.is_multicast
+        return frozenset()
+    if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped is not None:
+        address = address.ipv4_mapped
+    if address.is_unspecified or (address.is_global and not address.is_multicast):
+        return CONTRACT_FAMILIES[f"ipv{address.version}"]
+    return frozenset()
 
 
-def _public_socket_ports(ss_output: str) -> set[tuple[str, int]]:
-    ports: set[tuple[str, int]] = set()
+def _public_socket_ports(ss_output: str) -> dict[tuple[str, int], set[str]]:
+    ports: dict[tuple[str, int], set[str]] = {}
     for line in ss_output.splitlines():
         fields = line.split()
         if len(fields) < 5:
@@ -579,15 +588,61 @@ def _public_socket_ports(ss_output: str) -> set[tuple[str, int]]:
         if protocol is None or parsed is None:
             continue
         host, port = parsed
-        if _is_public_capable_bind(host):
-            ports.add((protocol, port))
+        supported = _public_bind_families(host, fields[6:])
+        if supported:
+            ports.setdefault((protocol, port), set()).update(supported)
     return ports
+
+
+def _hopping_redirect(raw: str, selector: PortSelector, target: int,
+                      families: frozenset[str], uplinks: set[str]) -> bool:
+    document = json.loads(raw)
+    objects = document.get("nftables") if isinstance(document, dict) else None
+    if not isinstance(objects, list) or not all(isinstance(item, dict) for item in objects):
+        return False
+    chains = [item["chain"] for item in objects if "chain" in item]
+    rules = [item["rule"] for item in objects if "rule" in item]
+    if len(chains) != 1 or len(rules) != 1 or not uplinks:
+        return False
+    chain, rule = chains[0], rules[0]
+    if not all(isinstance(row, dict) and row.get("family") == "inet" and row.get("table") == "nat"
+               for row in (chain, rule)):
+        return False
+    if (chain.get("name") != "prerouting" or chain.get("type") != "nat"
+            or chain.get("hook") != "prerouting" or chain.get("prio") != -100 or chain.get("policy") != "accept"
+            or rule.get("chain") != "prerouting"):
+        return False
+    expressions = rule.get("expr")
+    if not isinstance(expressions, list):
+        return False
+    expected = [
+        ({"meta": {"key": "iifname"}}, uplinks),
+        ({"fib": {"result": "type", "flags": ["daddr"]}}, "local"),
+    ]
+    if families != BOTH_FAMILIES:
+        expected.append(({"meta": {"key": "nfproto"}}, next(iter(families))))
+    expected.append(({"payload": {"protocol": "udp", "field": "dport"}}, selector))
+    parsed = _rule_matches(expressions, redirect=target)
+    if parsed is None or parsed[0] != "redirect" or len(parsed[1]) != len(expected):
+        return False
+    for left, value in expected:
+        found = [match for match in parsed[1] if match["left"] == left]
+        if len(found) != 1:
+            return False
+        right = found[0]["right"]
+        if isinstance(value, set):
+            right = _right_values(right)
+        elif isinstance(value, PortSelector):
+            right = _dport_selector("udp", right)
+        if right != value:
+            return False
+    return True
 
 
 def _violations(
     expected: dict[PortSelector, str],
     firewall: list[FirewallAcceptRule],
-    sockets: set[tuple[str, int]],
+    sockets: dict[tuple[str, int], set[str]],
     ssh_port: int,
     tailnet_sources: frozenset[str],
     dhcpv6_servers: frozenset[str],
@@ -595,6 +650,7 @@ def _violations(
     native_acme: bool = False,
     families: dict[PortSelector, frozenset[str]] | None = None,
     tailnet_ssh_range: bool = False,
+    hopping: PortSelector | None = None,
 ) -> list[str]:
     families = families or {}
     violations: list[str] = []
@@ -765,18 +821,21 @@ def _violations(
         ) or any(position <= drop_position for position in public_ssh_positions):
             violations.append("invalid Tailnet SSH drop ordering")
     for selector in sorted(expected):
+        if selector == hopping:
+            continue
         if native_acme and expected[selector] == "hysteria-acme" and selector == PortSelector("tcp", 80, 80):
             continue
         for port in range(selector.start, selector.end + 1):
-            if (selector.protocol, port) in sockets:
+            bound = sockets.get((selector.protocol, port), set())
+            missing = families.get(selector, BOTH_FAMILIES) - bound
+            if not missing:
                 continue
-            if selector.start == selector.end:
-                violations.append(f"missing {selector.protocol} {port}")
-            else:
-                violations.append(
-                    f"missing {selector.protocol} {port} "
-                    f"(required by range {selector.start}-{selector.end})"
-                )
+            message = f"missing {selector.protocol} {port}"
+            if bound:
+                message += f" on {'/'.join(sorted(missing))}"
+            if selector.start != selector.end:
+                message += f" (required by range {selector.start}-{selector.end})"
+            violations.append(message)
             break
     return violations
 
@@ -791,9 +850,10 @@ def main() -> int:
     parser.add_argument("--dhcpv6-servers-b64", required=True)
     parser.add_argument("--native-acme", action="store_true")
     parser.add_argument("--tailnet-ssh-range", action="store_true")
+    parser.add_argument("--hopping-uplink", type=_uplink, action="append", default=[])
     args = parser.parse_args()
     try:
-        expected, families = _decode_contract(args.contract_b64)
+        expected, families, hopping = _decode_contract(args.contract_b64)
         tailnet_sources = _decode_tailnet_sources(args.tailnet_sources_b64)
         collector = _decode_collector_ingress(args.collector_ingress_b64)
         if collector is not None and (args.ssh_port == 9443 or any(
@@ -806,14 +866,21 @@ def main() -> int:
             _run("nft", "-j", "list", "table", "inet", "filter"),
             args.dhcpv6_uplink, dhcpv6_servers, collector,
         )
-        sockets = _public_socket_ports(_run("ss", "-H", "-lntu"))
+        sockets = _public_socket_ports(_run("ss", "-H", "-lntue"))
+        if hopping is not None:
+            targets = [key for key, role in expected.items()
+                       if role == "hysteria" and key.protocol == "udp" and key != hopping]
+            if (len(targets) != 1 or not families[hopping] <= families[targets[0]]
+                    or not _hopping_redirect(_run("nft", "-j", "list", "chain", "inet", "nat", "prerouting"),
+                                             hopping, targets[0].start, families[hopping], set(args.hopping_uplink))):
+                raise ValueError("missing or invalid Hysteria hopping redirect")
     except (ValueError, subprocess.CalledProcessError) as exc:
         print(f"verify-public-listeners: {exc}", file=sys.stderr)
         return 2
 
     violations = _violations(
         expected, firewall, sockets, args.ssh_port, tailnet_sources, dhcpv6_servers, collector,
-        args.native_acme, families, args.tailnet_ssh_range,
+        args.native_acme, families, args.tailnet_ssh_range, hopping,
     )
     if violations:
         print("\n".join(violations))

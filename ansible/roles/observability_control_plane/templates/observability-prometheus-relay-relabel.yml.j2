@@ -4,7 +4,7 @@
 {% set report_sources = (observability_control_plane.field_report | default({})).source_nodes | default([]) %}
 - action: replace
   source_labels: [__name__, {{ ingress_label }}, node]
-  regex: "vpn_protocol_probe_[a-z_]+;{{ collector | replace('.', '[.]') }};([a-z][a-z0-9-]{0,63})"
+  regex: "(?:vpn_protocol_probe_[a-z_]+|vpn_observability_expected_target);{{ collector | replace('.', '[.]') }};([a-z][a-z0-9_-]{0,63})"
   target_label: {{ ingress_label }}_probe
   replacement: "$1"
 - action: labeldrop
@@ -16,7 +16,7 @@
 {% if probe_strangers %}
 - action: drop
   source_labels: [__name__, {{ ingress_label }}]
-  regex: "vpn_protocol_probe_.*;({{ probe_strangers | map('replace', '.', '[.]') | join('|') }})"
+  regex: "(?:vpn_protocol_probe_.*|vpn_observability_expected_target);({{ probe_strangers | map('replace', '.', '[.]') | join('|') }})"
 {% endif %}
 {% set report_strangers = identities | reject('in', report_sources) | list %}
 {% if report_strangers %}
@@ -39,7 +39,7 @@
   regex: "node-exporter|node-exporter-required-services|observability-agent"
 - action: keep
   source_labels: [__name__, name, state]
-  regex: "node_systemd_unit_state;({% for unit in observability_alert_policy.required_systemd_units %}{{ unit | replace('.', '[.]') }}{% if not loop.last %}|{% endif %}{% endfor %});(active|failed)|(up|node_(cpu|memory|filesystem|time|boot|network|disk|filefd)_.*|node_load(1|5|15)|observability_push_.*|vpn_(xray_stats|observability_|watchdog_|backup_|certificate_|honeypot_|policy_ratelimit_|burn_|protocol_probe_|awg_|hysteria_|field_report_).*|process_(cpu_seconds_total|resident_memory_bytes|open_fds|max_fds|start_time_seconds)|go_(goroutines|threads)|vm_rows_ignored_total|vmagent_remotewrite_(pending_data_bytes|pending_inmemory_blocks|queue_blocked|errors_total|packets_dropped_total|samples_dropped_total|retries_count_total|bytes_sent_total|blocks_sent_total)|vm_persistentqueue_(bytes_pending|bytes_dropped_total|blocks_dropped_total|bytes_written_total|blocks_written_total|bytes_read_total|blocks_read_total));;.*"
+  regex: "node_systemd_unit_state;({% for unit in observability_alert_policy.required_systemd_units %}{{ unit | replace('.', '[.]') }}{% if not loop.last %}|{% endif %}{% endfor %});(active|failed)|(up|node_(cpu|memory|filesystem|time|boot|network|disk|filefd)_.*|node_load(1|5|15)|observability_push_.*|vpn_(xray_stats|observability_|watchdog_|backup_|certificate_|honeypot_|policy_ratelimit_|burn_|tcp_stall|protocol_probe_|awg_|hysteria_|field_report_).*|process_(cpu_seconds_total|resident_memory_bytes|open_fds|max_fds|start_time_seconds)|go_(goroutines|threads)|vm_rows_ignored_total|vmagent_remotewrite_(pending_data_bytes|pending_inmemory_blocks|queue_blocked|errors_total|packets_dropped_total|samples_dropped_total|retries_count_total|bytes_sent_total|blocks_sent_total)|vm_persistentqueue_(bytes_pending|bytes_dropped_total|blocks_dropped_total|bytes_written_total|blocks_written_total|bytes_read_total|blocks_read_total));;.*"
 - action: keep
   source_labels: [__name__, name]
   regex: "node_systemd_unit_state;.+|[^;]+;"

@@ -36,9 +36,9 @@ def build_sub_urls(base, segment):
 
 
 def validate_token(token):
-    if not re.fullmatch(r"[A-Za-z0-9_-]+", token):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{16,64}", token):
         raise ValueError(
-            "token must be non-empty and contain only base64url alphabet [A-Za-z0-9_-]"
+            "token must contain 16 to 64 base64url characters [A-Za-z0-9_-]"
         )
 
 
@@ -146,6 +146,7 @@ async def publish(ctx, args, out, token):
     if not sub_host or not trim_whitespace(sub_host):
         raise ValueError("missing subscription.server_name or nginx_xhttp.server_name in secrets")
     host = fallback if fallback and trim_whitespace(fallback) else sub_host
+    secrets.require_subscription_grant(args.client, token)
     port = await subscription_port(ctx, secrets)
     base = f"https://{sub_host}" + (f":{port}" if port != 443 else "")
     urls = build_sub_urls(base, token)

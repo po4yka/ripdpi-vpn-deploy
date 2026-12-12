@@ -16,6 +16,7 @@ import tarfile
 import termios
 import fcntl
 import pytest
+from artifact_helpers import SHARE_TOKEN, with_grant
 from vpnd.config import Context
 from vpnd import commands
 from vpnd.commands import deploy, reconverge, preflight, fleet, finish_with_cleanup, ensure_host_in_registry
@@ -262,7 +263,7 @@ def successful(output):
 def token_file(directory):
     """`share` reads its token before it decrypts, so callers need a valid one."""
     token = directory / "token"
-    token.write_text("synthetic_token\n")
+    token.write_text(SHARE_TOKEN + "\n")
     token.chmod(0o600)
     return token
 
@@ -448,7 +449,7 @@ def test_share_without_xdg_decrypts_once_through_the_canonical_script(tmp_path):
     f.executable("sops", '#!/bin/sh\ncat "$SOPS_FIXTURE"\n')
     source = tmp_path / "source.yaml"
     source.write_text(
-        "xray:\n  clients:\n    - name: phone\nsubscription:\n  server_name: sub.example.com\n"
+        with_grant("xray:\n  clients:\n    - name: phone\nsubscription:\n  server_name: sub.example.com\n")
     )
     token = token_file(tmp_path)
     runtime = tmp_path / "runtime-tmp"
@@ -486,7 +487,7 @@ def test_share_removes_the_plaintext_it_decrypted_when_it_stops(tmp_path, stop):
     f.executable("sops", '#!/bin/sh\ncat "$SOPS_FIXTURE"\n')
     source = tmp_path / "source.yaml"
     source.write_text(
-        "xray:\n  clients:\n    - name: phone\nsubscription:\n  server_name: sub.example.com\n"
+        with_grant("xray:\n  clients:\n    - name: phone\nsubscription:\n  server_name: sub.example.com\n")
     )
     args = ["share", "phone", "--token-file", str(token_file(tmp_path))]
     extra = {"SOPS_FIXTURE": source, "SCRIPT_DECRYPT": ROOT / "scripts/decrypt-secrets.sh"}

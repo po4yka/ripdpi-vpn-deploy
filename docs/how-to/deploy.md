@@ -441,7 +441,7 @@ Each node has its own secrets file and overrides, so one unbounded `make verify`
 
 ## Verification
 
-`make verify` runs the active post-deploy gates described under [What verify actually checks](#what-verify-actually-checks); `make security-verify` checks host hardening and `make smoke-test` dials every enabled profile. `make source-drift` must match the deployed revision. A client on the filtered side confirming each profile is separate evidence ([acceptance scope](#acceptance-scope-and-completion)).
+`make verify` runs the active post-deploy gates described under [What verify actually checks](#what-verify-actually-checks). `make security-verify` checks host hardening. `make smoke-test` exercises active REALITY, XHTTP, Hysteria2 and Snell paths on the host. Verify AmneziaWG and Naive separately from a client. A mixed profile reports partial coverage. A profile with only AmneziaWG or Naive cannot pass this host check. `make source-drift` must match the deployed revision. A client on the filtered side confirming each profile is separate evidence ([acceptance scope](#acceptance-scope-and-completion)).
 
 ## Rollback
 

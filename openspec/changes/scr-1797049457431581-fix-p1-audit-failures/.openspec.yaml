@@ -1,0 +1,4 @@
+schema: ripdpi-deploy-change
+created: 2026-12-12
+goal: SCR-1797049457431581 Fix subscription, network and verification failures
+  from the P1 audit

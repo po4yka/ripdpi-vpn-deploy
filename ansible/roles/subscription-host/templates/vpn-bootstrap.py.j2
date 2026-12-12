@@ -68,7 +68,8 @@ STATE_LOCK_NAME = ".vpn-bootstrap-state.lock"
 MAX_PAYLOAD_BYTES = 4 * 1024 * 1024
 MAX_DOCUMENT_BYTES = 6 * 1024 * 1024
 
-PATH_RE = re.compile(r"^/(bootstrap|sub)/([A-Za-z0-9_-]{16,64})$")
+PATH_RE = re.compile(r"/(bootstrap|sub)/([A-Za-z0-9_-]{16,64})")
+SHARE_RE = re.compile(r"/share/([A-Za-z0-9_-]{16,64})/(index[.]html|qr(?:-ripdpi)?[.]svg)?")
 
 _lock = threading.Lock()
 _SOURCE_KEY = os.urandom(32)
@@ -312,6 +313,7 @@ def _publish_subscription(token_hash, content):
                 pass
             else:
                 _document(existing)
+            _migration_admit(directory, token_hash, content)
             _write_subscription(directory, token_hash, content)
         finally:
             os.close(directory)
@@ -320,6 +322,41 @@ def _publish_subscription(token_hash, content):
 MIGRATION_MAX_DOCUMENTS = 256
 MIGRATION_MAX_BYTES = 2 * 1024 * 1024
 MIGRATION_MAX_REQUEST_BYTES = 4 * ((MIGRATION_MAX_BYTES + 2) // 3) + 1024
+
+
+def _migration_probe(content):
+    if len(content) > 512:
+        return None
+    payload, expires = _document(content)
+    client = json.loads(content)["client"]
+    if not expires and client == "device-revocation-check" and re.fullmatch(rb'\{"device_revocation_nonce":"[0-9a-f]{64}"\}', payload):
+        return "revocation"
+    if expires and client == "migration-route-check" and re.fullmatch(rb'\{"migration_route_nonce":"[0-9a-f]{64}"\}', payload):
+        return "route"
+    return None
+
+
+def _migration_admit(directory, token_hash, content, *, migration=False):
+    target = token_hash + ".document"
+    names = _migration_names(directory, MIGRATION_MAX_DOCUMENTS * 4 + 128)
+    probe = _migration_probe(content) if migration and target not in names else None
+    count, total = (0, 0) if probe else (1, len(content))
+    canary = probe == "revocation"
+    for name in names:
+        if name != target and re.fullmatch(r"[0-9a-f]{64}\.document", name):
+            size = os.stat(name, dir_fd=directory, follow_symlinks=False).st_size
+            if size <= 512:
+                existing = _migration_probe(_read_bounded(directory, name, 512))
+                if existing == "route":
+                    continue
+                if existing == "revocation" and not canary:
+                    canary = True
+                    continue
+            count += 1
+            total += size
+    if (count > MIGRATION_MAX_DOCUMENTS or total > MIGRATION_MAX_BYTES
+            or len(names) + (target not in names) > MIGRATION_MAX_DOCUMENTS * 4 + 128):
+        raise ValueError("migration document capacity exceeded")
 
 
 def _migration_names(directory, maximum):
@@ -382,6 +419,7 @@ def _migration_snapshot():
             names = _migration_names(directory, MIGRATION_MAX_DOCUMENTS * 4 + 128)
             documents = []
             total = 0
+            canary = False
             for name in names:
                 match = re.fullmatch(r"([0-9a-f]{64})\.document", name)
                 if match is None:
@@ -398,8 +436,14 @@ def _migration_snapshot():
                 expired = _expiry_due(expires) if expires else False
                 if expired is None:
                     raise ValueError("invalid migration expiry")
-                total += len(content)
-                if total > MIGRATION_MAX_BYTES or len(documents) >= MIGRATION_MAX_DOCUMENTS:
+                probe = _migration_probe(content)
+                if probe == "route":
+                    continue
+                if not canary and probe == "revocation":
+                    canary = True
+                else:
+                    total += len(content)
+                if total > MIGRATION_MAX_BYTES or len(documents) + 1 - canary > MIGRATION_MAX_DOCUMENTS:
                     raise ValueError("migration document capacity exceeded")
                 documents.append(dict(token_hash=match[1], document_sha256=hashlib.sha256(content).hexdigest(),
                                       document_b64=base64.b64encode(content).decode("ascii"),
@@ -454,7 +498,7 @@ def _migration_publish(token_hash, request):
             for content in (current, desired):
                 if content is not None:
                     _, expires = _document(content)
-                    if expires and _expiry_due(expires) is not False:
+                    if expires and _expiry_due(expires) is not False and not (desired is None and _migration_probe(content) == "route"):
                         raise ValueError("migration grant expired")
                     admitted.append(json.loads(content))
             if len(admitted) == 2 and any(admitted[0][key] != admitted[1][key] for key in ("client", "expires")):
@@ -477,6 +521,7 @@ def _migration_publish(token_hash, request):
                     os.unlink(token_hash + ".document", dir_fd=directory)
                     _sync_directory(directory)
                 else:
+                    _migration_admit(directory, token_hash, desired, migration=True)
                     _write_subscription(directory, token_hash, desired)
                 result = "applied"
             return dict(schema_version=1, token_hash=token_hash, document_sha256=new_hash, result=result)
@@ -906,11 +951,15 @@ class Handler(BaseHTTPRequestHandler):
         return self.headers.get("X-Real-IP") or self.client_address[0]
 
     def do_GET(self):  # noqa: N802
-        m = PATH_RE.match(self.path)
-        if not m:
+        share = SHARE_RE.fullmatch(self.path)
+        m = PATH_RE.fullmatch(self.path)
+        if share:
+            route, token = "share", share[1]
+        elif m:
+            route, token = m.groups()
+        else:
             self.send_error(404)
             return
-        route, token = m.group(1), m.group(2)
         token_hash = _hash(token)
         src_ip = self._src_ip()
         single_use = (route == "bootstrap")
@@ -950,14 +999,14 @@ class Handler(BaseHTTPRequestHandler):
                     _audit(route, token_hash, "mirror-state-invalid", src_ip, 0)
                     self.send_error(503, "Service Unavailable")
                     return
-                route_dir = payload_root / route
+                route_dir = payload_root / ("sub" if share else route)
                 path = route_dir / token_hash
                 meta_path = route_dir / f"{token_hash}.meta"
                 try:
                     data, expired = _delivery(route_dir, token_hash, document=not single_use)
                 except FileNotFoundError:
                     _audit(route, token_hash, "unknown", src_ip, 0)
-                    self.send_error(410, "Gone")
+                    self.send_error(404 if share else 410)
                     return
                 if expired is None:
                     _audit(route, token_hash, "expiry-unavailable", src_ip, 0)
@@ -1001,13 +1050,20 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(503, "Service Unavailable")
             return
 
+        if share:
+            data = b""
         _audit(route, token_hash, "consumed", src_ip, len(data))
         self.send_response(200)
-        self.send_header("Content-Type", "application/json")
+        if share:
+            asset = share[2] or "index.html"
+            self.send_header("X-Accel-Redirect", f"/_vpn_share/{token_hash}/{asset}")
+            self.send_header("Content-Type", "text/html; charset=utf-8" if asset == "index.html" else "image/svg+xml")
+        else:
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("X-Robots-Tag", "noindex, nofollow")
         self.send_header("Content-Length", str(len(data)))
-        self.send_header("Cache-Control", "no-store")
-        self.send_header("Referrer-Policy", "no-referrer")
-        self.send_header("X-Robots-Tag", "noindex, nofollow")
         self.end_headers()
         self.wfile.write(data)
 

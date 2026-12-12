@@ -117,8 +117,9 @@ def test_share_route_survives_a_deploy_with_an_empty_upload_list() -> None:
     rendered = renderer.render_template(
         REPO_ROOT / "ansible/roles/subscription-host/templates/subscription.conf.j2", variables
     )
-    assert "map $vpn_share_file $vpn_share_target {" in rendered
-    assert 'location ~ "^/share/(?<vpn_share_token>[A-Za-z0-9_-]{16,64})/' in rendered
+    share = rendered.split('location ~ "^/share/', 1)[1].split("    location ", 1)[0]
+    assert "proxy_pass http://" in share and "try_files" not in share
+    assert "internal;" in rendered.split('location ~ "^/_vpn_share/', 1)[1].split("    location ", 1)[0]
 
 
 def test_subscription_routes_inherit_the_complete_no_store_header_baseline() -> None:

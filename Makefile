@@ -895,7 +895,7 @@ help:
 	@echo "  staging-cleanup-reissue    Refresh a registered idle node from its previous manifest"
 	@echo "  staging-destroy            Destroy only the exact manifest-bound staging resources"
 	@echo "  awg-evidence-provision     Provision the three-host AWG evidence lane (after decrypt)"
-	@echo "  smoke-test                 End-to-end traffic test through every enabled profile"
+	@echo "  smoke-test                 Test active REALITY, XHTTP, Hysteria2 and Snell paths on the host"
 	@echo "  clean                      shred $(SECRETS_FILE)"
 	@echo ""
 	@echo "── ROLLBACK / RECOVERY ────────────────────────────────────────────────"
@@ -1232,7 +1232,7 @@ tag-known-good: require-clean-source
 	  $(foreach inventory,$(KNOWN_GOOD_INVENTORIES),--inventory "$(inventory)")
 
 source-drift: require-clean-source require-inventory validate-ansible-extra-vars
-	ansible-playbook $(ANSIBLE_DIR)/playbooks/source-drift.yml \
+	env -u ANSIBLE_SKIP_TAGS -u ANSIBLE_RUN_TAGS ansible-playbook $(ANSIBLE_DIR)/playbooks/source-drift.yml \
 	  $(if $(strip $(ANSIBLE_LIMIT)),--limit "$(ANSIBLE_LIMIT)") \
 	  $(if $(strip $(ANSIBLE_EXTRA_VARS_FILE)),--extra-vars "@$(ANSIBLE_EXTRA_VARS_FILE)")
 
@@ -1740,11 +1740,12 @@ molecule-test:
 molecule-full-stack:
 	cd $(ANSIBLE_DIR) && molecule -c molecule/full-stack/molecule.yml test -s full-stack
 
-smoke-test: require-inventory
+smoke-test: require-inventory validate-ansible-extra-vars
 	@test -f "$(SECRETS_FILE)" || { echo "missing $(SECRETS_FILE) — run 'make decrypt'"; exit 1; }
 	env -u ANSIBLE_SKIP_TAGS -u ANSIBLE_RUN_TAGS ENV=$(ENV) VPN_SECRETS_FILE=$(SECRETS_FILE) \
 	ansible-playbook $(ANSIBLE_DIR)/playbooks/smoke-test.yml \
-	  $(if $(strip $(ANSIBLE_LIMIT)),--limit "$(ANSIBLE_LIMIT)")
+	  $(if $(strip $(ANSIBLE_LIMIT)),--limit "$(ANSIBLE_LIMIT)") \
+	  $(if $(strip $(ANSIBLE_EXTRA_VARS_FILE)),--extra-vars "@$(ANSIBLE_EXTRA_VARS_FILE)")
 
 validate-target:
 	SOPS_FILE=$(SOPS_FILE) ENV=$(ENV) ./scripts/validate-reality-target.sh

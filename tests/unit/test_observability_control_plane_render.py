@@ -378,6 +378,29 @@ def test_the_ingress_label_name_is_private_and_shared_by_ingress_and_relay() -> 
     assert {"action": "labelmap", "regex": INGRESS, "replacement": "node"} in relay
 
 
+def test_collector_preserves_expected_targets_and_sender_cannot_publish_them():
+    rules = _relay_rules()
+    for target in ("vpn-p0", "vpn_p1"):
+        labels = {"__name__": "vpn_observability_expected_target", "job": "node-exporter",
+                  "role": "watchdog", "node": target}
+        assert _relabel(rules, {**labels, INGRESS: "vpn-p2"}) == labels
+        assert _relabel(rules, {**labels, INGRESS: "vpn-p0"}) is None
+
+
+def test_tcp_stall_metrics_survive_sender_and_relay():
+    template = ROOT / "ansible/roles/observability_agent/templates/prometheus.yml.j2"
+    sender = yaml.safe_load(render_template(template, merge_render_vars()))["scrape_configs"][0]
+    relay = _relay_rules()
+    for metric in ("vpn_tcp_stall_collection_success", "vpn_tcp_stall_collected_timestamp_seconds",
+                   "vpn_tcp_stalled_connections"):
+        labels = {"__name__": metric, "job": sender["job_name"]}
+        if metric == "vpn_tcp_stalled_connections":
+            labels.update(protocol="p0", state="unacked")
+        sent = _relabel(sender["metric_relabel_configs"], labels)
+        assert sent == labels
+        assert _relabel(relay, {**sent, INGRESS: "vpn-p0"}) == {**labels, "node": "vpn-p0"}
+
+
 def test_relay_allowlist_matches_the_sender() -> None:
     """The lists are literals in both templates; this fails when one side changes alone."""
     values = merge_render_vars()

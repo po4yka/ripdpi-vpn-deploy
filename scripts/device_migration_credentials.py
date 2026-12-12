@@ -139,6 +139,7 @@ def _registry_entry(entry, source_node, target_node):
         options.update(hosts=list(hosts), cohorts=list(cohorts), awg_host=result['awg_delivery_host'])
         validate_options(options)
     result.pop('migration_delivery', None)
+    result.pop('token_sha256', None)
     result.update(status='issued', formats=[], token_hash_prefix='', last_payload_identity={})
     return result
 

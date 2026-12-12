@@ -24,7 +24,7 @@ from device_migration_receipt import (
 )
 from encrypted_client_document import MAX_BYTES, operate
 
-DELIVERY_FIELDS = ('status', 'formats', 'hosts', 'cohorts', 'token_hash_prefix', 'token_expires',
+DELIVERY_FIELDS = ('status', 'formats', 'hosts', 'cohorts', 'token_hash_prefix', 'token_sha256', 'token_expires',
                    'awg_delivery_host', 'delivery_sources', 'delivery_options', 'last_payload_identity', 'migration_delivery')
 
 
@@ -78,14 +78,14 @@ def merge_delivery(entry, delivery):
     return result
 
 
-def parse_snapshot(value):
+def parse_snapshot(value, *, canary=None):
     if (not isinstance(value, dict) or set(value) != {'schema_version', 'documents', 'active_bootstrap_count'}
             or value['schema_version'] != 1 or not isinstance(value['documents'], list)
-            or len(value['documents']) > 256 or type(value['active_bootstrap_count']) is not int
+            or len(value['documents']) > 256 + (canary is not None) or type(value['active_bootstrap_count']) is not int
             or value['active_bootstrap_count'] < 0):
         raise MigrationRefused('invalid-migration-snapshot')
     rows = {}
-    total = 0
+    total = count = 0
     for row in value['documents']:
         if (not isinstance(row, dict) or set(row) != {'token_hash', 'document_sha256', 'document_b64', 'revoked', 'expired'}
                 or not matches(HEX, row['token_hash']) or not matches(HEX, row['document_sha256'])
@@ -93,8 +93,11 @@ def parse_snapshot(value):
                 or row['token_hash'] in rows):
             raise MigrationRefused('invalid-migration-snapshot-row')
         content = un64(row['document_b64'])
-        total += len(content)
-        if total > 2 * 1024 * 1024 or sha(content) != row['document_sha256']:
+        if not (canary is not None and len(content) <= 512 and row['token_hash'] == sha(canary['token'].encode())
+                and row['document_b64'] == canary['document_b64']):
+            total += len(content)
+            count += 1
+        if count > 256 or total > 2 * 1024 * 1024 or sha(content) != row['document_sha256']:
             raise MigrationRefused('invalid-migration-snapshot-content')
         envelope(content)
         rows[row['token_hash']] = row
@@ -148,8 +151,8 @@ class Migration:
                 raise MigrationRefused('migration-delivery-identity-unavailable-reissue-required')
             if not entry.get('delivery_sources') or len(entry['delivery_sources']) != len(entry['hosts']):
                 raise MigrationRefused('migration-delivery-sources-unavailable')
-            if sum(key.startswith(entry.get('token_hash_prefix', '')) for key in grants) != 1:
-                raise MigrationRefused('migration-canonical-grant-ambiguous')
+            if entry.get('token_sha256') not in grants:
+                raise MigrationRefused('migration-canonical-grant-unavailable-reissue-required')
             selected.append(name)
         candidate = prepare_credentials(source, target, selected, self.plan['source'], self.plan['target']) if selected else copy.deepcopy(target)
         additional_sources, endpoints = {}, {}
@@ -349,15 +352,16 @@ class Migration:
         result_source, result_target = copy.deepcopy(source), copy.deepcopy(target)
         for name in journal['devices']:
             original = source['client_registry'][name]
-            choices = [(key, value) for key, value in journal['grants'].items() if value['client'] == name and key.startswith(original['token_hash_prefix'])]
-            if len(choices) != 1:
+            token = original.get('token_sha256')
+            grant = journal['grants'].get(token)
+            if not grant or grant['client'] != name:
                 raise MigrationRefused('migration-canonical-grant-changed')
-            token, grant = choices[0]
             options = grant['options']
             payload = envelope(un64(grant['new']))[1]
             for document in (result_source, result_target):
                 delivery = {'status': 'delivered', 'formats': [options['format']], 'hosts': options['hosts'], 'cohorts': options['cohorts'],
-                            'token_hash_prefix': token[:8], 'token_expires': options['expires'], 'awg_delivery_host': options['awg_host'],
+                            'token_hash_prefix': token[:8], 'token_sha256': token, 'token_expires': options['expires'],
+                            'awg_delivery_host': options['awg_host'],
                             'delivery_options': options, 'delivery_sources': grant['sources'],
                             'last_payload_identity': digest(name, options, payload, grant['bindings'], authority(document, create=True))}
                 if grant['metadata']:

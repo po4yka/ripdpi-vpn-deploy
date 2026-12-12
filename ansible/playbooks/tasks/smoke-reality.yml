@@ -1,11 +1,12 @@
 ---
-- name: Exercise one owned REALITY listener
+- name: Exercise one owned Xray listener
   block:
     - name: Clear prior smoke start acknowledgement
       ansible.builtin.set_fact:
         smoketest_start_xray: {rc: -1}
 
     - name: Require valid REALITY smoke cohort
+      when: smoketest_xhttp_port is not defined
       ansible.builtin.assert:
         that:
           - smoketest_reality_cohort is mapping
@@ -15,6 +16,7 @@
         fail_msg: "REALITY cohort has no smoke-testable client or listener"
 
     - name: Select REALITY smoke client from cohort
+      when: smoketest_xhttp_port is not defined
       ansible.builtin.set_fact:
         smoketest_client: >-
           {{ xray.clients
@@ -23,6 +25,7 @@
       no_log: true
 
     - name: Require REALITY smoke client belongs to selected cohort
+      when: smoketest_xhttp_port is not defined
       ansible.builtin.assert:
         that:
           - smoketest_client is mapping
@@ -32,6 +35,7 @@
       no_log: true
 
     - name: Render Xray client config (REALITY)
+      when: smoketest_xhttp_port is not defined
       ansible.builtin.copy:
         dest: "{{ smoketest_dir }}/xray-client.json"
         owner: root
@@ -83,18 +87,35 @@
       no_log: true
       diff: false
 
-    - name: Require vacant REALITY smoke listener ports
+    - name: Render Xray client config (XHTTP)
+      when: smoketest_xhttp_port is defined
+      ansible.builtin.copy:
+        dest: "{{ smoketest_dir }}/xray-client.json"
+        owner: root
+        group: root
+        mode: "0600"
+        content: >-
+          {{ lookup('ansible.builtin.template', playbook_dir ~ '/../roles/watchdog/templates/reality-probe.json.j2',
+             template_vars={'watchdog_reality_probes': [],
+                            'watchdog': {'reality_probe_client': xray.clients[0].name, 'reality_probe_socks_port': 31080},
+                            'vpn_service_address': '127.0.0.1',
+                            'nginx_xhttp_public_port': smoketest_xhttp_port,
+                            'nginx_xhttp': nginx_xhttp | combine({'fallback_enabled': false})}) }}
+      no_log: true
+      diff: false
+
+    - name: Require vacant Xray smoke listener ports
       ansible.builtin.wait_for:
         host: 127.0.0.1
         port: 31080
         state: stopped
         timeout: 1
 
-    - name: Mark REALITY smoke ownership as uncertain before start
+    - name: Mark Xray smoke ownership as uncertain before start
       ansible.builtin.set_fact:
         smoketest_cleanup_confirmed: false
 
-    - name: Run Xray smoke client (REALITY)
+    - name: Run Xray smoke client
       ansible.builtin.command:
         cmd: |
           systemd-run --quiet --no-block --collect
@@ -110,33 +131,38 @@
         port: 31080
         timeout: 10
 
-    - name: Confirm own REALITY smoke unit is active before probing
+    - name: Confirm own Xray smoke unit is active before probing
       ansible.builtin.command:
         cmd: systemctl is-active --quiet vpn-smoke-xray-{{ smoketest_unit_suffix }}.service
       changed_when: false
 
-    - name: Probe through REALITY proxy
+    - name: Probe through Xray proxy
       ansible.builtin.command:
         cmd: |
-          curl -sS -o /dev/null -w '%{http_code}'
+          curl --disable -sS -o /dev/null -w '%{http_code}'
             --max-time 15
             --noproxy '' --proxy socks5h://127.0.0.1:31080
             {{ smoketest_target }}
-      register: reality_probe
+      register: smoketest_xray_probe
       changed_when: false
-      failed_when: reality_probe.stdout | int != smoketest_expected_code
+      failed_when: smoketest_xray_probe.rc != 0 or smoketest_xray_probe.stdout | int != smoketest_expected_code
 
-    - name: Confirm own REALITY smoke unit is active after probing
+    - name: Confirm own Xray smoke unit is active after probing
       ansible.builtin.command:
         cmd: systemctl is-active --quiet vpn-smoke-xray-{{ smoketest_unit_suffix }}.service
       changed_when: false
 
+    - name: Record successful Xray smoke status
+      ansible.builtin.set_fact:
+        "{{ 'smoketest_xhttp_result' if smoketest_xhttp_port is defined else 'smoketest_reality_result' }}": >-
+          {{ smoketest_xray_probe.stdout }}
+
   rescue:
-    - name: Report REALITY smoke failure
+    - name: Report Xray smoke failure
       ansible.builtin.fail:
-        msg: "REALITY smoke probe failed; see the original task error. Owned-resource cleanup follows."
+        msg: "Xray smoke probe failed. See the original task error. Owned-resource cleanup follows."
   always:
-    - name: Stop the successfully started REALITY smoke client
+    - name: Stop the successfully started Xray smoke client
       when:
         - smoketest_start_xray is defined
         - smoketest_start_xray.rc | default(-1) == 0
@@ -150,7 +176,7 @@
         smoketest_stop_xray.rc != 0 and
         ('Unit vpn-smoke-xray-' ~ smoketest_unit_suffix ~ '.service not loaded.') not in smoketest_stop_xray.stderr
 
-    - name: Confirm REALITY smoke client cleanup
+    - name: Confirm Xray smoke client cleanup
       when:
         - smoketest_start_xray is defined
         - smoketest_start_xray.rc | default(-1) == 0

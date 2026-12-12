@@ -157,10 +157,8 @@ def test_snapshot_bounds_and_malformed_authority_fail_closed(service, limit, mon
     service._publish_subscription(token_hash, old)
     if limit == 'documents':
         monkeypatch.setattr(service, 'MIGRATION_MAX_DOCUMENTS', 1)
-        service._publish_subscription(sha(b'second'), old)
     elif limit == 'bytes':
         monkeypatch.setattr(service, 'MIGRATION_MAX_BYTES', len(old) * 2 - 1)
-        service._publish_subscription(sha(b'second'), old)
     elif limit == 'mirror':
         service.MIRROR_CURRENT.symlink_to('missing')
     else:
@@ -170,6 +168,16 @@ def test_snapshot_bounds_and_malformed_authority_fail_closed(service, limit, mon
         else:
             path.unlink()
             path.symlink_to('missing')
+    if limit in ('documents', 'bytes'):
+        service._publish_subscription(token_hash, old)
+        with pytest.raises(ValueError, match='capacity'):
+            service._publish_subscription(sha(b'second'), old)
+        with pytest.raises(ValueError, match='capacity'):
+            service._migration_publish(sha(b'second'), request(None, old))
+        assert len(service._migration_snapshot()['documents']) == 1
+        path = service.SUBSCRIPTION_DIR / 'sub' / (sha(b'second') + '.document')
+        path.write_bytes(old)
+        path.chmod(0o600)
     with pytest.raises((ValueError, OSError)):
         service._migration_snapshot()
 

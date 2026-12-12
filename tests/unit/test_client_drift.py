@@ -306,7 +306,7 @@ def test_subscription_refresh_publishes_health_without_config_drift(lab, monkeyp
         observed = int(dt.datetime.now(dt.timezone.utc).timestamp()) - 60
         evidence.write_text(json.dumps({"evidence": [
             {"sentinel": sentinel, "policy": "fixture-policy", "observed_at": observed,
-             "profiles": {"p2-amneziawg": verdict}}
+             "control": "ok", "profiles": {"p2-amneziawg": verdict}}
             for sentinel in ("fixture-a", "fixture-b")
         ]}))
 

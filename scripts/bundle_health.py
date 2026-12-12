@@ -19,9 +19,9 @@ TTL_FLOOR, TTL_CEILING = 60, 86400
 DEFAULT_TTL = 900
 DEFAULT_MAX_AGE = 1800
 PROFILES = (("p0-reality-", "p0-reality"), ("p1-xhttp-", "p1-xhttp"), ("p2-hysteria2-", "p2-hysteria2"))
-ALIVE = {"ok"}
-DEGRADED = {"throttled"}
-VERDICTS = ALIVE | DEGRADED | {"blocked", "unknown", "error"}
+ALIVE = {"ok", "throttled"}
+BLOCKED = {"stalled", "reset", "blocked"}
+VERDICTS = ALIVE | BLOCKED | {"unknown", "error"}
 TOKEN = re.compile(r"^[A-Za-z0-9_-]{22,64}$")
 
 
@@ -82,7 +82,7 @@ def _leg_healthy(path: str | None, now: dt.datetime) -> bool | None:
 
 def profile_status(evidence: list, policy: str, profile: str, tag: str, quorum: int, now: dt.datetime, max_age: int):
     """Status and newest observation time for the exact endpoint in the liveness policy."""
-    verdicts, newest = [], None
+    verdicts, newest = {}, None
     for item in evidence if isinstance(evidence, list) else []:
         if not isinstance(item, dict) or item.get("policy") != policy:
             continue
@@ -105,15 +105,20 @@ def profile_status(evidence: list, policy: str, profile: str, tag: str, quorum: 
             continue
         if observed_at > now or (now - observed_at).total_seconds() > max_age:
             continue
-        verdicts.append(verdict)
+        sentinel = item.get("sentinel")
+        if not isinstance(sentinel, str) or not sentinel or sentinel in verdicts:
+            return "unknown", None
+        if verdict in BLOCKED and item.get("control") not in ("ok", "throttled"):
+            verdict = "unknown"
+        verdicts[sentinel] = verdict
         newest = observed_at if newest is None else max(newest, observed_at)
     if not verdicts:
         return "unknown", None
-    if sum(verdict == "blocked" for verdict in verdicts) >= quorum:
+    if sum(verdict in BLOCKED for verdict in verdicts.values()) >= quorum:
         return "down", newest
-    if all(verdict in ALIVE for verdict in verdicts):
+    if all(verdict == "ok" for verdict in verdicts.values()):
         return "healthy", newest
-    if any(verdict in ALIVE | DEGRADED for verdict in verdicts) or "blocked" in verdicts:
+    if any(verdict in ALIVE or verdict in BLOCKED for verdict in verdicts.values()):
         return "degraded", newest
     return "unknown", newest
 

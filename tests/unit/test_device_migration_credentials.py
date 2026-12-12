@@ -57,6 +57,7 @@ def prepare(authorities, clients=None):
 def test_four_baseline_preparation_keeps_device_keys_and_target_server_authority(authorities):
     source, target, source_node, target_node = authorities
     source['client_registry']['phone']['migration_delivery'] = {'prior': 'receipt-context'}
+    source['client_registry']['phone']['token_sha256'] = 'a' * 64
     originals = copy.deepcopy(authorities)
     result = prepare(authorities)
     assert authorities == originals
@@ -80,6 +81,7 @@ def test_four_baseline_preparation_keeps_device_keys_and_target_server_authority
     assert entry['delivery_options']['awg_host'] == target_node['host']
     assert entry['status'] == 'issued' and entry['formats'] == [] and entry['last_payload_identity'] == {}
     assert entry['token_hash_prefix'] == '' and 'migration_delivery' not in entry
+    assert 'token_sha256' not in entry
     assert not registry_errors(result, context=host_context(target_node['cohort']))
 
 

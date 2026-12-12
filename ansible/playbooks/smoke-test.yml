@@ -25,6 +25,11 @@
       ansible.builtin.setup:
       tags: [always]
 
+    - name: Select active device transports and clients
+      ansible.builtin.import_tasks: tasks/device-runtime-context.yml
+      when: not (vpn_subscription_only | default(false))
+      tags: [always]
+
   tasks:
     - name: Ensure VPN_SECRETS_FILE was provided
       ansible.builtin.assert:
@@ -34,13 +39,29 @@
           VPN_SECRETS_FILE is not set. Run `make decrypt` or export the path
           to your decrypted secrets file before running this playbook.
 
+    - name: Identify transports that require a separate client check
+      ansible.builtin.set_fact:
+        smoketest_external: >-
+          {{ ((['AmneziaWG'] if vpn.enable_amneziawg | default(true) else [])
+             + (['Naive'] if vpn.enable_naive | default(false) else []))
+             if not (vpn_subscription_only | default(false)) else [] }}
+        smoketest_local: >-
+          {{ (vpn.enable_xray_reality | default(true)) or
+             (vpn.enable_nginx_xhttp | default(true)) or
+             (vpn.enable_hysteria | default(true)) or
+             (vpn.enable_snell | default(false)) }}
+
+    - name: Refuse success when no active transport has a local probe
+      ansible.builtin.fail:
+        msg: "No local smoke probe. Run a separate client check for {{ smoketest_external | join(', ') }}."
+      when:
+        - smoketest_external | length > 0
+        - not smoketest_local
+
     - name: Smoke-test enabled transports with owned cleanup
       when:
         - not (vpn_subscription_only | default(false))
-        - >-
-          (vpn.enable_xray_reality | default(true)) or
-          (vpn.enable_hysteria | default(true)) or
-          (vpn.enable_snell | default(false))
+        - smoketest_local
       block:
         - name: Claim the smoke workdir without adopting existing resources
           ansible.builtin.command:
@@ -78,6 +99,15 @@
                 loop_var: smoketest_reality_cohort
                 label: "{{ smoketest_reality_cohort.name | default('listener') }}"
               when: vpn.enable_xray_reality | default(true)
+
+            - name: Smoke-test XHTTP
+              ansible.builtin.include_tasks: tasks/smoke-reality.yml
+              loop: >-
+                {{ ([nginx_xhttp_public_port] + ([nginx_xhttp_fallback_port]
+                   if nginx_xhttp.fallback_enabled | default(false) else []))
+                   if vpn.enable_nginx_xhttp | default(true) else [] }}
+              loop_control:
+                loop_var: smoketest_xhttp_port
 
             - name: Smoke-test Hysteria
               when: vpn.enable_hysteria | default(true)
@@ -148,13 +178,13 @@
                 - name: Probe through Hysteria proxy
                   ansible.builtin.command:
                     cmd: |
-                      curl -sS -o /dev/null -w '%{http_code}'
+                      curl --disable -sS -o /dev/null -w '%{http_code}'
                         --max-time 15
                         --noproxy '' --proxy socks5h://127.0.0.1:31081
                         {{ smoketest_target }}
                   register: hysteria_probe
                   changed_when: false
-                  failed_when: hysteria_probe.stdout | int != smoketest_expected_code
+                  failed_when: hysteria_probe.rc != 0 or hysteria_probe.stdout | int != smoketest_expected_code
 
                 - name: Confirm own Hysteria smoke unit is active after probing
                   ansible.builtin.command:
@@ -239,12 +269,12 @@
                 - name: Probe through every Snell variant
                   ansible.builtin.command:
                     cmd: >-
-                      curl -sS -o /dev/null -w '%{http_code}' --max-time 15
+                      curl --disable -sS -o /dev/null -w '%{http_code}' --max-time 15
                       --noproxy '' --proxy socks5h://127.0.0.1:{{ snell.smoke_port_base + snell_index }}
                       {{ smoketest_target }}
                   register: snell_probe
                   changed_when: false
-                  failed_when: snell_probe.stdout | int != smoketest_expected_code
+                  failed_when: snell_probe.rc != 0 or snell_probe.stdout | int != smoketest_expected_code
                   loop: "{{ snell.variants }}"
                   loop_control: {index_var: snell_index}
 
@@ -298,7 +328,10 @@
     - name: Smoke summary
       ansible.builtin.debug:
         msg: |
-          REALITY: {{ reality_probe.stdout | default('skipped') }}
+          REALITY: {{ smoketest_reality_result | default('skipped') }}
+          XHTTP: {{ smoketest_xhttp_result | default('skipped') }}
           Hysteria: {{ hysteria_probe.stdout | default('skipped') }}
-          Snell: {{ snell_probe.results | default('skipped') }}
-          (AmneziaWG smoke-test is intentionally skipped — see watchdog role.)
+          Snell: {{ snell_probe.results | default([]) | map(attribute='stdout') | list | default('skipped', true) }}
+          {% if smoketest_external %}
+          Incomplete coverage. Run a separate client check for {{ smoketest_external | join(', ') }}.
+          {% endif %}

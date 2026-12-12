@@ -200,6 +200,8 @@
 
 - name: Publish canonical revoked-hash authority
   ansible.builtin.import_tasks: revoked-hashes.yml
+  vars:
+    subscription_retire_static_shares: true
 
 - name: Install service script
   ansible.builtin.template:

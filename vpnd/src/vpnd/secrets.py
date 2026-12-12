@@ -1,6 +1,8 @@
 """Read-only minimal typed view of descriptor-gated decrypted YAML."""
 
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from hashlib import sha256
 from .protected_file import open_private
 from .yaml_loader import load_yaml
 
@@ -113,3 +115,28 @@ class Secrets:
 
     def subscription_port(self):
         return self.subscription.port
+
+    def require_subscription_grant(self, name, token):
+        registry = mapping(self._extra.get("client_registry", {}))
+        entry = mapping(registry.get(name, {}))
+        digest = sha256(token.encode()).hexdigest()
+        owners = [key for key, row in registry.items() if mapping(row).get("token_sha256") == digest]
+        revoked = self.subscription._extra.get("revoked_tokens", [])
+        if (
+            owners != [name]
+            or entry.get("token_hash_prefix") != digest[:8]
+            or entry.get("status") not in ("delivered", "active")
+            or not isinstance(revoked, list)
+            or any(not isinstance(value, str) or value.strip().lower() == digest for value in revoked)
+        ):
+            raise ValueError("no active subscription grant for this client and token; re-issue the token")
+        expiry = entry.get("token_expires")
+        if expiry != "":
+            try:
+                deadline = datetime.fromisoformat(expiry)
+            except (ValueError, TypeError):
+                raise ValueError("invalid subscription expiry") from None
+            if len(expiry) == 10:
+                deadline = deadline.replace(tzinfo=UTC)
+            if deadline.tzinfo is None or deadline <= datetime.now(UTC):
+                raise ValueError("invalid or expired subscription grant")

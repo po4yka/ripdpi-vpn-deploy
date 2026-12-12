@@ -14,22 +14,50 @@
   no_log: true
   diff: false
 
-- name: List published share bundle directories for revocation
+- name: Refuse links and non-directory share roots before cleanup
+  ansible.builtin.stat:
+    path: "/var/www/subscription-host{{ item }}"
+    follow: false
+    get_checksum: false
+  loop: ["", /grants]
+  register: subscription_share_root
+  failed_when: subscription_share_root.stat.exists and not subscription_share_root.stat.isdir
+
+- name: Locate legacy share bundles by their profile or page
   ansible.builtin.find:
-    paths: /var/www/subscription-host/share
-    file_type: directory
-    recurse: false
-    hidden: true
+    paths: /var/www/subscription-host
+    file_type: file
+    patterns: [config.singbox.json, index.html]
+    recurse: true
+    depth: 3
+    follow: false
   register: subscription_share_revocable
+  when: subscription_share_root.results[0].stat.exists
   no_log: true
 
-- name: Remove the share bundle of every revoked token
+- name: Retire revoked static shares or all legacy bundles on upgrade
   ansible.builtin.file:
     path: "{{ item }}"
     state: absent
   no_log: true
   diff: false
-  loop: "{{ subscription_share_revocable.files | default([]) | map(attribute='path') | list }}"
+  loop: "{{ subscription_share_revocable.files | default([]) | map(attribute='path') | map('dirname') | unique | list }}"
   loop_control:
     label: share bundle
-  when: (item | basename | hash('sha256')) in (subscription.revoked_tokens | default([]) | map('trim') | map('lower') | list)
+  when:
+    - (item | dirname | basename) == 'share'
+    - (item | basename) is match('^[A-Za-z0-9_-]{16,64}\Z')
+    - >-
+      (subscription_retire_static_shares | default(false)) or
+      (item | basename | hash('sha256')) in (subscription.revoked_tokens | default([]) | map('trim') | map('lower') | list)
+
+- name: Remove the share bundle of every revoked token
+  ansible.builtin.file:
+    path: "/var/www/subscription-host/grants/{{ item }}"
+    state: absent
+  no_log: true
+  diff: false
+  loop: "{{ subscription.revoked_tokens | default([]) | map('trim') | map('lower') | list }}"
+  loop_control:
+    label: share bundle
+  when: item is match('^[0-9a-f]{64}\Z')

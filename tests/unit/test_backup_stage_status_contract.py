@@ -155,12 +155,15 @@ def test_remote_copy_outcome_is_published_only_when_the_optional_stage_runs(
 
 
 @pytest.mark.parametrize(
-    "remote_config, listing_status, synced",
-    [("same repository\n", 0, True), ("other repository\n", 0, False), (None, 3, True), (None, 1, False)],
-    ids=["same-repository", "different-repository", "first-sync", "listing-failed"],
+    "remote_config, listing, listing_status, synced",
+    [("same repository\n", "config\ndata/\n", 0, True), ("other repository\n", "config\n", 0, False),
+     (None, "", 3, True), (None, "", 1, False), (None, "", 0, True),
+     (None, "data/\n", 0, False), (None, "unrelated\n", 0, False), (None, "data/\n", 3, False)],
+    ids=["same-repository", "different-repository", "first-sync", "listing-failed", "empty",
+         "missing-config", "other-files", "partial-listing"],
 )
 def test_remote_sync_refuses_to_replace_a_different_repository(
-    tmp_path: Path, remote_config, listing_status, synced
+    tmp_path: Path, remote_config, listing, listing_status, synced
 ) -> None:
     script, environment, state_dir = _environment(tmp_path, remote_enabled=True)
     repository = tmp_path / "repository"
@@ -171,7 +174,7 @@ def test_remote_sync_refuses_to_replace_a_different_repository(
     (tmp_path / "bin" / "rclone").write_text(
         f"#!{sys.executable}\nimport sys\n"
         f"open({str(calls)!r}, 'a').write(sys.argv[1] + '\\n')\n"
-        f"if sys.argv[1] == 'lsf':\n    sys.stdout.write({'config' if remote_config else ''!r})\n    raise SystemExit({listing_status})\n"
+        f"if sys.argv[1] == 'lsf':\n    assert len(sys.argv) == 3\n    sys.stdout.write({listing!r})\n    raise SystemExit({listing_status})\n"
         f"if sys.argv[1] == 'cat':\n    sys.stdout.write({remote_config or ''!r})\n"
     )
 
