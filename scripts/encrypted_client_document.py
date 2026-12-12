@@ -127,7 +127,7 @@ def _operate(path, transform, *, runner, before_publish, publication, validate_o
                     or identity(os.fstat(candidate)) != identity(candidate_info)):
                 raise ValueError("private-candidate-changed")
         if validate_only:
-            return
+            return None
 
         def mark_external_started():
             publication["external_started"] = True
