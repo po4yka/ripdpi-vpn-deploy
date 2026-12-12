@@ -25,7 +25,7 @@ from device_migration_receipt import (
 from encrypted_client_document import MAX_BYTES, operate
 
 DELIVERY_FIELDS = ('status', 'formats', 'hosts', 'cohorts', 'token_hash_prefix', 'token_sha256', 'token_expires',
-                   'awg_delivery_host', 'delivery_sources', 'delivery_options', 'last_payload_identity', 'migration_delivery')
+                   'subscription_origin', 'awg_delivery_host', 'delivery_sources', 'delivery_options', 'last_payload_identity', 'migration_delivery')
 
 
 def fingerprint(document):
@@ -153,6 +153,8 @@ class Migration:
                 raise MigrationRefused('migration-delivery-sources-unavailable')
             if entry.get('token_sha256') not in grants:
                 raise MigrationRefused('migration-canonical-grant-unavailable-reissue-required')
+            if entry.get('subscription_origin') != self.plan['publication']['origin']:
+                raise MigrationRefused('migration-publisher-origin-mismatch')
             selected.append(name)
         candidate = prepare_credentials(source, target, selected, self.plan['source'], self.plan['target']) if selected else copy.deepcopy(target)
         additional_sources, endpoints = {}, {}
@@ -361,6 +363,7 @@ class Migration:
             for document in (result_source, result_target):
                 delivery = {'status': 'delivered', 'formats': [options['format']], 'hosts': options['hosts'], 'cohorts': options['cohorts'],
                             'token_hash_prefix': token[:8], 'token_sha256': token, 'token_expires': options['expires'],
+                            'subscription_origin': self.plan['publication']['origin'],
                             'awg_delivery_host': options['awg_host'],
                             'delivery_options': options, 'delivery_sources': grant['sources'],
                             'last_payload_identity': digest(name, options, payload, grant['bindings'], authority(document, create=True))}

@@ -739,9 +739,9 @@ def test_finalizer_reuse_never_overwrites_foreign_or_unproven_generation(
     }
 
 
-@pytest.mark.parametrize("engine_drift", [False, True])
+@pytest.mark.parametrize("drift", [None, "engine", "input"])
 def test_deploy_controller_prepares_intent_before_any_checked_command(
-    capabilities, monkeypatch, pinned_engines, engine_drift
+    capabilities, monkeypatch, pinned_engines, drift
 ):
     helper = module()
     monkeypatch.setitem(sys.modules, "disposable_promotion", helper)
@@ -796,26 +796,33 @@ def test_deploy_controller_prepares_intent_before_any_checked_command(
     monkeypatch.setattr(controller, "checked", checked)
     runtime = dict(capabilities["intent"]["liveness"]["expected_runtime"])
     assert {"sing_box", "xray"} & runtime.keys()
-    if engine_drift:
+    if drift == "engine":
         runtime = {key: "0.0.0" for key in ("sing_box", "xray") if key in runtime}
-    arguments = (
-        "deploy",
-        [host],
-        {"DEPLOYABLE_SOURCE_DIGEST": capabilities["intent"]["target_identity"]["deployable_digest"]},
-        directory,
-        ROOT,
-        pinned_engines(runtime),
-    )
-    options = dict(memberships={host["name"]: capabilities["memberships"]},
-                   deployed_secrets=capabilities["deployed_secrets"])
-    if engine_drift:
-        with pytest.raises(controller.DeployError, match="onboarding capability refused: local-runtime-pin-mismatch"):
-            controller.transaction_inputs(*arguments, **options)
+    environment = pinned_engines(runtime)
+    review = {}
+    alias = host["name"]
+    result = controller.transaction_inputs(
+        "deploy", [host], {"DEPLOYABLE_SOURCE_DIGEST": capabilities["intent"]["target_identity"]["deployable_digest"]},
+        directory, ROOT, environment, memberships={alias: capabilities["memberships"]},
+        deployed_secrets=capabilities["deployed_secrets"], review=review)
+    assert calls == []
+    path = Path(result[alias]["ssh_transaction_promotion_config_path"])
+    assert not path.exists()
+    if drift == "input":
+        Path(capabilities["intent"]["inputs"]["age_key_file"]).write_bytes(b"changed fixture input")
+    arguments = (review["promotions"][alias], host, capabilities["memberships"], path, ROOT,
+                 environment, capabilities["deployed_secrets"], review["promotion_files"][alias])
+    if drift:
+        expected = ("onboarding capability refused: local-runtime-pin-mismatch" if drift == "engine"
+                    else "promotion inputs changed during preparation")
+        with pytest.raises(controller.DeployError, match=expected):
+            controller.prepare_local_promotion(*arguments)
         assert calls == ["decrypt"]
+        assert not path.exists()
         return
-    result = controller.transaction_inputs(*arguments, **options)
+    controller.prepare_local_promotion(*arguments)
     assert calls == ["decrypt", "validate"]
-    assert result[host["name"]]["ssh_transaction_promotion_config_path"]
+    assert path.is_file()
     assert result[host["name"]]["ssh_transaction_failure_receipt_path"] == str(
         directory / "baseline-failure.json"
     )

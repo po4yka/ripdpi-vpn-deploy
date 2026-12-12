@@ -5,6 +5,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import stat
 import sys
 import tempfile
@@ -323,13 +324,20 @@ class Runtime:
                 if status == 0:
                     return
             dry = journal.state['observed'].get('dry_run')
-            if (dry is None or dry['inputs'] != inputs
+            if (dry is None or dry['inputs'] != inputs or 'runtime_sha256' not in dry
+                    or (journal.directory / f"failure-{dry['attempt']}.json").exists()
                     or not 0 <= time.time() - dry['observed_at'] <= 900):
-                sink = journal.directory / ('failure-' + str(journal.state['sequence'] + 1) + '.json')
+                attempt = journal.state['sequence'] + 1
+                sink = journal.directory / f'failure-{attempt}.json'
+                review = journal.directory / f'runtime-{attempt}.review'
                 mapping = journal.write('failure-sinks.json', canonical({alias: str(sink)}))
                 environment['DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE'] = str(mapping)
-                _, raw = self.make('dry-run', extra=environment)
-                dry = {'inputs': inputs, 'output_sha256': hashlib.sha256(raw).hexdigest(),
+                _, raw = self.make('dry-run', extra=dict(environment, DEPLOY_REVIEW_FILE=str(review)))
+                approved = read(review, limit=65)
+                if not re.fullmatch(rb'[0-9a-f]{64}\n', approved):
+                    raise RecoveryError('invalid-runtime-review')
+                dry = {'inputs': inputs, 'attempt': attempt, 'runtime_sha256': approved[:-1].decode('ascii'),
+                       'output_sha256': hashlib.sha256(raw).hexdigest(),
                        'observed_at': int(time.time()), 'sequence': journal.state['sequence']}
                 journal.observe('dry_run', dry)
             journal.approve('deploy', dry, approval)
@@ -340,11 +348,11 @@ class Runtime:
                     or file_digest(self.manifest['known_hosts_file'], private=False) != inputs['pins_sha256']
                     or file_digest(contexts) != inputs['contexts_sha256']):
                 raise RecoveryError('recovery-deploy-input-changed')
-            sink = journal.directory / ('failure-' + str(journal.state['sequence'] + 1) + '.json')
+            sink = journal.directory / f"failure-{dry['attempt']}.json"
             mapping = journal.write('failure-sinks.json', canonical({alias: str(sink)}))
             environment['DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE'] = str(mapping)
             journal.observe('deploy_attempt', inputs)
-            self.make('deploy', extra=environment)
+            self.make('deploy', extra=dict(environment, DEPLOY_REVIEW_SHA256=dry['runtime_sha256']))
             self.verify_target()
         finally:
             self.cleanup_plaintext()

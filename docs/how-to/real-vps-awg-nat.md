@@ -52,11 +52,37 @@ COHORTS="p1-web,p2-udp" \
 AWG_EVIDENCE_MODES="echo,server" \
 ANSIBLE_SSH_PRIVATE_KEY_FILE=/secure/operator-key \
 scripts/render-inventory.sh
+```
 
-make deploy ANSIBLE_LIMIT=vpn-p1-web \
-  ANSIBLE_EXTRA_VARS_FILE=/secure/decoy-origin.yml
-make deploy ANSIBLE_LIMIT=vpn-p2-udp \
-  ANSIBLE_EXTRA_VARS_FILE=/secure/real-vps-awg-nat-forward.yml
+Prepare the [private deployment inputs](deploy.md#ordinary-re-deploy-recipe) for the echo cohort. Use the same shell for its preview and deployment.
+
+```bash
+review_dir=$(mktemp -d "$HOME/.vpn-review.XXXXXXXX") || exit 1
+make dry-run ANSIBLE_LIMIT=vpn-p1-web ANSIBLE_TAGS= \
+  ANSIBLE_EXTRA_VARS_FILE=/secure/decoy-origin.yml DEPLOY_REVIEW_FILE="$review_dir/echo"
+```
+
+Stop on failure or unexpected changes. After you review the echo diff, deploy only that cohort.
+
+```bash
+IFS= read -r echo_digest < "${review_dir:?missing review directory}/echo" &&
+  make deploy ANSIBLE_LIMIT=vpn-p1-web ANSIBLE_TAGS= \
+    ANSIBLE_EXTRA_VARS_FILE=/secure/decoy-origin.yml DEPLOY_REVIEW_SHA256="${echo_digest:?missing echo digest}"
+```
+
+After a successful echo deployment, select the private mappings for the server cohort and preview its forwarding contract.
+
+```bash
+make dry-run ANSIBLE_LIMIT=vpn-p2-udp ANSIBLE_TAGS= \
+  ANSIBLE_EXTRA_VARS_FILE=/secure/real-vps-awg-nat-forward.yml DEPLOY_REVIEW_FILE="${review_dir:?missing review directory}/server"
+```
+
+Stop on failure or unexpected changes. After you review the server diff, deploy with its own digest. Remove both private review files and their empty directory after use.
+
+```bash
+IFS= read -r server_digest < "${review_dir:?missing review directory}/server" &&
+  make deploy ANSIBLE_LIMIT=vpn-p2-udp ANSIBLE_TAGS= \
+    ANSIBLE_EXTRA_VARS_FILE=/secure/real-vps-awg-nat-forward.yml DEPLOY_REVIEW_SHA256="${server_digest:?missing server digest}"
 ```
 
 Both commands use the canonical SOPS-gated deploy path and need an extra-vars override file carrying `public_site_canonical_url` (see "Decoy site identity" in docs/reference/deploy-profiles.md) — with production secrets, convergence fails on the role asserts without it. The P2 override combines it with the forwarding contract:

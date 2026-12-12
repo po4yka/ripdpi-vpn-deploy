@@ -285,7 +285,16 @@ def test_single_profile_matrix_requires_fresh_complete_probe_reports(tmp_path, p
 case "$*" in *server_hostname*) echo node-a ;; *service_ipv4*) echo 192.0.2.7 ;; *) exit 1 ;; esac
 ''')
     executable(scripts / 'render-inventory.sh', '#!/bin/sh\ntest "$COHORTS" = ci-p0\n')
-    executable(tmp_path / 'bin/make', '#!/bin/sh\ntest "$ANSIBLE_LIMIT" = node-a\n')
+    executable(tmp_path / 'bin/make', '''#!/bin/sh
+set -eu
+case " $* " in *" ANSIBLE_LIMIT=node-a "*) ;; *) exit 1 ;; esac
+case "$3" in
+  dry-run) printf '%064d\\n' 7 > "${6#DEPLOY_REVIEW_FILE=}" ;;
+  deploy) test "$6" = "DEPLOY_REVIEW_SHA256=$(printf '%064d' 7)" ;;
+  verify) test "$4" = smoke-test ;;
+  *) exit 1 ;;
+esac
+''')
     executable(scripts / 'probe-sni-survival.sh', '''#!/bin/sh
 while [ "$#" -gt 0 ]; do
   if [ "$1" = --out ]; then shift; echo '{"synthetic":true}' > "$1"; fi

@@ -55,11 +55,16 @@ PY
 
 make -C public --no-print-directory decrypt "$@" > "$work/decrypt.log" 2>&1 \
   || { echo "decrypt failed"; exit 1; }
-status=0
-make -C public --no-print-directory dry-run "$@" > "$work/dry-run.log" 2>&1 || status=$?
-summarize "$work/dry-run.log" Dry-run "$status"
-if [ "$mode" = dry-run ] || [ "$status" -ne 0 ]; then
-  exit "$status"
+unset DEPLOY_REVIEW_FILE DEPLOY_REVIEW_SHA256 DEPLOY_RECOVERY_APPROVAL
+preview() {
+  local status=0
+  make -C public --no-print-directory dry-run "$@" > "$work/dry-run.log" 2>&1 || status=$?
+  summarize "$work/dry-run.log" Dry-run "$status"
+  return "$status"
+}
+if [ "$mode" = dry-run ]; then
+  preview "$@"
+  exit 0
 fi
 
 "$python" public/scripts/install-liveness-engines.py "$work/bin"
@@ -86,7 +91,11 @@ read -r promotion_file sinks_file ssh_config < <(printf '%s' "$written" | "$pyth
 [ -d "$HOME/.ssh" ] || mkdir -m 700 "$HOME/.ssh"
 install -m 600 "$ssh_config" "$HOME/.ssh/config"
 export DEPLOY_PROMOTION_CONFIG_FILE="$promotion_file" DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE="$sinks_file"
-make -C public --no-print-directory deploy "$@" > "$work/deploy.log" 2>&1 || status=$?
+preview "$@" DEPLOY_REVIEW_FILE="$work/runtime.approval"
+IFS= read -r review < "$work/runtime.approval"
+[[ "$review" =~ ^[0-9a-f]{64}$ ]] || exit 1
+status=0
+make -C public --no-print-directory deploy "$@" DEPLOY_REVIEW_SHA256="$review" > "$work/deploy.log" 2>&1 || status=$?
 summarize "$work/deploy.log" Deploy "$status"
 "$python" - "$work/promotion/baseline-failure.json" <<'PY' >> "$GITHUB_STEP_SUMMARY"
 import json, re, sys

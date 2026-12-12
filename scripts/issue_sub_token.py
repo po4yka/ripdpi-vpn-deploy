@@ -19,6 +19,7 @@ from address_admission import AdmissionRefused
 from client_delivery_identity import authority, digest
 from client_payload import ROOT, command, materialize, options, paths, validate_options
 from encrypted_client_document import CommittedPublication, ExternalPublicationUncertain, operate
+from opslib.authenticated_http import https_origin
 
 
 def payload_ssh(target, port):
@@ -91,8 +92,19 @@ def issue(args):
         publication['payload'] = json.dumps(payload, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()
         publication['expires'] = o['expires']
         publication['options'] = o
-        publication['sub_host'] = (doc.get('subscription') or {}).get('server_name') or (doc.get('nginx_xhttp') or {}).get('server_name')
+        hostname = command([str(ROOT / 'scripts/terraform-env.sh'), 'output', '-raw', 'server_hostname']).decode().strip()
+        sub_host = (doc.get('subscription') or {}).get('server_name') or (doc.get('nginx_xhttp') or {}).get('server_name') or hostname
+        if not isinstance(sub_host, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.-]*', sub_host):
+            raise ValueError('invalid-subscription-origin')
+        port = command([sys.executable, str(ROOT / 'scripts/resolve-subscription-port.py'), '--host', hostname]).decode().strip()
+        if not port.isascii() or not port.isdigit() or not 1 <= int(port) <= 65535:
+            raise ValueError('invalid-subscription-port')
+        origin = https_origin('https://' + sub_host + (':' + port if port != '443' else ''))
+        if args.refresh_token and existing.get('subscription_origin') != origin:
+            raise ValueError('subscription publisher changed or missing; re-issue the token')
+        publication['url'] = origin + '/sub/' + token
         registry[args.client] = dict(awg_binding=None, awg_private_key='', awg_public_key_fingerprint='') | existing | dict(
+            subscription_origin=origin,
             status='delivered', issued_at=datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
             formats=[o['format']], hosts=o['hosts'], cohorts=o['cohorts'], token_hash_prefix=token_hash[:8], token_sha256=token_hash, token_expires=o['expires'], awg_delivery_host=o['awg_host'],
             delivery_sources=source_paths, delivery_options=o, last_payload_identity=digest(args.client, o, payload, bindings, auth))
@@ -102,18 +114,10 @@ def issue(args):
     def publish(mark_external_started):
         server_ip = command([str(ROOT / 'scripts/terraform-env.sh'), 'output', '-raw', 'server_ipv4']).decode().strip()
         admin = command([str(ROOT / 'scripts/terraform-env.sh'), 'output', '-raw', 'admin_user']).decode().strip()
-        hostname = command([str(ROOT / 'scripts/terraform-env.sh'), 'output', '-raw', 'server_hostname']).decode().strip()
         ssh_port = command([str(ROOT / 'scripts/terraform-env.sh'), 'output', '-raw', 'ssh_port']).decode().strip()
         if (not re.fullmatch(r'[A-Za-z0-9_.:-]+', server_ip) or not re.fullmatch(r'[a-z_][a-z0-9_-]*', admin)
                 or not ssh_port.isascii() or not ssh_port.isdigit() or not 1 <= int(ssh_port) <= 65535):
             raise ValueError('invalid-delivery-endpoint')
-        sub_host = publication['sub_host'] or hostname
-        if not isinstance(sub_host, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.-]*', sub_host):
-            raise ValueError('invalid-subscription-origin')
-        port = command([sys.executable, str(ROOT / 'scripts/resolve-subscription-port.py'), '--host', hostname]).decode().strip()
-        if not port.isascii() or not port.isdigit() or not 1 <= int(port) <= 65535:
-            raise ValueError('invalid-subscription-port')
-        publication['url'] = 'https://' + sub_host + ':' + port + '/sub/' + token
         ssh_host = os.environ.get('SUBSCRIPTION_SSH_HOST') or server_ip
         if not re.fullmatch(r'[A-Za-z0-9_.:-]+', ssh_host):
             raise ValueError('invalid-delivery-endpoint')
@@ -206,7 +210,8 @@ def main():
         print(error, file=sys.stderr)
         return 2
     except ValueError as error:
-        allowed = {'no client_registry entry; re-issue the token', 'ambiguous client_registry entries; re-issue', 'token does not belong to requested client',
+        allowed = {'subscription publisher changed or missing; re-issue the token',
+                   'no client_registry entry; re-issue the token', 'ambiguous client_registry entries; re-issue', 'token does not belong to requested client',
                    'registry lacks AWG delivery selection or delivery options; re-issue', 'subscription mirror mode is active or delivery unavailable', 'subscription publisher unavailable, mirror mode is active, or the pinned SSH connection was refused'}
         print('subscription-delivery: ' + (str(error) if str(error) in allowed else 'private transaction refused'), file=sys.stderr)
         return 2

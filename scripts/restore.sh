@@ -111,9 +111,11 @@ print_prerequisites() {
 
 print_convergence() {
   printf '          make decrypt\n          make validate\n'
-  printf "          make dry-run ANSIBLE_LIMIT=\"\$deploy_alias\" ANSIBLE_TAGS=\n"
+  printf "          review_dir=\$(mktemp -d \"\$HOME/.vpn-review.XXXXXXXX\")\n"
+  printf "          make dry-run ANSIBLE_LIMIT=\"\$deploy_alias\" ANSIBLE_TAGS= DEPLOY_REVIEW_FILE=\"\$review_dir/runtime\"\n"
   printf '  Review every changed line before continuing.\n'
-  printf "          make deploy ANSIBLE_LIMIT=\"\$deploy_alias\" ANSIBLE_TAGS=\n"
+  printf "          IFS= read -r reviewed_runtime < \"\$review_dir/runtime\"\n"
+  printf "          make deploy ANSIBLE_LIMIT=\"\$deploy_alias\" ANSIBLE_TAGS= DEPLOY_REVIEW_SHA256=\"\${reviewed_runtime:?}\"\n"
   printf "          make verify ANSIBLE_LIMIT=\"\$deploy_alias\"\n"
   printf "          make source-drift ANSIBLE_LIMIT=\"\$deploy_alias\"\n"
   printf '          make clean\n'
@@ -132,9 +134,11 @@ print_path_b() {
   printf '[restore dry-run] Path B — restore from restic snapshot\n'
   print_prerequisites
   printf '          make decrypt\n          make validate\n'
-  printf "          make dry-run ANSIBLE_LIMIT=\"\$deploy_alias\" ANSIBLE_TAGS=\"baseline,firewall,backup\"\n"
+  printf "          review_dir=\$(mktemp -d \"\$HOME/.vpn-review.XXXXXXXX\")\n"
+  printf "          make dry-run ANSIBLE_LIMIT=\"\$deploy_alias\" ANSIBLE_TAGS=\"baseline,firewall,backup\" DEPLOY_REVIEW_FILE=\"\$review_dir/runtime\"\n"
   printf '  Review the selected changes before the first tagged deploy.\n'
-  printf "          ANSIBLE_TAGS=\"baseline,firewall,backup\" make deploy ANSIBLE_LIMIT=\"\$deploy_alias\"\n"
+  printf "          IFS= read -r reviewed_runtime < \"\$review_dir/runtime\"\n"
+  printf "          ANSIBLE_TAGS=\"baseline,firewall,backup\" make deploy ANSIBLE_LIMIT=\"\$deploy_alias\" DEPLOY_REVIEW_SHA256=\"\${reviewed_runtime:?}\"\n"
   printf '          make clean\n'
   printf '  Inspect the source host and vpn-stack tag. Set snapshot_id to the reviewed full 64-character snapshot ID.\n'
   cat <<'STAGE'

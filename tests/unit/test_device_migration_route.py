@@ -88,8 +88,18 @@ def responder(mode, requests, stop):
                     self.end_headers()
                     return
                 body = b'wrong-namespace' if mode == 'wrong-body' else PAYLOAD
-                self.send_response(200)
-                self.send_header('Content-Length', str(len(body)))
+                self.send_response(410 if mode.startswith('gone') else 200)
+                if mode.startswith('chunked'):
+                    self.send_header('Transfer-Encoding', 'chunked')
+                    self.end_headers()
+                    self.wfile.write(f'{len(body):x}\r\n'.encode() + body + b'\r\n')
+                    if mode == 'chunked':
+                        self.wfile.write(b'0\r\n\r\n')
+                    return
+                if mode != 'unframed':
+                    self.send_header('Content-Length', str(len(body) + (20 if mode.endswith('truncated') else 0)))
+                if mode == 'duplicate-length':
+                    self.send_header('Content-Length', str(len(body) + 1))
                 self.end_headers()
                 if mode == 'slow-body':
                     for byte in body:
@@ -162,18 +172,32 @@ def test_route_refuses_malformed_private_input_without_diagnostics(payload):
     assert result.stderr == b''
 
 
-@pytest.mark.parametrize('mode', ['exact', 'wrong-body', 'redirect', 'wrong-san'])
+@pytest.mark.parametrize('mode', ['exact', 'wrong-body', 'redirect', 'wrong-san', 'truncated', 'duplicate-length',
+                                  'chunked', 'chunked-truncated', 'unframed'])
 def test_route_uses_exact_tls_virtual_host_and_never_accepts_wrong_namespace(tls_server, mode):
     requests, stop = [], threading.Event()
     with tls_server(responder(mode, requests, stop)) as (port, names):
         instance = route_io(port, hostname='wrong.example.test' if mode == 'wrong-san' else HOSTNAME)
-        if mode == 'exact':
+        if mode in ('exact', 'chunked'):
             instance.read_route('delivery', TOKEN, PAYLOAD)
         else:
             with pytest.raises(ValueError, match='route-mismatch'):
                 instance.read_route('delivery', TOKEN, PAYLOAD)
         assert names == ['wrong.example.test' if mode == 'wrong-san' else HOSTNAME]
         assert requests == ([] if mode == 'wrong-san' else [('/sub/' + TOKEN, f'{HOSTNAME}:{port}')])
+
+
+@pytest.mark.parametrize('mode', ['gone', 'gone-truncated'])
+def test_revoked_route_requires_a_complete_response(tls_server, mode):
+    requests, stop = [], threading.Event()
+    with tls_server(responder(mode, requests, stop)) as (port, _):
+        instance = route_io(port)
+        if mode == 'gone':
+            instance.read_route('delivery', TOKEN, b'', expected_status=410)
+        else:
+            with pytest.raises(ValueError, match='route-mismatch'):
+                instance.read_route('delivery', TOKEN, b'', expected_status=410)
+    assert len(requests) == 1
 
 
 @pytest.mark.parametrize('mode', ['slow-headers', 'slow-body'])

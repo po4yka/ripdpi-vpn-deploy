@@ -100,9 +100,11 @@ set -e
 trap 'make clean' EXIT
 make decrypt
 make validate
-make dry-run ANSIBLE_LIMIT="$deploy_alias" ANSIBLE_TAGS=
+review_dir=$(mktemp -d "$HOME/.vpn-review.XXXXXXXX")
+make dry-run ANSIBLE_LIMIT="$deploy_alias" ANSIBLE_TAGS= DEPLOY_REVIEW_FILE="$review_dir/runtime"
 # Stop and review every change before the next command.
-make deploy ANSIBLE_LIMIT="$deploy_alias" ANSIBLE_TAGS=
+IFS= read -r reviewed_runtime < "$review_dir/runtime"
+make deploy ANSIBLE_LIMIT="$deploy_alias" ANSIBLE_TAGS= DEPLOY_REVIEW_SHA256="${reviewed_runtime:?}"
 make verify ANSIBLE_LIMIT="$deploy_alias"
 make source-drift ANSIBLE_LIMIT="$deploy_alias"
 )
@@ -122,9 +124,11 @@ set -e
 trap 'make clean' EXIT
 make decrypt
 make validate
-make dry-run ANSIBLE_LIMIT="$deploy_alias" ANSIBLE_TAGS="baseline,firewall,backup"
+review_dir=$(mktemp -d "$HOME/.vpn-review.XXXXXXXX")
+make dry-run ANSIBLE_LIMIT="$deploy_alias" ANSIBLE_TAGS="baseline,firewall,backup" DEPLOY_REVIEW_FILE="$review_dir/runtime"
 # Review the baseline, firewall and backup changes before continuing.
-ANSIBLE_TAGS="baseline,firewall,backup" make deploy ANSIBLE_LIMIT="$deploy_alias"
+IFS= read -r reviewed_runtime < "$review_dir/runtime"
+ANSIBLE_TAGS="baseline,firewall,backup" make deploy ANSIBLE_LIMIT="$deploy_alias" DEPLOY_REVIEW_SHA256="${reviewed_runtime:?}"
 )
 ```
 

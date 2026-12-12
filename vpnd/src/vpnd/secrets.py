@@ -3,6 +3,10 @@
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from hashlib import sha256
+import hmac
+import json
+import re
+from urllib.parse import urlsplit
 from .protected_file import open_private
 from .yaml_loader import load_yaml
 
@@ -140,7 +144,47 @@ class Secrets:
                 deadline = deadline.replace(tzinfo=UTC)
             if deadline.tzinfo is None or deadline <= datetime.now(UTC):
                 raise ValueError("invalid or expired subscription grant")
-        profile = mapping(entry.get("delivery_options", {})).get("format")
-        if profile not in ("singbox", "ripdpi"):
+        options = mapping(entry.get("delivery_options", {}))
+        profile = options.get("format")
+        formats = entry.get("formats")
+        if (profile not in ("singbox", "ripdpi") or not isinstance(formats, list)
+                or profile not in formats or options.get("expires") != expiry):
             raise ValueError("missing or unsupported subscription grant format")
-        return profile
+        origin = entry.get("subscription_origin")
+        if not isinstance(origin, str) or not re.fullmatch(
+            r"https://(?:[a-zA-Z0-9.-]+|\[[a-fA-F0-9:.]+\])(?::[0-9]{1,5})?", origin
+        ):
+            raise ValueError("missing or invalid subscription origin, re-issue the token")
+        try:
+            parsed = urlsplit(origin)
+            if parsed.port == 0 or not parsed.hostname:
+                raise ValueError
+            if ":" not in parsed.hostname and any(
+                not label or len(label) > 63 or label.startswith("-") or label.endswith("-")
+                for label in parsed.hostname.split(".")
+            ):
+                raise ValueError
+        except ValueError:
+            raise ValueError("invalid subscription origin, expected HTTPS host and port 1..65535") from None
+        return profile, origin, parsed.hostname, digest
+
+    def verified_singbox(self, name, rendered):
+        """Check the bytes returned by Make against this grant's private v1 delivery identity."""
+        entry = self._extra["client_registry"][name]
+        auth = mapping(self._extra.get("client_delivery_identity", {}))
+        record = mapping(entry.get("last_payload_identity", {}))
+        try:
+            key = bytes.fromhex(auth["key"])
+            generation = sha256(b"vpn-client-authority-v1\0" + key).hexdigest()[:32]
+            if (len(key) != 32 or auth["version"] != 1 or record["version"] != 1
+                    or generation != auth["generation"] or generation != record["generation"]):
+                raise ValueError
+            payload = mapping(json.loads(rendered))
+            message = dict(domain="vpn-client-delivery", version=1, client=name,
+                           options=entry["delivery_options"], bindings=[], payload=payload)
+            data = json.dumps(message, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+            if not hmac.compare_digest(hmac.new(key, data, sha256).hexdigest(), record["digest"]):
+                raise ValueError
+            return (json.dumps(payload, separators=(",", ":"), allow_nan=False) + "\n").encode()
+        except (ValueError, KeyError, TypeError, RecursionError):
+            raise ValueError("sing-box profile differs from the grant, refresh or re-issue the token") from None

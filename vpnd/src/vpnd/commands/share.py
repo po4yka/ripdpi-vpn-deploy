@@ -10,7 +10,6 @@ from vpnd.pages import qr, recipient
 from vpnd.pages.generation import generation
 from vpnd.protected_file import open_private, write_private
 from vpnd.runner import make
-from vpnd.runner import Cmd, terraform
 from vpnd.secrets import Secrets
 from . import StopSignals
 
@@ -82,30 +81,6 @@ def per_platform_apps():
     ]
 
 
-async def subscription_port(ctx, secrets):
-    port = secrets.subscription_port()
-    if port is None:
-        host = await (
-            terraform.base(ctx).args(["output", "-raw", "server_hostname"])
-            .describe("resolve the subscription inventory host").capture(False)
-        )
-        name = host.stdout.strip()
-        if not name:
-            raise ValueError("missing subscription inventory host")
-        result = await (
-            Cmd.new(sys.executable)
-            .args([ctx.root / "scripts/resolve-subscription-port.py", "--host", name])
-            .describe("resolve the effective subscription listener port").capture(False)
-        )
-        try:
-            port = int(result.stdout.strip())
-        except ValueError:
-            raise ValueError("invalid effective subscription port") from None
-    if type(port) is not int or not 1 <= port <= 65535:
-        raise ValueError("subscription port must be in 1..65535")
-    return port
-
-
 async def run(ctx, args):
     make.validate_kv("CLIENT", args.client)
     out = Path(args.out) if args.out else ctx.root / "share" / args.client
@@ -133,18 +108,13 @@ async def publish(ctx, args, out, token):
         print("→ would emit: format-specific recipient bundle and optional QR", file=sys.stderr)
         return 0
     secrets = Secrets.load(ctx.secrets_file)
-    sub_host = secrets.subscription_host()
-    fallback = secrets.nginx_xhttp.server_name
-    sub_host = sub_host if sub_host and trim_whitespace(sub_host) else fallback
-    if not sub_host or not trim_whitespace(sub_host):
-        raise ValueError("missing subscription.server_name or nginx_xhttp.server_name in secrets")
-    profile = secrets.require_subscription_grant(args.client, token)
-    port = await subscription_port(ctx, secrets)
-    base = f"https://{sub_host}" + (f":{port}" if port != 443 else "")
+    profile, base, sub_host, digest = secrets.require_subscription_grant(args.client, token)
     urls = build_sub_urls(base, token)
     singbox = None
     if profile == "singbox":
-        singbox = await make.target_with(ctx, "emit-singbox", [("CLIENT", args.client)]).capture(False)
+        command = make.target_with(ctx, "emit-singbox", [("CLIENT", args.client)])
+        result = await command.env("VPN_SUBSCRIPTION_GRANT", digest).sensitive(digest).capture(False)
+        singbox = secrets.verified_singbox(args.client, result.stdout)
     deep = "ripdpi://import?sub=" + urlencode(urls.subscription_url) if profile == "ripdpi" else ""
     page = recipient.render(
         recipient.RecipientCtx(
@@ -165,10 +135,14 @@ async def publish(ctx, args, out, token):
     def emit():
         with generation(out) as stage:
             if singbox:
-                write_private(stage / "config.singbox.json", singbox.stdout.encode())
+                write_private(stage / "config.singbox.json", singbox)
             if args.qr:
                 qr.write_svg(urls.qr_uri if args.type == "uri" else deep or urls.qr_singbox, stage / image)
             write_private(stage / "index.html", page.encode())
+            current = Secrets.load(ctx.secrets_file)
+            current.require_subscription_grant(args.client, token)
+            if current != secrets:
+                raise ValueError("subscription authority changed during handoff")
         return stage
 
     published = await asyncio.to_thread(emit)

@@ -121,6 +121,12 @@ def test_node_and_fleet_commands_enforce_review_boundaries(tmp_path):
                       "--migration", tmp_path / "move.json", "--dry-run", "--explain")
     assert replacement.returncode == 0 and "DRY_RUN=1" in replacement.stderr
     assert str(plan) not in replacement.stderr
+    piped = subprocess.run(
+        [sys.executable, "scripts/vpnd-cli.py", "node", "replace", "--green-env", "green",
+         "--green-sops", plan, "--migration", tmp_path / "move.json", "--yes"],
+        cwd=ROOT, input="yes\n", capture_output=True, text=True, timeout=10)
+    assert piped.returncode != 0 and "replacement requires interactive confirmation" in piped.stderr
+    assert "make blue-green" not in piped.stderr
 
 
 def test_verification_is_independent_of_completion_and_cannot_consume_a_new_id(operation):
@@ -164,6 +170,35 @@ def test_verification_is_independent_of_completion_and_cannot_consume_a_new_id(o
     operation.manifest_digest = "0" * 64
     with pytest.raises(OperationConflict, match="identity-conflict"):
         dispatch(operation, "status", None)
+
+
+@pytest.mark.parametrize("probe_fails", [False, True])
+def test_resume_after_encrypted_completion_and_lost_index_write(operation, monkeypatch, probe_fails):
+    import operation_store
+
+    approval = dispatch(operation, "plan", None)["approval"]
+    dispatch(operation, "prepare", approval)
+    def interrupted(*args, **kwargs):
+        raise OSError("index write interrupted")
+    with monkeypatch.context() as patch:
+        patch.setattr(operation_store, "write_private", interrupted)
+        with pytest.raises(OSError, match="index write interrupted"):
+            dispatch(operation, "run", None)
+    sealed = Path(operation.journal_path).read_bytes()
+    resumed = Lifecycle(operation.manifest, operation.io)
+    assert dispatch(resumed, "status", None)["phase"] == "complete"
+    if probe_fails:
+        operation.io.probe_state = "unknown"
+        with pytest.raises(ValueError, match="native-probe"):
+            dispatch(resumed, "resume", None)
+    else:
+        assert dispatch(resumed, "resume", None)["verified"]
+    status = dispatch(resumed, "status", None)
+    assert status["last_verification"]["verified"] is not probe_fails
+    assert status["last_verification"]["observed_at"]
+    assert status["phase"] == "complete" and Path(operation.journal_path).read_bytes() == sealed
+    with operation_store.index(resumed, write=False) as parent:
+        assert operation_store.read(parent, resumed)["completed"] is True
 
 
 @pytest.mark.parametrize("fault", ["directory", "symlink", "file", "hardlink"])

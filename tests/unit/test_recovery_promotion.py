@@ -429,9 +429,17 @@ def test_deploy_prepares_recovery_before_validation_or_remote_write(prepared, mo
         promotion.validate_intent(document(argv[-1]))
     monkeypatch.setattr(promotion, 'prepare_intent', real_prepare)
     monkeypatch.setattr(controller, 'checked', checked)
+    environment = pinned_engines(original['liveness']['expected_runtime'])
+    review = {}
     result = controller.transaction_inputs('deploy', [host],
         {'DEPLOYABLE_SOURCE_DIGEST': original['target_identity']['deployable_digest']}, directory,
-        promotion.ROOT, pinned_engines(original['liveness']['expected_runtime']),
-        memberships={host['name']: ['vpn-p0-minimal']}, deployed_secrets=plaintext)
+        promotion.ROOT, environment, memberships={host['name']: ['vpn-p0-minimal']},
+        deployed_secrets=plaintext, review=review)
+    assert calls == []
+    path = Path(result[host['name']]['ssh_transaction_promotion_config_path'])
+    assert not path.exists()
+    controller.prepare_local_promotion(review['promotions'][host['name']], host, ['vpn-p0-minimal'],
+                                       path, promotion.ROOT, environment, plaintext,
+                                       review['promotion_files'][host['name']])
     assert calls == ['prepare', 'validate']
-    assert result[host['name']]['ssh_transaction_promotion_config_path']
+    assert path.is_file()

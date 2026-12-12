@@ -24,9 +24,13 @@ Key principle: a subscription URL is a **bearer secret** (RFC 6750), so it must 
 
 ## Recipient pages
 
+`client_registry.<device>.subscription_origin` records the HTTPS publisher and port for the grant. Issuance and migration store it with the token digest. A refresh must use that publisher. Reissue older grants that lack this field. `vpnd share` uses the recorded origin for every link, including when the selected node is a worker. For sing-box it reads the recorded delivery sources and options, then verifies the profile against the private delivery identity. If the profile has changed, refresh or reissue the grant before sharing it.
+
 `vpnd share` accepts 16 to 64 base64url characters. It checks the full SHA-256 digest against the selected device in `client_registry`. Only a unique, active or delivered grant with a known delivery format can pass. Expired, revoked and prefix-only entries fail. The page offers the app that matches the grant. A sing-box grant produces a local profile and an optional `qr.svg`. A RIPDPI grant produces a RIPDPI import link and an optional `qr-ripdpi.svg`. Use `--qr --type uri` to encode the subscription URL directly or `--qr --type app` for the app import link. Without `--qr`, the page has no QR code and `--type` has no effect.
 
 Use an owner-controlled output directory. For an existing flat bundle, select a fresh directory with `--out`. The command writes the complete bundle into a private generation and then switches the `current` link in one operation. A failed render leaves the active bundle in place. A successful update removes the previous managed generation. Use the printed generation path for `vpn.share_bundles[].local_path`. Finish publication before you generate a replacement. The `/sub/` URL returns profile data. The `/share/` page becomes available only after separate publication.
+
+If the command reports that it activated a bundle but could not confirm durability or cleanup, check `current` before distribution. Keep the private `.publication.json` file and retry with the same output directory. The next run checks the stored directory identities and removes only the inactive generation of that switch. If the identities differ, inspect the directory before you retry.
 
 On the next full rollout, the role retires old token-named page directories. Publish the required pages again with `vpn.share_bundles`. The role copies only `index.html` and the optional `qr.svg` and `qr-ripdpi.svg` files into a directory named with the digest. The page and images contain a bearer URL. Protect these files as secrets. Keep `config.singbox.json` on the operator machine.
 

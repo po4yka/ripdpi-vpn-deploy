@@ -100,20 +100,23 @@ def dispatch(operation, command, approval):
             result = operation.prepare(approval)
             record(parent, operation)
             return result
-        if command == "verify" or (previous and previous["completed"]):
+        if command not in {"run", "resume", "verify"}:
+            raise ValueError("invalid-operation-command")
+        status = operation.status()
+        if status.get("archived"):
+            raise OperationConflict("operation-archived")
+        if status["phase"] == "complete":
             if approval is not None:
                 raise OperationConflict("unexpected-verification-approval")
-            if not previous and operation.status()["phase"] != "complete":
-                raise OperationConflict("operation-incomplete")
             try:
                 result = operation.verify()
             except (Exception, KeyboardInterrupt):
-                record(parent, operation, verified=False)
+                record(parent, operation, completed=True, verified=False)
                 raise
             record(parent, operation, completed=True, verified=True)
             return result
-        if command not in {"run", "resume"}:
-            raise ValueError("invalid-operation-command")
+        if command == "verify" or (previous and previous["completed"]):
+            raise OperationConflict("operation-incomplete")
         result = operation.run(approval)
         record(parent, operation, completed=result["phase"] == "complete")
         return result

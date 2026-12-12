@@ -48,7 +48,7 @@ def goal(ctx, name):
         .env_remove(
             "MAKELEVEL", "MAKEFLAGS", "MAKEFILES", "MFLAGS", "GNUMAKEFLAGS", "MAKEOVERRIDES",
             "TF_PLAN_FILE", "TF_PLAN_APPROVAL", "TF_PLAN_APPROVAL_FILE",
-            "DEPLOY_REVIEW_FILE", "DEPLOY_REVIEW_SHA256",
+            "DEPLOY_REVIEW_FILE", "DEPLOY_REVIEW_SHA256", "DEPLOY_RECOVERY_APPROVAL",
         )
         .args([name])
         .cwd(ctx.root)

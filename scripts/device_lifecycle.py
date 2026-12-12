@@ -65,6 +65,7 @@ class Lifecycle:
     def __init__(self, manifest, io, *, writer=operate, now=None):
         self.manifest, self.io, self.writer = manifest, io, writer
         self.nodes = {node['host']: node for node in manifest['nodes']}
+        self.origins = {pub['host']: pub['origin'] for pub in manifest['publishers']}
         self.journal_host = manifest['journal_host']
         self.journal_path = self.nodes[self.journal_host]['secrets_file']
         self.now = now or (lambda: datetime.now(UTC).strftime('%Y-%m-%dT%H:%M:%SZ'))
@@ -121,9 +122,12 @@ class Lifecycle:
                     raise ValueError('rotate-requires-same-device-hosts')
                 if not self.private:
                     token = entry.get('token_sha256')
-                    matches = [rows[token] for rows in grants.values() if token in rows]
-                    if (len(matches) != 1 or matches[0]['revoked'] or matches[0]['expired'] or entry.get('token_hash_prefix') != token[:8]
-                            or envelope(un64(matches[0]['document_b64']))[0]['expires'] != entry['token_expires']):
+                    publishers = [name for name, rows in grants.items() if token in rows]
+                    if len(publishers) != 1 or self.origins[publishers[0]] != entry.get('subscription_origin'):
+                        raise ValueError('refresh-requires-exact-canonical-grant')
+                    row = grants[publishers[0]][token]
+                    if (row['revoked'] or row['expired'] or entry.get('token_hash_prefix') != token[:8]
+                            or envelope(un64(row['document_b64']))[0]['expires'] != entry['token_expires']):
                         raise ValueError('refresh-requires-exact-canonical-grant')
         review = {'operation_id': self.manifest['id'], 'action': self.action, 'device': self.name, 'source': source,
                   'nodes': {host: sorted(kinds) for host, kinds in found.items()},
@@ -175,6 +179,10 @@ class Lifecycle:
                          last_payload_identity=digest(self.name, selected, payload, bindings, auth))
             entry['formats'] = sorted(set(entry.get('formats', [])) | {format})
             entry.pop('migration_delivery', None)
+            if self.private:
+                entry.pop('subscription_origin', None)
+                entry.pop('token_sha256', None)
+                entry['token_hash_prefix'] = ''
         return payload
 
     def _issue_expired(self):
@@ -199,12 +207,10 @@ class Lifecycle:
         journal = {'schema_version': 1, 'manifest_sha256': self.manifest_digest, 'phase': 'prepared', 'action': self.action,
                    'device': self.name, 'source': review['source'], 'before': before, 'after': after, 'profiles': {}, 'grants': {},
                    'written': [], 'adopted': [], 'published': [], 'artifact': None, 'canaries': {}, 'revocation': None}
-        for host, document in documents.items():
-            actual = discover(document, self.name)
-            if self.action in ('revoke', 'replace') and set(actual) - {'registry'}:
-                key = 'retired_profiles' if self.action == 'replace' else 'profiles'
-                journal.setdefault(key, {})[host] = render_profiles(document, self.nodes[host]['cohort'], self.name, host,
-                                                                  self.io.endpoint(host), include_disabled=True)
+        if self.action in ('revoke', 'replace'):
+            key = 'retired_profiles' if self.action == 'replace' else 'profiles'
+            journal[key] = self._revocation_profiles(documents)
+        for host in documents:
             if self.action != 'revoke' and host in self.manifest['delivery']['hosts']:
                 journal['profiles'][host] = render_profiles(after[host], self.nodes[host]['cohort'], self.name, host, self.io.endpoint(host))
         if self.private and self.manifest['delivery']['format'] == 'native':
@@ -222,11 +228,11 @@ class Lifecycle:
                 host = self.manifest['publishers'][0]['host']
                 document = encoded({'schema_version': 1, 'client': self.name, 'expires': expires, 'payload_b64': b64(encoded(payload))})
                 journal['grants'][host] = {token_hash: {'before': None, 'after': b64(document)}}
-                artifact['subscription_url'] = self.manifest['publishers'][0]['origin'] + '/sub/' + token
+                artifact['subscription_url'] = self.origins[host] + '/sub/' + token
+                for selected in self.manifest['delivery']['hosts']:
+                    after[selected]['client_registry'][self.name].update(
+                        token_hash_prefix=token_hash[:8], token_sha256=token_hash, subscription_origin=self.origins[host])
             for selected in self.manifest['delivery']['hosts']:
-                after[selected]['client_registry'][self.name]['token_hash_prefix'] = '' if self.private else token_hash[:8]
-                if not self.private:
-                    after[selected]['client_registry'][self.name]['token_sha256'] = token_hash
                 native, _ = native_delivery(after[selected], profile(self.nodes[selected]['cohort']), self.name,
                                             selected, self.io.endpoint(selected))
                 for key in native:
@@ -292,6 +298,11 @@ class Lifecycle:
                     current['device_operations'] = {self.manifest['id']: projected}
                 return postimage(current, journal['after'][host])
             check_candidate(node['secrets_file'], transform)
+
+    def _revocation_profiles(self, documents):
+        return {host: render_profiles(document, self.nodes[host]['cohort'], self.name, host,
+                                      self.io.endpoint(host), include_disabled=True)
+                for host, document in documents.items() if set(discover(document, self.name)) - {'registry'}}
 
     def _prepare_revocation(self, journal):
         for pub in self.manifest['publishers']:
@@ -455,6 +466,8 @@ class Lifecycle:
         self.io.verify_publisher_scope()
         documents = self.documents()
         snapshots = self._fence(journal, recovery_documents=documents)
+        if self.action in ('refresh', 'rotate'):
+            journal['profiles'] = self._revocation_profiles(documents)
         after = revoke({host: content(doc) for host, doc in documents.items()}, self.name)
         for host, snapshot in snapshots.items():
             grants = journal['grants'].setdefault(host, {})
@@ -635,6 +648,8 @@ class Lifecycle:
                 self._probe(host, profiles)
         self.io.verify_publisher_scope()
         verify_grants(receipt, self.snapshots())
+        for host in self.origins:
+            self.io.verify_origin(host)
         self._verify_authority(receipt)
         return self.status() | {'verified': True, 'retired_profiles_retested': False}
 

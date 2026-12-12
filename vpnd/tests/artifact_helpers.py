@@ -2,6 +2,8 @@
 
 import os
 from hashlib import sha256
+import hmac
+import json
 import shutil
 from pathlib import Path
 import subprocess
@@ -15,13 +17,24 @@ SAMPLE = (REPO / "tests/fixtures/secrets-sample.yml").read_text()
 SHARE_TOKEN = "test-token_12345"
 
 
-def with_grant(contents, token=SHARE_TOKEN, profile="singbox"):
+def with_grant(contents, token=SHARE_TOKEN, profile="singbox", origin="https://sub.example.com:8444"):
     data = yaml.safe_load(contents)
     digest = sha256(token.encode()).hexdigest()
     data.setdefault("client_registry", {})["phone"] = {
         "status": "delivered", "token_hash_prefix": digest[:8], "token_sha256": digest,
-        "token_expires": "", "delivery_options": {"format": profile},
+        "token_expires": "", "delivery_options": {"format": profile, "expires": ""},
+        "formats": [profile], "subscription_origin": origin,
     }
+    if profile == "singbox":
+        key = bytes(range(32))
+        generation = sha256(b"vpn-client-authority-v1\0" + key).hexdigest()[:32]
+        data["client_delivery_identity"] = {"version": 1, "key": key.hex(), "generation": generation}
+        message = {"version": 1, "domain": "vpn-client-delivery", "client": "phone", "bindings": [],
+                   "options": {"format": "singbox", "expires": ""}, "payload": {"outbounds": []}}
+        expected = hmac.digest(key, json.dumps(message, sort_keys=True, separators=(",", ":")).encode(), "sha256")
+        data["client_registry"]["phone"]["last_payload_identity"] = {
+            "version": 1, "generation": generation, "digest": expected.hex(),
+        }
     return yaml.safe_dump(data)
 
 

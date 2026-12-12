@@ -19,6 +19,8 @@ async def run(ctx, args):
             raise ValueError("retirement requires interactive confirmation")
         command = target(ctx, "destroy").arg("DESTROY_ARGS=")
     else:
+        if not (ctx.explain or args.dry_run) and not (sys.stdin.isatty() and sys.stderr.isatty()):
+            raise ValueError("replacement requires interactive confirmation")
         if (not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,63}", args.green_env)
                 or args.green_env in {ctx.env, "default"}):
             raise ValueError("select a distinct replacement environment")
