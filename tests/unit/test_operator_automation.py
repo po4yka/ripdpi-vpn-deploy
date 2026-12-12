@@ -374,6 +374,9 @@ print('encrypted-diagnostic-fixture',flush=True)
 secret=pathlib.Path(os.environ['SECRETS_FILE'])
 if goal=='decrypt':secret.write_text('synthetic-credential');secret.chmod(0o600)
 if goal=='clean':secret.unlink(missing_ok=True)
+if goal=='dry-run' and 'DEPLOY_REVIEW_FILE' in os.environ:
+ review=pathlib.Path(os.environ['DEPLOY_REVIEW_FILE'])
+ review.write_text(('c' if (root/'changed-runtime').exists() else 'b')*64+'\\n');review.chmod(0o600)
 if (root/'delay').exists() and goal=='deploy':time.sleep(.5)
 if (root/'hang').exists() and (root/'hang').read_text()==goal:(root/'hang.pid').write_text(str(os.getpid()));time.sleep(60)
 if (root/'catalog-race').exists() and goal=='deploy':
@@ -381,6 +384,7 @@ if (root/'catalog-race').exists() and goal=='deploy':
  (root/'catalog.json').write_text(json.dumps(c))
 if (root/'fail').exists() and (root/'fail').read_text()==host+':'+goal:sys.exit(9)
 if goal=='deploy':
+ assert os.environ['DEPLOY_REVIEW_SHA256']=='b'*64
  rev,gen=subprocess.check_output(['bash','scripts/deploy-source-identity.sh'],text=True).split()
  (root/(host+'-manifest.json')).write_text(json.dumps({'schema_version':2,'status':'observed','source_revision':rev,'deployable_digest':gen}))
 ''')
@@ -636,6 +640,16 @@ def test_healthy_old_client_cannot_hide_wrong_deployed_server_source(maintenance
     assert observed['status'] == 'failed'
     assert observed['accepted_nodes'] == []
     assert 'node-b:deploy' not in (kit / 'calls').read_text()
+    assert not list((kit / 'runtime').iterdir())
+
+
+def test_changed_runtime_after_fleet_preview_stops_before_deploy(maintenance):
+    _, kit, _, command, finish = maintenance
+    approval = preview(maintenance)
+    write(kit / 'changed-runtime', 'changed')
+    assert command('start', '--approval', approval).returncode == 0
+    assert finish()['status'] == 'failed'
+    assert not any(line.endswith(':deploy') for line in (kit / 'calls').read_text().splitlines())
     assert not list((kit / 'runtime').iterdir())
 
 

@@ -89,11 +89,20 @@ vpn:
 
 Provision Node B on UpCloud with `node_purpose = "split-hop-egress"`, `public_listeners = []` and `enable_hysteria = false` in its private tfvars; the provider root then refuses any public protocol listener. Node B has no transport for a sentinel to probe, so its exact-alias `DEPLOY_PROMOTION_CONFIG_FILE` entry uses the [`no-public-listener` kind](../reference/protocol-liveness.md#nodes-that-publish-no-client-listener).
 
-Review and deploy through the ordinary provider/environment boundary:
+Prepare the [private deployment inputs](deploy.md#ordinary-re-deploy-recipe) for Node B. Replace the provider, environment and exact inventory alias in both commands.
 
 ```bash
-PROVIDER=<provider-b> ENV=<env-b> make dry-run
-PROVIDER=<provider-b> ENV=<env-b> make deploy
+review_b=$(mktemp -d "$HOME/.vpn-review.XXXXXXXX") || exit 1
+make PROVIDER='<provider-b>' ENV='<env-b>' dry-run ANSIBLE_LIMIT='<alias-b>' ANSIBLE_TAGS= \
+  DEPLOY_REVIEW_FILE="$review_b/runtime"
+```
+
+Stop on failure or unexpected changes. After you review the diff, deploy Node B in the same shell.
+
+```bash
+IFS= read -r digest_b < "${review_b:?missing Node B review}/runtime" &&
+  make PROVIDER='<provider-b>' ENV='<env-b>' deploy ANSIBLE_LIMIT='<alias-b>' ANSIBLE_TAGS= \
+    DEPLOY_REVIEW_SHA256="${digest_b:?missing Node B digest}"
 ```
 
 Node B must have no client-facing transport listener. Its `shop0` peer has Node A as `Endpoint` and `PersistentKeepalive`, which makes B the initiator.
@@ -110,12 +119,23 @@ vpn:
   enable_probe_matrix_target: true
 ```
 
-If an existing owned probe target is used instead, omit `probe-matrix-target` from both the allowlist and toggles. Then deploy:
+If an existing owned probe target is used instead, omit `probe-matrix-target` from both the allowlist and toggles. Select Node A's private inputs and preview its changes. For each deployment stage, start with a fresh review directory.
 
 ```bash
-PROVIDER=<provider-a> ENV=<env-a> make dry-run
-PROVIDER=<provider-a> ENV=<env-a> make deploy
+review_a=$(mktemp -d "$HOME/.vpn-review.XXXXXXXX") || exit 1
+make PROVIDER='<provider-a>' ENV='<env-a>' dry-run ANSIBLE_LIMIT='<alias-a>' ANSIBLE_TAGS= \
+  DEPLOY_REVIEW_FILE="$review_a/runtime"
 ```
+
+Stop on failure or unexpected changes. After you review the diff, deploy Node A in the same shell.
+
+```bash
+IFS= read -r digest_a < "${review_a:?missing Node A review}/runtime" &&
+  make PROVIDER='<provider-a>' ENV='<env-a>' deploy ANSIBLE_LIMIT='<alias-a>' ANSIBLE_TAGS= \
+    DEPLOY_REVIEW_SHA256="${digest_a:?missing Node A digest}"
+```
+
+Remove each private review file and its empty directory after use.
 
 Node A's peer deliberately has no `Endpoint` and no keepalive. The role owns `/etc/wireguard/shop0.conf`, routing table 200, the fwmark rule, and nftables table `inet split_hop_ingress`; hand edits will be overwritten.
 

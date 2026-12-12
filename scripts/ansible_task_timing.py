@@ -1,8 +1,9 @@
 """Controller-installed callback: the run ends with its slowest tasks, task names and roles.
 
-Only task names and wall-clock durations leave Ansible, never task arguments or results.
+Only task names, durations and a recognized interruption category leave Ansible.
 """
 import collections
+import os
 import time
 
 from ansible.plugins.callback import CallbackBase
@@ -33,6 +34,18 @@ class CallbackModule(CallbackBase):
 
     def v2_playbook_on_handler_task_start(self, task):
         self._start(task)
+
+    def v2_runner_on_failed(self, result, ignore_errors=False):
+        path = os.environ.get("VPN_INTERRUPTED_PREVIEW")
+        if not path or ignore_errors or result._task.action != "ansible.builtin.fail":
+            return
+        kind = {
+            "Refuse dry-run while an interrupted ordinary nginx publication awaits recovery": "pending",
+            "Refuse to capture while an interrupted protected ingress transaction awaits compensation": "site",
+        }.get(result._task.name)
+        if kind:
+            with open(path, "x", encoding="ascii") as marker:
+                marker.write(kind)
 
     def v2_playbook_on_stats(self, stats):
         self._start(None)

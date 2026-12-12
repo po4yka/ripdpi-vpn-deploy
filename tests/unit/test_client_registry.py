@@ -79,6 +79,7 @@ def _harness(tmp_path: Path) -> tuple[dict[str, str], Path, Path, Path]:
     secrets_file = tmp_path / "secrets.json"
     document = yaml.safe_load(FIXTURE.read_text())
     document['client_registry']['phone']['token_sha256'] = hashlib.sha256(REGISTERED_TOKEN.encode()).hexdigest()
+    document['client_registry']['phone']['subscription_origin'] = "https://vpn.example.com:8444"
     secrets_file.write_text(json.dumps(document))
     secrets_file.chmod(0o600)
     payload_file = tmp_path / "payload.json"
@@ -255,6 +256,17 @@ def test_bare_refresh_reuses_registry_format_and_hosts(tmp_path: Path) -> None:
     assert result.stdout.strip() == REGISTERED_TOKEN
     payload = json.loads(payload_file.read_text())
     assert "ripdpi" in payload
+
+
+def test_refresh_rejects_a_different_publisher_before_publication(tmp_path):
+    env, payload, marker, source = _harness(tmp_path)
+    document = json.loads(source.read_text())
+    document['client_registry']['phone']['subscription_origin'] = 'https://elsewhere.example.com:8444'
+    source.write_text(json.dumps(document))
+    original = source.read_bytes()
+    result = _run_issuer(env, refresh=REGISTERED_TOKEN)
+    assert result.returncode == 2 and "publisher changed" in result.stderr
+    assert not marker.exists() and not payload.exists() and source.read_bytes() == original
 
 
 @pytest.mark.parametrize("token", ["", "a" * 15, "a" * 65, REGISTERED_TOKEN + "\nanother-token"])
@@ -460,6 +472,7 @@ def test_fresh_issuance_records_registry_entry(tmp_path: Path) -> None:
     assert entry["status"] == "delivered"
     assert entry["token_hash_prefix"] == prefix
     assert entry['token_sha256'] == hashlib.sha256(token.encode()).hexdigest()
+    assert entry['subscription_origin'] == 'https://vpn.example.com:8444'
     assert entry["hosts"] == ["upcloud:prod"]
     assert "singbox" in entry["formats"]
 
@@ -624,6 +637,7 @@ def test_subscription_directory_rejected_before_external_commands(
     script = scripts / script_name
     script.write_text((REPO_ROOT / "scripts" / script_name).read_text())
     if script_name == "issue-sub-token.sh":
+        (scripts / "opslib").symlink_to(REPO_ROOT / "scripts/opslib", target_is_directory=True)
         for module in ("issue_sub_token.py", "client_payload.py", "payload_failover_policy.py", "bundle_health.py", "address_admission.py", "fleet_inspection.py", "client_delivery_identity.py", "awg_client.py", "awg_device_binding.py", "encrypted_client_document.py", "transport_semantics.py", "ripdpi_cohort_fingerprint.py"):
             (scripts / module).write_text((REPO_ROOT / "scripts" / module).read_text())
     marker = tmp_path / "external-call"
@@ -649,6 +663,7 @@ def test_safe_subscription_directory_reaches_next_stage(tmp_path, script_name):
     script = scripts / script_name
     script.write_text((REPO_ROOT / "scripts" / script_name).read_text())
     if script_name == "issue-sub-token.sh":
+        (scripts / "opslib").symlink_to(REPO_ROOT / "scripts/opslib", target_is_directory=True)
         for module in ("issue_sub_token.py", "client_payload.py", "payload_failover_policy.py", "bundle_health.py", "address_admission.py", "fleet_inspection.py", "client_delivery_identity.py", "awg_client.py", "awg_device_binding.py", "encrypted_client_document.py", "transport_semantics.py", "ripdpi_cohort_fingerprint.py"):
             (scripts / module).write_text((REPO_ROOT / "scripts" / module).read_text())
     marker = tmp_path / "external-call"

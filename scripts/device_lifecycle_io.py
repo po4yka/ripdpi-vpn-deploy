@@ -268,6 +268,14 @@ class LocalIO:
         self.revalidate()
         return result
 
+    def verify_origin(self, host):
+        """Check the publisher address and TLS identity without publishing a canary."""
+        self.revalidate()
+        publication = self.publication_io(host)
+        publication.pivot_ready()
+        publication.origin(host)
+        self.revalidate()
+
     def verify_routes(self, host):
         self.revalidate()
         publication = self.publication_io(host)

@@ -77,15 +77,36 @@ Render inventory with the hardened cohort:
 HOSTS="upcloud:prod" COHORTS="prod-hardened" ./scripts/render-inventory.sh
 ```
 
-Then run the normal lifecycle:
+Prepare the [private deployment inputs](../how-to/deploy.md#ordinary-re-deploy-recipe) for the exact alias. Complete the [decoy site override](#decoy-site-identity) below before you preview this production profile. Use the same override for both blocks.
 
 ```bash
-make decrypt
-make dry-run
-make deploy
-make verify
-make smoke-test
+deploy_alias='<exact-alias>'
+review_dir=$(mktemp -d "$HOME/.vpn-review.XXXXXXXX") || exit 1
+(
+  set -e
+  trap 'make clean || exit $?' EXIT
+  make decrypt
+  make dry-run ANSIBLE_LIMIT="$deploy_alias" ANSIBLE_TAGS= \
+    ANSIBLE_EXTRA_VARS_FILE=secrets/local/decoy-origin.yml DEPLOY_REVIEW_FILE="$review_dir/runtime"
+)
 ```
+
+Stop if the preview fails or shows unexpected changes. After you review the diff, run this block in the same shell.
+
+```bash
+(
+  set -e
+  trap 'make clean || exit $?' EXIT
+  IFS= read -r reviewed_runtime < "${review_dir:?missing review directory}/runtime"
+  make decrypt
+  make deploy ANSIBLE_LIMIT="$deploy_alias" ANSIBLE_TAGS= \
+    ANSIBLE_EXTRA_VARS_FILE=secrets/local/decoy-origin.yml DEPLOY_REVIEW_SHA256="${reviewed_runtime:?missing review digest}"
+  make verify ANSIBLE_LIMIT="$deploy_alias" ANSIBLE_EXTRA_VARS_FILE=secrets/local/decoy-origin.yml
+  make smoke-test ANSIBLE_LIMIT="$deploy_alias" ANSIBLE_EXTRA_VARS_FILE=secrets/local/decoy-origin.yml
+)
+```
+
+Remove the private review file and its empty directory after use. If you change the override, start a fresh preview.
 
 ## Decoy site identity
 
@@ -95,8 +116,6 @@ Committed profiles carry only the neutral placeholder (`https://vpn.example.com`
 mkdir -p secrets/local
 echo 'public_site_canonical_url: "https://<your-decoy-origin>"' > secrets/local/decoy-origin.yml
 chmod 0600 secrets/local/decoy-origin.yml
-make dry-run ANSIBLE_LIMIT=<host> ANSIBLE_EXTRA_VARS_FILE=secrets/local/decoy-origin.yml
-make deploy ANSIBLE_LIMIT=<host> ANSIBLE_EXTRA_VARS_FILE=secrets/local/decoy-origin.yml
 ```
 
 The value must be an https origin; convergence fails closed on the `nginx-xhttp` / `hysteria` role asserts if it does not match the site identity in secrets. The dry run reaches those same asserts, so it needs the override too.

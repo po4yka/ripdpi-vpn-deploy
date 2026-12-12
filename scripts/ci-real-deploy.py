@@ -439,7 +439,6 @@ def execute(config, args, work, artifact, *, runtime_factory=Runtime, enrollment
         receipts = document(work / "failure-receipts.json", {alias: str(work / "ssh-failure.json")})
         runtime.environment.update(DEPLOY_PROMOTION_CONFIG_FILE=str(promotions), DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE=str(receipts))
         if args.mode == "matrix":
-            runtime.make("dry-run")
             runtime.run([ROOT / "scripts/transport-reachability-matrix.sh", "--profile", args.profile,
                          "--secrets", work / "secrets.yaml", "--output-dir", artifact / "matrix"], timeout=1800)
         else:

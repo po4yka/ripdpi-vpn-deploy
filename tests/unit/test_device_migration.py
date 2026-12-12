@@ -85,7 +85,8 @@ def migration(authorities, service, tmp_path, monkeypatch):
     source['client_registry']['phone']['delivery_options']['expires'] = ''
     authority(source, create=True)
     with delivery(service) as (token, get):
-        source['client_registry']['phone'].update(token_hash_prefix=token[:8], token_sha256=token)
+        source['client_registry']['phone'].update(token_hash_prefix=token[:8], token_sha256=token,
+                                                  subscription_origin='https://delivery.example:8444')
         payload, bindings = materialize('phone', source['client_registry']['phone']['delivery_options'],
                                  documents={source_node['secrets_file']: source}, source_paths=[source_node['secrets_file']],
                                  extended=True, endpoints={'upcloud:prod': '192.0.2.10'})
@@ -116,6 +117,13 @@ def test_inspection_rejects_same_prefix_with_different_grant(migration):
 
     operate(instance.source_path, change)
     with pytest.raises(ValueError, match='canonical-grant-unavailable'):
+        instance.inspect()
+
+
+def test_inspection_rejects_a_different_subscription_publisher(migration):
+    instance, _, _ = migration
+    instance.plan['publication']['origin'] = 'https://different.example:8444'
+    with pytest.raises(ValueError, match='publisher-origin-mismatch'):
         instance.inspect()
 
 
@@ -163,6 +171,7 @@ def test_full_migration_preserves_url_exact_expiry_keys_and_requires_new_path(mi
     assert result['devices'][0]['state'] == 'published'
     for document in instance.read():
         assert document['client_registry']['phone']['token_sha256'] == token
+        assert document['client_registry']['phone']['subscription_origin'] == 'https://delivery.example:8444'
     assert instance.io.verified == 1
     status, raw = get()
     payload = json.loads(raw)

@@ -16,6 +16,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 
 import pytest
@@ -112,6 +113,7 @@ sys.exit(0)
         write(binary / name, program, 0o700)
     write(binary / "tailscale", program.replace("sys.exit(0)", ROUTE_REPLY.format(lines=10, path="DERP(fixture)",
                                                                                    rtt=180)), 0o700)
+    shutil.copytree(binary, root.parent / "preview-bin")
     for name in ("validate-secrets.py", "spot-check-secrets.py", "check-certs.sh", "audit-log.sh"):
         write(root / "scripts" / name, program, 0o700)
     write(root / "scripts/sshd-promotion-proof.py", program.replace(
@@ -163,10 +165,35 @@ def set_contexts(workspace, limit, context_pairs=None):
     }) + "\n")
 
 
-def invoke(workspace, target="dry-run", limit="", context_pairs=None, command_timeout=25, **values):
+def runtime_review(workspace, arguments, environment):
+    """Run the real preflight before injecting deploy-only transport failures."""
+    root = workspace["root"]
+    log = workspace["calls"]
+    with tempfile.TemporaryDirectory(dir=root.parent) as directory:
+        review = Path(directory) / "review"
+        previous = Path(directory) / "previous"
+        if log.exists():
+            log.rename(previous)
+        try:
+            result = subprocess.run(["make", "dry-run", *arguments, f"DEPLOY_REVIEW_FILE={review}"],
+                                    cwd=root, capture_output=True, text=True, timeout=25,
+                                    env=dict(environment, PATH=str(root.parent / "preview-bin")
+                                             + os.pathsep + environment["PATH"]))
+            assert result.returncode == 0, result.stderr
+            return "DEPLOY_REVIEW_SHA256=" + review.read_text().strip()
+        finally:
+            log.unlink(missing_ok=True)
+            if previous.exists():
+                previous.rename(log)
+
+
+def invoke(workspace, target="dry-run", limit="", context_pairs=None, command_timeout=25, reviewed=False, **values):
     set_contexts(workspace, limit, context_pairs)
     arguments = {"ANSIBLE_LIMIT": limit, "SECRETS_FILE": str(workspace["secrets"]), **values}
-    return subprocess.run(["make", target, *(f"{key}={value}" for key, value in arguments.items())],
+    command = ["make", target, *(f"{key}={value}" for key, value in arguments.items())]
+    if reviewed and target == "deploy":
+        command.append(runtime_review(workspace, command[2:], workspace["env"]))
+    return subprocess.run(command,
                           cwd=workspace["root"], env=workspace["env"], text=True,
                           capture_output=True, timeout=command_timeout)
 
@@ -255,7 +282,7 @@ if len(sys.argv) > 1 and sys.argv[1] == 'scripts/deploy-controller.py':
     raise SystemExit(namespace['main']())
 os.execv({sys.executable!r}, [{sys.executable!r}, *sys.argv[1:]])
 """, 0o700)
-    result = invoke(workspace, target=target, limit="node-one")
+    result = invoke(workspace, reviewed=True, target=target, limit="node-one")
     assert result.returncode == 0, result.stderr
     assert json.loads(record.read_text()) == {"timeout": 7200, "stream": True}
 
@@ -288,7 +315,7 @@ if len(sys.argv) > 1 and sys.argv[1] == 'scripts/deploy-controller.py':
     raise SystemExit(status)
 os.execv({sys.executable!r}, [{sys.executable!r}, *sys.argv[1:]])
 """, 0o700)
-    result = invoke(workspace, target=target, limit="node-one")
+    result = invoke(workspace, reviewed=True, target=target, limit="node-one")
     assert result.returncode == 0, result.stderr
     assert json.loads(record.read_text()) == expected
 
@@ -345,6 +372,7 @@ with pathlib.Path({str(workspace['calls'])!r}).open('a') as stream:
                                cwd=root, env=environment, capture_output=True, text=True, timeout=25)
     assert decrypted.returncode == 0, decrypted.stderr
     assert source.read_bytes() == plaintext and source.stat().st_mode & 0o777 == 0o600
+    deploy.append(runtime_review(workspace, deploy[2:], environment))
     result = subprocess.run(deploy, cwd=root, env=environment, capture_output=True, text=True, timeout=25)
     assert result.returncode == 0, result.stderr
     observed = calls(workspace)
@@ -400,6 +428,96 @@ def test_reviewed_runtime_rejects_changed_inputs_before_remote_use(workspace, ch
         assert all(entry["program"] not in {"ssh", "ansible-playbook"} for entry in calls(workspace))
 
 
+@pytest.mark.parametrize("settings", [{}, {"DEPLOY_REVIEW_SHA256": ""}, {"DEPLOY_RECOVERY_APPROVAL": "yes"}])
+def test_direct_deploy_cannot_drop_a_review_after_inputs_change(workspace, settings):
+    path = workspace["receipts"] / "runtime"
+    preview = invoke(workspace, limit="node-one", DEPLOY_REVIEW_FILE=str(path))
+    assert preview.returncode == 0 and path.is_file(), preview.stderr
+    workspace["calls"].unlink()
+    workspace["known_hosts"].write_text("different pin\n")
+    result = invoke(workspace, target="deploy", limit="node-one", **settings)
+    assert result.returncode != 0
+    assert "required from a successful dry-run" in result.stderr or "invalid recovery approval" in result.stderr
+    assert not any(entry["program"] in {"ssh", "ansible-playbook"} for entry in calls(workspace))
+
+
+@pytest.mark.parametrize("kind,refusal", [
+    ("pending", "interrupted-nginx-publication"),
+    ("site", "interrupted-protected-ingress-transaction"),
+    (None, "unrelated"),
+])
+def test_recovery_requires_the_same_interrupted_journal_and_exact_review(workspace, kind, refusal):
+    binary = workspace["root"].parent / "bin"
+    tasks = yaml.safe_load((ROOT / "ansible/playbooks/tasks/transport-ingress-begin.yml").read_text())
+    task = next((row["name"] for row in tasks if refusal in row.get("ansible.builtin.fail", {}).get("msg", "")),
+                "unrelated")
+    play = binary / "ansible-playbook"
+    play.write_text(play.read_text().replace("sys.exit(0)", f"""
+if '--check' in sys.argv:
+    from types import SimpleNamespace
+    sys.path.insert(0, os.environ['ANSIBLE_CALLBACK_PLUGINS'])
+    from ripdpi_task_timing import CallbackModule
+    failed = SimpleNamespace(name={task!r}, action='ansible.builtin.fail')
+    CallbackModule().v2_runner_on_failed(SimpleNamespace(_task=failed))
+    sys.exit(2)
+"""))
+    ssh = binary / "ssh"
+    ssh.write_text(ssh.read_text().replace("sys.exit(0)", """
+if 'sha256sum --' in sys.argv[-1]:
+    print('c' * 64, sys.argv[-1].split()[-1], sep='  ')
+"""))
+    path = workspace["receipts"] / "runtime"
+    preview = invoke(workspace, limit="node-one", DEPLOY_REVIEW_FILE=str(path))
+    assert preview.returncode != 0 and not path.exists()
+    recovery = path.with_suffix(".recovery")
+    if not kind:
+        assert not recovery.exists()
+        return
+    assert recovery.is_file(), preview.stderr
+    approved = recovery.read_text().strip()
+    assert approved.startswith(kind + ":" + "c" * 64 + ":")
+    workspace["calls"].unlink()
+    for options in ({"ANSIBLE_TAGS": "baseline"}, {"DEPLOY_REVIEW_SHA256": "b" * 64}):
+        result = invoke(workspace, target="deploy", limit="node-one", DEPLOY_RECOVERY_APPROVAL=approved, **options)
+        assert result.returncode != 0 and "invalid recovery approval" in result.stderr
+    pin = workspace["known_hosts"].read_bytes()
+    workspace["known_hosts"].write_bytes(pin + b"\n")
+    result = invoke(workspace, target="deploy", limit="node-one", DEPLOY_RECOVERY_APPROVAL=approved)
+    assert result.returncode != 0 and "recovery inputs changed" in result.stderr
+    workspace["known_hosts"].write_bytes(pin)
+    original = ssh.read_text()
+    ssh.write_text(original.replace("'c' * 64", "'d' * 64"))
+    result = invoke(workspace, target="deploy", limit="node-one", DEPLOY_RECOVERY_APPROVAL=approved)
+    assert result.returncode != 0 and "interrupted journal changed" in result.stderr
+    assert not any(entry["program"] == "ansible-playbook" for entry in calls(workspace))
+    ssh.write_text(original)
+    result = invoke(workspace, target="deploy", limit="node-one", DEPLOY_RECOVERY_APPROVAL=approved)
+    assert result.returncode == 0, result.stderr
+    plays = [Path(entry["args"][0]).stem for entry in calls(workspace) if entry["program"] == "ansible-playbook"]
+    assert len(plays) == (3 if kind == "pending" else 2)
+    assert plays[-2].endswith("-site") and plays[-1].endswith("source-drift")
+
+
+def test_canary_uses_the_review_for_its_own_environment(workspace):
+    inventory = workspace["inventory"]
+    inventory.write_text(inventory.read_text().replace("env=prod", "env=canary"))
+    secret = workspace["secrets"].with_name("vpn-canary.secrets.yaml")
+    workspace["secrets"].rename(secret)
+    workspace["secrets"] = secret
+    inputs = {"SOPS_FILE": str(secret.with_name("canary.secrets.sops.yaml"))}
+    preview = workspace["receipts"] / "canary.review"
+    result = invoke(workspace, limit="node-one", ENV="canary", DEPLOY_REVIEW_FILE=str(preview), **inputs)
+    assert result.returncode == 0, result.stderr
+    workspace["calls"].unlink()
+    refused = invoke(workspace, target="deploy-canary", limit="node-one", **inputs)
+    assert refused.returncode != 0 and "DEPLOY_REVIEW_SHA256 required" in refused.stderr
+    assert not any(row["program"] == "ssh" for row in calls(workspace))
+    result = invoke(workspace, target="deploy-canary", limit="node-one",
+                    DEPLOY_REVIEW_SHA256=preview.read_text().strip(), **inputs)
+    assert result.returncode == 0, result.stderr
+    assert any(row["program"] == "audit-log.sh" for row in calls(workspace))
+
+
 def test_dry_run_checks_the_same_tags_as_the_deploy(workspace):
     result = invoke(workspace, target="dry-run", limit="node-one", ANSIBLE_TAGS="baseline,firewall,backup")
     assert result.returncode == 0, result.stderr
@@ -426,7 +544,7 @@ def test_operation_locks_keep_one_run_per_node_and_deploys_serial(workspace, hel
         assert not calls(workspace)
     else:
         assert result.returncode == 0, result.stderr
-    again = invoke(workspace, target=target, limit=limit)
+    again = invoke(workspace, reviewed=True, target=target, limit=limit)
     assert again.returncode == 0, again.stderr
 
 
@@ -512,7 +630,7 @@ def test_deploy_refuses_missing_recovery_foundation_before_ansible(workspace, ta
         "sys.exit(0)",
         "sys.exit(42 if 'sshd_bundle.py' in sys.argv[-1] and ' status ' in sys.argv[-1] else 0)",
     ))
-    result = invoke(workspace, target=target, limit="node-one")
+    result = invoke(workspace, reviewed=True, target=target, limit="node-one")
     assert result.returncode != 0 and "SSH recovery foundation unavailable" in result.stderr
     assert "nonce" not in result.stdout + result.stderr
     observed = calls(workspace)
@@ -549,7 +667,7 @@ if 'sshd_bundle.py' in sys.argv[-1] and ' status ' in sys.argv[-1]:
     sys.exit(subprocess.run(command, input={payload!r}).returncode)
 sys.exit(0)
 """))
-        result = invoke(workspace, target=target, limit="node-one")
+        result = invoke(workspace, reviewed=True, target=target, limit="node-one")
         observed = calls(workspace)
         if accepted:
             assert result.returncode == 0, result.stderr
@@ -898,7 +1016,7 @@ pathlib.Path({str(ansible_record)!r}).write_text(json.dumps({{
 }}))
 """, 0o700)
     commit_fixture(workspace)
-    result = invoke(workspace, target=target, limit="node-one",
+    result = invoke(workspace, reviewed=True, target=target, limit="node-one",
                     ANSIBLE_EXTRA_VARS_FILE=str(override))
     assert result.returncode == 0, result.stderr
     observed = calls(workspace)
@@ -961,7 +1079,7 @@ pathlib.Path({str(record)!r}).write_text(json.dumps({{
     'directory_mode': stat.S_IMODE(site.stat().st_mode),
     'file_mode': stat.S_IMODE((site / 'site/404.html').stat().st_mode)}}))
 """, 0o700)
-    result = invoke(workspace, target=target, limit="node-one",
+    result = invoke(workspace, reviewed=True, target=target, limit="node-one",
                     ANSIBLE_EXTRA_VARS_FILE=str(override))
     assert result.returncode == 0, result.stderr
     published = json.loads(record.read_text())
@@ -988,6 +1106,10 @@ def test_approved_inputs_bind_actual_controller_reads_before_transport(workspace
         'trees': {str(site): {'.': None, 'site': None, 'site/404.html': hashlib.sha256(b'approved page').hexdigest(),
                               'site/index.html': hashlib.sha256(b'approved index').hexdigest()}}}))
     workspace['env']['DEPLOY_APPROVED_INPUTS_FILE'] = str(approved)
+    set_contexts(workspace, 'node-one')
+    arguments = ['ANSIBLE_LIMIT=node-one', 'SECRETS_FILE=' + str(workspace['secrets']),
+                 'ANSIBLE_EXTRA_VARS_FILE=' + str(overrides)]
+    approval = runtime_review(workspace, arguments, workspace['env'])
     if changed == 'overrides-alias':
         value = json.loads(approved.read_bytes())
         value['files'][str(overrides.parent) + '//' + overrides.name] = value['files'].pop(str(overrides))
@@ -1001,7 +1123,8 @@ def test_approved_inputs_bind_actual_controller_reads_before_transport(workspace
         }[changed]
         replacement = write(path.with_name(path.name + '.next'), content)
         os.replace(replacement, path)
-    result = invoke(workspace, target='deploy', limit='node-one', ANSIBLE_EXTRA_VARS_FILE=str(overrides))
+    result = subprocess.run(['make', 'deploy', *arguments, approval], cwd=root, env=workspace['env'],
+                            text=True, capture_output=True, timeout=25)
     if changed == 'none':
         assert result.returncode == 0, result.stderr
         assert any(entry['program'] == 'ansible-playbook' for entry in calls(workspace))
@@ -1039,7 +1162,7 @@ def test_network_exposure_promotion_must_equal_exact_inventory_selection(workspa
     override.chmod(0o600)
     result = invoke(workspace, target="deploy", limit="node-one",
                     ANSIBLE_EXTRA_VARS_FILE=str(override))
-    assert result.returncode != 0
+    assert result.returncode != 0 and "network exposure promotion does not match selection" in result.stderr
     assert not any(entry["program"] in {"ssh", "ansible-playbook", "audit-log.sh"}
                    for entry in calls(workspace))
 
@@ -1096,6 +1219,7 @@ def test_transaction_inputs_are_validated_before_first_ssh(workspace, fault):
                             cwd=workspace["root"], env=workspace["env"],
                             text=True, capture_output=True, timeout=25)
     assert result.returncode != 0
+    assert "DEPLOY_REVIEW_SHA256 required" not in result.stderr
     assert not any(entry["program"] in {"ssh", "ansible-playbook"} for entry in calls(workspace))
 
 
@@ -1197,7 +1321,10 @@ def test_no_listener_promotion_needs_an_explicit_egress_only_listener_free_host(
     value["node-two"] = {"schema_version": 1, "kind": "no-public-listener",
                          "target_identity": value["node-two"]["target_identity"]}
     promotion.write_text(json.dumps(value) + "\n")
-    result = subprocess.run(["make", "deploy", "ANSIBLE_LIMIT=node-two", "SECRETS_FILE=" + str(workspace["secrets"])],
+    arguments = ["ANSIBLE_LIMIT=node-two", "SECRETS_FILE=" + str(workspace["secrets"])]
+    if case in {"admitted", "shipped-staging-profile"}:
+        arguments.append(runtime_review(workspace, arguments, workspace["env"]))
+    result = subprocess.run(["make", "deploy", *arguments],
                             cwd=root, env=workspace["env"], text=True, capture_output=True, timeout=25)
     programs = [entry["program"] for entry in calls(workspace)]
     assert "sshd-promotion-proof.py" not in programs
@@ -1234,7 +1361,7 @@ stage = pathlib.Path(document[-1]['import_playbook']).stem
 inventory = pathlib.Path(sys.argv[sys.argv.index('-i') + 1]).read_text()
 sys.exit(31 if stage == 'site' and 'node-one ' in inventory else 0)
 """))
-    result = invoke(workspace, target="deploy")
+    result = invoke(workspace, reviewed=True, target="deploy")
     assert result.returncode != 0
     serial = [entry for entry in calls(workspace) if entry["program"] in {"ssh", "ansible-playbook"}]
     assert [entry["program"] for entry in serial] == ["ssh", "ssh", "ansible-playbook"]
@@ -1276,7 +1403,7 @@ files = document[0]['vars']['deployment_input_files']['node-one']
 transaction = json.loads(pathlib.Path(next(path for path in files if path.endswith('-ssh-transaction.json'))).read_text())
 pathlib.Path({str(record)!r}).write_text(json.dumps(transaction))
 """, 0o700)
-    result = invoke(workspace, target="deploy", limit="node-one")
+    result = invoke(workspace, reviewed=True, target="deploy", limit="node-one")
     assert result.returncode == 0, result.stderr
     observed = json.loads(record.read_text())
     assert observed["ssh_transaction_failure_receipt_path"] == str(
@@ -1308,14 +1435,15 @@ def test_later_receipt_parent_replacement_refuses_before_any_host_ssh(workspace)
         "node-one": str(workspace["receipts"] / "node-one.json"),
         "node-two": str(later_receipts / "node-two.json"),
     }) + "\n")
-
+    arguments = ["SECRETS_FILE=" + str(workspace["secrets"])]
+    approval = runtime_review(workspace, arguments, workspace["env"])
     result = subprocess.run(
-        ["make", "deploy", "SECRETS_FILE=" + str(workspace["secrets"])],
+        ["make", "deploy", *arguments, approval],
         cwd=workspace["root"], env=workspace["env"], text=True,
         capture_output=True, timeout=25,
     )
 
-    assert result.returncode != 0
+    assert result.returncode != 0 and "SSH failure receipt directory changed" in result.stderr
     assert not any(entry["program"] in {"ssh", "ansible-playbook"} for entry in calls(workspace))
     assert not (workspace["receipts"] / "node-one.json").exists()
     assert not (later_receipts / "node-two.json").exists()
@@ -1362,7 +1490,7 @@ with pathlib.Path({str(workspace['calls'])!r}).open('a') as stream:
                             'bytes': inventory.read_text(), 'play': document[-1]['import_playbook']}}) + '\\n')
 {dirty if source_change == "during-site" else ""}sys.exit(0)
 """))
-    result = invoke(workspace, target="deploy", limit="node-one")
+    result = invoke(workspace, reviewed=True, target="deploy", limit="node-one")
     observed = calls(workspace)
     if source_change == "before-site":
         assert result.returncode != 0 and "clean source required" in result.stderr
@@ -1393,7 +1521,7 @@ def test_deploy_failure_never_records_success_audit(workspace, failed_stage):
                         f"document = json.loads(pathlib.Path(sys.argv[1]).read_text())\n"
                         f"stage = pathlib.Path(document[-1]['import_playbook']).stem\n"
                         f"sys.exit(31 if stage == {failed_stage!r} else 0)"))
-    result = invoke(workspace, target="deploy", limit="node-one")
+    result = invoke(workspace, reviewed=True, target="deploy", limit="node-one")
     assert result.returncode != 0
     observed = calls(workspace)
     assert not any(entry["program"] == "audit-log.sh" for entry in observed)
@@ -1528,7 +1656,7 @@ raise SystemExit(19)
         executable = Path(workspace["env"]["PATH"].split(os.pathsep)[0]) / "ansible-playbook"
         executable.write_text(executable.read_text().replace("sys.exit(0)",
             f"if pathlib.Path(sys.argv[1]).stem == 'source-drift': pathlib.Path({str(audit)!r}).unlink()\nsys.exit(0)"))
-    result = invoke(workspace, target="deploy", limit="node-one")
+    result = invoke(workspace, reviewed=True, target="deploy", limit="node-one")
     assert result.returncode == 0, result.stderr
     assert "deployment audit unavailable" in result.stderr
     assert len([entry for entry in calls(workspace) if entry["program"] == "ansible-playbook"]) == 2
@@ -1559,8 +1687,9 @@ def test_multigoal_make_keeps_source_identity_outside_controller_targets(workspa
                      f"\t@printf '%s %s\\n' \"$@\" \"$${{DEPLOY_SOURCE_REVISION}}\" >> '{identity_record}'\n")
     commit_fixture(workspace)
     set_contexts(workspace, "node-one")
-    result = subprocess.run(["make", "fixture-before", "dry-run", "deploy", "fixture-after",
-                             "ANSIBLE_LIMIT=node-one", "SECRETS_FILE=" + str(workspace["secrets"])],
+    arguments = ["ANSIBLE_LIMIT=node-one", "SECRETS_FILE=" + str(workspace["secrets"])]
+    approval = runtime_review(workspace, arguments, workspace["env"])
+    result = subprocess.run(["make", "fixture-before", "dry-run", "deploy", "fixture-after", *arguments, approval],
                             cwd=root, env=workspace["env"], text=True, capture_output=True, timeout=25)
     assert result.returncode == 0, result.stderr
     identities = [line.split() for line in identity_record.read_text().splitlines()]
@@ -1593,7 +1722,7 @@ def test_both_modes_warm_and_measure_tailnet_route_before_ssh(workspace, target,
     stub = binary / "tailscale"
     stub.write_text(stub.read_text().replace(ROUTE_REPLY.format(lines=10, path="DERP(fixture)", rtt=180),
                                              ROUTE_REPLY.format(lines=lines, path=path, rtt=rtt)))
-    result = invoke(workspace, target=target, limit="node-one")
+    result = invoke(workspace, reviewed=True, target=target, limit="node-one")
     observed = calls(workspace)
     programs = [entry["program"] for entry in observed]
     probes = [entry["args"] for entry in observed if entry["program"] == "tailscale"]
@@ -1678,7 +1807,7 @@ def test_route_gate_skips_public_transport(workspace, target):
                                                    "ansible_host: 198.51.100.8\n"))}
     context = {"user": "deploy", "host": "node-one", "addr": "198.51.100.44", "laddr": "192.0.2.1", "lport": 2222}
     pairs = {"node-one": [context, {**context, "laddr": "198.51.100.8"}]}
-    result = invoke(workspace, target=target, limit="node-one", context_pairs=pairs, **values)
+    result = invoke(workspace, reviewed=True, target=target, limit="node-one", context_pairs=pairs, **values)
     assert result.returncode == 0, result.stderr
     assert not any(entry["program"] == "tailscale" for entry in calls(workspace))
 

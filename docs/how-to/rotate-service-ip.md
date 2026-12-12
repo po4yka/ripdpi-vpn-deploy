@@ -44,14 +44,23 @@ The rendered host line now has `vpn_service_address=<new>`, the unchanged `vpn_h
 
 ## 2. Move DNS and converge the guest
 
-Point each DNS name from the preconditions to the new client address. For records that the Vultr root manages, change `managed_dns_records` and apply that root. Then converge the node:
+Point each DNS name from the preconditions to the new client address. For records that the Vultr root manages, change `managed_dns_records` and apply that root. Prepare the [private deployment inputs](deploy.md#ordinary-re-deploy-recipe) for this alias and the new service address. Preview the guest changes.
 
 ```bash
-make PROVIDER=<provider> ENV=<env> dry-run ANSIBLE_LIMIT=<alias>
-make PROVIDER=<provider> ENV=<env> deploy ANSIBLE_LIMIT=<alias>
+review_dir=$(mktemp -d "$HOME/.vpn-review.XXXXXXXX") || exit 1
+make PROVIDER='<provider>' ENV='<env>' dry-run ANSIBLE_LIMIT='<alias>' ANSIBLE_TAGS= \
+  DEPLOY_REVIEW_FILE="$review_dir/runtime"
 ```
 
-The baseline role refuses to continue when a provider address does not reach the guest interface.
+Stop if the preview fails or shows unexpected changes. After you review the diff, use the same shell and the same target.
+
+```bash
+IFS= read -r reviewed_runtime < "${review_dir:?missing review directory}/runtime" &&
+  make PROVIDER='<provider>' ENV='<env>' deploy ANSIBLE_LIMIT='<alias>' ANSIBLE_TAGS= \
+    DEPLOY_REVIEW_SHA256="${reviewed_runtime:?missing review digest}"
+```
+
+Remove the review file and its empty directory after use. The baseline role refuses to continue when a provider address does not reach the guest interface.
 
 ## 3. Verify the new address
 
@@ -79,8 +88,9 @@ service_ipv4_generations = ["g2"]
 make PROVIDER=<provider> ENV=<env> plan
 make PROVIDER=<provider> ENV=<env> apply TF_PLAN_APPROVAL="$reviewed_plan"
 make PROVIDER=<provider> ENV=<env> inventory
-make PROVIDER=<provider> ENV=<env> deploy ANSIBLE_LIMIT=<alias>
 ```
+
+Repeat both command blocks in [step 2](#2-move-dns-and-converge-the-guest) with the updated inventory. Create a fresh review directory and inspect the removal diff before you deploy. Do not reuse the address change digest.
 
 The plan must delete only the old address resource. The deploy stops and removes the old guest `/32` unit. To return every client to the primary IPv4, set an empty list and repeat steps 2 to 5 in the same order: refresh devices before you remove the last name.
 

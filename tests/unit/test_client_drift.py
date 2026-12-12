@@ -99,6 +99,47 @@ def change(path, transform):
     path.write_bytes(data)
 
 
+def test_share_singbox_uses_recorded_options_and_refuses_changed_sources(lab, capsys, monkeypatch):
+    path, capture, _ = lab
+    args = issuer.argparse.Namespace(client='phone', format='singbox', expires=None, refresh_token=None,
+                                     print_token_only=True, qr=False)
+    assert issuer.issue(args) == 0
+    capsys.readouterr()
+    document = payload.read_document(path)
+    grant = document['client_registry']['phone']['token_sha256']
+    runtime = path.parent / 'private.yml'
+    runtime.write_text(yaml.safe_dump(document))
+    runtime.chmod(0o600)
+    monkeypatch.setenv('VPN_SECRETS_FILE', str(runtime))
+    monkeypatch.setenv('HOSTS', 'other:node')
+    monkeypatch.setenv('VPN_SUBSCRIPTION_GRANT', grant)
+    def render():
+        return subprocess.run([sys.executable, str(ROOT / 'scripts/client_payload.py'), 'phone'],
+                              text=True, capture_output=True, timeout=30)
+    result = render()
+    assert result.returncode == 0 and json.loads(result.stdout) == json.loads(capture.read_bytes())
+    monkeypatch.syspath_prepend(str(ROOT / 'vpnd/src'))
+    from vpnd.secrets import Secrets
+    verified = Secrets.load(runtime).verified_singbox('phone', result.stdout)
+    assert json.loads(verified) == json.loads(capture.read_bytes())
+    revoked = dict(document.get('subscription', {}), revoked_tokens=[' ' + grant.upper() + ' '])
+    runtime.write_text(yaml.safe_dump(dict(document, subscription=revoked)))
+    refused = render()
+    assert refused.returncode != 0 and not refused.stdout and grant not in refused.stderr
+    expired = json.loads(json.dumps(document))
+    entry = expired['client_registry']['phone']
+    entry['delivery_options']['expires'] = entry['token_expires'] = '2000-01-01T00:00:00Z'
+    entry['last_payload_identity'] = identities.digest(
+        'phone', entry['delivery_options'], json.loads(verified), [], identities.authority(expired))
+    runtime.write_text(yaml.safe_dump(expired))
+    refused = render()
+    assert refused.returncode != 0 and not refused.stdout and grant not in refused.stderr
+    runtime.write_text(yaml.safe_dump(document))
+    change(path, lambda doc: doc['hysteria']['clients'][0].update(password='rotated-fixture-password'))
+    refused = render()
+    assert refused.returncode != 0 and not refused.stdout and grant not in refused.stderr
+
+
 def test_current_real_delivery_matches_private_artifact_and_ciphertext_rewrap(lab, capsys):
     path, capture, drift = lab
     deliver()

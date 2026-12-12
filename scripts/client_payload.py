@@ -612,6 +612,42 @@ def write_incy_links(destination, links):
             f" to {destination}")
 
 
+def granted_singbox(client, grant):
+    """Render only the selected subscription's saved options and authenticated payload."""
+    from client_delivery_identity import authority, comparable, digest
+    import hmac
+
+    doc = read_document(os.environ['VPN_SECRETS_FILE'], plaintext=True)
+    registry = doc['client_registry']
+    entry = registry[client]
+    revoked = doc.get('subscription', {}).get('revoked_tokens', [])
+    if (not re.fullmatch(r'[0-9a-f]{64}', grant) or entry.get('token_hash_prefix') != grant[:8]
+            or [name for name, row in registry.items() if row.get('token_sha256') == grant] != [client]
+            or entry.get('status') not in {'delivered', 'active'} or not isinstance(revoked, list)
+            or any(not isinstance(value, str) or value.strip().lower() == grant for value in revoked)):
+        raise ValueError('subscription-grant-changed')
+    expiry = entry['token_expires']
+    if expiry != '':
+        deadline = dt.datetime.fromisoformat(expiry)
+        if len(expiry) == 10:
+            deadline = deadline.replace(tzinfo=dt.UTC)
+        if deadline.tzinfo is None or deadline <= dt.datetime.now(dt.UTC):
+            raise ValueError('subscription-grant-expired')
+    selected = entry['delivery_options']
+    validate_options(selected)
+    auth = authority(doc)
+    record = entry['last_payload_identity']
+    if (selected['format'] != 'singbox' or not comparable(record, auth)
+            or selected['expires'] != entry['token_expires'] or selected['hosts'] != entry['hosts']
+            or selected['cohorts'] != entry['cohorts'] or selected['awg_host'] != entry['awg_delivery_host']):
+        raise ValueError('delivery-identity-unavailable')
+    payload, bindings = materialize(client, selected, private_only=True, source_paths=entry['delivery_sources'])
+    actual = digest(client, selected, payload, bindings, auth)
+    if not hmac.compare_digest(actual['digest'], record['digest']):
+        raise ValueError('subscription-payload-changed')
+    return payload
+
+
 def main():
     import argparse
     parser = argparse.ArgumentParser(description=__doc__)
@@ -627,6 +663,12 @@ def main():
     parser.add_argument('--incy-links', metavar='OUTPUT', help='write INCY share links to a new owner-only file')
     args = parser.parse_args()
     try:
+        if 'VPN_SUBSCRIPTION_GRANT' in os.environ:
+            if (args.profile_format != 'sing-box' or args.bundle or args.share_uri or args.incy_links is not None
+                    or args.xhttp_only or args.server_ipv4 or args.per_app_bypass or args.per_app_via_tun):
+                raise ValueError('unexpected-grant-options')
+            print(json.dumps(granted_singbox(args.client, os.environ['VPN_SUBSCRIPTION_GRANT']), indent=2))
+            return 0
         if args.bundle and args.profile_format == 'xray':
             raise ValueError('bundle requires RIPDPI format')
         if args.share_uri and (args.bundle or args.profile_format != 'sing-box'):

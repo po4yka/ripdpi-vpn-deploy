@@ -42,8 +42,14 @@ def probe(value):
         response = connection.getresponse()
         if response.status != value['expected_status']:
             raise ValueError('route-status-mismatch')
+        lengths = response.headers.get_all('Content-Length', [])
+        transfers = response.headers.get_all('Transfer-Encoding', [])
+        if (not lengths and not transfers
+                or transfers and (lengths or len(transfers) != 1 or not response.chunked)
+                or lengths and (len(lengths) != 1 or not re.fullmatch(r'[0-9]+', lengths[0]))):
+            raise ValueError('route-body-mismatch')
         body = response.read(4097 if response.status == 410 else size + 1)
-        if (response.status == 410 and len(body) > 4096
+        if (lengths and int(lengths[0]) != len(body) or response.status == 410 and len(body) > 4096
                 or response.status == 200 and (len(body) != size or hashlib.sha256(body).hexdigest() != value['expected_sha256'])):
             raise ValueError('route-body-mismatch')
     finally:

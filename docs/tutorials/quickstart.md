@@ -153,15 +153,17 @@ For disposable `ci-staging-*` nodes, create the UUID-bound cleanup manifest from
 
 Independently verify the exact node's SSH fingerprint before accepting or replacing its pin, then use `make wait` to check cloud-init. Complete the [exact-node prerequisites](../how-to/deploy.md#re-deploy-after-a-config-or-secrets-edit): install SSH recovery, perform the explicit [Tailnet bootstrap](../how-to/tailnet-management.md#bootstrap-one-node), render inventory again with its confirmed `TAILNET_HANDOFFS`, and perform the documented SSH ownership migration when required. Ordinary deploy cannot enroll a fresh node or migrate its ownership and rejects enrollment keys.
 
-Prepare the observed `DEPLOY_SSH_CONTEXTS_FILE`, promotion mapping and fresh `DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE` sinks before the following block. First disposable staging deployment uses the [staging intent](../reference/protocol-liveness.md#first-onboarding-during-a-disposable-staging-deployment); that path is restricted to its staging provider/cohort and does not bootstrap a permanent fleet implicitly.
+Prepare the observed `DEPLOY_SSH_CONTEXTS_FILE`, `DEPLOY_PROMOTION_CONFIG_FILE` and fresh `DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE` sinks for the exact alias. First disposable staging deployment uses the [staging intent](../reference/protocol-liveness.md#first-onboarding-during-a-disposable-staging-deployment); that path is restricted to its staging provider/cohort and does not bootstrap a permanent fleet implicitly. Replace the alias below. Use the same shell for both blocks.
 
 ```bash
+deploy_alias='<exact-alias>'
+review_dir=$(mktemp -d "$HOME/.vpn-review.XXXXXXXX") || exit 1
 (
   set -e
   trap 'make clean || exit $?' EXIT
   make decrypt
   # full --check --diff; review changes
-  make dry-run ANSIBLE_TAGS=
+  make dry-run ANSIBLE_LIMIT="$deploy_alias" ANSIBLE_TAGS= DEPLOY_REVIEW_FILE="$review_dir/runtime"
 )
 ```
 
@@ -171,17 +173,20 @@ If `dry-run` shows changes you didn't expect, stop and investigate. Don't procee
 (
   set -e
   trap 'make clean || exit $?' EXIT
+  IFS= read -r reviewed_runtime < "${review_dir:?missing review directory}/runtime"
   make decrypt
   # full real run after review
-  make deploy ANSIBLE_TAGS=
+  make deploy ANSIBLE_LIMIT="$deploy_alias" ANSIBLE_TAGS= DEPLOY_REVIEW_SHA256="${reviewed_runtime:?missing review digest}"
   # post-deploy gates
-  make verify
+  make verify ANSIBLE_LIMIT="$deploy_alias"
   # host-hardening checks
-  make security-verify
+  make security-verify ANSIBLE_LIMIT="$deploy_alias"
   # real-traffic test through each profile
-  make smoke-test
+  make smoke-test ANSIBLE_LIMIT="$deploy_alias"
 )
 ```
+
+Remove the private review file and its empty directory after use. If any input changes, run a new preview in a fresh directory and review its diff.
 
 Diagnose `dry-run` errors against current source and exact node state. A historical failure does not authorize bypassing a failed prerequisite. The [deployment snapshot](../reference/deployment-status.md#evidence-and-refresh-boundary) keeps current runtime evidence separate from source and local tool failures.
 

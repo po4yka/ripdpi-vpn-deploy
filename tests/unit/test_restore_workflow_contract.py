@@ -32,7 +32,8 @@ def test_recovery_plan_requires_admission_before_first_deploy(tmp_path, path):
                     "TAILNET_HANDOFFS=", "DEPLOY_SSH_CONTEXTS_FILE",
                     "make migrate-ssh-ownership", "DEPLOY_PROMOTION_CONFIG_FILE",
                     "DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE", "make decrypt",
-                    "make validate", "make dry-run", "make deploy"]
+                    "make validate", "make dry-run", "DEPLOY_REVIEW_FILE=", "read -r reviewed_runtime",
+                    "make deploy", "DEPLOY_REVIEW_SHA256="]
     offsets = [output.index(item) for item in requirements]
     assert offsets == sorted(offsets)
     assert "receipt sinks must be fresh and absent" in output
@@ -59,6 +60,8 @@ def test_runbook_both_paths_require_shared_admission_and_exact_alias():
         section = text.split(path, 1)[1].split("\n## ", 1)[0]
         assert "Fresh-node\nprerequisites" in section or "Fresh-node prerequisites" in section
         assert 'ANSIBLE_LIMIT="$deploy_alias"' in section
+        assert 'DEPLOY_REVIEW_FILE="$review_dir/runtime"' in section
+        assert 'DEPLOY_REVIEW_SHA256="${reviewed_runtime:?}"' in section
     assert "A root restore can overwrite recovery files" in text
     assert 'restore "$snapshot_id" --target "$stage" --verify' in text
     assert 'restore latest' not in text

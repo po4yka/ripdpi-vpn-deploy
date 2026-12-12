@@ -333,6 +333,7 @@ def concrete_convergence(manifest, monkeypatch, journal):
     monkeypatch.setattr(runtime, 'source', lambda: {'revision': 'fixture'})
     monkeypatch.setattr(runtime, 'migration_contract', lambda: {'target': {'alias': 'vpn-replacement'}})
     calls = []
+    reviewed_sinks = []
     def make(goal, *, extra=None, allowed=(0,)):
         calls.append(goal)
         if goal == 'decrypt':
@@ -343,6 +344,13 @@ def concrete_convergence(manifest, monkeypatch, journal):
             assert Path(extra['SECRETS_FILE']).read_bytes() == b'fixture plaintext'
             sinks = document(extra['DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE'])
             assert set(sinks) == {'vpn-replacement'} and not Path(sinks['vpn-replacement']).exists()
+            if goal == 'dry-run':
+                review = Path(extra['DEPLOY_REVIEW_FILE'])
+                review.write_text('c' * 64 + '\n')
+                review.chmod(0o600)
+                reviewed_sinks.append(sinks)
+            else:
+                assert extra['DEPLOY_REVIEW_SHA256'] == 'c' * 64 and sinks == reviewed_sinks[-1]
             with journal.operation(goal, {}):
                 if goal == 'deploy':
                     runtime.deploy_result()

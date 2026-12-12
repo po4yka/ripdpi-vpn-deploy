@@ -441,10 +441,12 @@ fi
 exit 0
 """)
     (tools / "make").chmod(0o755)
+    (tmp_path / "runtime").write_text("a" * 64 + "\n")
     commands = commands.replace("<alias-1> <alias-2>", "node-a node-b").replace("  e=prod\n", f"  e={environment}\n")
     result = subprocess.run(["bash", "-c", f"trap : INT QUIT TERM HUP\n{commands}\nexit $?"], capture_output=True,
                             text=True, timeout=10, preexec_fn=reset_signal_dispositions, start_new_session=True, cwd=tmp_path,
-                            env={**os.environ, "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}", "FAULT": fault or "none",
+                            env={**os.environ, "review_dir": str(tmp_path),
+                                 "PATH": f"{tools}{os.pathsep}{os.environ['PATH']}", "FAULT": fault or "none",
                                  "SIGNAL": signal_name or "", "CLEAN_SIGNAL": clean_signal or "",
                                  "CLEAN_FAILS": "1" if clean_fails else "",
                                  **({"SIGNAL_TARGET": "0"} if whole_group else {})})
@@ -531,7 +533,8 @@ DEPLOY_CASES = [
 def test_runbook_deploy_sequences_clean_up_last_and_keep_the_failing_status(tmp_path, sequence, fault, signal_name, ran,
                                                                           status):
     steps, stderr, returncode = run_guarded_sequence(guarded_sequence(sequence), tmp_path, fault, signal_name)
-    assert steps == [(target, {}) for target in [*ran, "clean"]], stderr
+    assert steps == [(target, {"DEPLOY_REVIEW_SHA256": "a" * 64} if target == "deploy" else {})
+                     for target in [*ran, "clean"]], stderr
     assert returncode == status, stderr
 
 
@@ -563,6 +566,7 @@ def redeploy_blocks(tmp_path: Path) -> list[str]:
     blocks = re.findall(r"^\(\n.*?^\)$", section, re.S | re.M)
     assert len(blocks) == 3, "the re-deploy recipe no longer prints its three guarded subshells"
     (tmp_path / "runtime.review").write_text("b" * 64 + "\n")
+    (tmp_path / "runtime.review.recovery").write_text("site:" + "a" * 64 + ":" + "c" * 64 + "\n")
     return ["review_file=$PWD/runtime.review\n" + block for block in blocks]
 
 
@@ -597,6 +601,7 @@ def test_redeploy_recipe_cleans_plaintext_unless_a_successful_preflight_awaits_r
             assert settings["DEPLOY_REVIEW_SHA256"] == "b" * 64
         if target == "deploy" and block == 2:
             assert "DEPLOY_REVIEW_SHA256" not in settings
+            assert settings["DEPLOY_RECOVERY_APPROVAL"] == "site:" + "a" * 64 + ":" + "c" * 64
 
 
 @pytest.mark.parametrize("block, fault, status", [(0, "dry-run:", STAND_IN_FAILURE), (1, None, 1),

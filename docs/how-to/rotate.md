@@ -84,6 +84,10 @@ sops ~/.config/vpn-provision/prod.secrets.sops.yaml
 sops ~/.config/vpn-provision/prod.secrets.sops.yaml
 # For each xray.clients[*], replace short_id with `openssl rand -hex 4`
 
+# Run the full preview, then inspect the diff before starting the deploy block.
+review_dir=$(mktemp -d "$HOME/.vpn-review.XXXXXXXX") || exit 1
+( trap 'make clean || exit 1' EXIT; make decrypt && make dry-run DEPLOY_REVIEW_FILE="$review_dir/runtime" ) || exit 1
+
 (
   trap 'rc=$?; trap "" INT QUIT TERM HUP; make clean || [ "$rc" -ne 0 ] || rc=1; exit "$rc"' EXIT
   trap 'exit 130' INT
@@ -92,7 +96,8 @@ sops ~/.config/vpn-provision/prod.secrets.sops.yaml
   trap 'exit 131' QUIT
   # full deploy — REALITY change is server-wide
   make decrypt &&
-    make deploy &&
+    IFS= read -r reviewed_runtime < "${review_dir:?}/runtime" &&
+    make deploy DEPLOY_REVIEW_SHA256="${reviewed_runtime:?}" &&
     make verify
 )
 ```
@@ -122,7 +127,12 @@ If an attacker had the old password and repository key material, assume the repo
 
 1. Keep the prior repository and its recovery password. Stop both timers and wait for inactive services before changing configuration.
 2. Select a distinct local `restic_repo_dir` and, when replication is enabled, a distinct `backup.remote.rclone_path` generation in the reviewed profile. Generate a new `backup.restic_password`. Never point the replacement `rclone sync` at the prior remote generation.
-3. Review and deploy those inputs. The role initializes the new repository; it does not need to delete or overwrite the previous repository. Use the guarded decrypt, deploy and verify sequence from section 1:
+3. Review and deploy those inputs. The role initializes the new repository; it does not need to delete or overwrite the previous repository. Run the preview and inspect the diff before starting the deploy block.
+
+```bash
+review_dir=$(mktemp -d "$HOME/.vpn-review.XXXXXXXX") || exit 1
+( trap 'make clean || exit 1' EXIT; make decrypt && make dry-run DEPLOY_REVIEW_FILE="$review_dir/runtime" ) || exit 1
+```
 
 ```bash
 (
@@ -132,7 +142,8 @@ If an attacker had the old password and repository key material, assume the repo
   trap 'exit 129' HUP
   trap 'exit 131' QUIT
   make decrypt &&
-    make deploy &&
+    IFS= read -r reviewed_runtime < "${review_dir:?}/runtime" &&
+    make deploy DEPLOY_REVIEW_SHA256="${reviewed_runtime:?}" &&
     make verify
 )
 
@@ -154,8 +165,11 @@ Use a trusted workstation. Select the exact provider, environment and inventory 
 
    ```bash
    make inventory ANSIBLE_SSH_PRIVATE_KEY_FILE="${OLD_KEY:?}" &&
-     make dry-run ANSIBLE_LIMIT="${NODE:?}" &&
-     make deploy ANSIBLE_LIMIT="$NODE"
+     review_dir=$(mktemp -d "$HOME/.vpn-review.XXXXXXXX") &&
+     make dry-run ANSIBLE_LIMIT="${NODE:?}" DEPLOY_REVIEW_FILE="$review_dir/runtime"
+   # Inspect the diff before continuing.
+   IFS= read -r reviewed_runtime < "${review_dir:?}/runtime" &&
+     make deploy ANSIBLE_LIMIT="${NODE:?}" DEPLOY_REVIEW_SHA256="${reviewed_runtime:?}"
    ```
 
 2. While both keys are authorized, select the new identity and regenerate inventory. A separate deploy-controller invocation opens a fresh, host-key-pinned SSH connection using the key in that inventory. The existing SSH session or a successful deploy with the old key does not prove access with the new one.
@@ -171,8 +185,11 @@ Use a trusted workstation. Select the exact provider, environment and inventory 
 
    ```bash
    make inventory ANSIBLE_SSH_PRIVATE_KEY_FILE="${NEW_KEY:?}" &&
-     make dry-run ANSIBLE_LIMIT="${NODE:?}" &&
-     make deploy ANSIBLE_LIMIT="$NODE" &&
+     review_dir=$(mktemp -d "$HOME/.vpn-review.XXXXXXXX") &&
+     make dry-run ANSIBLE_LIMIT="${NODE:?}" DEPLOY_REVIEW_FILE="$review_dir/runtime"
+   # Inspect the diff before continuing.
+   IFS= read -r reviewed_runtime < "${review_dir:?}/runtime" &&
+     make deploy ANSIBLE_LIMIT="${NODE:?}" DEPLOY_REVIEW_SHA256="${reviewed_runtime:?}" &&
      make verify ANSIBLE_LIMIT="$NODE"
    ```
 

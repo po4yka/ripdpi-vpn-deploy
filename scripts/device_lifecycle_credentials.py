@@ -175,5 +175,6 @@ def revoke(documents, name):
             entry.update(status='revoked', awg_binding=None, awg_private_key='', awg_public_key_fingerprint='',
                          awg_delivery_host='', last_payload_identity={}, token_hash_prefix='', formats=[])
             entry.pop('token_sha256', None)
+            entry.pop('subscription_origin', None)
             entry.pop('migration_delivery', None)
     return result

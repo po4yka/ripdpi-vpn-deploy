@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
+import os
 from pathlib import Path
 import stat
 import subprocess
@@ -151,6 +153,63 @@ def test_validate_config_mode_checks_full_schema_without_evaluation_or_writes(tm
     assert result.returncode == 0
     assert result.stdout == result.stderr == ""
     assert after == before
+
+
+@pytest.mark.parametrize("changed", ["liveness_config", "manifest", "binding"])
+def test_runtime_review_binds_nested_files_and_uses_the_reviewed_bytes(tmp_path, monkeypatch, changed):
+    spec = importlib.util.spec_from_file_location("review_controller", ROOT / "scripts/deploy-controller.py")
+    controller = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(controller)
+    tmp_path = tmp_path.resolve()
+    tmp_path.chmod(0o700)
+    config = json.loads(_config(tmp_path).read_bytes())
+    alias = config["target_identity"]["inventory_alias"]
+    service = "192.0.2.5"
+    host = {"name": alias, "address": service, "service": service, "transport": "100.64.0.5", "port": 22}
+    contexts = [{"user": "deploy", "host": "controller", "addr": "198.51.100.5", "laddr": local, "lport": 22}
+                for local in (service, host["transport"])]
+    identity = {"DEPLOYABLE_SOURCE_DIGEST": config["target_identity"]["deployable_digest"]}
+    liveness = Path(config["liveness_config"])
+    original = yaml.safe_load(liveness.read_bytes())
+    address_hash = hashlib.sha256(service.encode()).hexdigest()
+    config["target_identity"]["public_service_address_sha256"] = address_hash
+    original["sentinels"][0]["target"]["public_service_address_sha256"] = address_hash
+    liveness.write_text(yaml.safe_dump(original))
+    config["executor"] = {}
+    for key in ("manifest", "binding"):
+        path = tmp_path / (key + ".json")
+        _private_json(path, {"input": key})
+        config["executor"][key] = str(path)
+    for key, value in (
+        ("DEPLOY_SSH_CONTEXTS_FILE", contexts),
+        ("DEPLOY_PROMOTION_CONFIG_FILE", config),
+        ("DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE", str(tmp_path / "failure.json")),
+    ):
+        path = tmp_path / key
+        _private_json(path, {alias: value})
+        monkeypatch.setenv(key, str(path))
+
+    def capture(mode, name):
+        directory = tmp_path / name
+        directory.mkdir(mode=0o700)
+        review = {}
+        transaction = controller.transaction_inputs(mode, [host], identity, directory, ROOT,
+                                                    os.environ.copy(), review=review)[alias]
+        return controller.review_digest(review, identity, [], [], []), transaction["ssh_transaction_promotion_config_path"]
+
+    approved, preview_path = capture("check", "preview")
+    assert preview_path is None
+    same, frozen_path = capture("deploy", "same")
+    assert same == approved
+    if changed == "liveness_config":
+        liveness.write_text(yaml.safe_dump(dict(original, stale_after_seconds=300)))
+    else:
+        _private_json(Path(config["executor"][changed]), {"input": "changed"})
+    assert capture("deploy", "changed")[0] != approved
+    proof, raw = _load().load_config(Path(frozen_path))
+    assert yaml.safe_load(raw) == original
+    assert {key: json.loads(data) for key, data in proof["_executor_files"].items()} == {
+        "manifest": {"input": "manifest"}, "binding": {"input": "binding"}}
 
 
 def test_validate_config_mode_refuses_semantically_invalid_liveness_categorically(tmp_path):

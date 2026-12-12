@@ -40,7 +40,8 @@ PATH_ENV = {'sops_file': 'SOPS_FILE', 'extra_vars': 'ANSIBLE_EXTRA_VARS_FILE',
             'tailnet_handoff': 'DEPLOY_CI_TAILNET_HANDOFF',
             'failure_receipts': 'DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE'}
 STAGES = ('dry-run', 'deploy', 'verify', 'security-verify', 'smoke-test')
-ATTEMPT_INPUTS = {'approved-inputs.json', 'approved.sops.yaml', 'approved-age.key'}
+ATTEMPT_INPUTS = {'approved-inputs.json', 'approved.sops.yaml', 'approved-age.key',
+                  'runtime.review', 'runtime.review.recovery'}
 SAFE = re.compile(r'[A-Za-z0-9_./:+-]+\Z')
 LOCK_BUSY = re.compile(rb'node-lock-busy: (?:alias=[a-z0-9-]{1,64} held-as=target|resource=inventory held-as=shared-inventory)')
 
@@ -380,6 +381,11 @@ def reconcile_accepted(plan, journal, node, state):
         raise
 
 
+def preview_digest(plan, journal, state):
+    return digest({'plan': plan, 'runtime_reviews': state.get('runtime_reviews'), 'logs': {
+        name: digest_file(journal.directory / name) for name in state['preview_logs']}})
+
+
 def execute(plan, action, approval, *, ready_fd=None):
     with ExitStack() as stack:
         locks(plan, stack)
@@ -393,8 +399,7 @@ def execute(plan, action, approval, *, ready_fd=None):
             expected = state.get('review_sha256')
             if (not isinstance(expected, str) or not re.fullmatch('[0-9a-f]{64}', expected)
                     or approval != expected or not state.get('preview_logs')
-                    or digest({'plan': plan, 'logs': {name: digest_file(journal.directory / name)
-                                                     for name in state['preview_logs']}}) != expected):
+                    or preview_digest(plan, journal, state) != expected):
                 raise MaintenanceError('reviewed-preview-required')
             if action == 'start' and state['status'] != 'previewed':
                 raise MaintenanceError('use-resume-for-interrupted-operation')
@@ -406,6 +411,8 @@ def execute(plan, action, approval, *, ready_fd=None):
         if ready_fd is not None:
             os.write(ready_fd, b'ready');os.close(ready_fd)
         state = {**state, 'status': 'running', 'action': action}
+        if action == 'preview':
+            state.update(runtime_reviews={}, preview_logs=[], review_sha256=None)
         journal.observe('maintenance', state)
         for node in plan['nodes']:
             if action not in {'preview', 'check'} and node['host'] in state['accepted_nodes']:
@@ -430,8 +437,23 @@ def execute(plan, action, approval, *, ready_fd=None):
                     journal.observe('resumed_at_acceptance', {'host': node['host'], 'source': plan['source']})
                 elif action not in {'preview', 'check'}:
                     journal.observe('converged', None)
+                review = runtime / 'runtime.review'
                 for goal in goals:
-                    logs.append(stage(plan, journal, node, goal, environment))
+                    settings = environment
+                    if goal == 'dry-run' and action != 'check':
+                        settings = dict(environment, DEPLOY_REVIEW_FILE=str(review))
+                    elif goal == 'deploy':
+                        settings = dict(environment, DEPLOY_REVIEW_SHA256=state['runtime_reviews'][node['host']])
+                    logs.append(stage(plan, journal, node, goal, settings))
+                    if goal == 'dry-run' and action != 'check':
+                        approved = read_bytes(review, limit=65)
+                        if not re.fullmatch(rb'[0-9a-f]{64}\n', approved):
+                            raise MaintenanceError('invalid-runtime-review')
+                        runtime_digest = approved[:-1].decode('ascii')
+                        if action == 'preview':
+                            state['runtime_reviews'][node['host']] = runtime_digest
+                        elif runtime_digest != state['runtime_reviews'].get(node['host']):
+                            raise MaintenanceError('runtime-review-changed')
                     if goal == 'deploy':
                         journal.observe('converged', {'host': node['host'], 'source': plan['source']})
                 if action == 'check':
@@ -465,8 +487,7 @@ def execute(plan, action, approval, *, ready_fd=None):
         state['status'] = 'previewed' if action == 'preview' else 'checked' if action == 'check' else 'complete'
         if action == 'preview':
             state['preview_logs'] = list(state['logs'])
-            state['review_sha256'] = digest({'plan': plan, 'logs': {
-                name: digest_file(journal.directory / name) for name in state['preview_logs']}})
+            state['review_sha256'] = preview_digest(plan, journal, state)
         journal.observe('maintenance', state)
         return state
 

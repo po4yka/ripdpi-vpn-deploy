@@ -3,6 +3,9 @@ import base64
 import copy
 import hashlib
 import json
+import secrets
+import socket
+import ssl
 import subprocess
 from pathlib import Path
 
@@ -11,10 +14,11 @@ import yaml
 import client_payload
 import device_lifecycle_credentials
 from device_lifecycle import Lifecycle
+from device_lifecycle_io import LocalIO
 from device_migration_io import encoded
 from encrypted_client_document import operate
 from test_device_migration import LocalPublisherBase
-from test_device_migration_route import route_io
+from test_device_migration_route import HOSTNAME, route_io
 from test_device_migration_route import tls_server as tls_server  # noqa: PLC0414
 from test_subscription_document import service as service  # noqa: PLC0414
 from test_vpn_consumer_reliability import context as context, data  # noqa: PLC0414
@@ -40,8 +44,14 @@ class Runtime(LocalPublisherBase):
         return {"DEPLOY_SOURCE_REVISION": "a"*40, "DEPLOYABLE_SOURCE_DIGEST": "b"*64}
 
     def admit_output(self, path):
-        from device_lifecycle_io import LocalIO
         LocalIO.admit_output(self, path)
+
+    def publication_io(self, host):
+        self.route.hosts[host] = self.route.hosts['delivery']
+        return self.route
+
+    def verify_origin(self, host):
+        LocalIO.verify_origin(self, host)
 
     def verify_routes(self, host):
         self.events.append(('route', host))
@@ -66,7 +76,6 @@ class Runtime(LocalPublisherBase):
         self.route.read_route('delivery', token, b'' if revoked else payload, expected_status=410 if revoked else 200)
 
     def output(self, path, data):
-        from device_lifecycle_io import LocalIO
         LocalIO.output(self, path, data)
 
 
@@ -93,6 +102,13 @@ def operation(service, tmp_path, monkeypatch, tls_server):
     with tls_server(service.Handler) as (port, _):
         runtime = Runtime(service)
         runtime.route = route_io(port)
+        resolve = socket.getaddrinfo
+        runtime.publisher_address = '127.0.0.1'
+        def lookup(name, *args, **kwargs):
+            if name in (HOSTNAME, 'other.example.test'):
+                name = runtime.publisher_address
+            return resolve(name, *args, **kwargs)
+        monkeypatch.setattr(socket, 'getaddrinfo', lookup)
         yield Lifecycle(manifest, runtime)
 
 
@@ -100,6 +116,16 @@ def prepare(instance):
     review = instance.inspect()[-1]
     prepared = instance.prepare(review['approval'])
     assert prepared['phase'] == 'prepared'
+
+
+def second_authority(manifest):
+    node = manifest['nodes'][0]
+    source = Path(node['secrets_file'])
+    second = source.with_name('secondary.sops.yaml')
+    second.write_bytes(source.read_bytes())
+    second.chmod(0o600)
+    manifest['nodes'].append(dict(node, host='upcloud:secondary', alias='secondary', secrets_file=str(second)))
+    return second
 
 
 def test_issue_does_not_prepare_an_intent_at_publisher_capacity(operation):
@@ -123,6 +149,7 @@ def test_issue_produces_real_encrypted_authority_grant_and_usable_private_output
     assert 'PrivateKey = ' in artifact['amneziawg_configs']['upcloud:prod']
     doc = client_payload.read_document(operation.journal_path)
     assert doc['client_registry']['phone'] == initial['client_registry']['phone']
+    assert doc['client_registry']['new-phone']['subscription_origin'] == 'https://delivery.example:8444'
     private = doc['client_registry']['new-phone']['awg_private_key']
     assert private.encode() not in Path(operation.journal_path).read_bytes()
     assert operation.run() == result
@@ -137,6 +164,20 @@ def test_unknown_probe_blocks_completion_without_rolling_credentials_back(operat
     assert 'new-phone' in client_payload.read_document(operation.journal_path)['client_registry']
     operation.io.probe_state = None
     assert operation.run()['phase'] == 'complete'
+
+
+def test_delivery_nodes_record_the_origin_of_a_separate_publisher(operation):
+    manifest = copy.deepcopy(operation.manifest)
+    second_authority(manifest)
+    manifest['publishers'][0]['host'] = 'upcloud:secondary'
+    issue = Lifecycle(manifest, operation.io)
+    prepare(issue)
+    assert issue.run()['phase'] == 'complete'
+    docs = issue.documents()
+    assert issue.name not in docs['upcloud:secondary']['client_registry']
+    entry = docs['upcloud:prod']['client_registry'][issue.name]
+    assert entry['subscription_origin'] == 'https://delivery.example:8444'
+    assert entry['token_sha256'] in issue.snapshots()['upcloud:secondary']['rows']
 
 
 def test_recipient_route_must_serve_exact_payload_before_release(operation, monkeypatch):
@@ -194,6 +235,48 @@ def test_revoke_published_but_unfinished_issue(operation):
     assert len(rows) == 1 and all(row['revoked'] for row in rows.values())
 
 
+def test_emergency_revoke_requires_denial_on_former_delivery_node(operation, monkeypatch):
+    manifest = copy.deepcopy(operation.manifest)
+    second = second_authority(manifest)
+    former = 'upcloud:secondary'
+    manifest['publishers'] = []
+    manifest['delivery']['hosts'].append(former)
+    manifest['delivery']['format'] = 'singbox'
+    issue = Lifecycle(manifest, operation.io)
+    prepare(issue)
+    assert issue.run()['phase'] == 'complete'
+
+    def retain_disabled_transport(doc):
+        doc['naive_secrets'] = {'server_name': 'old.example.test', 'clients': [
+            {'name': issue.name, 'username': issue.name, 'password': secrets.token_urlsafe(32)}]}
+        return doc, {}
+
+    operate(second, retain_disabled_transport)
+    manifest.update(id='55555555-5555-4555-8555-555555555555', action='refresh')
+    manifest['delivery']['hosts'].remove(former)
+    manifest['delivery']['output'] += '.next'
+    refresh = Lifecycle(manifest, operation.io)
+    prepare(refresh)
+    probe = operation.io.probe
+    def still_active(host, profiles, mode):
+        result = probe(host, profiles, mode)
+        if host == former:
+            assert mode == 'deny'
+            for profile, row in zip(profiles, result['profiles'], strict=True):
+                if profile['engine'] == 'naive':
+                    row['state'] = 'accepted'
+        return result
+    with monkeypatch.context() as patch:
+        patch.setattr(operation.io, 'probe', still_active)
+        with pytest.raises(ValueError, match='native-probe'):
+            refresh.run(refresh.status()['revocation_approval'])
+    assert refresh.status()['phase'] != 'complete'
+    operation.io.events.clear()
+    resumed = Lifecycle(manifest, operation.io).run()
+    assert resumed['action'] == 'revoke' and resumed['phase'] == 'complete'
+    assert {host for event, host in operation.io.events if event == 'probe'} == {former, 'upcloud:prod'}
+
+
 @pytest.mark.parametrize('action', ['rotate', 'replace'])
 @pytest.mark.parametrize('emergency', [False, True])
 def test_replace_credentials_or_rotate_grants(operation, action, emergency):
@@ -222,6 +305,7 @@ def test_replace_credentials_or_rotate_grants(operation, action, emergency):
     assert change.run()['phase'] == 'complete'
     assert change.verify()['verified']
     after = client_payload.read_document(operation.journal_path)['client_registry']['new-phone']
+    assert after['subscription_origin'] == 'https://delivery.example:8444'
     assert (before['awg_private_key'] == after['awg_private_key']) == (action == 'rotate')
     assert before['token_sha256'] != after['token_sha256']
     rows = change.snapshots()['upcloud:prod']['rows']
@@ -383,6 +467,7 @@ def test_revoke_all_real_grants_preserves_unrelated_user_and_confirms_policy(ope
         revoke._validate_journal(altered)
     doc = client_payload.read_document(operation.journal_path)
     assert doc['client_registry']['new-phone']['status'] == 'revoked'
+    assert 'subscription_origin' not in doc['client_registry']['new-phone']
     assert doc['client_registry']['phone'] == original['client_registry']['phone']
     assert all(row['name'] != 'new-phone' for row in doc['xray']['clients'])
     assert all(row['revoked'] for row in revoke.snapshots()['upcloud:prod']['rows'].values())
@@ -561,6 +646,26 @@ def test_completed_run_rechecks_actual_runtime_and_native_access(operation):
     assert operation.status()['phase'] == 'complete'
 
 
+def test_verification_requires_current_dns_and_tls_without_republishing(operation):
+    prepare(operation)
+    operation.run()
+    before = operation.snapshots()
+    operation.io.events.clear()
+    operation.io.publisher_address = '192.0.2.12'
+    with pytest.raises(ValueError, match='origin-pivot-unconfirmed'):
+        operation.verify()
+    operation.io.publisher_address = '127.0.0.1'
+    publication = operation.io.route.plan['publication']
+    origin = publication['origin']
+    publication['origin'] = origin.replace(HOSTNAME, 'other.example.test')
+    with pytest.raises(ssl.SSLCertVerificationError):
+        operation.run()
+    publication['origin'] = origin
+    assert operation.verify()['verified']
+    assert operation.snapshots() == before
+    assert not any(event == 'route' for event, _ in operation.io.events)
+
+
 @pytest.mark.parametrize('expires_during_refresh', [False, True])
 def test_refresh_keeps_all_existing_links_and_expiry(operation, monkeypatch, expires_during_refresh):
     prepare(operation)
@@ -576,6 +681,10 @@ def test_refresh_keeps_all_existing_links_and_expiry(operation, monkeypatch, exp
     manifest.update(id='33333333-3333-4333-8333-333333333333', action='refresh')
     manifest['delivery']['output'] = None
     refresh = Lifecycle(manifest, operation.io)
+    changed = copy.deepcopy(manifest)
+    changed['publishers'][0]['origin'] = 'https://other.example.test'
+    with pytest.raises(ValueError, match='exact-canonical-grant'):
+        Lifecycle(changed, operation.io).inspect()
     operation.io.service._publish_subscription(first_token, encoded(other))
     with pytest.raises(ValueError, match='exact-canonical-grant'):
         refresh.inspect()
@@ -593,6 +702,7 @@ def test_refresh_keeps_all_existing_links_and_expiry(operation, monkeypatch, exp
         assert base64.b64decode(after[second_token]['document_b64']) == encoded(other)
     entry = client_payload.read_document(operation.journal_path)['client_registry']['new-phone']
     assert entry['token_sha256'] == first_token
+    assert entry['subscription_origin'] == 'https://delivery.example:8444'
     assert entry['token_expires'] == entry['delivery_options']['expires'] == ''
     assert json.loads(base64.b64decode(after[second_token]['document_b64']))['expires'] == other['expires']
     assert entry['awg_private_key'] == private
@@ -646,6 +756,7 @@ def test_publisher_less_ripdpi_issue_and_refresh_deliver_only_a_private_artifact
     document = client_payload.read_document(issue.journal_path)
     assert document['client_registry']['new-phone']['awg_private_key'] in artifact['amneziawg_configs']['upcloud:prod']
     assert document['client_registry']['new-phone']['token_hash_prefix'] == ''
+    assert 'subscription_origin' not in document['client_registry']['new-phone']
     manifest = copy.deepcopy(manifest)
     manifest.update(id='88888888-8888-4888-8888-888888888888', action='refresh')
     manifest['delivery']['output'] = str(Path(manifest['delivery']['output']).with_name('refreshed.json'))
@@ -767,14 +878,9 @@ def test_grant_only_revoke_reconciles_every_node_and_resumes_actual_tls_denial(o
         del result['client_registry'][operation.name]
         return result, {}
     operate(operation.journal_path, remove_authority)
-    second_path = Path(operation.journal_path).with_name('second.sops.yaml')
-    second_path.write_bytes(Path(operation.journal_path).read_bytes())
-    second_path.chmod(0o600)
     manifest = copy.deepcopy(operation.manifest)
     manifest.update(id='dddddddd-dddd-4ddd-8ddd-dddddddddddd', action='revoke', delivery=None)
-    second = copy.deepcopy(manifest['nodes'][0])
-    second.update(host='upcloud:secondary', alias='secondary', secrets_file=str(second_path))
-    manifest['nodes'].append(second)
+    second_authority(manifest)
     revoke = Lifecycle(manifest, operation.io)
     assert not any(revoke.inspect()[-1]['nodes'].values())
     assert revoke.inspect()[-1]['grants'] == {'upcloud:prod': 1}

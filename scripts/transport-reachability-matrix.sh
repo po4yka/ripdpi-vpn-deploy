@@ -33,8 +33,16 @@ ipaddress.IPv4Address(sys.argv[1])
 PYIP
 HOSTS="${PROVIDER}:${ENV}" COHORTS="ci-${PROFILE}" \
   "$REPO_ROOT/scripts/render-inventory.sh"
-SECRETS_FILE="$SECRETS" ANSIBLE_LIMIT="$HOST_ALIAS" \
-  make -C "$REPO_ROOT" deploy verify smoke-test
+unset DEPLOY_REVIEW_FILE DEPLOY_REVIEW_SHA256 DEPLOY_RECOVERY_APPROVAL
+review_dir="$(mktemp -d)"
+trap 'rm -rf -- "$review_dir"' EXIT
+review_dir="$(cd "$review_dir" && pwd -P)"
+inputs=("SECRETS_FILE=$SECRETS" "ANSIBLE_LIMIT=$HOST_ALIAS")
+make -C "$REPO_ROOT" dry-run "${inputs[@]}" DEPLOY_REVIEW_FILE="$review_dir/runtime"
+IFS= read -r review < "$review_dir/runtime"
+[[ "$review" =~ ^[0-9a-f]{64}$ ]] || exit 1
+make -C "$REPO_ROOT" deploy "${inputs[@]}" DEPLOY_REVIEW_SHA256="$review"
+make -C "$REPO_ROOT" verify smoke-test "${inputs[@]}"
 
 "$REPO_ROOT/scripts/probe-sni-survival.sh" "$EXIT_IP" \
   --secrets "$SECRETS" --vantage "${VANTAGE:-unfiltered}" \

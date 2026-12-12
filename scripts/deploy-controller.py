@@ -736,8 +736,56 @@ def prepare_host_playbooks(root, directory, index, host, memberships, metadata, 
                for name in ("site", "source-drift")}}
 
 
+def snapshot_promotion_proof(config, alias, directory, hashes):
+    """Bind original paths and bytes, never the temporary path used by the proof."""
+    def snapshot(name, path):
+        if not isinstance(path, str) or not Path(path).is_absolute():
+            raise DeployError("invalid promotion proof path")
+        raw = read_input(path, private=True, exact_mode=0o600)
+        hashes[name] = hashlib.sha256(raw).hexdigest()
+        return str(private_file(directory / f"{alias}-proof-{name}", raw))
+
+    frozen = dict(config)
+    if "liveness_config" in config:
+        frozen["liveness_config"] = snapshot("liveness_config", config["liveness_config"])
+    if "executor" in config:
+        executor = config["executor"]
+        if not isinstance(executor, dict) or set(executor) != {"manifest", "binding"}:
+            raise DeployError("invalid promotion proof executor")
+        frozen["executor"] = {name: snapshot(name, path) for name, path in executor.items()}
+    return frozen
+
+
+def promotion_input_hashes(inputs):
+    return {name: hashlib.sha256(read_input(path, private=True, exact_mode=0o600, limit=SECRETS_LIMIT)).hexdigest()
+            for name, path in inputs.items() if path is not None}
+
+
+def prepare_local_promotion(config, host, membership, path, root, environment, deployed_secrets, hashes):
+    """Cloud preparation contacts the sentinel. Run it only after the input review."""
+    if config["kind"] == "disposable-staging-intent":
+        from disposable_promotion import OnboardingError, prepare_intent
+    else:
+        from recovery_promotion import PromotionError as OnboardingError
+        from recovery_promotion import prepare_intent
+    from install_liveness_sentinel import InstallError, require_runtime_pins
+    try:
+        prepared = prepare_intent(config, host, membership, path.parent, deployed_secrets, environment)
+        snapshots = {name: prepared["inputs"][name] for name in config["inputs"]}
+        if promotion_input_hashes(snapshots) != hashes:
+            raise DeployError("promotion inputs changed during preparation")
+        require_runtime_pins(prepared["liveness"], environment)
+    except (OnboardingError, InstallError) as error:
+        raise DeployError("onboarding capability refused: " + str(error)) from None
+    private_file(path, json.dumps(prepared, sort_keys=True).encode())
+    checked([sys.executable, str(root / "scripts/sshd-promotion-proof.py"),
+             "--validate-config", "--config", str(path)], environment=environment, cwd=path.parent, timeout=30)
+
+
 def transaction_inputs(mode, hosts, identity, directory, root, environment, *,
                        memberships=None, deployed_secrets=None, listener_free_hosts=frozenset(), review=None):
+    if mode == "deploy" and review is None:
+        raise DeployError("missing deployment review")
     try:
         raw = read_input(os.environ["DEPLOY_SSH_CONTEXTS_FILE"], private=True, exact_mode=0o600)
         contexts = json.loads(raw, object_pairs_hook=unique_object)
@@ -755,7 +803,7 @@ def transaction_inputs(mode, hosts, identity, directory, root, environment, *,
     generation, _manifest = bundle_manifest()
     promotions = None
     failure_receipts = None
-    if mode == "deploy" or review is not None:
+    if review is not None:
         try:
             promotion_raw = read_input(
                 os.environ["DEPLOY_PROMOTION_CONFIG_FILE"], private=True, exact_mode=0o600)
@@ -783,11 +831,10 @@ def transaction_inputs(mode, hosts, identity, directory, root, environment, *,
         }
         if len(receipt_targets) != len(failure_receipts):
             raise DeployError("SSH failure receipt paths collide")
-        if review is not None:
-            review.update(contexts=contexts, generation=generation, promotions=promotions,
-                          failure_receipts={alias: [str(path), ident] for alias, (path, ident) in failure_receipts.items()})
-            if mode != "deploy":
-                promotions = failure_receipts = None
+        review.update(contexts=contexts, generation=generation, promotions=promotions, promotion_files={},
+                      failure_receipts={alias: [str(path), ident] for alias, (path, ident) in failure_receipts.items()})
+        if mode != "deploy":
+            failure_receipts = None
     import no_listener_promotion
     result = {}
     promotion_paths = []
@@ -806,6 +853,8 @@ def transaction_inputs(mode, hosts, identity, directory, root, environment, *,
                     or any(target.get(key) != value for key, value in expected_target.items())):
                 raise DeployError("promotion proof configs do not bind selected targets")
             config = promotions[alias]
+            hashes = {}
+            review["promotion_files"][alias] = hashes
             if no_listener_promotion.is_kind(config):
                 if alias not in listener_free_hosts:
                     raise DeployError("no-listener promotion requires an empty provider listener contract")
@@ -814,25 +863,26 @@ def transaction_inputs(mode, hosts, identity, directory, root, environment, *,
                 except no_listener_promotion.Refusal:
                     raise DeployError("promotion proof configs do not bind selected targets") from None
             elif config.get("kind") in {"disposable-staging-intent", "recovery-promotion-intent", "cloud-promotion-intent"}:
-                if config["kind"] in {"recovery-promotion-intent", "cloud-promotion-intent"}:
-                    from recovery_promotion import PromotionError as OnboardingError
-                    from recovery_promotion import prepare_intent
-                else:
-                    from disposable_promotion import OnboardingError, prepare_intent
                 if len(hosts) != 1 or memberships is None or deployed_secrets is None:
                     raise DeployError("onboarding requires one exact host")
-                from install_liveness_sentinel import InstallError, require_runtime_pins
+                local_promotion = mode == "deploy"
+                if config["kind"] == "disposable-staging-intent":
+                    from disposable_promotion import validate_intent
+                else:
+                    from recovery_promotion import validate_intent
                 try:
-                    local_promotion = True
-                    config = prepare_intent(config, host, memberships[alias], directory,
-                                            deployed_secrets, environment)
-                    require_runtime_pins(config["liveness"], environment)
-                except (OnboardingError, InstallError) as error:
-                    raise DeployError("onboarding capability refused: " + str(error)) from None
-            promotion = private_file(directory / (alias + "-promotion-config.json"),
-                                     json.dumps(config, sort_keys=True).encode())
-            if not no_listener_promotion.is_kind(config):
-                promotion_paths.append(promotion)
+                    validate_intent(config)
+                except ValueError:
+                    raise DeployError("invalid promotion intent") from None
+                hashes.update(promotion_input_hashes(config["inputs"]))
+            else:
+                config = snapshot_promotion_proof(config, alias, directory, hashes)
+            if mode == "deploy":
+                promotion = directory / (alias + "-promotion-config.json")
+                if not local_promotion:
+                    private_file(promotion, json.dumps(config, sort_keys=True).encode())
+                    if not no_listener_promotion.is_kind(config):
+                        promotion_paths.append(promotion)
         result[alias] = {
             "ssh_transaction_local_promotion": local_promotion,
             "ssh_transaction_controller_managed": True,
@@ -898,6 +948,33 @@ def review_digest(review, identity, files, input_fences, site_fences):
                   settings={key: os.environ.get("DEPLOY_" + key, "") for key in
                             ("ENV", "PROVIDER", "LIMIT", "TAGS", "SKIP_PRECHECK")})
     return hashlib.sha256(json.dumps(review, sort_keys=True, allow_nan=False).encode()).hexdigest()
+
+
+def journal_digest(command, environment, kind):
+    """Read only the digest of the exact interrupted journal on the pinned node."""
+    if kind not in {"pending", "site"}:
+        raise DeployError("unknown recovery journal")
+    path = f"/var/lib/vpn-nginx-publication/nginx.service/{kind}.json"
+    remote = (f"sudo -n test -f {path} && sudo -n test ! -L {path} && "
+              f"sudo -n sha256sum -- {path}")
+    status, output = run_command([*command[:-1], remote], environment=environment,
+                                 capture=True, timeout=30, output_limit=256)
+    if status or not re.fullmatch(rb"[0-9a-f]{64}  " + re.escape(path.encode()) + rb"\n", output):
+        raise DeployError("interrupted journal unavailable")
+    return output[:64].decode("ascii")
+
+
+def publish_review(filename, value):
+    path, _parent = fresh_private_output(filename)
+    try:
+        create_private(path, (value + "\n").encode())
+    except OSError:
+        raise DeployError("cannot publish runtime review") from None
+
+
+def recovery_approval(kind, journal, reviewed):
+    binding = hashlib.sha256(f"recovery:{kind}:{journal}:{reviewed}".encode()).hexdigest()
+    return f"{kind}:{journal}:{binding}"
 
 
 @approved_inputs()
@@ -985,9 +1062,14 @@ def controller(mode):
             commands.append(fleet_inspection.ssh_command(host, known_hosts))
         review_file = os.environ.get("DEPLOY_REVIEW_FILE")
         expected_review = os.environ.get("DEPLOY_REVIEW_SHA256")
-        if (review_file and mode != "dry-run") or (expected_review and mode != "deploy"):
+        recovery = os.environ.get("DEPLOY_RECOVERY_APPROVAL")
+        exact = (len(hosts) == 1 and os.environ.get("DEPLOY_LIMIT") == hosts[0]["name"]
+                 and not os.environ.get("DEPLOY_TAGS") and os.environ.get("DEPLOY_SKIP_PRECHECK") != "1")
+        if (review_file and mode != "dry-run") or ((expected_review or recovery) and mode != "deploy"):
             raise DeployError("invalid runtime review mode")
-        review = {} if review_file or expected_review else None
+        if recovery and (not exact or expected_review or not re.fullmatch(r"(site|pending):[0-9a-f]{64}:[0-9a-f]{64}", recovery)):
+            raise DeployError("invalid recovery approval or scope")
+        review = {} if review_file or mode == "deploy" else None
         transactions = transaction_inputs("deploy" if mode == "deploy" else "check",
                                           hosts, identity, directory, root, environment,
                                           memberships=memberships, deployed_secrets=secret_data, review=review,
@@ -1010,15 +1092,27 @@ def controller(mode):
                 input_fences.append(handoff_fence)
             except (ValueError, KeyError, TypeError, UnicodeError, Refusal):
                 raise DeployError("CI Tailnet handoff refused") from None
-        if review is not None:
-            reviewed = review_digest(review, identity, [_inventory, secrets, known_hosts, *[Path(h["key"]) for h in hosts]],
-                                     input_fences, site_fences)
-            if expected_review and reviewed != expected_review:
-                raise DeployError("runtime inputs changed since dry-run")
         tailnet_hosts = tailnet_enabled_for_selection(
             root, hosts, memberships, metadata, override_values)
         site_environment = tailnet_site_environment(
             environment, len(hosts), mode, enabled=bool(tailnet_hosts))
+        if review is not None:
+            reviewed = review_digest(review, identity, [_inventory, secrets, known_hosts, *[Path(h["key"]) for h in hosts]],
+                                     input_fences, site_fences)
+            if recovery:
+                kind, journal, _binding = recovery.split(":")
+                if recovery != recovery_approval(kind, journal, reviewed):
+                    raise DeployError("recovery inputs changed since dry-run")
+            elif mode == "deploy" and not expected_review:
+                raise DeployError("DEPLOY_REVIEW_SHA256 required from a successful dry-run")
+            elif expected_review and reviewed != expected_review:
+                raise DeployError("runtime inputs changed since dry-run")
+            for host in hosts:
+                alias = host["name"]
+                if transactions[alias]["ssh_transaction_local_promotion"]:
+                    prepare_local_promotion(review["promotions"][alias], host, memberships[alias],
+                                            Path(transactions[alias]["ssh_transaction_promotion_config_path"]),
+                                            root, environment, secret_data, review["promotion_files"][alias])
         prepared = []
         for index, (host, command) in enumerate(zip(hosts, commands)):
             inventory = single_inventory(directory, index, host, memberships)
@@ -1077,11 +1171,27 @@ def controller(mode):
                                                            statistics=strict_check == '1')
                 transaction = transactions[host["name"]]
                 local_request = directory / (host["name"] + "-ssh-request.json")
+                marker = site_directory / "interrupted"
+                if review_file and exact:
+                    checked_environment["VPN_INTERRUPTED_PREVIEW"] = str(marker)
+                if recovery:
+                    if journal_digest(command, environment, kind) != journal:
+                        raise DeployError("interrupted journal changed")
+                    if kind == "pending":
+                        checked(["ansible-playbook", str(playbooks["source-drift"]), *arguments],
+                                environment=environment, cwd=directory, timeout=300, stream=True)
                 if transaction["ssh_transaction_local_promotion"]:
                     checked_environment["VPN_PROMOTION_REQUEST"] = str(local_request)
                 with (deployment_silence.coverage_silence(metadata[host["name"]].get("observability_node_id"))
                       if mode == "deploy" else nullcontext()):
-                    checked(site, environment=checked_environment, cwd=directory, timeout=7200, stream=True)
+                    try:
+                        checked(site, environment=checked_environment, cwd=directory, timeout=7200, stream=True)
+                    except DeployError:
+                        if review_file and exact and marker.is_file() and "DEPLOY_SOURCE_DIRTY" not in identity:
+                            kind = marker.read_text(encoding="ascii")
+                            journal = journal_digest(command, environment, kind)
+                            publish_review(review_file + ".recovery", recovery_approval(kind, journal, reviewed))
+                        raise
                     if mode == "deploy" and source_identity(root, environment, require_clean=False) != identity:
                         raise DeployError("node converged from sources that changed during the run")
                     if transaction["ssh_transaction_local_promotion"]:
@@ -1111,11 +1221,7 @@ def controller(mode):
             for _host, command, _playbooks, _arguments in prepared:
                 close_master(multiplexed(command, sockets))
         if review_file:
-            path, _parent = fresh_private_output(review_file)
-            try:
-                create_private(path, (reviewed + "\n").encode())
-            except OSError:
-                raise DeployError("cannot publish runtime review") from None
+            publish_review(review_file, reviewed)
 
 
 def main():

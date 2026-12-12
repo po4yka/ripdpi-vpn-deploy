@@ -87,7 +87,8 @@ def test_invalid_tokens_from_stdin_and_file_fail_before_emission(tmp_path):
             assert not (tmp_path / "emitted").exists() and not (tmp_path / "share").exists()
 
 
-@pytest.mark.parametrize("fault", ["other", "legacy", "prefix", "duplicate", "expired", "revoked", "inactive", "format"])
+@pytest.mark.parametrize("fault", ["other", "legacy", "prefix", "duplicate", "expired", "revoked", "inactive",
+                                   "format", "format-drift", "expiry-drift"])
 def test_share_checks_full_grant_before_emitting_any_artifact(tmp_path, fault):
     ctx = setup(tmp_path)
     data = yaml.safe_load(ctx.secrets_file.read_text())
@@ -108,6 +109,10 @@ def test_share_checks_full_grant_before_emitting_any_artifact(tmp_path, fault):
         data["subscription"] = {"revoked_tokens": [digest.upper()]}
     elif fault == "format":
         entry["delivery_options"]["format"] = "native"
+    elif fault == "format-drift":
+        entry["formats"] = ["ripdpi"]
+    elif fault == "expiry-drift":
+        entry["delivery_options"]["expires"] = "2000-01-01T00:00:00Z"
     else:
         entry["status"] = "revoked"
     private(ctx.secrets_file, yaml.safe_dump(data))
@@ -118,12 +123,27 @@ def test_share_checks_full_grant_before_emitting_any_artifact(tmp_path, fault):
     assert not (tmp_path / "emitted").exists() and not (tmp_path / "share").exists()
 
 
-def test_missing_or_blank_host_fails_before_creating_a_bundle(tmp_path):
-    for value in ["", "nginx_xhttp:\n  server_name: '  '\nsubscription:\n  server_name: ''\n"]:
-        ctx = setup(tmp_path, "xray:\n  clients:\n    - name: phone\n" + value)
-        with pytest.raises(ValueError, match="server_name"):
-            asyncio.run(share.run(ctx, args(tmp_path)))
-        assert not (tmp_path / "share").exists()
+@pytest.mark.parametrize("origin", [None, "", " ", "http://example.test", "https://user@host",
+                                     "https://host/path", "https://host?query", "https://host#fragment"])
+def test_missing_or_unsafe_grant_origin_fails_before_creating_a_bundle(tmp_path, origin):
+    ctx = setup(tmp_path)
+    private(ctx.secrets_file, with_grant(SAMPLE, origin=origin))
+    with pytest.raises(ValueError, match="subscription origin"):
+        asyncio.run(share.run(ctx, args(tmp_path)))
+    assert not (tmp_path / "share").exists()
+
+
+@pytest.mark.parametrize("output", ['{"outbounds":[{"tag":"different"}]}', "not-json"])
+def test_share_rejects_mismatched_emitter_output_before_switch(tmp_path, output):
+    ctx = setup(tmp_path)
+    asyncio.run(share.run(ctx, args(tmp_path)))
+    current = tmp_path / "share/phone/current"
+    old = current.resolve()
+    (tmp_path / "Makefile").write_text(f"emit-singbox:\n\t@printf '%s\\n' '{output}'\n")
+    with pytest.raises(ValueError, match="profile differs"):
+        asyncio.run(share.run(ctx, args(tmp_path)))
+    assert current.resolve() == old
+    assert (current / "config.singbox.json").read_text() == '{"outbounds":[]}\n'
 
 
 def test_failed_qr_publication_removes_its_temp_file(tmp_path):
@@ -192,29 +212,65 @@ def test_token_trim_preserves_rejected_control_separators(tmp_path, monkeypatch)
         assert share.read_token(values) == SHARE_TOKEN
 
 
+@pytest.mark.parametrize('profile', ['ripdpi', 'singbox'])
 @pytest.mark.parametrize('port', [8444, 9444])
-def test_share_resolves_default_and_profile_listener_port(tmp_path, port):
-    ctx = setup(tmp_path, SAMPLE + '\nsubscription:\n  server_name: sub.example.com\n')
+def test_share_uses_the_publisher_not_the_local_host_or_listener(tmp_path, port, profile, monkeypatch):
+    ctx = setup(tmp_path)
+    origin = f'https://publisher.example.com:{port}'
+    private(ctx.secrets_file, with_grant(SAMPLE + '\nsubscription:\n  server_name: worker.example.com\n',
+                                         profile=profile, origin=origin))
     (tmp_path / 'ansible/inventory/generated.ini').write_text('[vpn-profile]\nfixture-node\n')
-    (tmp_path / 'ansible/group_vars/vpn-profile.yml').write_text(f'subscription_port: {port}\n')
+    (tmp_path / 'ansible/group_vars/vpn-profile.yml').write_text('subscription_port: 10444\n')
+    (tmp_path / 'scripts/terraform-env.sh').unlink()
+    targets = []
+    original = qr.write_svg
+    def capture(value, path):
+        targets.append(value)
+        original(value, path)
+    monkeypatch.setattr(qr, 'write_svg', capture)
     options = args(tmp_path)
-    options.qr = False
+    options.type = 'uri'
     asyncio.run(share.run(ctx, options))
     page = (tmp_path / 'share/phone/current/index.html').read_text()
-    assert f'https://sub.example.com:{port}/sub/{SHARE_TOKEN}' in page
-    assert '<img ' not in page
+    assert targets == [f'{origin}/sub/{SHARE_TOKEN}']
+    assert targets[0] in page and 'worker.example.com' not in page
 
 
 def test_explicit_port_wins_and_bad_port_refuses_before_emission(tmp_path):
-    ctx = setup(tmp_path, SAMPLE + '\nsubscription:\n  server_name: sub.example.com\n  port: 443\n')
+    ctx = setup(tmp_path)
+    private(ctx.secrets_file, with_grant(SAMPLE, origin='https://sub.example.com'))
     (tmp_path / 'scripts/terraform-env.sh').unlink()
     asyncio.run(share.run(ctx, args(tmp_path)))
     assert f'https://sub.example.com/sub/{SHARE_TOKEN}' in (tmp_path / 'share/phone/current/index.html').read_text()
-    private(ctx.secrets_file, with_grant(SAMPLE + '\nsubscription:\n  server_name: sub.example.com\n  port: 65536\n'))
+    private(ctx.secrets_file, with_grant(SAMPLE, origin='https://sub.example.com:65536'))
     (tmp_path / 'Makefile').write_text('emit-singbox:\n\t@touch emitted\n')
     with pytest.raises(ValueError, match='1..65535'):
         asyncio.run(share.run(ctx, args(tmp_path)))
     assert not (tmp_path / 'emitted').exists()
+
+
+@pytest.mark.parametrize("change", ["revoked", "publisher"])
+def test_authority_change_during_render_keeps_the_previous_bundle(tmp_path, monkeypatch, change):
+    ctx = setup(tmp_path)
+    asyncio.run(share.run(ctx, args(tmp_path)))
+    current = tmp_path / "share/phone/current"
+    old = current.resolve()
+    render = qr.write_svg
+
+    def change_during_render(value, path):
+        render(value, path)
+        data = yaml.safe_load(ctx.secrets_file.read_text())
+        entry = data["client_registry"]["phone"]
+        if change == "revoked":
+            data["subscription"] = {"revoked_tokens": [entry["token_sha256"].upper()]}
+        else:
+            entry["subscription_origin"] = "https://different.example.com"
+        private(ctx.secrets_file, yaml.safe_dump(data))
+
+    monkeypatch.setattr(qr, "write_svg", change_during_render)
+    with pytest.raises(ValueError, match="no active subscription grant|authority changed"):
+        asyncio.run(share.run(ctx, args(tmp_path)))
+    assert current.resolve() == old and set(current.parent.iterdir()) == {current, old}
 
 
 def test_refresh_without_qr_removes_old_token_images(tmp_path):
@@ -269,6 +325,54 @@ def test_interrupted_regeneration_keeps_one_complete_prior_bundle(tmp_path, monk
     assert current.resolve() == old
     assert set(root.iterdir()) == {current, old}
     assert {item.name: item.read_bytes() for item in current.iterdir()} == before
+
+
+@pytest.mark.parametrize("failure", ["sync", "cleanup"])
+def test_committed_generation_is_reconciled_after_interrupted_cleanup(tmp_path, monkeypatch, failure):
+    ctx = setup(tmp_path)
+    options = args(tmp_path)
+    asyncio.run(share.run(ctx, options))
+    root = tmp_path / "share/phone"
+    current = root / "current"
+    old = current.resolve()
+    unrelated = root / ("generation-" + "f" * 32)
+    unrelated.mkdir(mode=0o700)
+    private(unrelated / "index.html", "unmanaged")
+    sync, unlink = os.fsync, os.unlink
+
+    def fail_after_switch(fd):
+        if os.path.samestat(os.fstat(fd), root.stat()) and current.resolve() != old:
+            raise OSError("directory sync failed")
+        sync(fd)
+
+    def fail_retire(path, *, dir_fd=None):
+        if dir_fd is not None and os.path.samestat(os.fstat(dir_fd), old.stat()):
+            raise OSError("retire failed")
+        unlink(path, dir_fd=dir_fd)
+
+    with monkeypatch.context() as change:
+        if failure == "sync":
+            change.setattr(os, "fsync", fail_after_switch)
+        else:
+            change.setattr(os, "unlink", fail_retire)
+        with pytest.raises(RuntimeError, match="bundle activated") as error:
+            asyncio.run(share.run(ctx, options))
+    active = current.resolve()
+    assert active != old and str(active) in str(error.value)
+    assert old.is_dir() and (active / "index.html").is_file()
+    if failure == "cleanup":
+        retained = old.rename(root / "retained")
+        old.mkdir(mode=0o700)
+        private(old / "index.html", "replacement")
+        with pytest.raises(ValueError, match="unsafe retired bundle"):
+            asyncio.run(share.run(ctx, options))
+        assert current.resolve() == active and (old / "index.html").read_text() == "replacement"
+        old.rename(tmp_path / "replacement")
+        retained.rename(old)
+    asyncio.run(share.run(ctx, options))
+    assert not old.exists() and not active.exists()
+    assert set(root.iterdir()) == {unrelated, current, current.resolve()}
+    assert (unrelated / "index.html").read_text() == "unmanaged"
 
 
 def test_ripdpi_grant_emits_only_its_own_import_without_xray_or_singbox(tmp_path):
