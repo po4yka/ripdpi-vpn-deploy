@@ -120,7 +120,7 @@ def healthy_survivors(config_path, nodes, *, excluded=()):
             continue
         if all(profile["verdict"] == "ok" and all(variant["verdict"] == "ok"
                for variant in profile.get("variants") or []) and
-               (profile["profile"] != "p2-amneziawg" or all(family["verdict"] == "ok"
+               (profile["profile"] != "p2-amneziawg" or all(family["verdict"] != "throttled"
                for family in profile["family_results"].values())) for profile in report["profiles"]):
             positive.add(sentinel["id"])
     return {alias for alias, values in witnesses.items()

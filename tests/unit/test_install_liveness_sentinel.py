@@ -49,6 +49,9 @@ def setup(tmp_path, monkeypatch):
     module = load(ROOT / "scripts/install_liveness_sentinel.py", "installer")
     fixture = load(ROOT / "tests/unit/test_liveness_profiles.py", "profile_fixture")
     values = fixture.inputs()
+    hysteria = values["standard_doc"]["outbounds"][1]
+    del hysteria["up_mbps"], hysteria["down_mbps"]
+    hysteria["bbr_profile"] = "conservative"
     for document in (values["standard_doc"], values["ripdpi_doc"]):
         for outbound in document["outbounds"]:
             if outbound.get("tag", "").startswith(("p0-reality-", "p1-xhttp-", "p2-hysteria2-")):

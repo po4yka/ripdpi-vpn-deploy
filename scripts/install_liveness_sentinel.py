@@ -30,6 +30,7 @@ from uuid import UUID, uuid4
 
 import yaml
 
+from client_payload import hysteria_defaults
 from fleet_inspection import LIMIT as COMMAND_LIMIT, InspectionError, _open_local_file, bounded_command
 from liveness_generation import JOB_TIMEOUT_SECONDS, RECEIPT_TIMEOUT
 from liveness_profiles import ProfileError, build_profiles
@@ -723,7 +724,8 @@ def install(config_path, sid, client, registry_path, *, read_awg_stdin=False, st
             profiles = build_profiles(emitted.get("sing-box"), emitted.get("ripdpi"), secrets, client, required,
                                       sentinel.get("awg_target"), endpoint, private,
                                       lambda key: _derive(key, env), f"/etc/vpn-liveness/generations/{generation}/profiles",
-                                      awg_defaults=defaults, awg_cohort=cohort)
+                                      awg_defaults=defaults, awg_cohort=cohort,
+                                      hysteria_defaults_by_tag=hysteria_defaults(mapping) if "p2-hysteria2" in required else {})
             profile_servers = {item.get("server") for item in profiles["public_profiles"]
                                if isinstance(item, dict)}
             if (len(profile_servers) != 1 or None in profile_servers

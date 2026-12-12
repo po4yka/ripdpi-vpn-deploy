@@ -29,6 +29,7 @@ MANIFEST = 'manifest.json'
 PLAIN, REGEX, DOMAIN, FULL = 0, 1, 2, 3
 INVERSE_MATCH = 3
 MAPPED_IPV4 = ipaddress.ip_network('::ffff:0:0/96')
+LOCAL_RANGES = tuple(map(ipaddress.ip_network, ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', 'fc00::/7')))
 BLOCK_MAX_BYTES = 32 << 20
 MAX_BLOCK_RULES = 10000
 BLOCK_NAME = re.compile(r'[a-z0-9_-]+(\.[a-z0-9_-]+)*')
@@ -149,14 +150,35 @@ def _host(name):
     return name.lower().rstrip('.')
 
 
-def _site_matches(host, tags, sites):
-    for tag in tags:
-        for kind, value in sites[tag]:
-            if kind == DOMAIN and (host == value or host.endswith('.' + value)):
-                return True
-            if kind == FULL and host == value:
-                return True
-    return False
+def _direct_sites(config, sites):
+    for rule in config['profile']['DirectSites']:
+        scheme, _, value = rule.partition(':')
+        if scheme == 'geosite':
+            yield from sites[value.lower()]
+        elif scheme in ('domain', 'full'):
+            name = _host(value)
+            if not BLOCK_NAME.fullmatch(name):
+                raise Refused('feed-broad-domain')
+            yield DOMAIN if scheme == 'domain' else FULL, name
+        else:
+            raise Refused('block-unbounded-direct' if config.get('block') else 'feed-unbounded-rule')
+
+
+def _direct_networks(profile, addresses):
+    for rule in profile['DirectIp']:
+        if rule.startswith('geoip:'):
+            for network in addresses[rule.partition(':')[2].lower()]:
+                yield network, False
+        else:
+            try:
+                network = ipaddress.ip_network(rule)
+            except ValueError as error:
+                raise Refused('feed-malformed') from error
+            yield network, any(network.version == local.version and network.subnet_of(local) for local in LOCAL_RANGES)
+
+
+def _site_matches(host, domains, exact):
+    return host in exact or any(suffix in domains for suffix in _suffixes(host))
 
 
 def admit(config, sites, addresses):
@@ -175,28 +197,27 @@ def admit(config, sites, addresses):
             raise Refused('feed-missing-tag')
 
     allowed_labels = set(policy['single_label_allow'])
-    for tag in direct_sites:
-        for kind, value in sites[tag]:
-            if kind not in (DOMAIN, FULL):
-                raise Refused('feed-unbounded-rule')
-            labels = value.split('.')
-            if not all(labels) or (len(labels) < 2 and value not in allowed_labels):
-                raise Refused('feed-broad-domain')
-    for tag in direct_ips:
-        for network in addresses[tag]:
-            floor = policy['min_ipv4_prefix'] if network.version == 4 else policy['min_ipv6_prefix']
-            if network.prefixlen < floor or (network.version == 6 and network.overlaps(MAPPED_IPV4)):
-                raise Refused('feed-broad-network')
+    domains, exact = set(), set()
+    for kind, value in _direct_sites(config, sites):
+        if kind not in (DOMAIN, FULL):
+            raise Refused('feed-unbounded-rule')
+        labels = value.split('.')
+        if not all(labels) or (len(labels) < 2 and value not in allowed_labels):
+            raise Refused('feed-broad-domain')
+        (domains if kind == DOMAIN else exact).add(value)
+    canaries = [ipaddress.ip_address(value) for value in policy['must_not_direct_ips']]
+    for network, local in _direct_networks(profile, addresses):
+        floor = policy['min_ipv4_prefix'] if network.version == 4 else policy['min_ipv6_prefix']
+        if (not local and network.prefixlen < floor) or (network.version == 6 and network.overlaps(MAPPED_IPV4)):
+            raise Refused('feed-broad-network')
+        if any(address in network for address in canaries):
+            raise Refused('feed-direct-canary')
 
     for host in policy['must_direct']:
-        if not _site_matches(_host(host), direct_sites, sites):
+        if not _site_matches(_host(host), domains, exact):
             raise Refused('feed-lost-required-direct')
     for host in policy['must_not_direct']:
-        if _site_matches(_host(host), direct_sites, sites):
-            raise Refused('feed-direct-canary')
-    for literal in policy['must_not_direct_ips']:
-        address = ipaddress.ip_address(literal)
-        if any(address in network for tag in direct_ips for network in addresses[tag]):
+        if _site_matches(_host(host), domains, exact):
             raise Refused('feed-direct-canary')
 
 
@@ -248,16 +269,8 @@ def block_rules(config, sites, addresses):
     if not profile.get('RouteOrder', '').startswith('block'):
         raise Refused('block-order')
     domains, exact = set(), set()
-    for rule in profile['DirectSites']:
-        scheme, _, value = rule.partition(':')
-        if scheme == 'geosite':
-            continue
-        if scheme not in ('domain', 'full'):
-            raise Refused('block-unbounded-direct')
-        (domains if scheme == 'domain' else exact).add(_host(value))
-    for tag in _tags(profile['DirectSites'], 'geosite'):
-        for kind, value in sites[tag]:
-            (domains if kind == DOMAIN else exact).add(value)
+    for kind, value in _direct_sites(config, sites):
+        (domains if kind == DOMAIN else exact).add(value)
 
     deny = set(_deny_lines(block, 'domains'))
     rules = {f'domain:{name}' for name in deny if any(suffix in domains for suffix in _suffixes(name))}
@@ -276,7 +289,7 @@ def block_rules(config, sites, addresses):
 
     starts, ends = {}, {}
     for version, (low, high) in _intervals(
-            [network for tag in _tags(profile['DirectIp'], 'geoip') for network in addresses[tag]]).items():
+            network for network, local in _direct_networks(profile, addresses) if not local).items():
         starts[version], ends[version] = low, high
     pieces = []
     for line in _deny_lines(block, 'ranges'):

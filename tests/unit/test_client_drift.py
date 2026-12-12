@@ -362,6 +362,7 @@ def test_real_multi_host_delivery_preserves_exact_awg_and_private_sources(lab, m
     import hashlib
     from awg_device_binding import public_key
     path, capture, drift = lab
+    change(path, lambda doc: doc['hysteria'].update(resource_profile='bandwidth-capped'))
     other = path.with_name('other.sops.yaml')
     other.write_bytes(path.read_bytes())
     other.chmod(0o600)
@@ -540,6 +541,7 @@ def test_peer_public_key_rotation_is_stale_even_with_identical_export(lab, capsy
 
 
 def test_explicit_cohort_needs_only_endpoint(lab):
+    change(lab[0], lambda doc: doc['hysteria'].update(resource_profile='bandwidth-capped'))
     terraform = Path(os.environ['PATH'].split(os.pathsep)[0]) / 'tofu'
     terraform.write_text('#!/bin/sh\ncase "$*" in *workspace*) exit 0;; *server_ipv4|*service_ipv4) printf 192.0.2.10;; *) exit 2;; esac\n')
     artifact, bindings = payload.materialize('phone', payload.options('ripdpi', cohorts=['p2-udp']), extended=True)

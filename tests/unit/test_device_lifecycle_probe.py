@@ -51,6 +51,21 @@ def settings():
     return value
 
 
+def test_native_probe_uses_udp_cohort_congestion_unless_overridden():
+    source = authority()
+    for stated in (None, "bandwidth-capped"):
+        if stated:
+            source["hysteria"]["resource_profile"] = stated
+        profiles = renderer.render_profiles(source, "p2-udp", "device0", "upcloud:fixture", "192.0.2.10")
+        config = next(row["config"] for row in profiles if row["engine"] == "hysteria")
+        if stated:
+            assert config["bandwidth"] == {"up": "200 mbps", "down": "100 mbps"}
+            assert "congestion" not in config
+        else:
+            assert config["congestion"] == {"type": "bbr", "bbrProfile": "conservative"}
+            assert "bandwidth" not in config
+
+
 def test_renderer_all_variants_exact_device_and_no_source_mutation(monkeypatch):
     source = authority()
     source["xray"]["cohorts"] = [

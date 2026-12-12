@@ -322,6 +322,24 @@ def liveness(rotation, tmp_path, monkeypatch):
     return helper, live, config_path, config, report, [{"current": "hetzner:spare", "inventory_alias": "node-c"}]
 
 
+@pytest.mark.parametrize("ipv4_only,reason,ipv4,expected", [
+    (True, "policy_refused", "ok", {"node-c"}),
+    (False, "policy_refused", "ok", set()),
+    (True, "timeout", "ok", set()),
+    (True, "policy_refused", "throttled", set()),
+])
+def test_survivor_requires_policy_authorized_ipv6_refusal(liveness, ipv4_only, reason, ipv4, expected):
+    helper, _live, path, config, report, nodes = liveness
+    if ipv4_only:
+        config["policies"][0]["awg_ipv6"] = "ipv4-only"
+        path.write_text(yaml.safe_dump(config))
+    profile = report["profiles"][0]
+    profile.update(verdict="blocked", error_kind="policy_refused")
+    profile["family_results"]["ipv4"]["verdict"] = ipv4
+    profile["family_results"]["ipv6"].update(verdict="blocked", error_kind=reason)
+    assert helper.healthy_survivors(path, nodes) == expected
+
+
 def test_udp_only_survivor_uses_canonical_authenticated_evidence(liveness):
     helper, _live, path, _config, _report, nodes = liveness
     assert helper.healthy_survivors(path, nodes) == {"node-c"}

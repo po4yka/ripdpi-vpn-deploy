@@ -43,7 +43,7 @@ The probe origin must serve stable bytes and be reachable through each selected 
 
 ## Authorization
 
-Obtain approval for the exact device, fleet nodes, publishers, credential action and recipient delivery. A source PR does not authorize these live steps. The preview digest binds the source revision, manifest, authority fingerprints and publisher snapshots. Review it again if those inputs change.
+Obtain approval for the exact device, fleet nodes, publishers, credential action and recipient delivery. A source PR does not authorize these live steps. The preview digest binds the source revision, manifest, full authority documents (including operation history) and publisher snapshots. Review it again if those inputs change.
 
 ## Steps
 
@@ -93,13 +93,19 @@ Refresh preserves the canonical token and each link's expiry. It requires the fu
 
 Each publisher accepts up to 256 subscription documents and 2 MiB of document bytes in total. Prepare checks the proposed changes before it writes an intent. Temporary revocation and route probes have separate bounded space so that a full publisher can still revoke access.
 
+The encrypted journal host keeps one full operation and up to 63 earlier completion records. When you prepare a new operation, the controller replaces completed journals with the operation ID, device, action and digests of the manifest and result. It discards the old credential copies, grants and delivery artifacts from that journal. An unfinished operation blocks preparation. Resume it with the original manifest.
+
+Use a new UUID for each operation. The controller rejects an ID in the retained history. After an ID leaves the history, a new plan and approval are still necessary. A previous approval cannot authorize a new intent.
+
+Before it saves the intent, the controller checks the projected journal against the 2 MiB limit and validates each proposed authority document with its SOPS recipients. Each encrypted document must fit in 4 MiB. A capacity failure during preparation leaves the current journal intact.
+
 ## Verification
 
 Completion requires exact encrypted postimages, canonical runtime adoption and fresh native access checks. Issuance and refresh require authenticated traffic. Revocation requires absent runtime credentials plus rejected old authenticated traffic, a healthy independent HTTPS control and confirmed probe cleanup. A timeout or a generic connected state is insufficient. Revocation reconciles every declared runtime even when its source document no longer has a device row. If only published grants remain after prior cleanup, it still revokes them and verifies canonical runtime state on every node. `native_credential_profiles` reports the number of retained credential profiles available for native checks; zero does not claim an old-key traffic probe.
 
 The publisher check first serves an owned private canary through the exact TLS origin. Revocation then adds its hash through the canonical authority and must make the running HTTP route reject it. Snapshot flags alone cannot complete revocation. The canary contains no VPN access credentials; its revoked hash and private encrypted intent remain available for reconciliation. The owned canary document is removed with an exact-byte compare-and-swap after denial is proven; its revocation tombstone remains. A retained publisher can be declared after its cohort disables subscription hosting. Revocation updates its existing authority without installing or starting a listener. It must still pass the positive and negative TLS checks.
 
-`complete` records the finished operation. Running or resuming it again repeats runtime and native checks. `status` reports stored evidence only. Server-side native checks do not prove delivery to a physical device or reachability from its access network. Deliver the private artifact through the approved channel and record any separately requested device acceptance.
+`complete` records the finished operation. Running or resuming the full journal repeats runtime and native checks. `status` reports stored evidence only. For a retained earlier operation, `status` sets `archived` to `true` and the controller refuses to run or resume it. Server-side native checks do not prove delivery to a physical device or reachability from its access network. Deliver the private artifact through the approved channel and record any separately requested device acceptance.
 
 ## Rollback
 

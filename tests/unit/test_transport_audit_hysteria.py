@@ -103,6 +103,30 @@ def test_liveness_refuses_missing_or_changed_bandwidth_hints(mutation):
         module.build_profiles(**arguments)
 
 
+def test_liveness_binds_each_hysteria_outbound_to_its_cohort_and_hashes_bbr():
+    module = load()
+    arguments = inputs()
+    arguments["hysteria_defaults_by_tag"] = client_payload.hysteria_defaults(
+        {"vultr:probe": "p2-udp", "upcloud:other-host": "fullstack"})
+    outbound = arguments["standard_doc"]["outbounds"][1]
+    other = dict(outbound, tag="p2-hysteria2-upcloud-other-host", server="192.0.2.4")
+    arguments["standard_doc"]["outbounds"].append(other)
+    with pytest.raises(module.ProfileError, match="wrong-hysteria-resource-profile"):
+        module.build_profiles(**arguments)
+    del outbound["up_mbps"], outbound["down_mbps"]
+    outbound["bbr_profile"] = "conservative"
+    first = module.build_profiles(**arguments)
+    profiles = [p for p in first["public_profiles"] if p["profile"] == "p2-hysteria2"]
+    assert profiles[0]["bbr_profile"] == "conservative"
+    assert (profiles[1]["up_mbps"], profiles[1]["down_mbps"]) == (200, 100)
+    arguments["hysteria_defaults_by_tag"][outbound["tag"]] = "bbr-standard"
+    outbound["bbr_profile"] = "standard"
+    assert first["public_profile_digest"] != module.build_profiles(**arguments)["public_profile_digest"]
+    other["tag"] = "p2-hysteria2-upcloud-unbound"
+    with pytest.raises(module.ProfileError, match="unbound-hysteria-outbound"):
+        module.build_profiles(**arguments)
+
+
 def test_liveness_retains_exact_hints_and_binds_rates_in_digest():
     module = load()
     arguments = inputs()

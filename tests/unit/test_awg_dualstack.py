@@ -87,10 +87,10 @@ def test_ipv6_allocator_jumps_routed_intervals_and_refuses_exhaustion():
     instance = document()['amneziawg_secrets']['instances'][0]
     instance['address_v6'] = 'fd42:10::1/64'
     instance['peers'] = [{'address_kind': 'routed', 'allowed_ips': {'ipv6': 'fd42:10::/65'}}]
-    assert allocate_address(instance, 6) == 'fd42:10:0:0:8000::/128'
+    assert allocate_address([instance], 0, 6) == 'fd42:10:0:0:8000::/128'
     instance['peers'][0]['allowed_ips']['ipv6'] = 'fd42:10::/64'
     with pytest.raises(BindingError, match='address-pool-exhausted'):
-        allocate_address(instance, 6)
+        allocate_address([instance], 0, 6)
 
 
 @pytest.mark.parametrize('version,source', [(4, '8.8.8.8'), (6, '2001:4860:4860::8888')])

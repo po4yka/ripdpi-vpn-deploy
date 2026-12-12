@@ -59,7 +59,12 @@ def operate(path, transform, *, runner=run_sops, before_publish=None):
         raise
 
 
-def _operate(path, transform, *, runner, before_publish, publication):
+def check_candidate(path, transform):
+    """Verify a proposed document with the actual SOPS recipients without publishing it."""
+    _operate(path, transform, runner=run_sops, before_publish=None, publication={}, validate_only=True)
+
+
+def _operate(path, transform, *, runner, before_publish, publication, validate_only=False):
     path = Path(os.path.abspath(path))
     path = path.parent.resolve(strict=True) / path.name
     parent = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC | os.O_NONBLOCK)
@@ -121,6 +126,9 @@ def _operate(path, transform, *, runner, before_publish, publication):
             if (identity(os.stat(temporary, follow_symlinks=False)) != identity(candidate_info)
                     or identity(os.fstat(candidate)) != identity(candidate_info)):
                 raise ValueError("private-candidate-changed")
+        if validate_only:
+            return
+
         def mark_external_started():
             publication["external_started"] = True
 

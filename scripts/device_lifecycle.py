@@ -6,6 +6,7 @@ import copy
 import json
 import secrets
 from datetime import UTC, datetime
+from functools import cache
 
 from client_delivery_identity import authority, digest
 from client_payload import ROOT, materialize, native_delivery, options
@@ -13,7 +14,26 @@ from device_lifecycle_credentials import ACTIVE, discover, issue, profile, revok
 from device_lifecycle_probe import render_profiles
 from device_migration import envelope, parse_snapshot, un64
 from device_migration_io import encoded, sha
-from encrypted_client_document import MAX_BYTES, operate
+from encrypted_client_document import MAX_BYTES, check_candidate, operate
+
+
+@cache
+def document_validator():
+    import jsonschema
+    return jsonschema.Draft202012Validator(json.loads((ROOT / 'secrets/schema.json').read_text()))
+
+
+def checked(document):
+    if next(document_validator().iter_errors(document), None) is not None:
+        raise ValueError('invalid-device-operation-document')
+    return document, {}
+
+
+def postimage(current, candidate):
+    result = copy.deepcopy(candidate)
+    if 'device_operations' in current:
+        result['device_operations'] = current['device_operations']
+    return checked(result)
 
 
 def content(document):
@@ -67,6 +87,13 @@ class Lifecycle:
         if self.action == 'issue' or self.private:
             self.io.admit_output(self.manifest['delivery']['output'])
         documents, snapshots = self.documents(), self.snapshots()
+        for document in documents.values():
+            records = document.get('device_operations', {})
+            if any(record.get('phase') != 'complete' for record in records.values()):
+                raise ValueError('resume-existing-device-operation-first')
+            if self.manifest['id'] in records or any(
+                    item['operation_id'] == self.manifest['id'] for record in records.values() for item in record.get('history', [])):
+                raise ValueError('device-operation-id-already-used')
         found = {host: discover(doc, self.name) for host, doc in documents.items()}
         if self.action == 'issue' and any(found.values()):
             raise ValueError('device-already-exists-in-fleet')
@@ -92,17 +119,14 @@ class Lifecycle:
                     if (len(matches) != 1 or entry.get('token_hash_prefix') != token[:8]
                             or envelope(un64(matches[0]['document_b64']))[0]['expires'] != entry['token_expires']):
                         raise ValueError('refresh-requires-exact-canonical-grant')
-        for document in documents.values():
-            if any(record.get('phase') != 'complete' for record in document.get('device_operations', {}).values()):
-                raise ValueError('resume-existing-device-operation-first')
         review = {'operation_id': self.manifest['id'], 'action': self.action, 'device': self.name, 'source': source,
                   'nodes': {host: sorted(kinds) for host, kinds in found.items()},
                   'grants': {host: len(rows) for host, rows in grants.items()}}
-        review['approval'] = sha(encoded({'manifest': self.manifest, 'documents': {host: fingerprint(doc) for host, doc in documents.items()},
+        review['approval'] = sha(encoded({'manifest': self.manifest, 'documents': {host: sha(encoded(doc)) for host, doc in documents.items()},
                                          'snapshots': snapshots, 'source': source}))
         return documents, snapshots, grants, review
 
-    def _save(self, journal):
+    def _save(self, journal, *, initial=None):
         if len(encoded(journal)) > MAX_BYTES // 2:
             raise ValueError('device-operation-journal-capacity')
         self._validate_journal(journal)
@@ -113,12 +137,16 @@ class Lifecycle:
             allowed = {journal['before'][self.journal_host], fingerprint(journal['after'][self.journal_host])}
             if fingerprint(document) not in allowed:
                 raise ValueError('device-journal-authority-changed')
-            records = document.setdefault('device_operations', {})
+            if initial is not None:
+                if document != initial:
+                    raise ValueError('device-journal-authority-changed')
+                document['device_operations'] = {}
+            records = document['device_operations']
             previous = records.get(self.manifest['id'])
-            if previous is not None and previous['manifest_sha256'] != self.manifest_digest:
+            if initial is None and (previous is None or previous['manifest_sha256'] != self.manifest_digest):
                 raise ValueError('device-operation-manifest-changed')
             records[self.manifest['id']] = copy.deepcopy(journal)
-            return document, {}
+            return checked(document)
         self.writer(self.journal_path, transform)
 
     def _render(self, documents, format, expires, *, token_hash=None):
@@ -222,8 +250,36 @@ class Lifecycle:
                     size += len(un64(grant['after'])) - (len(un64(grant['before'])) if grant['before'] else 0)
                     if size > 2 * 1024 * 1024 or len(set(existing) | set(changes)) > 256:
                         raise ValueError('device-publisher-capacity')
-        self._save(journal)
+        initial = documents[self.journal_host]
+        checked(initial)
+        history = []
+        for operation_id, record in initial.get('device_operations', {}).items():
+            self._validate_evidence(record)
+            history.extend(record.get('history', []))
+            history.append({'operation_id': operation_id, 'action': record['action'], 'device': record['device'],
+                            'manifest_sha256': record['manifest_sha256'], 'result_sha256': sha(encoded(record))})
+        journal['history'] = history[-63:]
+        self._check_capacity(documents, journal)
+        self._save(journal, initial=initial)
         return self.status()
+
+    def _check_capacity(self, documents, journal):
+        """Reserve space for progress and a source rebind before committing the first intent."""
+        projected = dict(journal, phase='runtime-adopted', written=list(self.nodes), adopted=sorted(self._runtime_hosts(journal)),
+                         published=[host + '/' + token for host, grants in journal['grants'].items() for token in grants],
+                         resume_source=journal['source'])
+        if self.action == 'refresh':
+            projected['expired'] = []
+        if len(encoded(projected)) > MAX_BYTES // 2:
+            raise ValueError('device-operation-journal-capacity')
+        for host, node in self.nodes.items():
+            def transform(current, host=host):
+                if current != documents[host]:
+                    raise ValueError('device-journal-authority-changed')
+                if host == self.journal_host:
+                    current['device_operations'] = {self.manifest['id']: projected}
+                return postimage(current, journal['after'][host])
+            check_candidate(node['secrets_file'], transform)
 
     def _prepare_revocation(self, journal):
         for pub in self.manifest['publishers']:
@@ -235,8 +291,10 @@ class Lifecycle:
             journal['after'][host].setdefault('subscription', {}).setdefault('revoked_tokens', []).append(sha(token.encode()))
         journal['revocation'] = revocation_intent(journal, self.manifest['id'])
 
-    def _journal(self, *, renewing=False):
-        journal = self.io.read(self.journal_path).get('device_operations', {}).get(self.manifest['id'])
+    def _journal(self, *, renewing=False, records=None):
+        if records is None:
+            records = self.io.read(self.journal_path).get('device_operations', {})
+        journal = records.get(self.manifest['id'])
         if not isinstance(journal, dict) or journal.get('manifest_sha256') != self.manifest_digest:
             raise ValueError('device-operation-not-prepared-or-manifest-changed')
         if self.manifest['action'] == 'issue' and self.manifest['delivery']['expires'] and journal.get('action') == 'revoke':
@@ -245,25 +303,29 @@ class Lifecycle:
         return copy.deepcopy(journal)
 
     def _validate_journal(self, journal, *, intent=True):
-        import jsonschema
-        schema = json.loads((ROOT / 'secrets/schema.json').read_text())
-        validator = jsonschema.Draft202012Validator(schema).evolve(schema=schema['$defs']['device_operation_record'])
+        root = document_validator()
+        validator = root.evolve(schema=root.schema['$defs']['device_operation_record'])
         if next(validator.iter_errors(journal), None) is not None:
             raise ValueError('invalid-device-operation-journal')
         expected = revocation_intent(journal, self.manifest['id']) if self.action == 'revoke' else None
         if intent and journal['revocation'] != expected:
             raise ValueError('device-revocation-intent-changed')
         hosts = set(self.nodes)
-        grant_ids = {host + '/' + token for host, grants in journal['grants'].items() for token in grants}
-        expired = set(journal.get('expired', []))
-        if expired and (self.action != 'refresh' or expired - grant_ids or expired.intersection(journal['published'])):
-            raise ValueError('invalid-device-operation-journal')
         if (set(journal['before']) != hosts or set(journal['after']) != hosts
                 or not set(journal['profiles']) <= hosts or not set(journal['grants']) <= {p['host'] for p in self.manifest['publishers']}
                 or not set(journal['written']) <= hosts or not set(journal['adopted']) <= set(journal['written'])
-                or not set(journal['published']) <= grant_ids or journal['action'] != self.action or journal['device'] != self.name
+                or journal['action'] != self.action or journal['device'] != self.name
                 or (journal['artifact'] is not None) != (self.action == 'issue' or self.private)
                 or set(journal['canaries']) != ({pub['host'] for pub in self.manifest['publishers']} if self.action == 'revoke' else set())):
+            raise ValueError('invalid-device-operation-journal')
+        self._validate_evidence(journal)
+
+    def _validate_evidence(self, journal):
+        hosts = set(journal['before'])
+        grant_ids = {host + '/' + token for host, grants in journal['grants'].items() for token in grants}
+        expired = set(journal.get('expired', []))
+        if (set(journal['after']) != hosts or not set(journal['published']) <= grant_ids
+                or expired and (journal['action'] != 'refresh' or expired - grant_ids or expired.intersection(journal['published']))):
             raise ValueError('invalid-device-operation-journal')
         affected = self._runtime_hosts(journal)
         if ((journal['phase'] != 'prepared' and set(journal['written']) != hosts)
@@ -294,10 +356,11 @@ class Lifecycle:
             journal['revocation'] = revocation_intent(journal, self.manifest['id'])
         self._save(journal)
 
-    def _runtime_hosts(self, journal):
-        if self.action == 'revoke':
-            return set(self.nodes)
-        return {host for host in self.nodes if journal['before'][host] != fingerprint(journal['after'][host])} | set(journal['profiles'])
+    @staticmethod
+    def _runtime_hosts(journal):
+        if journal['action'] == 'revoke':
+            return set(journal['before'])
+        return {host for host, before in journal['before'].items() if before != fingerprint(journal['after'][host])} | set(journal['profiles'])
 
     def _fence(self, journal, *, recovery_documents=None):
         if self.io.source_identity() != self._resume_source(journal):
@@ -396,7 +459,7 @@ class Lifecycle:
                     expected = fingerprint(current)
                     if expected not in {journal['before'][host], fingerprint(candidate)}:
                         raise ValueError('device-authority-CAS-conflict')
-                    return copy.deepcopy(candidate) | ({'device_operations': current['device_operations']} if 'device_operations' in current else {}), {}
+                    return postimage(current, candidate)
                 self.writer(node['secrets_file'], transform)
                 journal['written'].append(host)
                 self._save(journal)
@@ -482,7 +545,13 @@ class Lifecycle:
         return self.status()
 
     def status(self):
-        journal = self._journal(renewing=True)
+        records = self.io.read(self.journal_path).get('device_operations', {})
+        for record in records.values():
+            for item in record.get('history', []):
+                if item['operation_id'] == self.manifest['id'] and item['manifest_sha256'] == self.manifest_digest:
+                    return {'operation_id': item['operation_id'], 'action': item['action'], 'device': item['device'],
+                            'phase': 'complete', 'archived': True}
+        journal = self._journal(renewing=True, records=records)
         result = {'operation_id': self.manifest['id'], 'action': self.action, 'device': self.name, 'phase': journal['phase'],
                 'nodes_written': len(journal['written']), 'nodes_adopted': len(journal['adopted']),
                 'native_credential_profiles': sum(len(rows) for rows in journal['profiles'].values()),
