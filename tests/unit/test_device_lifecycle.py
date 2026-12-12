@@ -1,6 +1,7 @@
 """Real encrypted intent and local publisher IO; runtime callbacks are orchestration only."""
 import base64
 import copy
+import hashlib
 import json
 import subprocess
 from pathlib import Path
@@ -8,7 +9,9 @@ from pathlib import Path
 import pytest
 import yaml
 import client_payload
+import device_lifecycle
 import device_lifecycle_credentials
+import encrypted_client_document
 from device_lifecycle import Lifecycle
 from device_migration_io import encoded
 from encrypted_client_document import operate
@@ -212,6 +215,59 @@ def test_approval_covers_full_current_authority(operation):
     assert 'device_operations' not in client_payload.read_document(operation.journal_path)
 
 
+@pytest.mark.parametrize('limit', ['journal', 'encrypted'])
+def test_capacity_failure_leaves_original_ciphertext_and_no_intent(operation, monkeypatch, limit):
+    path = Path(operation.journal_path)
+    before = path.read_bytes()
+    if limit == 'journal':
+        monkeypatch.setattr(device_lifecycle, 'MAX_BYTES', 4096)
+        error = 'device-operation-journal-capacity'
+    else:
+        monkeypatch.setattr(encrypted_client_document, 'MAX_BYTES', len(before) + 4096)
+        error = 'private-document-too-large'
+    with pytest.raises(ValueError, match=error):
+        prepare(operation)
+    assert path.read_bytes() == before
+    assert not list(path.parent.glob('.*.client.*'))
+
+
+def test_operation_65_compacts_completed_records_and_fences_replay(operation):
+    original = client_payload.read_document(operation.journal_path)
+    prepare(operation)
+    operation.run()
+    revoke = Lifecycle(dict(operation.manifest, id='22222222-2222-4222-8222-222222222222', action='revoke', delivery=None), operation.io)
+    stale = revoke.inspect()[-1]['approval']
+
+    def full_history(doc):
+        refresh = dict(doc['device_operations'][operation.manifest['id']], action='refresh',
+                       before={operation.journal_host: hashlib.sha256(encoded(original)).hexdigest()},
+                       after={operation.journal_host: original}, profiles={}, grants={}, artifact=None, adopted=[], published=[])
+        earlier = {f'00000000-0000-4000-8000-{i:012d}': dict(refresh, manifest_sha256=f'{i:064x}') for i in range(63)}
+        doc['device_operations'] = earlier | doc['device_operations']
+        return doc, {}
+
+    operate(operation.journal_path, full_history)
+    with pytest.raises(ValueError, match='approval'):
+        revoke.prepare(stale)
+    prepare(revoke)
+    assert revoke.run()['phase'] == 'complete'
+    records = client_payload.read_document(operation.journal_path)['device_operations']
+    assert list(records) == [revoke.manifest['id']]
+    history = records[revoke.manifest['id']]['history']
+    assert len(history) == 63
+    assert all(set(row) == {'operation_id', 'action', 'device', 'manifest_sha256', 'result_sha256'} for row in history)
+    assert history[-1]['operation_id'] == operation.manifest['id']
+    assert history[0]['operation_id'] == '00000000-0000-4000-8000-000000000001'
+    assert operation.status()['archived'] is True
+    with pytest.raises(ValueError, match='not-prepared'):
+        operation.run()
+    reused = Lifecycle(dict(revoke.manifest, id=operation.manifest['id']), operation.io)
+    with pytest.raises(ValueError, match='already-used'):
+        reused.inspect()
+    with pytest.raises(ValueError, match='not-prepared'):
+        reused.status()
+
+
 def test_revoke_all_real_grants_preserves_unrelated_user_and_confirms_policy(operation):
     prepare(operation)
     operation.run()
@@ -384,12 +440,17 @@ def test_rebind_renews_a_journal_rebound_without_a_renewed_intent(operation, mon
 
 def test_forged_terminal_phase_without_evidence_is_rejected(operation):
     prepare(operation)
+    other = Lifecycle(dict(operation.manifest, id='22222222-2222-4222-8222-222222222222', device='other-phone'), operation.io)
+    with pytest.raises(ValueError, match='resume-existing'):
+        other.inspect()
     def corrupt(doc):
         doc['device_operations'][operation.manifest['id']]['phase'] = 'complete'
         return doc, {}
     operate(operation.journal_path, corrupt)
     with pytest.raises(ValueError, match='incomplete-device-operation'):
         operation.status()
+    with pytest.raises(ValueError, match='incomplete-device-operation'):
+        prepare(other)
 
 
 def test_completed_run_rechecks_actual_runtime_and_native_access(operation):
@@ -404,6 +465,7 @@ def test_completed_run_rechecks_actual_runtime_and_native_access(operation):
 def test_refresh_keeps_all_existing_links_and_expiry(operation, monkeypatch, expires_during_refresh):
     prepare(operation)
     operation.run()
+    issued = operation._journal()['after']['upcloud:prod']['client_registry']['new-phone']
     snapshots = operation.snapshots()['upcloud:prod']['rows']
     first_token, first = next(iter(snapshots.items()))
     other = json.loads(base64.b64decode(first['document_b64']))
@@ -433,7 +495,7 @@ def test_refresh_keeps_all_existing_links_and_expiry(operation, monkeypatch, exp
     assert entry['token_sha256'] == first_token
     assert entry['token_expires'] == entry['delivery_options']['expires'] == ''
     assert json.loads(base64.b64decode(after[second_token]['document_b64']))['expires'] == other['expires']
-    assert client_payload.read_document(operation.journal_path)['client_registry']['new-phone']['awg_private_key'] == client_payload.read_document(operation.journal_path)['device_operations'][operation.manifest['id']]['after']['upcloud:prod']['client_registry']['new-phone']['awg_private_key']
+    assert entry['awg_private_key'] == issued['awg_private_key']
 
 
 def test_running_publisher_must_actually_deny_revoked_canary(operation, monkeypatch):

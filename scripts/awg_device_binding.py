@@ -75,7 +75,10 @@ def resolve_binding(document, context, client, host, instance=None, *, enrollmen
     if len(matches) != 1:
         raise BindingError("ambiguous-device-binding")
     result = matches[0]
-    if not enrollment:
+    if enrollment:
+        result.peer["allowed_ips"] = {
+            f"ipv{version}": allocate_address(instances, result.index, version) for version in (4, 6)}
+    else:
         try:
             entry = document["client_registry"][client]
             if (entry["awg_binding"] != result.identity
@@ -86,22 +89,25 @@ def resolve_binding(document, context, client, host, instance=None, *, enrollmen
     return result
 
 
-def allocate_address(instance, version):
+def allocate_address(instances, index, version):
     """Find a free host in O(peers log peers), including large IPv6 pools."""
     try:
         if version not in (4, 6):
             raise ValueError
-        server = ipaddress.ip_interface(instance[f"address_v{version}"])
+        server = ipaddress.ip_interface(instances[index][f"address_v{version}"])
         if server.version != version:
             raise ValueError
         candidate = int(server.network.network_address) + 1
         last = int(server.network.broadcast_address) - (1 if version == 4 else 0)
-        claims = [(int(server.ip), int(server.ip))]
-        for peer in instance["peers"]:
-            raw = peer["allowed_ips"].get(f"ipv{version}")
-            if raw is not None:
-                prefix = ipaddress.ip_network(raw, strict=True)
-                claims.append((int(prefix.network_address), int(prefix.broadcast_address)))
+        claims = []
+        for instance in instances:
+            address = int(ipaddress.ip_interface(instance[f"address_v{version}"]).ip)
+            claims.append((address, address))
+            for peer in instance["peers"]:
+                raw = peer["allowed_ips"].get(f"ipv{version}")
+                if raw is not None:
+                    prefix = ipaddress.ip_network(raw, strict=True)
+                    claims.append((int(prefix.network_address), int(prefix.broadcast_address)))
         for start, end in sorted(claims):
             if start <= candidate <= end:
                 candidate = end + 1

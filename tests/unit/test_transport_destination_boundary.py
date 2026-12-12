@@ -565,6 +565,65 @@ def test_resolver_workers_are_killed_and_replaced_on_deadline(tmp_path, monkeypa
         pool.close()
 
 
+def test_short_udp_sessions_release_active_slots_but_keep_both_ports_reserved():
+    def small_limits(value):
+        value["limits"].update(max_connections=1, max_associations=1)
+        value["listeners"][0].update(udp_port_min=25000, udp_port_max=25031)
+        value["backends"]["direct"].update(udp_source_port_min=26000, udp_source_port_max=26031)
+
+    clock = Clock()
+    with running(clock, small_limits) as (server, value, _, gateway):
+        relays, sources = [], []
+        for index in range(32):
+            control, client, relay = udp_control(value)
+            with control, client:
+                marker = bytes([index])
+                assert send_name(client, relay, "public.test", marker)[2] == marker
+                relays.append(relay)
+                sources.append(gateway.source)
+            deadline = time.monotonic() + 2
+            while server.workers and time.monotonic() < deadline:
+                time.sleep(0.005)
+            assert not server.workers
+        assert len(set(relays)) == len(set(sources)) == 32
+        listener = value["listeners"][0]
+        with auth(listener["port"], listener) as connection:
+            connection.sendall(wire.upstream_request(1, "192.0.2.80", 9000))
+            normalizer._frame(connection, wire.upstream_reply)
+            connection.sendall(b"tcp")
+            normalizer._frame(connection, lambda data: normalizer._expected(data, b"tcp"))
+        pool = server.front_pools["direct_xray"]
+        upstream = server.back_pools["direct"]
+        clock.advance(200)
+        sent = threading.Event()
+        stop = threading.Event()
+
+        def send_late():
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as late:
+                while not stop.wait(0.001):
+                    late.sendto(b"late", relays[0])
+                    sent.set()
+
+        sender = threading.Thread(target=send_late, daemon=True)
+        sender.start()
+        try:
+            assert sent.wait(2)
+            clock.advance(100)
+            deadline = time.monotonic() + 2
+            while len(upstream.ports) < 31 and time.monotonic() < deadline:
+                time.sleep(0.01)
+            assert set(pool.ports) == {port for _, port in relays[1:]}
+            assert set(upstream.ports) == {port for _, port in sources[1:]}
+            server.stopped.set()
+            deadline = time.monotonic() + 2
+            while len(upstream.ports) < 32 and time.monotonic() < deadline:
+                time.sleep(0.01)
+            assert len(pool.ports) == len(upstream.ports) == 32
+        finally:
+            stop.set()
+            sender.join(1)
+
+
 def test_sustained_late_packets_keep_paired_tuples_quarantined():
     clock = Clock()
     def one(value):
@@ -592,9 +651,6 @@ def test_sustained_late_packets_keep_paired_tuples_quarantined():
             with pytest.raises(socket.timeout):
                 client.recv(4096)
             clock.advance(241)
-            deadline = time.monotonic() + 2
-            while time.monotonic() < deadline and not server.front_pools["direct_xray"].ports:
-                time.sleep(0.02)
             new_control, new_client, new_relay = udp_control(value)
             try:
                 assert new_relay == relay
@@ -633,7 +689,7 @@ def test_disconnected_peer_refusal_releases_connection_and_worker():
 
 @pytest.mark.parametrize("address,port", [("127.0.0.2", None), ("::1", None), ("127.0.0.55", 0)])
 def test_udp_relay_refuses_foreign_address_or_zero_port(address, port):
-    with running() as (_, value, _, gateway):
+    with running() as (server, value, _, gateway):
         gateway.relay_address = address
         if port is not None:
             gateway.relay_port = port
@@ -645,6 +701,10 @@ def test_udp_relay_refuses_foreign_address_or_zero_port(address, port):
         finally:
             control.close()
         assert gateway.records == [(3, "0.0.0.0", 0)]
+        deadline = time.monotonic() + 2
+        while server.workers and time.monotonic() < deadline:
+            time.sleep(0.01)
+        assert len(server.front_pools["direct_xray"].ports) == 8
 
 
 def deny_spec(tmp_path, names=b"bad.test\n", ranges=b"203.0.113.0/24\n2001:db8:bad::/48\n", allow=()):

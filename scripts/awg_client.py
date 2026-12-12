@@ -20,7 +20,7 @@ import uuid
 
 import yaml
 
-from awg_device_binding import NAME, BindingError, allocate_address, public_key, registry_errors, resolve_binding
+from awg_device_binding import NAME, BindingError, public_key, registry_errors, resolve_binding
 from encrypted_client_document import CommittedPublication, operate
 from ripdpi_cohort_fingerprint import cohort_fingerprint
 from transport_semantics import transport_errors, selected_context
@@ -52,7 +52,7 @@ def host_context(cohort=''):
 
 def enroll(document, context, name, host, instance=None, *, all_profiles=False):
     binding = resolve_binding(document, context, name, host, instance, enrollment=True)
-    addresses = {f'ipv{version}': allocate_address(binding.instance, version) for version in (4, 6)}
+    addresses = binding.peer['allowed_ips']
     registry = document.setdefault('client_registry', {})
     if not isinstance(registry, dict):
         raise BindingError('invalid-registry-binding')

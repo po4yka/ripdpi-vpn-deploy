@@ -18,7 +18,7 @@ from awg_client import export as awg_export, host_context
 from awg_device_binding import resolve_binding
 from encrypted_client_document import MAX_BYTES, private_file, identity
 from transport_semantics import (
-    hysteria_client_bandwidth, hysteria_port_hopping, transport_errors, xhttp_bundle_tag, xhttp_endpoints, xhttp_tuning,
+    hysteria_client_policy, hysteria_port_hopping, transport_errors, xhttp_bundle_tag, xhttp_endpoints, xhttp_tuning,
 )
 from fleet_inspection import bounded_command, InspectionError
 from payload_failover_policy import validate_policy
@@ -118,6 +118,23 @@ def context(cohort):
             raise ValueError('missing-profile-cohort')
     merged.pop('public_site_canonical_url', None)
     return merged
+
+
+def hysteria_resource_default(profile):
+    key = 'hysteria_resource_profile_default'
+    if key in profile:
+        return profile[key]
+    return yaml.safe_load((ROOT / 'ansible/roles/hysteria/defaults/main.yml').read_text())[key]
+
+
+def hysteria_defaults(mapping):
+    """Bind each liveness outbound to its own host's effective role default."""
+    result = {}
+    for host, cohort in mapping.items():
+        profile = context(cohort)
+        if profile.get('vpn', {}).get('enable_hysteria'):
+            result['p2-hysteria2-' + host.replace(':', '-')] = hysteria_resource_default(profile)
+    return result
 
 
 def inventory_cohort(hostname):
@@ -374,22 +391,20 @@ def _hysteria_outbound(client, document, profile, ip, host_tag, output_format):
     """Return the P2 Hysteria2 outbound and its RIPDPI extras (obfs, upstream tag, port hopping)."""
     hysteria = document['hysteria']
     ech = hysteria.get('ech')
-    resource = hysteria.get('resource_profile', 'bandwidth-capped')
+    policy = hysteria_client_policy(hysteria, hysteria_resource_default(profile))
     if ech and output_format != 'singbox':
         raise ValueError('ECH requires the verified official sing-box engine; RIPDPI export is unsupported')
-    if resource != 'bandwidth-capped' and output_format != 'singbox':
+    if 'bbr_profile' in policy and output_format != 'singbox':
         raise ValueError('BBR resource profiles require the verified official sing-box engine; RIPDPI export is unsupported')
     matches = [row for row in hysteria.get('clients', []) if row['name'] == client]
     if len(matches) != 1:
         raise ValueError('missing-selected-hysteria-client')
     outbound = dict(type='hysteria2', tag='p2-hysteria2-' + host_tag, server=ip, server_port=profile.get('hysteria_port', 443),
                     password=client + ':' + required_text(matches[0].get('password')), tls=dict(enabled=True, server_name=required_text(hysteria.get('server_name') or (ech or {}).get('inner_name') or (document.get('nginx_xhttp') or {}).get('server_name'))))
-    outbound.update(hysteria_client_bandwidth(hysteria))
+    outbound.update(policy)
     if ech:
         outbound['tls']['ech'] = dict(enabled=True, config=[
             '-----BEGIN ECH CONFIGS-----', ech['config_list'], '-----END ECH CONFIGS-----'])
-    if resource != 'bandwidth-capped':
-        outbound['bbr_profile'] = resource.removeprefix('bbr-')
     extra = dict(insecure=False)
     if hysteria.get('salamander_enabled'):
         outbound['obfs'] = dict(type='salamander', password=required_text(hysteria.get('salamander_password')))

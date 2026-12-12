@@ -57,7 +57,8 @@ def inputs():
                 generation_root="/etc/vpn-liveness/generations/example",
                 awg_defaults={"interface": "awg0", "listen_port": 51820, "address_v4": "10.66.66.1/24",
                               "dns_servers": ["1.1.1.1", "1.0.0.1"]},
-                awg_cohort={"jc": 9, "jmin": 21})
+                awg_cohort={"jc": 9, "jmin": 21},
+                hysteria_defaults_by_tag={"p2-hysteria2-vultr-probe": "bandwidth-capped"})
 
 
 def test_four_profiles_are_materialized_with_only_named_client_material():

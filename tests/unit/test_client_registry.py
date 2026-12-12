@@ -683,6 +683,7 @@ def test_refresh_restores_persisted_awg_host_across_multiple_enabled_hosts(tmp_p
     env, payload_file, _, secrets_file = _harness(tmp_path)
     document = json.loads(secrets_file.read_text())
     document['hysteria']['masquerade_url'] = 'https://vpn.example.com'
+    document['hysteria']['resource_profile'] = 'bandwidth-capped'
     secrets_file.write_text(json.dumps(document))
     from copy import deepcopy
     from awg_device_binding import public_key

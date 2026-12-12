@@ -9,8 +9,8 @@ from awg_client import config as awg_config
 from awg_client import export as awg_export
 from awg_client import host_context
 from awg_device_binding import public_key, resolve_binding
-from client_payload import context
-from transport_semantics import hysteria_client_bandwidth, xhttp_endpoints, xhttp_tuning
+from client_payload import context, hysteria_resource_default
+from transport_semantics import hysteria_client_policy, xhttp_endpoints, xhttp_tuning
 
 
 def _text(value):
@@ -126,12 +126,11 @@ def render_profiles(document, cohort, client, host, endpoint, *, include_disable
                   "tls": {"sni": _text(sni), "insecure": False}}
         if ech:
             config["tls"]["ech"] = _text(ech["config_list"])
-        bandwidth = hysteria_client_bandwidth(authority)
-        if bandwidth:
-            config["bandwidth"] = {"up": f"{bandwidth['up_mbps']} mbps", "down": f"{bandwidth['down_mbps']} mbps"}
-        resource = authority.get("resource_profile", "bandwidth-capped")
-        if resource != "bandwidth-capped":
-            config["congestion"] = {"type": "bbr", "bbrProfile": resource.removeprefix("bbr-")}
+        policy = hysteria_client_policy(authority, hysteria_resource_default(settings))
+        if "bbr_profile" in policy:
+            config["congestion"] = {"type": "bbr", "bbrProfile": policy["bbr_profile"]}
+        else:
+            config["bandwidth"] = {"up": f"{policy['up_mbps']} mbps", "down": f"{policy['down_mbps']} mbps"}
         if authority.get("salamander_enabled"):
             config["obfs"] = {"type": "salamander", "salamander": {"password": _text(authority.get("salamander_password"))}}
         if settings.get("hysteria_port_range"):

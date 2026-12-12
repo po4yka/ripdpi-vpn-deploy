@@ -9,7 +9,7 @@ import hashlib
 import pytest
 
 from awg_device_binding import BindingError, allocate_address, public_key, resolve_binding
-from awg_client import export
+from awg_client import enroll, export
 
 
 def key(number):
@@ -84,16 +84,33 @@ def test_legacy_top_level_peer_authority_is_rejected():
 
 
 def test_pool_allocation_excludes_server_network_broadcast_and_peers():
-    selected = resolve_binding(document(), {}, "device0", "upcloud:fixture")
-    assert allocate_address(selected.instance, 4) == "10.70.0.3/32"
-    assert ipaddress.ip_interface(allocate_address(selected.instance, 4)).ip in ipaddress.ip_interface(
-        selected.instance["address_v4"]).network
+    instances = document()["amneziawg_secrets"]["instances"]
+    assert allocate_address(instances, 0, 4) == "10.70.0.3/32"
+    assert ipaddress.ip_interface(allocate_address(instances, 0, 4)).ip in ipaddress.ip_interface(
+        instances[0]["address_v4"]).network
+
+
+def test_enrollment_skips_routed_claims_on_another_instance():
+    source = document()
+    source["amneziawg_secrets"]["instances"][1]["peers"].append({
+        "name": "route", "address_kind": "routed", "public_key": public_key(key(40)),
+        "preshared_key": key(42), "allowed_ips": {"ipv4": "10.70.0.3/32", "ipv6": "fd42:10::3/128"}})
+    _, receipt = enroll(source, {}, "newdevice", "upcloud:fixture", "awg0")
+    assert receipt["allowed_ips"] == {"ipv4": "10.70.0.4/32", "ipv6": "fd42:10::4/128"}
+
+
+def test_another_server_and_routed_prefix_reserve_the_rest_of_the_pool():
+    instances = document()["amneziawg_secrets"]["instances"]
+    instances[1]["address_v4"] = "10.70.0.3/29"
+    instances[1]["peers"] = [{"allowed_ips": {"ipv4": "10.70.0.4/30"}}]
+    with pytest.raises(BindingError, match="address-pool-exhausted"):
+        allocate_address(instances, 0, 4)
 
 
 def test_routed_claims_reserve_the_complete_interval():
     instance = document()["amneziawg_secrets"]["instances"][0]
     instance["peers"] = [{"allowed_ips": {"ipv4": "10.70.0.0/30"}, "address_kind": "routed"}]
-    assert allocate_address(instance, 4) == "10.70.0.4/32"
+    assert allocate_address([instance], 0, 4) == "10.70.0.4/32"
 
 
 def test_exhausted_pool_refuses_without_mutation():
@@ -101,7 +118,7 @@ def test_exhausted_pool_refuses_without_mutation():
     instance["address_v4"] = "10.70.0.1/30"
     before = copy.deepcopy(instance)
     with pytest.raises(BindingError, match="address-pool-exhausted"):
-        allocate_address(instance, 4)
+        allocate_address([instance], 0, 4)
     assert instance == before
 
 

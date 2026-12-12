@@ -322,7 +322,8 @@ def test_emitter_keeps_ech_and_refuses_unqualified_bundle(tmp_path, identity):
         lambda _key: None,
         "/private/profiles",
     )
-    profiles = build_profiles(*arguments, awg_defaults={}, awg_cohort={})
+    defaults = {"p2-hysteria2-upcloud-prod": "bandwidth-capped"}
+    profiles = build_profiles(*arguments, awg_defaults={}, awg_cohort={}, hysteria_defaults_by_tag=defaults)
     retained = next(
         x
         for x in profiles["files"]["sing-box.json"]["outbounds"]
@@ -333,7 +334,7 @@ def test_emitter_keeps_ech_and_refuses_unqualified_bundle(tmp_path, identity):
         "ech"
     ]
     with pytest.raises(ProfileError, match="wrong-hysteria-ech-generation"):
-        build_profiles(*arguments, awg_defaults={}, awg_cohort={})
+        build_profiles(*arguments, awg_defaults={}, awg_cohort={}, hysteria_defaults_by_tag=defaults)
 
 
 def test_wrong_private_scalar_with_same_public_metadata_refuses():
@@ -365,6 +366,40 @@ def test_bundle_refuses_internal_monitoring_flag_before_emission(tmp_path, profi
     assert result.returncode != 0 and not result.stdout
     assert '--xhttp-only is reserved for monitoring' in result.stderr
     assert not Path(environment['STUB_LOG']).exists()
+
+
+@pytest.mark.parametrize("cohort,stated,bbr", [
+    ("p2-udp", None, "conservative"),
+    ("p2-udp-staging", None, "conservative"),
+    ("p2-udp", "bbr-standard", "standard"),
+    ("p2-udp", "bandwidth-capped", None),
+])
+def test_udp_cohort_emission_honors_server_defaults_and_overrides(tmp_path, cohort, stated, bbr):
+    source = _secrets_as_json(tmp_path)
+    document = json.loads(source.read_text())
+    hysteria = document["hysteria"]
+    hysteria.update(version="v2.13.0", bandwidth_up="100 mbps", bandwidth_down="200 mbps")
+    hysteria.pop("resource_profile", None)
+    if stated:
+        hysteria["resource_profile"] = stated
+    source.write_text(json.dumps(document))
+    environment = _build_streaming_env(tmp_path, source)
+    environment.update(HOSTS="upcloud:prod", COHORTS=cohort)
+    for fmt in ("sing-box", "ripdpi"):
+        result = subprocess.run(["bash", str(SCRIPT), "laptop", "--profile-format", fmt],
+                                env=environment, capture_output=True, text=True, timeout=30)
+        if bbr and fmt == "ripdpi":
+            assert result.returncode != 0 and not result.stdout
+            assert "BBR resource profiles require" in result.stderr
+            continue
+        assert result.returncode == 0, result.stderr
+        outbound = next(row for row in json.loads(result.stdout)["outbounds"] if row["type"] == "hysteria2")
+        if bbr:
+            assert outbound["bbr_profile"] == bbr
+            assert "up_mbps" not in outbound and "down_mbps" not in outbound
+        else:
+            assert "bbr_profile" not in outbound
+            assert (outbound["up_mbps"], outbound["down_mbps"]) == (200, 100)
 
 
 @pytest.mark.parametrize('profile', ['bbr-conservative', 'bbr-standard'])

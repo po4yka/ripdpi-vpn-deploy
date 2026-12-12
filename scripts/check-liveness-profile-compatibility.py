@@ -14,6 +14,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+from client_payload import hysteria_defaults
 from liveness_profiles import build_profiles
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -71,7 +72,8 @@ def render_profiles(directory: Path, *, document: dict | None = None) -> dict[st
     profiles.mkdir(mode=0o700)
     built = build_profiles(outputs[0], outputs[1], document, "laptop",
                            ["p0-reality", "p1-xhttp", "p2-hysteria2"], None, None,
-                           None, no_key, str(profiles), awg_defaults={}, awg_cohort={})
+                           None, no_key, str(profiles), awg_defaults={}, awg_cohort={},
+                           hysteria_defaults_by_tag=hysteria_defaults({environment["HOSTS"]: environment["COHORTS"]}))
     paths = {}
     for name, profile in built["files"].items():
         paths[name] = profiles / name

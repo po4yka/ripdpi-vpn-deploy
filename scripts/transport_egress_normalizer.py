@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import argparse
-from collections import deque
+from collections import OrderedDict, deque
 from contextlib import suppress
 import errno
 import json
@@ -518,6 +518,7 @@ class Normalizer:
                            for name, item in config["backends"].items()}
         self.listeners = []
         self.workers = set()
+        self.retired = []
         self.lock = threading.Lock()
 
     def start(self):
@@ -533,7 +534,41 @@ class Normalizer:
             self.stop()
             raise NormalizerError("listener-unavailable") from None
 
+    @staticmethod
+    def _release_ports(pair):
+        for pool, connection, port in pair:
+            pool.release(connection, port)
+
+    def _drain_retired(self, selector, quiet):
+        with self.lock:
+            retired, self.retired = self.retired, []
+        quiet.update(dict.fromkeys(retired, self.clock()))
+        for pair in retired:
+            for _, connection, _ in pair:
+                selector.register(connection, selectors.EVENT_READ, pair)
+        cutoff = self.clock() - self.limits["udp_quarantine_seconds"]
+        for key, _ in selector.select(0):
+            if self.stopped.is_set():
+                return
+            for _ in range(16):
+                try:
+                    key.fileobj.recvfrom(1)
+                except OSError:
+                    break
+            quiet[key.data] = self.clock()
+            quiet.move_to_end(key.data)
+        while quiet and not self.stopped.is_set():
+            pair = next(iter(quiet))
+            if quiet[pair] > cutoff:
+                break
+            for _, connection, _ in pair:
+                selector.unregister(connection)
+            self._release_ports(pair)
+            del quiet[pair]
+
     def serve(self):
+        selector = selectors.DefaultSelector()
+        quiet = OrderedDict()
         try:
             while not self.stopped.is_set():
                 try:
@@ -542,6 +577,7 @@ class Normalizer:
                     if self.stopped.is_set():
                         break
                     raise NormalizerError("listener-unavailable") from None
+                self._drain_retired(selector, quiet)
                 for listening, item in self.listeners:
                     if listening not in ready:
                         continue
@@ -554,9 +590,13 @@ class Normalizer:
                         continue
                     worker = threading.Thread(target=self._handle, args=(connection, source, item), daemon=True)
                     with self.lock:
+                        worker.start()
                         self.workers.add(worker)
-                    worker.start()
         finally:
+            self.stopped.set()
+            selector.close()
+            for pair in quiet:
+                self._release_ports(pair)
             self.stop()
 
     def stop(self):
@@ -567,6 +607,9 @@ class Normalizer:
         self.resolver.close()
         with self.lock:
             workers = tuple(self.workers)
+            retired, self.retired = self.retired, []
+        for pair in retired:
+            self._release_ports(pair)
         deadline = time.monotonic() + 2
         for worker in workers:
             if worker is not threading.current_thread():
@@ -806,28 +849,20 @@ class Normalizer:
                     except (OSError, ValueError):
                         continue
         finally:
-            control.close()
+            if front is not None:
+                control.close()
             if backend_control is not None:
                 backend_control.close()
-            sockets = [value for value in (front, upstream) if value is not None]
-            quiet = self.clock()
-            while sockets and not self.stopped.is_set() and self.clock() - quiet < self.limits["udp_quarantine_seconds"]:
-                ready = _wait(sockets)[0]
-                for connection in ready:
-                    for _ in range(16):
-                        try:
-                            connection.recvfrom(65508)
-                            quiet = self.clock()
-                        except BlockingIOError:
-                            break
-                        except OSError:
-                            break
-                if ready:
-                    self.stopped.wait(0.01)
-            if front is not None:
-                self.front_pools[item["name"]].release(front, front_port)
             if upstream is not None:
-                self.back_pools[item["backend"]].release(upstream, upstream_port)
+                pair = ((self.front_pools[item["name"]], front, front_port),
+                        (self.back_pools[item["backend"]], upstream, upstream_port))
+                with self.lock:
+                    if self.stopped.is_set():
+                        self._release_ports(pair)
+                    else:
+                        self.retired.append(pair)
+            elif front is not None:
+                self.front_pools[item["name"]].release(front, front_port)
             self.associations.release()
 
 

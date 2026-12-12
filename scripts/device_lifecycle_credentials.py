@@ -4,21 +4,19 @@ from __future__ import annotations
 import base64
 import copy
 import hashlib
-import ipaddress
 import secrets
 import uuid
 
 from awg_client import host_context
 from awg_device_binding import (
     NAME,
-    allocate_address,
     host_identity,
     public_key,
     registry_errors,
     resolve_binding,
 )
 from client_payload import context
-from transport_semantics import effective_awg_instances, transport_errors
+from transport_semantics import transport_errors
 
 FLAGS = {'xray': ('enable_xray_reality', 'enable_nginx_xhttp'),
          'hysteria': ('enable_hysteria',), 'awg': ('enable_amneziawg',),
@@ -94,14 +92,7 @@ def _registry(hosts, nodes, issued_at):
 
 def _awg(document, resolved, name, host, instance, identity, entry):
     selected = resolve_binding(document, resolved, name, host, instance, enrollment=True)
-    instances = effective_awg_instances(document['amneziawg_secrets'], resolved.get('amneziawg'), resolved.get('amneziawg_cohort'))
-    allocation = {**selected.instance, 'peers': [row for item in instances for row in item['peers']]}
-    for item in instances:
-        if item['name'] != selected.instance['name']:
-            allocation['peers'].append({'allowed_ips': {
-                f'ipv{version}': str(ipaddress.ip_interface(item[f'address_v{version}']).ip) + ('/32' if version == 4 else '/128')
-                for version in (4, 6)}})
-    address = {f'ipv{version}': allocate_address(allocation, version) for version in (4, 6)}
+    address = selected.peer['allowed_ips']
     public = public_key(identity['awg_private'])
     document['amneziawg_secrets']['instances'][selected.index]['peers'].append({
         'name': name, 'public_key': public, 'preshared_key': identity['awg_psk'], 'allowed_ips': address})

@@ -3,20 +3,18 @@ from __future__ import annotations
 
 import copy
 import importlib.util
-import ipaddress
 import re
 from pathlib import Path
 
 from awg_client import host_context
 from awg_device_binding import (
     NAME,
-    allocate_address,
     host_identity,
     registry_errors,
     resolve_binding,
 )
 from client_payload import ROOT, context, validate_options
-from transport_semantics import effective_awg_instances, transport_errors
+from transport_semantics import transport_errors
 
 BASELINE = {'enable_xray_reality': True, 'enable_nginx_xhttp': True,
             'enable_hysteria': False, 'enable_amneziawg': False,
@@ -160,15 +158,7 @@ def _awg(source, target, name, source_node, target_node, source_context, target_
     if name in registry and registry[name].get('awg_binding') is not None:
         raise ValueError('conflicting-migration-awg-registry')
     selected = resolve_binding(target, target_context, name, target_node['host'], instance, enrollment=True)
-    instances = effective_awg_instances(target['amneziawg_secrets'], target_context.get('amneziawg'),
-                                        target_context.get('amneziawg_cohort'))
-    allocation = {**selected.instance, 'peers': [peer for item in instances for peer in item['peers']]}
-    for item in instances:
-        if item['name'] != selected.instance['name']:
-            allocation['peers'].append({'allowed_ips': {
-                f'ipv{version}': str(ipaddress.ip_interface(item[f'address_v{version}']).ip) + ('/32' if version == 4 else '/128')
-                for version in (4, 6)}})
-    addresses = {f'ipv{version}': allocate_address(allocation, version) for version in (4, 6)}
+    addresses = selected.peer['allowed_ips']
     peer = copy.deepcopy(original.peer)
     peer['allowed_ips'] = addresses
     target['amneziawg_secrets']['instances'][selected.index]['peers'].append(peer)

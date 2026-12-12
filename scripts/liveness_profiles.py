@@ -17,7 +17,7 @@ import uuid
 
 from awg_device_binding import BindingError, resolve_binding
 from transport_semantics import (
-    awg_dns_valid, cohort_errors, hysteria_client_bandwidth, hysteria_errors, key_valid, parameter_errors,
+    awg_dns_valid, cohort_errors, hysteria_client_policy, hysteria_errors, key_valid, parameter_errors,
     xhttp_bundle_tag, xhttp_path_valid, xhttp_tuning,
 )
 
@@ -121,22 +121,21 @@ def _tls(outbound, reality=False, allow_ech=False):
     return result
 
 
-def _hysteria_options(outbound, secrets):
-    public = {}
+def _hysteria_options(outbound, secrets, defaults):
+    if not defaults or outbound['tag'] not in defaults:
+        raise ProfileError('unbound-hysteria-outbound')
+    public = hysteria_client_policy(secrets, defaults[outbound['tag']])
     ech = secrets.get('ech')
     expected_ech = {'enabled': True, 'config': ['-----BEGIN ECH CONFIGS-----', ech['config_list'], '-----END ECH CONFIGS-----']} if ech else None
     if outbound['tls'].get('ech') != expected_ech:
         raise ProfileError('wrong-hysteria-ech-generation')
-    resource = secrets.get('resource_profile', 'bandwidth-capped')
-    expected_bbr = resource.removeprefix('bbr-') if resource != 'bandwidth-capped' else None
-    if outbound.get('bbr_profile') != expected_bbr:
+    if outbound.get('bbr_profile') != public.get('bbr_profile') or ('bbr_profile' in outbound) != ('bbr_profile' in public):
         raise ProfileError('wrong-hysteria-resource-profile')
-    expected_bandwidth = hysteria_client_bandwidth(secrets)
+    expected_bandwidth = {} if 'bbr_profile' in public else public
     actual_bandwidth = {key: outbound[key] for key in ('up_mbps', 'down_mbps') if key in outbound}
     if (actual_bandwidth != expected_bandwidth
             or any(type(value) is not int for value in actual_bandwidth.values())):
         raise ProfileError('wrong-hysteria-bandwidth')
-    public.update(expected_bandwidth)
     if ech:
         public['ech_generation'] = ech['generation']
     if secrets.get("salamander_enabled", False):
@@ -195,7 +194,8 @@ def _awg(secrets, client, binding, endpoint, private_key, derive, defaults, coho
 
 
 def build_profiles(standard_doc, ripdpi_doc, secrets_doc, client, required_profiles, awg_binding,
-                   endpoint, private_key, derive_public_key, generation_root, *, awg_defaults, awg_cohort):
+                   endpoint, private_key, derive_public_key, generation_root, *, awg_defaults, awg_cohort,
+                   hysteria_defaults_by_tag=None):
     """Return private ``files``, runner ``runtime`` settings, and public evidence.
 
     JSON files are returned as dicts; ``awg.conf`` is an INI string. The caller
@@ -269,7 +269,7 @@ def build_profiles(standard_doc, ripdpi_doc, secrets_doc, client, required_profi
             if profile == "p2-hysteria2":
                 if outbound.get("type") != "hysteria2" or outbound.get("password") != client + ":" + hysteria_client["password"]:
                     raise ProfileError("wrong-client-material")
-                metadata.update(_hysteria_options(outbound, secrets_doc["hysteria"]))
+                metadata.update(_hysteria_options(outbound, secrets_doc["hysteria"], hysteria_defaults_by_tag))
             else:
                 if outbound.get("type") != "vless" or outbound.get("uuid") != xray_client["uuid"]:
                     raise ProfileError("wrong-client-material")

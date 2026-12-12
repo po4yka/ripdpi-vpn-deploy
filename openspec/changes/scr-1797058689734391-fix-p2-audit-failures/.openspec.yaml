@@ -1,0 +1,4 @@
+schema: ripdpi-deploy-change
+created: 2026-12-12
+goal: SCR-1797058689734391 Fix protocol policy and capacity failures from the P2
+  audit

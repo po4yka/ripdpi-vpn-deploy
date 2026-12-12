@@ -165,6 +165,42 @@ def test_unsafe_candidate_keeps_the_previous_generation(feed, config, change, ca
     assert json.loads(served(config, 'profile.json').read_text())['LastUpdated'] == '1000'
 
 
+@pytest.mark.parametrize('field,rule,category', [
+    ('DirectSites', 'domain:Example.ORG.', 'feed-direct-canary'),
+    ('DirectSites', 'full:blocked.example.org', 'feed-direct-canary'),
+    ('DirectSites', 'domain:org', 'feed-broad-domain'),
+    ('DirectSites', 'full:', 'feed-broad-domain'),
+    ('DirectSites', 'keyword:example', 'feed-unbounded-rule'),
+    ('DirectIp', '192.0.2.0/24', 'feed-direct-canary'),
+    ('DirectIp', '192.0.2.1', 'feed-direct-canary'),
+    ('DirectIp', '10.0.0.0/7', 'feed-broad-network'),
+    ('DirectIp', '::ffff:0:0/96', 'feed-broad-network'),
+    ('DirectIp', 'invalid', 'feed-malformed'),
+])
+def test_literal_direct_policy_refusal_preserves_profile(feed, config, field, rule, category):
+    refresh_module.refresh(config, now=1000)
+    before = published_profile(config)
+    config['profile'][field].append(rule)
+    with pytest.raises(Refused, match=category):
+        refresh_module.refresh(config, now=2000)
+    assert published_profile(config) == before
+
+
+def test_literal_direct_names_obey_exact_and_suffix_matching(feed, config):
+    config['profile']['DirectSites'].append('full:example.org')
+    config['policy']['must_direct'].extend(['example.org', 'child.extra.example.net'])
+    refresh_module.refresh(config, now=1000)
+    assert 'full:example.org' in published_profile(config)['DirectSites']
+
+
+@pytest.mark.parametrize('address', ['10.1.1.1', 'fd00::1', '2001:db8::1'])
+def test_local_and_public_literals_always_check_canaries(feed, config, address):
+    config['profile']['DirectIp'].extend(['fc00::/7', '2001:db8::/32'])
+    config['policy']['must_not_direct_ips'].append(address)
+    with pytest.raises(Refused, match='feed-direct-canary'):
+        refresh_module.refresh(config, now=1000)
+
+
 def test_allowlisted_single_label_is_admitted(feed, config):
     feed['sites'] = {**GOOD_SITES, 'allow': GOOD_SITES['allow'] + [(DOMAIN, 'brand')]}
     config['policy']['single_label_allow'] = ['brand']
@@ -354,6 +390,13 @@ def use_deny_data(feed, config, names=DENY_NAMES, ranges=DENY_RANGES):
 
 def published_profile(config):
     return json.loads(served(config, 'profile.json').read_text())
+
+
+def test_denied_public_literal_ranges_are_blocked_on_the_client(feed, config):
+    config['profile']['DirectIp'].extend(['9.9.9.0/25', '2001:db8:2::/48', 'fc00::/7'])
+    use_deny_data(feed, config, ranges=DENY_RANGES + b'fd00::/8\n')
+    refresh_module.refresh(config, now=1000)
+    assert published_profile(config)['BlockIp'] == ['9.9.9.0/25', '198.51.100.0/24', '2001:db8:2::/48']
 
 
 def test_denied_names_and_ranges_on_direct_rules_are_blocked_on_the_client(feed, config):

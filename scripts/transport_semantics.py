@@ -455,10 +455,13 @@ def hysteria_hopping_matches(outbound, hopping):
             and minimum == maximum == _hysteria_hop_milliseconds(expected['interval']))
 
 
-def hysteria_client_bandwidth(raw):
-    """Return whole-Mbps client hints; server negotiation retains exact rates."""
-    if raw.get('resource_profile', 'bandwidth-capped') != 'bandwidth-capped':
-        return {}
+def hysteria_client_policy(raw, default):
+    """Select the server's BBR policy or whole-Mbps client hints for this host."""
+    resource = raw.get('resource_profile', default)
+    if resource in ('bbr-conservative', 'bbr-standard'):
+        return {'bbr_profile': resource.removeprefix('bbr-')}
+    if resource != 'bandwidth-capped':
+        raise ValueError('invalid-hysteria-resource-profile')
     result = {}
     for target, field, default in (('up_mbps', 'bandwidth_down', '200 mbps'),
                                    ('down_mbps', 'bandwidth_up', '100 mbps')):

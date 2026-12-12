@@ -877,12 +877,17 @@ def test_normalizer_unit_binds_only_the_pinned_digest_files():
         return template.render(transport_egress_normalizer_user='transport-normalizer', transport_egress_config_dir='/etc/ripdpi/transport-egress',
                                transport_egress_libexec_dir='/usr/local/libexec/ripdpi-transport-egress',
                                transport_egress_normalizer_config={'limits': {'max_connections': 1, 'max_associations': 1},
+                                                                   'listeners': [{'udp_port_min': 20000, 'udp_port_max': 20001},
+                                                                                 {'udp_port_min': 20002, 'udp_port_max': 20004}],
+                                                                   'backends': {'direct': {'udp_source_port_min': 21000,
+                                                                                           'udp_source_port_max': 21005}},
                                                                    'resolver': {'workers': 1}, **extra})
     assert 'destination-deny' not in render({})
     enabled = render({'destination_filter': {'names_sha256': 'd' * 64, 'names_path': '/tmp/n', 'ranges_sha256': 'e' * 64, 'ranges_path': '/tmp/r'}})
     assert f'BindReadOnlyPaths=/etc/ripdpi/transport-egress/destination-deny/{"d" * 64}.txt:/tmp/n\n' in enabled
     assert f'BindReadOnlyPaths=/etc/ripdpi/transport-egress/destination-deny/{"e" * 64}.txt:/tmp/r\n' in enabled
     assert 'PrivateTmp=true' in enabled
+    assert 'LimitNOFILE=143' in enabled.splitlines()
 
 
 def readiness_controller(mod):
