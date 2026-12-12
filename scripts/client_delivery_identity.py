@@ -7,7 +7,18 @@ import json
 import re
 import secrets
 
-from client_payload import validate_options
+HOST = re.compile(r'[a-z0-9][a-z0-9_-]*:[a-z0-9][a-z0-9_-]*')
+
+
+def validate_options(o):
+    if (not isinstance(o, dict) or set(o) != {'format', 'hosts', 'cohorts', 'awg_host', 'expires', 'utls'}
+            or o['format'] not in ('singbox', 'ripdpi', 'xray', 'native') or not isinstance(o['hosts'], list) or not o['hosts']
+            or any(not isinstance(h, str) or not HOST.fullmatch(h) for h in o['hosts'])
+            or not isinstance(o['cohorts'], list) or (o['cohorts'] and len(o['cohorts']) != len(o['hosts']))
+            or any(not isinstance(c, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,62}', c) for c in o['cohorts'])
+            or not isinstance(o['awg_host'], str) or (o['awg_host'] and o['awg_host'] not in o['hosts'])
+            or not isinstance(o['expires'], str) or not isinstance(o['utls'], str)):
+        raise ValueError('invalid-delivery-options')
 
 
 def authority(document, *, create=False):

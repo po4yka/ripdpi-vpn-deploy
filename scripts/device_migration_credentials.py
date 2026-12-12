@@ -13,7 +13,8 @@ from awg_device_binding import (
     registry_errors,
     resolve_binding,
 )
-from client_payload import ROOT, context, validate_options
+from client_delivery_identity import validate_options
+from client_payload import ROOT, context
 from transport_semantics import transport_errors
 
 BASELINE = {'enable_xray_reality': True, 'enable_nginx_xhttp': True,

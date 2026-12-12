@@ -22,7 +22,8 @@ from urllib.parse import urlsplit
 import yaml
 from opslib.authenticated_http import https_origin
 from bootstrap_readiness import check_cancelled, run_command
-from client_payload import HOST, ROOT, read_document
+from client_delivery_identity import HOST
+from client_payload import ROOT, read_document
 from device_migration_errors import MigrationRefused
 from device_migration_receipt import HEX, UUID, matches, unique_object
 from encrypted_client_document import MAX_BYTES, identity, private_file

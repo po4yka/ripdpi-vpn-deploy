@@ -11,8 +11,8 @@ import sys
 
 import yaml
 
-from client_delivery_identity import authority, comparable, digest
-from client_payload import materialize, read_document, validate_options
+from client_delivery_identity import authority, comparable, digest, validate_options
+from client_payload import materialize, read_document
 from device_migration import wrap_payload
 
 

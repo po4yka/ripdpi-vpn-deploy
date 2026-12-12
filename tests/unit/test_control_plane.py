@@ -8,7 +8,7 @@ import pytest
 
 from device_lifecycle import Lifecycle
 from device_lifecycle_io import load_manifest
-from operation_store import OperationConflict, dispatch
+from operation_store import OperationConflict, dispatch, index, read, record
 from test_device_lifecycle import operation as operation, service as service, tls_server as tls_server
 from test_device_lifecycle_io import manifest as manifest
 from test_device_migration_io import plan as plan
@@ -174,14 +174,12 @@ def test_verification_is_independent_of_completion_and_cannot_consume_a_new_id(o
 
 @pytest.mark.parametrize("probe_fails", [False, True])
 def test_resume_after_encrypted_completion_and_lost_index_write(operation, monkeypatch, probe_fails):
-    import operation_store
-
     approval = dispatch(operation, "plan", None)["approval"]
     dispatch(operation, "prepare", approval)
     def interrupted(*args, **kwargs):
         raise OSError("index write interrupted")
     with monkeypatch.context() as patch:
-        patch.setattr(operation_store, "write_private", interrupted)
+        patch.setattr("operation_store.write_private", interrupted)
         with pytest.raises(OSError, match="index write interrupted"):
             dispatch(operation, "run", None)
     sealed = Path(operation.journal_path).read_bytes()
@@ -197,8 +195,8 @@ def test_resume_after_encrypted_completion_and_lost_index_write(operation, monke
     assert status["last_verification"]["verified"] is not probe_fails
     assert status["last_verification"]["observed_at"]
     assert status["phase"] == "complete" and Path(operation.journal_path).read_bytes() == sealed
-    with operation_store.index(resumed, write=False) as parent:
-        assert operation_store.read(parent, resumed)["completed"] is True
+    with index(resumed, write=False) as parent:
+        assert read(parent, resumed)["completed"] is True
 
 
 @pytest.mark.parametrize("fault", ["directory", "symlink", "file", "hardlink"])
@@ -224,8 +222,6 @@ def test_unsafe_store_stops_before_preparation(operation, fault):
 
 
 def test_index_move_during_write_cannot_redirect_records(operation):
-    from operation_store import index, record
-
     root = Path(operation.journal_path).parent
     directory = root / ".device-operations"
     other = root / "unrelated"
