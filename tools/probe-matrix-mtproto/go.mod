@@ -1,6 +1,6 @@
 module github.com/po4yka/ripdpi-vpn-deploy/tools/probe-matrix-mtproto
 
-go 1.26.0
+go 1.27.5
 
 require github.com/gotd/td v0.160.0
 
