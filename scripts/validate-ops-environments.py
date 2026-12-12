@@ -263,8 +263,11 @@ def inventory_cohorts(text: str) -> tuple[list[tuple[str | None, str]], dict[str
 def cohort_moves(base_bytes: bytes, head_bytes: bytes, path: str) -> tuple[list[dict], list[str]]:
     if any(re.search(rb"[^\x20-\x7e\t\n]", data) for data in (base_bytes, head_bytes)):
         return [], [f"{path}: control or non-ASCII bytes need the operator's merge"]
-    base_rest, base_members, hosts = inventory_cohorts(base_bytes.decode("ascii"))
-    head_rest, head_members, _ = inventory_cohorts(head_bytes.decode("ascii"))
+    texts = [data.decode("ascii") for data in (base_bytes, head_bytes)]
+    if any(line.strip().startswith("[") and not SECTION.fullmatch(line.strip())
+           for text in texts for line in text.split("\n")):
+        return [], [f"{path}: a section header other than [name] needs the operator's merge"]
+    (base_rest, base_members, hosts), (head_rest, head_members, _) = map(inventory_cohorts, texts)
     if base_rest != head_rest:
         return [], [f"{path}: changes outside cohort group membership need the operator's merge"]
     moves, reasons = [], []
@@ -276,7 +279,27 @@ def cohort_moves(base_bytes: bytes, head_bytes: bytes, path: str) -> tuple[list[
             reasons.append(f"{path}: {host} must move from exactly one cohort to one other")
         else:
             moves.append({"path": path, "host": host, "from": next(iter(before)), "to": next(iter(after))})
+    if len(moves) + len(reasons) != 1:
+        return [], [f"{path}: a pull request may move exactly one host between cohorts"]
     return moves, reasons
+
+
+def moved_inventory(text: str, move: dict) -> str:
+    lines, section, kept = text.split("\n"), None, []
+    for line in lines:
+        if header := SECTION.fullmatch(line.strip()):
+            section = header.group(1)
+        if not (section == f"vpn-{move['from']}" and line.strip() == move["host"]):
+            kept.append(line)
+    target = f"[vpn-{move['to']}]"
+    headers = [index for index, line in enumerate(kept) if line.strip() == target]
+    if headers:
+        kept.insert(headers[0] + 1, move["host"])
+    else:
+        while kept and not kept[-1].strip():
+            kept.pop()
+        kept += ["", target, move["host"], ""]
+    return "\n".join(kept)
 
 
 def classify(root: Path, base: str, head: str) -> dict:
@@ -326,6 +349,8 @@ def main() -> int:
     parser.add_argument("--pr", nargs=2, metavar=("BASE", "HEAD"))
     parser.add_argument("--public-repo", type=Path)
     parser.add_argument("--public-ref", default="origin/main")
+    parser.add_argument("--write-inventory", type=Path,
+                        help="with --pr and a preview verdict, write the base inventory with the cohort move applied")
     parser.add_argument("--default-branch", default="main")
     args = parser.parse_args()
     if not args.root.is_dir():
@@ -338,6 +363,15 @@ def main() -> int:
         if pin:
             result = {**result, "verdict": "defer", "reasons": pin + result["reasons"]}
         print(json.dumps(result, indent=2))
+        if args.write_inventory and result["verdict"] == "preview":
+            text = blob(args.root, args.pr[0], INVENTORY_PATH).decode("ascii")
+            for move in result["cohorts"]:
+                text = moved_inventory(text, move)
+            head = blob(args.root, args.pr[1], INVENTORY_PATH).decode("ascii") if result["cohorts"] else text
+            if inventory_cohorts(text)[1] != inventory_cohorts(head)[1]:
+                print("validate-ops-environments: rebuilt inventory differs from the reviewed move", file=sys.stderr)
+                return 2
+            args.write_inventory.write_text(text)
         return 0 if result["verdict"] == "preview" else 1
     findings, used = check_workflows(args.root, args.default_branch)
     findings += check_catalog(args.root, used) + pin
