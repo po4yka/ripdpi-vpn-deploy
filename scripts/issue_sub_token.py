@@ -16,8 +16,8 @@ from pathlib import Path
 
 import yaml
 from address_admission import AdmissionRefused
-from client_delivery_identity import authority, digest
-from client_payload import ROOT, command, materialize, options, paths, validate_options
+from client_delivery_identity import authority, digest, validate_options
+from client_payload import ROOT, command, materialize, options, paths
 from encrypted_client_document import CommittedPublication, ExternalPublicationUncertain, operate
 from opslib.authenticated_http import https_origin
 

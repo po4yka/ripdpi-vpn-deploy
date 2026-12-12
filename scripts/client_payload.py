@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import copy
 import datetime as dt
+import hmac
 import ipaddress
 import json
 import os
@@ -16,6 +17,7 @@ import yaml
 
 from awg_client import export as awg_export, host_context
 from awg_device_binding import resolve_binding
+from client_delivery_identity import authority, comparable, digest, validate_options
 from encrypted_client_document import MAX_BYTES, private_file, identity
 from transport_semantics import (
     hysteria_client_policy, hysteria_port_hopping, transport_errors, xhttp_bundle_tag, xhttp_endpoints, xhttp_tuning,
@@ -27,8 +29,6 @@ import bundle_health
 
 ROOT = Path(__file__).resolve().parents[1]
 DEADLINE = None
-
-HOST = re.compile(r'[a-z0-9][a-z0-9_-]*:[a-z0-9][a-z0-9_-]*')
 
 
 def command(argv, *, env=None, data=None):
@@ -83,17 +83,6 @@ def options(format, *, hosts=None, cohorts=None, awg_host=None, expires='', utls
                   expires=expires, utls=utls if utls is not None else os.environ.get('UTLS_FINGERPRINT', ''))
     validate_options(result)
     return result
-
-
-def validate_options(o):
-    if (not isinstance(o, dict) or set(o) != {'format', 'hosts', 'cohorts', 'awg_host', 'expires', 'utls'}
-            or o['format'] not in ('singbox', 'ripdpi', 'xray', 'native') or not isinstance(o['hosts'], list) or not o['hosts']
-            or any(not isinstance(h, str) or not HOST.fullmatch(h) for h in o['hosts'])
-            or not isinstance(o['cohorts'], list) or (o['cohorts'] and len(o['cohorts']) != len(o['hosts']))
-            or any(not isinstance(c, str) or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,62}', c) for c in o['cohorts'])
-            or not isinstance(o['awg_host'], str) or (o['awg_host'] and o['awg_host'] not in o['hosts'])
-            or not isinstance(o['expires'], str) or not isinstance(o['utls'], str)):
-        raise ValueError('invalid-delivery-options')
 
 
 def required_text(value):
@@ -614,9 +603,6 @@ def write_incy_links(destination, links):
 
 def granted_singbox(client, grant):
     """Render only the selected subscription's saved options and authenticated payload."""
-    from client_delivery_identity import authority, comparable, digest
-    import hmac
-
     doc = read_document(os.environ['VPN_SECRETS_FILE'], plaintext=True)
     registry = doc['client_registry']
     entry = registry[client]

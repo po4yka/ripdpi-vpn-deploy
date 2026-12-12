@@ -9,8 +9,8 @@ import time
 import uuid
 
 from bootstrap_readiness import check_cancelled
-from client_delivery_identity import authority, comparable, digest
-from client_payload import ROOT, materialize, validate_options
+from client_delivery_identity import authority, comparable, digest, validate_options
+from client_payload import ROOT, materialize
 from device_migration_credentials import prepare_credentials
 from device_migration_errors import MigrationRefused
 from device_migration_io import encoded, sha

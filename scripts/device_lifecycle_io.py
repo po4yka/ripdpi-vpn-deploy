@@ -18,7 +18,8 @@ from urllib.parse import urlsplit
 import yaml
 from opslib.authenticated_http import https_origin
 from bootstrap_readiness import check_cancelled, run_command
-from client_payload import HOST, ROOT, context, read_document
+from client_delivery_identity import HOST
+from client_payload import ROOT, context, read_document
 from deployment_silence import coverage_silence
 from device_lifecycle_publishers import probe as publisher_probe
 from device_migration_io import encoded, private_bytes, sha
