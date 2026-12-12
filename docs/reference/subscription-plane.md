@@ -24,7 +24,9 @@ Key principle: a subscription URL is a **bearer secret** (RFC 6750), so it must 
 
 ## Recipient pages
 
-`vpnd share` accepts 16 to 64 base64url characters. Before it emits a local profile, it checks the full SHA-256 digest against the selected device in `client_registry`. Only a unique, active or delivered grant can pass. An expired, revoked or prefix-only entry fails. Reissue the token before you generate a new bundle for an old entry.
+`vpnd share` accepts 16 to 64 base64url characters. It checks the full SHA-256 digest against the selected device in `client_registry`. Only a unique, active or delivered grant with a known delivery format can pass. Expired, revoked and prefix-only entries fail. The page offers the app that matches the grant. A sing-box grant produces a local profile and an optional `qr.svg`. A RIPDPI grant produces a RIPDPI import link and an optional `qr-ripdpi.svg`. Use `--qr --type uri` to encode the subscription URL directly or `--qr --type app` for the app import link. Without `--qr`, the page has no QR code and `--type` has no effect.
+
+Use an owner-controlled output directory. For an existing flat bundle, select a fresh directory with `--out`. The command writes the complete bundle into a private generation and then switches the `current` link in one operation. A failed render leaves the active bundle in place. A successful update removes the previous managed generation. Use the printed generation path for `vpn.share_bundles[].local_path`. Finish publication before you generate a replacement. The `/sub/` URL returns profile data. The `/share/` page becomes available only after separate publication.
 
 On the next full rollout, the role retires old token-named page directories. Publish the required pages again with `vpn.share_bundles`. The role copies only `index.html` and the optional `qr.svg` and `qr-ripdpi.svg` files into a directory named with the digest. The page and images contain a bearer URL. Protect these files as secrets. Keep `config.singbox.json` on the operator machine.
 
@@ -72,9 +74,7 @@ Feed URLs, rules and canaries are private inputs in `nginx_xhttp.routing_lists`.
 
 ## What to ship next
 
-The eight items previously on the "ship next" list are now landed — the gap matrix above is at parity with the documented contract. Remaining work is operational rather than architectural:
-
-1. **Periodic rotation of `/sub/` tokens** — even with expiry, long-lived /sub/ URLs accumulate trust over time. A scheduled re-issue cadence (e.g. quarterly) trims the leak window. `./scripts/issue-sub-token.sh <client> --refresh-token <existing-token>` performs the manual operation; the original format/hosts/cohorts are resolved from the encrypted `client_registry`, so a refresh can no longer silently fall back to default single-host sing-box options. Detect devices whose delivered payload no longer matches current inputs with `make client-drift CLIENT=<device>` (`current` / `stale` / `unknown`).
+1. **Subscription rotation**. Refresh with `./scripts/issue-sub-token.sh <client> --refresh-token-stdin` and pass one token through standard input from a protected source. The command reads delivery options from the encrypted registry. **Refresh keeps the original token and URL valid.** For rotation, set the [device lifecycle](../how-to/device-lifecycle.md) manifest action to `rotate` to issue a replacement grant and retire the old one. Confirm that the new grant works and the publisher rejects the previous token. Use `replace` for a new device credential generation and `revoke` to remove device access across the fleet. Use `make client-drift CLIENT=<device>` to check the delivered profile separately.
 2. **`make sub-reads` aggregation** — the read-audit log is JSONL and grep-friendly today; a small summary script (top-pulling tokens, sources per token by `src_hash` within one service run, rate spikes) would help forensics. Compose from `jq` + existing tooling for v1.
 3. **Multi-region delivery host** — `vpn_subscription_only` covers the single-host separation case. A multi-region delivery fleet (different ASN, geo-distributed) is the next step; the existing `fleet-rotate` orchestrator can drive it once the inventory pattern is documented.
 

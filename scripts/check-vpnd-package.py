@@ -125,6 +125,18 @@ def verify(release_tag=None):
         (isolated / "Makefile").write_text("")
         for directory in ("ansible", "terraform/providers/upcloud"):
             (isolated / directory).mkdir(parents=True)
+        for arguments, target_name in (
+            (["node", "provision"], "init"),
+            (["operation", "status", "--manifest", "request.json"], "device-lifecycle"),
+            (["device", "revoke", "phone", "--manifest", "request.json", "--fleet", "fleet.json"], "device-request"),
+            (["recovery", "status", "--manifest", "recovery.json"], "recovery"),
+        ):
+            result = subprocess.run(
+                [str(command), "--root", str(isolated), "--explain", *arguments],
+                check=True, cwd=temporary, env=environment, capture_output=True, text=True,
+            )
+            if f"make {target_name}" not in result.stderr:
+                raise ValueError("installed command did not select its controller")
         output = temporary / "docs-output"
         subprocess.run(
             [str(command), "--root", str(isolated), "ai-docs", "--out", str(output)],

@@ -2,7 +2,7 @@
 """Private bounded route probe, supervised by the controller's total deadline."""
 from __future__ import annotations
 
-import base64
+import hashlib
 import http.client
 import ipaddress
 import json
@@ -16,16 +16,17 @@ from opslib.authenticated_http import https_origin
 
 
 def probe(value):
-    if not isinstance(value, dict) or set(value) != {'origin', 'address', 'token', 'expected_b64', 'expected_status'}:
+    if not isinstance(value, dict) or set(value) != {'origin', 'address', 'token', 'expected_size', 'expected_sha256', 'expected_status'}:
         raise ValueError('invalid-route-input')
     origin = urlsplit(https_origin(value['origin']))
     ipaddress.ip_address(value['address'])
     if not re.fullmatch(r'[A-Za-z0-9_-]{43}', value['token']):
         raise ValueError('invalid-route-token')
-    expected = base64.b64decode(value['expected_b64'], validate=True)
+    size = value['expected_size']
     if (value['expected_status'] not in (200, 410) or type(value['expected_status']) is not int
-            or (value['expected_status'] == 200 and not 1 <= len(expected) <= 1024)
-            or (value['expected_status'] == 410 and expected)):
+            or type(size) is not int or not re.fullmatch(r'[0-9a-f]{64}', value['expected_sha256'])
+            or (value['expected_status'] == 200 and not 1 <= size <= 2 * 1024 * 1024)
+            or (value['expected_status'] == 410 and size != 0)):
         raise ValueError('invalid-route-body')
     context = ssl.create_default_context()
     context.minimum_version = ssl.TLSVersion.TLSv1_2
@@ -39,9 +40,11 @@ def probe(value):
             raise
         connection.request('GET', '/sub/' + value['token'], headers={'Cache-Control': 'no-cache'})
         response = connection.getresponse()
-        body = response.read(4097 if value['expected_status'] == 410 else len(expected) + 1)
-        if (response.status != value['expected_status'] or len(body) > 4096
-                or value['expected_status'] == 200 and body != expected):
+        if response.status != value['expected_status']:
+            raise ValueError('route-status-mismatch')
+        body = response.read(4097 if response.status == 410 else size + 1)
+        if (response.status == 410 and len(body) > 4096
+                or response.status == 200 and (len(body) != size or hashlib.sha256(body).hexdigest() != value['expected_sha256'])):
             raise ValueError('route-body-mismatch')
     finally:
         connection.close()

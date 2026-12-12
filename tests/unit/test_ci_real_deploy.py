@@ -325,8 +325,17 @@ def test_orchestration_requires_deploy_and_verified_cleanup(tmp_path, monkeypatc
             if goal == "init":
                 assert (root / "terraform/providers/upcloud/ci_backend_override.tf").read_text().count('backend "local"') == 1
                 assert (work / "backend/upcloud.s3.tfbackend").read_text().startswith("workspace_dir = ")
+            if goal == "plan":
+                Path(environment["TF_PLAN_APPROVAL_FILE"]).write_text("upcloud/" + self.environment["ENV"] + ":" + "a" * 64)
+                Path(environment["TF_PLAN_FILE"]).write_text("checked")
             if goal == "apply":
+                assert environment["TF_PLAN_APPROVAL"] == "upcloud/" + self.environment["ENV"] + ":" + "a" * 64
+                assert Path(environment["TF_PLAN_FILE"]).read_text() == "checked"
                 recorded.add(self.environment["ENV"])
+            if goal == "dry-run" and "DEPLOY_REVIEW_FILE" in environment:
+                Path(environment["DEPLOY_REVIEW_FILE"]).write_text("b" * 64)
+            if goal == "deploy":
+                assert environment["DEPLOY_REVIEW_SHA256"] == "b" * 64
             if goal == "staging-cleanup-manifest":
                 MODULE.document(work / "cleanup.json", {"owned": True})
             if goal == "staging-destroy" and fail_goal == "deploy-with-signal":

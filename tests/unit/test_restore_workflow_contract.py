@@ -37,12 +37,14 @@ def test_recovery_plan_requires_admission_before_first_deploy(tmp_path, path):
     assert offsets == sorted(offsets)
     assert "receipt sinks must be fresh and absent" in output
     assert "Do not fabricate contexts" in output
+    assert 'make apply TF_PLAN_APPROVAL="$reviewed_plan"' in output
     for line in output.splitlines():
         if "make " in line:
             assert not re.search(r"make (?:init|plan|apply|inventory|wait|dry-run|deploy|verify) "
                                  r"(?:init|plan|apply|inventory|wait|dry-run|deploy|verify)(?: |$)", line)
     if path == "b":
-        assert output.index("restore latest --target /") < output.index("Repeat required foundation")
+        assert "restore latest" not in output
+        assert output.index('restore "$snapshot_id" --target "$stage" --verify') < output.index("Repeat required foundation")
         assert output.index("Repeat required foundation") < output.rindex("make dry-run")
 
 
@@ -58,6 +60,8 @@ def test_runbook_both_paths_require_shared_admission_and_exact_alias():
         assert "Fresh-node\nprerequisites" in section or "Fresh-node prerequisites" in section
         assert 'ANSIBLE_LIMIT="$deploy_alias"' in section
     assert "A root restore can overwrite recovery files" in text
+    assert 'restore "$snapshot_id" --target "$stage" --verify' in text
+    assert 'restore latest' not in text
 
 
 @pytest.mark.parametrize("environment", ["default", "../prod", "-prod"])

@@ -10,7 +10,11 @@ shift
 options=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
-    --refresh-token|--format|--expires)
+    --refresh-token|--refresh-token=*)
+      echo 'use --refresh-token-stdin with the private token on stdin' >&2
+      exit 2
+      ;;
+    --format|--expires)
       [[ $# -ge 2 ]] || { echo 'missing subscription option value' >&2; exit 2; }
       options+=("$1=$2")
       shift 2

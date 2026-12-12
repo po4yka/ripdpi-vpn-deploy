@@ -556,13 +556,14 @@ def test_runbook_second_signal_during_cleanup_does_not_cut_the_shred_short(tmp_p
     assert returncode == 128 + signal.SIGINT, stderr
 
 
-def redeploy_blocks() -> list[str]:
+def redeploy_blocks(tmp_path: Path) -> list[str]:
     """The preflight, deploy and journal-recovery subshells of the ordinary re-deploy recipe, in order."""
     section = (ROOT / "docs/how-to/deploy.md").read_text().split("### Ordinary re-deploy recipe", 1)[1]
     section = section.split("\n## ", 1)[0]
     blocks = re.findall(r"^\(\n.*?^\)$", section, re.S | re.M)
     assert len(blocks) == 3, "the re-deploy recipe no longer prints its three guarded subshells"
-    return blocks
+    (tmp_path / "runtime.review").write_text("b" * 64 + "\n")
+    return ["review_file=$PWD/runtime.review\n" + block for block in blocks]
 
 
 REDEPLOY_CASES = [
@@ -586,14 +587,21 @@ REDEPLOY_CASES = [
 @pytest.mark.parametrize("block, fault, signal_name, ran, status", REDEPLOY_CASES)
 def test_redeploy_recipe_cleans_plaintext_unless_a_successful_preflight_awaits_review(
         tmp_path, block, fault, signal_name, ran, status):
-    steps, stderr, returncode = run_guarded_sequence(redeploy_blocks()[block], tmp_path, fault, signal_name)
+    steps, stderr, returncode = run_guarded_sequence(redeploy_blocks(tmp_path)[block], tmp_path, fault, signal_name)
     assert [target for target, _ in steps] == ran, stderr
     assert returncode == status, stderr
+    for target, settings in steps:
+        if target == "dry-run":
+            assert Path(settings["DEPLOY_REVIEW_FILE"]).samefile(tmp_path / "runtime.review")
+        if target == "deploy" and block == 1:
+            assert settings["DEPLOY_REVIEW_SHA256"] == "b" * 64
+        if target == "deploy" and block == 2:
+            assert "DEPLOY_REVIEW_SHA256" not in settings
 
 
 @pytest.mark.parametrize("block, fault, status", [(0, "dry-run:", STAND_IN_FAILURE), (1, None, 1),
                                                    (1, "deploy:", STAND_IN_FAILURE)])
 def test_redeploy_recipe_failed_cleanup_never_hides_a_failure(tmp_path, block, fault, status):
-    steps, stderr, returncode = run_guarded_sequence(redeploy_blocks()[block], tmp_path, fault, clean_fails=True)
+    steps, stderr, returncode = run_guarded_sequence(redeploy_blocks(tmp_path)[block], tmp_path, fault, clean_fails=True)
     assert steps[-1][0] == "clean", stderr
     assert returncode == status, stderr

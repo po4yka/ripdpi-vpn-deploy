@@ -171,7 +171,7 @@ Applies to: `scripts/issue-bootstrap.sh`
 
 #### Legacy registry records are redelivered, not compared
 
-On `--refresh-token`, the issuer reuses the stored `delivery_options`, or options rebuilt from the legacy fields, to deliver the payload again. Old records have no `last_payload_identity` to compare. They can be delivered again on request, but `client-drift.py` reports them as `unknown` and never as current.
+On `--refresh-token-stdin`, the issuer reuses the stored `delivery_options`, or options rebuilt from the legacy fields, to deliver the payload again. Old records have no `last_payload_identity` to compare. They can be delivered again on request, but `client-drift.py` reports them as `unknown` and never as current.
 
 Applies to: `scripts/issue_sub_token.py`, `scripts/client-drift.py`
 

@@ -241,7 +241,7 @@ class Runtime:
                 start = lines.index("auth:")
                 if lines[start + 1:start + 3] != ["  type: userpass", "  userpass:"]:
                     raise ProbeError("runtime-authority-invalid")
-                names = []
+                credentials = {}
                 for line in lines[start + 3:]:
                     if not line or line.startswith("#"):
                         continue
@@ -251,9 +251,11 @@ class Runtime:
                     tail = line[4 + end:]
                     if not isinstance(key, str) or not tail.startswith(": "):
                         raise ProbeError("runtime-authority-invalid")
-                    json.loads(tail[2:])
-                    names.append(key)
-                present = identity in names
+                    password = json.loads(tail[2:])
+                    if not isinstance(password, str) or key in credentials:
+                        raise ProbeError("runtime-authority-invalid")
+                    credentials[key] = password
+                present = identity in credentials and profile['config']['auth'] == identity + ':' + credentials[identity]
             else:
                 document = json.loads(content, object_pairs_hook=_unique)
                 if engine == "xray":

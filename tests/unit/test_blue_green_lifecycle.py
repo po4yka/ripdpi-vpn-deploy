@@ -86,10 +86,16 @@ if environment == 'green':
         path = pathlib.Path(os.environ['TF_PLAN_FILE'])
         assert path.is_absolute() and path.parent.stat().st_mode & 0o077 == 0
         path.write_text('reviewed green plan')
+        pathlib.Path(os.environ['TF_PLAN_APPROVAL_FILE']).write_text(os.environ['PROVIDER'] + '/green:' + 'a' * 64 + '\\n')
         (root / 'green-plan-path').write_text(str(path))
         (root / 'terraform/providers' / os.environ['PROVIDER'] / 'green.tfplan').write_text('competing shared plan')
     if phase == 'apply':
+        assert os.environ['TF_PLAN_APPROVAL'] == os.environ['PROVIDER'] + '/green:' + 'a' * 64
         assert pathlib.Path(os.environ['TF_PLAN_FILE']).read_text() == 'reviewed green plan'
+    if phase == 'dry-run':
+        pathlib.Path(os.environ['DEPLOY_REVIEW_FILE']).write_text('b' * 64 + '\\n')
+    if phase == 'deploy':
+        assert os.environ['DEPLOY_REVIEW_SHA256'] == 'b' * 64
     if phase == 'init':
         time.sleep(0.15)
     if phase == os.environ.get('FAILED_PHASE'):

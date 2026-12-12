@@ -91,7 +91,8 @@ Next steps:
        export PROVIDER=${PROVIDER} ENV=${NEW_ENV}
        make init
        make plan
-       make apply
+       Review the changes and set reviewed_plan to the printed TF_PLAN_APPROVAL value.
+       make apply TF_PLAN_APPROVAL="\$reviewed_plan"
        make inventory
        # Authenticate and pin the public SSH identity before make wait.
        make wait

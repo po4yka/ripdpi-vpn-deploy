@@ -414,12 +414,15 @@ def execute(config, args, work, artifact, *, runtime_factory=Runtime, enrollment
         local_backend(runtime)
         backend_created = True
         runtime.make("init")
-        runtime.make("plan")
+        plan_path = str(work / "deployment.tfplan")
+        approval_path = work / "deployment.approval"
+        runtime.make("plan", TF_PLAN_FILE=plan_path, TF_PLAN_APPROVAL_FILE=str(approval_path))
+        approval = approval_path.read_text(encoding="ascii").strip()
         runtime.script("ci-ssh-seed.py", "validate", "--manifest", seed["manifest_path"])
         document(work / "teardown.json", {"environment": environment, "alias": alias,
                                            "seed_manifest": seed["manifest_path"]})
         apply_started = True
-        runtime.make("apply")
+        runtime.make("apply", TF_PLAN_FILE=plan_path, TF_PLAN_APPROVAL=approval)
         runtime.environment.update(STAGING_CLEANUP_MANIFEST=str(work / "cleanup.json"),
                                    STAGING_CLEANUP_HOSTNAME=alias, STAGING_POST_DESTROY_EVIDENCE=str(work / "destroy-evidence.json"))
         runtime.make("staging-cleanup-manifest")
@@ -435,12 +438,18 @@ def execute(config, args, work, artifact, *, runtime_factory=Runtime, enrollment
         promotions = document(work / "promotions.json", {alias: intent})
         receipts = document(work / "failure-receipts.json", {alias: str(work / "ssh-failure.json")})
         runtime.environment.update(DEPLOY_PROMOTION_CONFIG_FILE=str(promotions), DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE=str(receipts))
-        runtime.make("dry-run")
         if args.mode == "matrix":
+            runtime.make("dry-run")
             runtime.run([ROOT / "scripts/transport-reachability-matrix.sh", "--profile", args.profile,
                          "--secrets", work / "secrets.yaml", "--output-dir", artifact / "matrix"], timeout=1800)
         else:
-            for goal in ("deploy", "verify", "smoke-test"):
+            review_file = work / "runtime.approval"
+            runtime.make("dry-run", DEPLOY_REVIEW_FILE=str(review_file))
+            review = review_file.read_text(encoding="ascii").strip()
+            if not re.fullmatch("[0-9a-f]{64}", review):
+                raise DeploymentError("invalid-runtime-review")
+            runtime.make("deploy", DEPLOY_REVIEW_SHA256=review)
+            for goal in ("verify", "smoke-test"):
                 runtime.make(goal)
         deployed = True
         phases.append("canonical-deploy-real-protocol-proof-verify-smoke-passed")

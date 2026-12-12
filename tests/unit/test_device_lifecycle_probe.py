@@ -309,6 +309,18 @@ def naive_profile(directory, port):
                         "config_path": str(path), "unit": "owned.service"}}
 
 
+def test_hysteria_replacement_distinguishes_passwords_for_same_user(tmp_path):
+    path = tmp_path / "runtime.yaml"
+    path.write_text('auth:\n  type: userpass\n  userpass:\n    "device": "replacement"\n')
+    path.chmod(0o600)
+    profile = {"engine": "hysteria", "config": {"auth": "device:previous"},
+               "witness": {"credential": "device", "config_path": str(path), "unit": "owned.service"}}
+    runtime = PortableRuntime(binaries={"systemctl": service_fixture(tmp_path)})
+    assert runtime.witness(profile)["peer_absent"]
+    profile["config"]["auth"] = "device:replacement"
+    assert not runtime.witness(profile)["peer_absent"]
+
+
 @pytest.mark.parametrize("servers", [None, [], "invalid", 1])
 def test_naive_witness_refuses_malformed_server_tree(tmp_path, servers):
     profile = naive_profile(tmp_path, 12345)

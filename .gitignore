@@ -119,3 +119,4 @@ sbom/*.json
 
 # Recipient setup guide kept outside the repository.
 /docs/demo/incy-android/
+.device-operations/

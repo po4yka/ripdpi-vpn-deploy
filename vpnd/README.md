@@ -68,26 +68,30 @@ under `vpnd/mutants/`. See [testing guidance](../docs/reference/testing.md).
 
 ## Use
 
-The twelve top-level commands preserve the existing operator interface:
+Use the command that owns the change.
 
 | Command | Purpose |
 |---|---|
 | `deploy` | Confirm and run the ordered deployment pipeline with cleanup |
 | `reconverge` | Resolve exact inventory hosts and run dry-run/deploy/verify |
-| `share` | Private recipient HTML, sing-box JSON and optional QR SVGs |
+| `share` | Publish a private recipient page for the selected format |
+| `device` | Create a request for issue, refresh, rotation, replacement or revocation |
+| `operation` | Plan, prepare, run, resume, inspect or verify a device request |
+| `recovery` | Run, resume or inspect a recovery manifest |
+| `node` | Provision, replace or retire a node |
 | `doctor` | Resilient diagnostics, redacted AI prompt, clipboard or archive |
 | `probe` | P0/P1/P2 profile probes |
 | `probe-matrix` | Concurrent topology-aware sweeps, schema-3 reports and JSONL checkpoints |
 | `preflight` | Secrets, permissions and optional certificate guards |
-| `fleet` | `status`, `rotate` and `drift` |
+| `fleet` | `plan`, `apply`, `status`, `rotate` and `drift` |
 | `host` | Local TOML registry `list`, `show`, `add` and `remove` |
 | `ai-docs` | `llms.txt`, `llms-full.txt` and per-document Markdown |
 | `update` | Bounded advisory release check with a 24-hour cache |
 | `completions` | Bash, Zsh, Fish and PowerShell; `pwsh` is an alias |
 
-`deploy` stops after `make plan` and `reconverge` stops after `make dry-run`
-for a terminal review. `--yes` skips only the settings confirmation, not these
-reviews; use the Make targets for scripted runs.
+`deploy` stops for review after both `make plan` and `make dry-run`.
+`reconverge` uses the same runtime review. `--yes` skips only the settings
+confirmation. Use the Make targets for scripted runs.
 
 Both commands refuse before their first step unless the private mappings that
 the deploy controller reads are exported as paths of existing files:
@@ -129,6 +133,54 @@ pool and authenticated liveness configuration. Resume accepts only the unchanged
 plan and durable completed boundaries; uncertain in-flight work requires
 operator reconciliation. See [the fleet contract](../docs/reference/protocol-liveness.md#fleet-status-and-coordinated-rotation).
 
+## Device operations
+
+Keep a reusable fleet profile in a private JSON file with mode `0600`. Copy
+`schema_version`, `inventory`, `known_hosts`, `journal_host`, `nodes`, `publishers`
+and `probe` from the [device manifest](../docs/how-to/device-lifecycle.md).
+Keep only `hosts`, `awg_host` and `format` in the `delivery` object. Use new
+request and recipient paths in an owner-only directory with mode `0700`.
+
+```bash
+vpnd device issue phone --fleet "$fleet" --manifest "$request" --out "$recipient"
+vpnd operation plan --manifest "$request"
+```
+
+The first command creates only the request. Inspect the plan and set `digest`
+to its approval value before you proceed.
+
+```bash
+vpnd operation prepare --manifest "$request" --approve "$digest"
+vpnd operation run --manifest "$request"
+vpnd operation status --manifest "$request"
+vpnd operation verify --manifest "$request"
+```
+
+After an interruption, inspect `status` and use `resume` with the same request.
+Finish pending requests on the revision that prepared them before you upgrade.
+Use `refresh` to update existing grants, `rotate` to replace published grants,
+`replace` to change the device credentials as well, and `revoke` to remove access.
+Give each change a new request. Use `share --qr --type app` for an app import
+code or `share --qr --type uri` for a subscription URL code. Read the complete
+generation under `current/` in the output
+directory. Use a new directory if the previous version wrote flat files.
+
+The encrypted journal holds pending work and up to 64 recent records. A
+failed verification records a separate observation. It cannot reopen a
+completed operation. Keep the private `.device-operations/` directory next to
+the journal authority. Its private files identify used requests after old
+records leave the journal. Back it up with the authority while writers are
+stopped. Loss of the index removes this older replay history.
+
+## Infrastructure review
+
+Use `vpnd fleet plan --plan "$plan"` with a new file in a private directory.
+Review the plan, then use `vpnd fleet apply --plan "$plan" --approve "$approval"`
+with the same provider and environment. The approval includes both and the
+plan digest. `node provision` stops after inventory creation. Enroll the host
+before deployment. `node replace` uses the blue-green procedure and its device
+migration review. `node retire` requires an interactive terminal.
+
 ## `--explain`
 
 Global flags work before or after subcommands. Every command accepts
@@ -139,8 +191,8 @@ explicitly unresolved.
 
 ## Man pages
 
-Release packaging generates twenty pages from the same parser definition: the
-root, twelve top-level commands and seven nested fleet/host commands. The
+Release packaging generates pages for the root, commands and subcommands
+from the same parser definition. The
 installer places all pages in `PREFIX/share/man/man1` and checks them against
 the installed parser before publication.
 

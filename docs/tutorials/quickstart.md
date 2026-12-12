@@ -143,10 +143,10 @@ Before changing an existing fleet, read [the deployment snapshot](../reference/d
 )
 ```
 
-Review that plan against the authorized environment, resource identities and cost limits. Stop on unexpected updates or replacement of an existing server. Apply only the reviewed plan, then create the staging cleanup manifest when applicable and generate inventory:
+Review that plan against the authorized environment, resource identities and cost limits. Stop on unexpected updates or replacement of an existing server. Set `reviewed_plan` to the full `TF_PLAN_APPROVAL` value printed by that plan. Apply only the reviewed plan, then create the staging cleanup manifest when applicable and generate inventory.
 
 ```bash
-make apply
+make apply TF_PLAN_APPROVAL="$reviewed_plan"
 ```
 
 For disposable `ci-staging-*` nodes, create the UUID-bound cleanup manifest from the private exact state immediately after `apply`, before any guest installer or bootstrap write. Follow [the staging sequence](../how-to/ci-real-deploy.md#uuid-bound-operator-staging-cleanup). Use `make inventory` after that manifest step; for a permanent node, generate inventory after the reviewed apply. When recovery behavior is in the agreed acceptance scope, exercise the fixed [controller-loss and reboot recovery verbs](../how-to/tailnet-management.md#disposable-staging-recovery-exercises) with separate one-use enrollment keys after SSH recovery installation and before positive bootstrap. A normal bootstrap interruption is not equivalent. These fault-injection exercises are not prerequisites for every protocol run.

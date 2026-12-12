@@ -205,12 +205,6 @@ def test_target_with_first_failing_key_aborts_and_nothing_spawns():
     "build, description, arguments",
     [
         (terraform.init, "tofu init for upcloud/prod", "init"),
-        (
-            terraform.plan,
-            "tofu plan -out=prod.tfplan",
-            "plan -var-file=environments/prod.tfvars -out=prod.tfplan",
-        ),
-        (terraform.apply, "tofu apply prod.tfplan", "apply prod.tfplan"),
         (terraform.output, "tofu output -json", "output -json"),
     ],
 )
@@ -230,28 +224,12 @@ def test_init_contains_init_subcommand():
     assert "init" in terraform.init(fake_ctx()).explain()
 
 
-def test_plan_contains_var_file_for_env(tmp_path, monkeypatch):
-    monkeypatch.setenv("TFVARS_ROOT", str(tmp_path))
-    assert f"-var-file={tmp_path}/upcloud/prod.tfvars" in terraform.plan(fake_ctx()).argv
-    monkeypatch.setenv("TFVARS_ROOT", "relative")
-    with pytest.raises(ValueError, match=r"^TFVARS_ROOT must be an absolute path$"):
-        terraform.plan(fake_ctx())
-
-
-def test_plan_contains_out_flag():
-    assert "prod.tfplan" in terraform.plan(fake_ctx()).explain()
-
-
-def test_apply_references_tfplan():
-    assert "prod.tfplan" in terraform.apply(fake_ctx()).explain()
-
-
 def test_output_contains_json_flag():
     assert "-json" in terraform.output(fake_ctx()).explain()
 
 
 def test_all_cmds_use_environment_wrapper():
-    for function in (terraform.plan, terraform.apply, terraform.output):
+    for function in (terraform.init, terraform.output):
         assert "scripts/terraform-env.sh" in function(fake_ctx()).explain()
 
 

@@ -5,6 +5,9 @@ from vpnd.commands.completions import generate_completion
 SNAPSHOTS = Path(__file__).parent / "snapshots"
 SUBCOMMANDS = [
     "deploy",
+    "device",
+    "operation",
+    "recovery",
     "share",
     "doctor",
     "host",
@@ -78,7 +81,7 @@ def test_described_completions_preserve_security_flag_meanings():
             "subscription token from a 0600 file",
             "requires --ai",
             "mirrors SKIP_PRECHECK=1",
-            "default: singbox",
+            "default: app",
             "default: <root>/vpnd/config/probe-matrix.yaml",
         ]:
             assert meaning in output.replace("\\:", ":")

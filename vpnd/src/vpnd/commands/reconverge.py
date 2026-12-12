@@ -11,14 +11,14 @@ from . import (
     confirm_async,
     render_summary,
     require_deploy_inputs,
-    require_review,
 )
+from .deploy import run_reviewed, runtime_steps
 
 
 async def run(ctx, args):
     require_deploy_inputs(ctx, DRY_RUN_INPUTS if args.dry_run else DEPLOY_INPUTS)
     print(
-        "Reconverge\nIdempotent re-deploy against an existing host. Bundles decrypt → plan → dry-run → apply if drifted.",
+        "Reconverge\nDecrypt → plan → dry-run → deploy after review → verify.",
         file=sys.stderr,
     )
     host = None
@@ -33,7 +33,7 @@ async def run(ctx, args):
             ("env", ctx.env),
             ("provider", ctx.provider),
             ("host", args.host or "(all in env)"),
-            ("mode", "dry-run only" if args.dry_run else "apply if changed"),
+            ("mode", "dry-run only" if args.dry_run else "deploy after review"),
         ],
     )
     if not ctx.yes and not ctx.explain and not await confirm_async("Proceed?"):
@@ -42,22 +42,11 @@ async def run(ctx, args):
     error = None
     with StopSignals() as stop:
         try:
-            await target(ctx, "decrypt").run(ctx.explain)
-            stop.check()
-            ctx.secure_secrets_file()
-            for name in ("init", "plan"):
-                await target(ctx, name).run(ctx.explain)
-                stop.check()
-            await target(ctx, "dry-run").env("ANSIBLE_LIMIT", limit).run(ctx.explain)
-            stop.check()
+            steps = [target(ctx, name) for name in ("decrypt", "init", "plan")]
+            steps += runtime_steps(ctx, limit=limit, dry_run=args.dry_run)
+            await run_reviewed(ctx, steps, stop)
             if args.dry_run:
-                print("dry-run only — stopping before apply", file=sys.stderr)
-            else:
-                await require_review(ctx, "Review the dry-run above. Deploy it?", stop)
-                stop.check()
-                for name in ("deploy", "verify"):
-                    await target(ctx, name).env("ANSIBLE_LIMIT", limit).run(ctx.explain)
-                    stop.check()
+                print("dry-run only — stopping before deploy", file=sys.stderr)
         except (Exception, asyncio.CancelledError) as outcome:
             error = stop.outcome(outcome)
         await stop.cleanup(ctx, error)
