@@ -15,7 +15,7 @@ CI operates the fleet from the private ops repository with its own identities: a
 | `ops-secrets` | push to `main` | `SOPS_AGE_KEY_PQ` only |
 | `tailnet-policy` | push to `main` | `TS_POLICY_OAUTH_*` only |
 | `ci-bootstrap` | push to `main` | `CI_BOOTSTRAP_TOKEN` only: a short-lived fine-grained token that writes the generated CI identities into their environments |
-| `ops-receipts` | push to `main` | `OPS_RECEIPTS_DEPLOY_KEY` only: the executor deploy key, the one identity that may push the protected `ops-receipts` branch |
+| `ops-receipts` | push to `main`, schedule (the `scheduled` receipt) | `OPS_RECEIPTS_DEPLOY_KEY` only: the executor deploy key, the one identity that may push the protected `ops-receipts` branch |
 
 The four `tofu-*` and `deploy*` environments join the Tailnet with the environment secret `TS_AUTHKEY`. The Tailnet uses Tailnet Lock, which rejects unsigned node keys, and a join through an OIDC trust credential gets no key that can be signed in advance, so each environment holds its own reusable, ephemeral auth key tagged only `tag:ci-tofu` or `tag:ci-deploy`, with an expiry of at most 90 days. Create it in the Tailscale admin console, sign it on a device that holds a Tailnet Lock key (`tailscale lock sign file:<key file>`), and store only the signed form. A job passes it to `tailscale/github-action` as `authkey`. Its catalog entry records the expiry; replace the key before it expires.
 

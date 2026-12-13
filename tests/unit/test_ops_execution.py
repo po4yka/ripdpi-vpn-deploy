@@ -298,3 +298,27 @@ def test_a_later_success_of_the_same_mutation_reconciles_earlier_failures(ops):
     assert listed["deploy-node-a"]["superseded_by"] == "deploy-node-a-again"
     assert "superseded_by" not in listed["deploy-node-b"]
     assert "superseded_by" not in listed["dry-run-node-a"]
+
+
+def test_scheduled_run_records_every_check_and_fails_on_any_failure(ops, tmp_path):
+    checks = tmp_path / "checks.json"
+    checks.write_text(json.dumps([{"check": "verify", "target": "node-a", "outcome": "success"},
+                                  {"check": "drift", "target": "vultr/p2-vultr", "outcome": "failure"}]))
+    receipt = ok(ops, "scheduled", "--run", "71", "--run-url", RUN_URL, "--checks", str(checks))
+
+    stored = json.loads(git(ops, "show", "origin/ops-receipts:receipts/scheduled/71.json"))
+    assert stored == receipt
+    assert (stored["outcome"], stored["public_sha"], stored["ops_commit"]) == ("failure", "a" * 40, git(ops, "rev-parse", "HEAD"))
+    assert [(item["check"], item["target"], item["environment"]) for item in stored["checks"]] == [
+        ("drift", "vultr/p2-vultr", "tofu-plan"), ("verify", "node-a", "deploy-check")]
+
+
+@pytest.mark.parametrize("checks", [[], [{"check": "deploy", "target": "node-a", "outcome": "success"}],
+                                    [{"check": "verify", "target": "../x", "outcome": "success"}],
+                                    [{"check": "verify", "target": "node-a", "outcome": "success", "secret": "x"}]])
+def test_scheduled_run_refuses_malformed_checks(ops, tmp_path, checks):
+    path = tmp_path / "checks.json"
+    path.write_text(json.dumps(checks))
+    result = run(ops, "scheduled", "--run", "72", "--run-url", RUN_URL, "--checks", str(path))
+    assert result.returncode == 1
+    assert "invalid-checks" in result.stderr

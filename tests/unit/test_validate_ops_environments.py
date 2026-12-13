@@ -177,8 +177,11 @@ def test_matrix_rejects_unverifiable_secret_use(ops, change, message):
     ("OPS_RECEIPTS_DEPLOY_KEY", "deploy-check", "push", "secret OPS_RECEIPTS_DEPLOY_KEY does not belong to environment deploy-check"),
     ("OPS_RECEIPTS_DEPLOY_KEY", "ops-receipts", "pull_request_target",
      "mutating environment ops-receipts must not run on pull_request_target"),
+    ("OPS_RECEIPTS_DEPLOY_KEY", "ops-receipts", "schedule", None),
+    ("CI_BOOTSTRAP_TOKEN", "ci-bootstrap", "schedule", "mutating environment ci-bootstrap must not run on schedule"),
 ], ids=["own-environment", "other-environment", "pull-request",
-        "receipts-own-environment", "receipts-preview-environment", "receipts-pull-request"])
+        "receipts-own-environment", "receipts-preview-environment", "receipts-pull-request",
+        "receipts-schedule", "schedule"])
 def test_single_purpose_credentials_stay_in_their_mutating_environment(ops, secret, environment, event, message):
     text = APPLY.replace("tofu-apply", environment).replace("push:", f"{event}:").replace("make apply", "gh secret set")
     text = text.replace("VULTR_API_KEY: ${{ secrets.VULTR_API_KEY }}", f"GH_TOKEN: ${{{{ secrets.{secret} }}}}")
@@ -452,3 +455,17 @@ def test_preview_template_keeps_plan_secrets_behind_classification(ops):
     result = run(ops)
     assert result.returncode == 1
     assert "uses a secret before validate-ops-environments.py --pr" in result.stderr
+
+
+SCHEDULED_TEMPLATE = (ROOT / "templates/ops-repo/.github/workflows/scheduled.yml").read_text()
+
+
+def test_scheduled_template_runs_only_preview_checks_and_the_receipt(ops):
+    catalog = ([entry("tofu-plan", name) for name in PLAN_SECRETS] + [entry("deploy-check", name) for name in DRY_RUN_SECRETS]
+               + [entry("ops-receipts", "OPS_RECEIPTS_DEPLOY_KEY")])
+    workflow(ops, SCHEDULED_TEMPLATE, catalog)
+    result = run(ops)
+    assert result.returncode == 0, result.stderr
+    workflow(ops, SCHEDULED_TEMPLATE.replace("ops-ci-host.sh verify", "ops-ci-host.sh deploy"), catalog)
+    result = run(ops)
+    assert result.returncode == 1 and "runs a mutating command in preview environment deploy-check" in result.stderr

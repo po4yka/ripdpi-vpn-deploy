@@ -7,13 +7,15 @@ Usage:
   ops_execution.py previewed --root OPS --request ID --repository OWNER/REPO [--wait SECONDS]
   ops_execution.py record  --root OPS --request ID --run RUN --outcome success|failure
                            --environment ENV --run-url URL [--approver LOGIN]
+  ops_execution.py scheduled --root OPS --run RUN --run-url URL --checks FILE
 
 OPS is a checkout of the ops repository at the merged commit; its `origin` remote
 holds the `ops-receipts` branch. Every write is one new commit whose parent is the
 branch tip that was read, pushed without force: a concurrent writer makes the push a
 non-fast-forward and this command refuses instead of overwriting. The branch keeps
 `state/<id>.json` (the claim: request digest, operation, targets, phase, outcome)
-and `receipts/<id>/<run>.json` (one per run). Output is JSON; refusals print one
+and `receipts/<id>/<run>.json` (one per run); a scheduled run writes
+`receipts/scheduled/<run>.json` with one entry per drift or verify check. Output is JSON; refusals print one
 category on stderr and exit 1. Nothing here reads or writes a secret.
 """
 
@@ -40,6 +42,7 @@ TARGET = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,62}(/[A-Za-z0-9][A-Za-z0-9-]{0
 READ_ONLY = {"plan", "dry-run", "verify", "acceptance", "none"}
 SAVED_PLAN = {"apply": "plan", "dns": "plan", "destroy": "destroy-plan"}
 OUTCOMES = {"success", "failure"}
+CHECKS = {"drift": "tofu-plan", "verify": "deploy-check"}
 
 
 class Refusal(Exception):
@@ -195,16 +198,39 @@ def record(root: str, request_id: str, run: str, outcome: str, environment: str,
         raise Refusal("no-matching-claim")
     if state["request_sha256"] != wanted["request_sha256"]:
         raise Refusal("request-id-reused")
+    receipt = {**wanted, "run": run, "run_url": run_url, "environment": environment, "approver": approver,
+               **revisions(root), "preview_run": state.get("preview_run"), "outcome": outcome, "recorded_at": now()}
+    finished = {**state, "phase": "done", "outcome": outcome, "finished_at": receipt["recorded_at"]}
+    write(root, base, {f"state/{request_id}.json": finished, f"receipts/{request_id}/{run}.json": receipt},
+          f"record {outcome} for {request_id} run {run}")
+    return receipt
+
+
+def revisions(root: str) -> dict:
     lock = git(root, "show", "HEAD:upstream.lock")
     public = re.search(r"^revision=([0-9a-f]{40})$", lock, re.MULTILINE)
     if not public:
         raise Refusal("missing-public-revision")
-    receipt = {**wanted, "run": run, "run_url": run_url, "environment": environment, "approver": approver,
-               "ops_commit": git(root, "rev-parse", "HEAD"), "public_sha": public.group(1),
-               "preview_run": state.get("preview_run"), "outcome": outcome, "recorded_at": now()}
-    finished = {**state, "phase": "done", "outcome": outcome, "finished_at": receipt["recorded_at"]}
-    write(root, base, {f"state/{request_id}.json": finished, f"receipts/{request_id}/{run}.json": receipt},
-          f"record {outcome} for {request_id} run {run}")
+    return {"ops_commit": git(root, "rev-parse", "HEAD"), "public_sha": public.group(1)}
+
+
+def scheduled(root: str, run: str, run_url: str, checks: object) -> dict:
+    """Record one scheduled drift and verify run; any failed check makes the run a failure."""
+    if not RUN_ID.fullmatch(run):
+        raise Refusal("invalid-run")
+    if not run_url.startswith("https://github.com/") or "@" in run_url or "?" in run_url:
+        raise Refusal("invalid-run-url")
+    if (not isinstance(checks, list) or not checks
+            or not all(isinstance(item, dict) and set(item) == {"check", "target", "outcome"}
+                       and item["check"] in CHECKS and item["outcome"] in OUTCOMES
+                       and isinstance(item["target"], str) and TARGET.fullmatch(item["target"]) for item in checks)):
+        raise Refusal("invalid-checks")
+    entries = sorted(({**item, "environment": CHECKS[item["check"]]} for item in checks),
+                     key=lambda item: (item["check"], item["target"]))
+    outcome = "success" if all(item["outcome"] == "success" for item in entries) else "failure"
+    receipt = {"operation": "scheduled", "run": run, "run_url": run_url, "approver": "schedule", **revisions(root),
+               "checks": entries, "outcome": outcome, "recorded_at": now()}
+    write(root, tip(root), {f"receipts/scheduled/{run}.json": receipt}, f"record scheduled {outcome} run {run}")
     return receipt
 
 
@@ -280,7 +306,7 @@ def previewed(root: str, request_id: str, repository: str, wait: float = 0) -> d
 
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("command", choices=("pending", "claim", "record", "previewed"))
+    parser.add_argument("command", choices=("pending", "claim", "record", "previewed", "scheduled"))
     parser.add_argument("--repository")
     parser.add_argument("--preview-run")
     parser.add_argument("--wait", type=float, default=0, help="seconds to wait for a preview that still runs")
@@ -291,6 +317,7 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--environment")
     parser.add_argument("--run-url")
     parser.add_argument("--approver")
+    parser.add_argument("--checks", help="JSON file with the scheduled run's check outcomes")
     args = parser.parse_args(argv)
     try:
         if args.command == "pending":
@@ -299,6 +326,13 @@ def main(argv: list[str]) -> int:
             result = claim(args.root, args.request or "", args.run or "", args.preview_run)
         elif args.command == "previewed":
             result = previewed(args.root, args.request or "", args.repository or "", args.wait)
+        elif args.command == "scheduled":
+            try:
+                with open(args.checks or "") as handle:
+                    checks = json.load(handle)
+            except (OSError, ValueError):
+                raise Refusal("invalid-checks") from None
+            result = scheduled(args.root, args.run or "", args.run_url or "", checks)
         else:
             result = record(args.root, args.request or "", args.run or "", args.outcome or "",
                             args.environment or "", args.run_url or "", args.approver)

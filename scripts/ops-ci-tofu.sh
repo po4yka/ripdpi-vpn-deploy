@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
-usage='usage: ops-ci-tofu.sh plan|destroy-plan <provider>/<environment> [<encrypted plan>] | apply|destroy <provider>/<environment> <encrypted plan> <sha256>'
+usage='usage: ops-ci-tofu.sh drift <provider>/<environment> | plan|destroy-plan <provider>/<environment> [<encrypted plan>] | apply|destroy <provider>/<environment> <encrypted plan> <sha256>'
 mode="${1:-}"
 target="${2:-}"
-case "$mode" in plan|destroy-plan) [ $# -le 3 ] ;; apply|destroy) [ $# -eq 4 ] && [[ "$4" =~ ^[0-9a-f]{64}$ ]] ;; *) false ;; esac \
+case "$mode" in drift) [ $# -eq 2 ] ;; plan|destroy-plan) [ $# -le 3 ] ;; apply|destroy) [ $# -eq 4 ] && [[ "$4" =~ ^[0-9a-f]{64}$ ]] ;; *) false ;; esac \
   && [[ "$target" =~ ^[a-z0-9-]+/[A-Za-z0-9][A-Za-z0-9-]*$ ]] || { echo "$usage" >&2; exit 2; }
 provider="${target%%/*}"
 environment="${target#*/}"
@@ -29,8 +29,8 @@ print("\n".join([f"### {sys.argv[1]}"] + [f"- {action}: {count}" for action, cou
 }
 
 tofu_make init > "$work/init.log" 2>&1 || { grep -E '^(Error|│ Error)' "$work/init.log" | head -n 20 >&2; exit 1; }
-if [ "$mode" = plan ] || [ "$mode" = destroy-plan ]; then
-  if [ "$mode" = plan ]; then
+if [ "$mode" != apply ] && [ "$mode" != destroy ]; then
+  if [ "$mode" != destroy-plan ]; then
     tofu_make plan TF_PLAN_FILE="$plan" TF_PLAN_APPROVAL_FILE="$work/checked" > "$work/plan.log" 2>&1 \
       || { grep -E 'Error|policy check' "$work/plan.log" | head -n 20 >&2; exit 1; }
   else
@@ -38,12 +38,20 @@ if [ "$mode" = plan ] || [ "$mode" = destroy-plan ]; then
       || { grep -E '^(Error|│ Error)|refusing|does not delete expected resource' "$work/plan.log" | head -n 20 >&2; exit 1; }
   fi
   digest="$(sha256sum "$plan" | cut -d ' ' -f 1)"
-  if [ "$mode" = plan ] && [ "$(< "$work/checked")" != "$target:$digest" ]; then
+  if [ "$mode" != destroy-plan ] && [ "$(< "$work/checked")" != "$target:$digest" ]; then
     echo "the saved plan differs from the policy review" >&2
     exit 1
   fi
   summarize "${mode^} $target"
   grep -E 'Terraform policy check' "$work/plan.log" >> "$GITHUB_STEP_SUMMARY" || true
+  if [ "$mode" = drift ]; then
+    changes="$( (cd public && PROVIDER="$provider" ENV="$environment" scripts/terraform-env.sh show -json "$plan") | python3 -c '
+import json, sys
+print(sum(1 for change in json.load(sys.stdin).get("resource_changes", [])
+          if set(change["change"]["actions"]) - {"no-op", "read"}))')"
+    [ "$changes" = 0 ] || { echo "drift in $target: $changes resource changes" | tee -a "$GITHUB_STEP_SUMMARY" >&2; exit 1; }
+    exit 0
+  fi
   if [ $# -eq 3 ]; then
     age -r "$PLAN_AGE_RECIPIENT" -o "$3" "$plan"
     printf '%s\n' "$digest"
