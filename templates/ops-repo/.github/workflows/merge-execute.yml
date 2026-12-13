@@ -461,8 +461,11 @@ jobs:
             elif [ -n "$states" ]; then
               echo "prepared-pull-request-closed"
               exit 1
-            else
+            elif [ "$parent" = "$(git -C ops rev-parse HEAD)" ]; then
               echo "action=open" >> "$GITHUB_OUTPUT"
+            else
+              echo "prepared-branch-stale"
+              exit 1
             fi
           elif [ -n "$states" ]; then
             echo "prepared-pull-request-closed"
