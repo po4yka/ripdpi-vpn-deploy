@@ -87,6 +87,20 @@ def per_platform_apps():
 
 
 @contextmanager
+def authority_lock(name):
+    fd = os.open(name, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+    try:
+        info = os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
+                or info.st_nlink != 1 or stat.S_IMODE(info.st_mode) != 0o600):
+            raise ValueError("unsafe subscription authority lock")
+        fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        yield info
+    finally:
+        os.close(fd)
+
+
+@contextmanager
 def authority(path):
     parent = path.parent.stat()
     if parent.st_uid != os.getuid() or parent.st_mode & 0o022:
@@ -95,14 +109,7 @@ def authority(path):
         locks = {}
         for suffix in (".device-operation.lock", ".new-client.lock"):
             name = path.with_name(path.name + suffix)
-            fd = os.open(name, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
-            stack.callback(os.close, fd)
-            info = os.fstat(fd)
-            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid()
-                    or info.st_nlink != 1 or stat.S_IMODE(info.st_mode) != 0o600):
-                raise ValueError("unsafe subscription authority lock")
-            fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
-            locks[name] = info
+            locks[name] = stack.enter_context(authority_lock(name))
 
         def version():
             if any(not os.path.samestat(info, name.lstat()) for name, info in locks.items()):

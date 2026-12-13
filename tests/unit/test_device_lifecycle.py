@@ -535,6 +535,7 @@ def test_recipient_written_before_receipt_is_reconciled_after_restart(operation,
         assert retry.run()['recipient_artifact'] is True
         assert output.read_bytes() == intended
         return
+    identity = None
     if recovery in ('foreign', 'replaced-during-withdrawal'):
         replacement = output.with_suffix('.new')
         replacement.write_bytes(intended)
@@ -555,7 +556,7 @@ def test_recipient_written_before_receipt_is_reconciled_after_restart(operation,
     assert result['action'] == 'revoke' and result['phase'] == 'complete'
     rows = retry.snapshots()['upcloud:prod']['rows']
     assert len(rows) == 1 and next(iter(rows.values()))['revoked']
-    if recovery in ('foreign', 'replaced-during-withdrawal'):
+    if identity is not None:
         assert os.path.samestat(identity, output.stat())
         assert result['recipient_artifact'] is None and output.read_bytes() == intended
     else:
