@@ -7,7 +7,7 @@ Usage:
 
 Without --pr, every workflow under OPS/.github/workflows must keep each secret
 in the environment that owns its class, run mutating environments only on a
-push to the default branch, run no mutating command in a preview environment,
+push to the default branch (ops-receipts also on the schedule), run no mutating command in a preview environment,
 validate pull-request input before its first secret, and have a catalog entry
 for every environment secret. Exit 0 when clean, 1 with findings.
 
@@ -57,6 +57,7 @@ MATRIX = {
 }
 MUTATING = {"tofu-apply", "deploy", "ops-secrets", "tailnet-policy", "ci-bootstrap", "ops-receipts"}
 EVENTS = {"preview": {"pull_request_target", "schedule", "push"}, "mutating": {"push"}}
+RECEIPT_EVENTS = {"push", "schedule"}
 MUTATING_COMMAND = re.compile(
     r"\bmake\b[^\n]*?\b(apply|destroy|staging-destroy|deploy[\w-]*|rotate-[\w-]+|issue-[\w-]+|promote-spare|"
     r"blue-green|rollback-[\w-]+|install-[\w-]+|fleet-[\w-]+|restore-state|bootstrap-secrets)\b"
@@ -125,7 +126,8 @@ def check_job(where: str, job: dict, events: dict[str, object], shared: set[str]
                  for name in sorted(secrets - MATRIX[environment])]
     used.update((environment, name) for name in secrets & MATRIX[environment])
     kind = "mutating" if environment in MUTATING else "preview"
-    for event in sorted(set(events) - EVENTS[kind]):
+    allowed = RECEIPT_EVENTS if environment == "ops-receipts" else EVENTS[kind]
+    for event in sorted(set(events) - allowed):
         findings.append(f"{where}: {kind} environment {environment} must not run on {event}")
     push = events.get("push")
     if "push" in events and (not isinstance(push, dict) or push.get("branches") != [default_branch]

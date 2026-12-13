@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import os
 import re
 import subprocess
@@ -120,7 +121,7 @@ def test_every_tofu_job_installs_the_pinned_conftest_before_the_policy_check():
     action = yaml.safe_load((ROOT / ".github/actions/install-conftest/action.yml").read_text())
     assert action["runs"]["steps"][0]["env"]["CONFTEST_VERSION"] == pinned
     jobs = []
-    for name in ("pr-preview.yml", "merge-execute.yml"):
+    for name in ("pr-preview.yml", "merge-execute.yml", "scheduled.yml"):
         workflow = yaml.safe_load((ROOT / "templates/ops-repo/.github/workflows" / name).read_text())
         for job_name, job in workflow["jobs"].items():
             steps = job.get("steps", [])
@@ -130,4 +131,15 @@ def test_every_tofu_job_installs_the_pinned_conftest_before_the_policy_check():
                             if step.get("uses") == "./public/.github/actions/install-conftest"]
                 assert installs and installs[0] < runs[0], f"{name}:{job_name}"
                 jobs.append(f"{name}:{job_name}")
-    assert sorted(jobs) == ["merge-execute.yml:apply", "merge-execute.yml:plan", "pr-preview.yml:plan"]
+    assert sorted(jobs) == ["merge-execute.yml:apply", "merge-execute.yml:plan", "pr-preview.yml:plan", "scheduled.yml:drift"]
+
+
+@pytest.mark.parametrize(("actions", "drifted"), [(["update"], True), (["no-op"], False), (["read"], False)])
+def test_drift_fails_on_any_change_and_names_the_root(workspace, actions, drifted):
+    show = workspace["tmp"] / "ws/public/scripts/terraform-env.sh"
+    show.write_text(f"#!/bin/sh\necho '{json.dumps({'resource_changes': [{'change': {'actions': actions}}]})}'\n")
+    result = run(workspace, "drift", "hetzner/prod")
+    assert result.returncode == int(drifted), result.stderr
+    summary = (workspace["tmp"] / "summary.md").read_text()
+    assert ("drift in hetzner/prod: 1 resource changes" in summary) is drifted
+    assert not (workspace["tmp"] / "runner/ops-tofu").exists()

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
-mode="${1:?usage: ops-ci-host.sh dry-run|deploy <inventory alias>}"
-target="${2:?usage: ops-ci-host.sh dry-run|deploy <inventory alias>}"
-case "$mode" in dry-run | deploy) ;; *) echo "usage: ops-ci-host.sh dry-run|deploy <inventory alias>" >&2; exit 2 ;; esac
+mode="${1:?usage: ops-ci-host.sh dry-run|verify|deploy <inventory alias>}"
+target="${2:?usage: ops-ci-host.sh dry-run|verify|deploy <inventory alias>}"
+case "$mode" in dry-run | verify | deploy) ;; *) echo "usage: ops-ci-host.sh dry-run|verify|deploy <inventory alias>" >&2; exit 2 ;; esac
 cd "$GITHUB_WORKSPACE"
 umask 077
 python="$RUNNER_TEMP/venv/bin/python"
@@ -69,6 +69,31 @@ fi
 
 "$python" public/scripts/install-liveness-engines.py "$work/bin"
 export PATH="$work/bin:$PATH" TF_BACKEND_ROOT="$GITHUB_WORKSPACE/ops/config/backend"
+node_ssh() {
+  ANSIBLE_SSH_ARGS="$(PYTHONPATH=public/scripts "$python" - "$work/inventory.ini" "$target" "$GITHUB_WORKSPACE/ops/config/known_hosts" <<'PY'
+import importlib.util, sys, fleet_inspection
+spec = importlib.util.spec_from_file_location("deploy_controller", "public/scripts/deploy-controller.py")
+controller = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(controller)
+host = fleet_inspection.select_hosts(sys.argv[1], [sys.argv[2]])[0]
+print(controller.portable_ssh_arguments(fleet_inspection.ssh_command(host, sys.argv[3])))
+PY
+)"
+  export ANSIBLE_SSH_ARGS ANSIBLE_SSH_COMMON_ARGS='' ANSIBLE_SSH_EXTRA_ARGS=''
+}
+check() {
+  local status=0
+  make -C public --no-print-directory "$1" "${@:3}" > "$work/$1.log" 2>&1 || status=$?
+  summarize "$work/$1.log" "$2" "$status"
+  return "$status"
+}
+if [ "$mode" = verify ]; then
+  node_ssh
+  status=0
+  check verify Verify "$@" || status=$?
+  check security-verify Acceptance "$@" || status=$?
+  exit "$status"
+fi
 printf '%s\n' "$SOPS_AGE_KEY" > "$work/age.key"
 install -m 600 "ops/config/$environment.secrets.sops.yaml" "$work/secrets.sops.yaml"
 mkdir -m 700 "$work/promotion"
@@ -107,16 +132,5 @@ if isinstance(reason, str) and re.fullmatch(r"[a-z][a-z-]{0,79}", reason):
     print(f"- SSH promotion failure receipt: {reason}")
 PY
 [ "$status" -eq 0 ] || exit "$status"
-ANSIBLE_SSH_ARGS="$(PYTHONPATH=public/scripts "$python" - "$work/inventory.ini" "$target" "$GITHUB_WORKSPACE/ops/config/known_hosts" <<'PY'
-import importlib.util, sys, fleet_inspection
-spec = importlib.util.spec_from_file_location("deploy_controller", "public/scripts/deploy-controller.py")
-controller = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(controller)
-host = fleet_inspection.select_hosts(sys.argv[1], [sys.argv[2]])[0]
-print(controller.portable_ssh_arguments(fleet_inspection.ssh_command(host, sys.argv[3])))
-PY
-)"
-export ANSIBLE_SSH_ARGS ANSIBLE_SSH_COMMON_ARGS='' ANSIBLE_SSH_EXTRA_ARGS=''
-make -C public --no-print-directory verify "$@" > "$work/verify.log" 2>&1 || status=$?
-summarize "$work/verify.log" Verify "$status"
-exit "$status"
+node_ssh
+check verify Verify "$@"
