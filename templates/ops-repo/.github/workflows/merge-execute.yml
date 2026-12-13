@@ -432,33 +432,41 @@ jobs:
           git -C ops fetch --quiet origin main
           git -C ops checkout --quiet --detach FETCH_HEAD
           branch="ops-secrets/$REQUEST"
-          states="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --state all --json state --jq '[.[].state] | join(" ")')"
-          if [[ " $states " == *" OPEN "* || " $states " == *" MERGED "* ]]; then
+          prepared="requests/prepared-$(printf '%s' "$REQUEST" | sha256sum | cut -c1-16).yaml"
+          states="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$branch" --state all --json state,isCrossRepository \
+            --jq '[.[] | select(.isCrossRepository | not) | .state] | join(" ")')"
+          if [[ " $states " == *" MERGED "* ]]; then
             echo "action=done" >> "$GITHUB_OUTPUT"
-          elif [ -n "$states" ]; then
-            echo "prepared-pull-request-closed"
-            exit 1
           elif git -C ops ls-remote --exit-code --heads origin "refs/heads/$branch" > /dev/null; then
             git -C ops fetch --quiet origin "refs/heads/$branch"
             tip="$(git -C ops rev-parse FETCH_HEAD)"
             trusted=true
-            test "$(git -C ops rev-list --count "HEAD..$tip")" = 1 || trusted=false
-            test "$(git -C ops log -1 --format='%an <%ae>' "$tip")" = "ops-executor <ops-executor@users.noreply.github.com>" || trusted=false
             test "$(git -C ops log -1 --format=%P "$tip" | wc -w)" = 1 || trusted=false
             parent="$(git -C ops rev-parse "$tip^")"
             git -C ops merge-base --is-ancestor "$parent" HEAD || trusted=false
-            prepared="requests/${REQUEST:0:52}-prepared.yaml"
+            test "$(git -C ops log -1 --format='%an <%ae>' "$tip")" = "ops-executor <ops-executor@users.noreply.github.com>" || trusted=false
+            files=0
             while IFS=$'\t' read -r meta path; do
+              files=$((files + 1))
               read -r _ newmode _ _ status <<< "$meta"
               [ "$newmode" = 100644 ] && [[ "$status" == [AM] ]] || trusted=false
               [[ "$path" =~ ^config/[a-z0-9][a-z0-9_-]*\.secrets\.sops\.yaml$ || "$path" == "$prepared" ]] || trusted=false
             done < <(git -C ops diff --raw --no-renames "$parent" "$tip" | sed 's/^://')
-            if [ "$trusted" = true ]; then
-              echo "action=open" >> "$GITHUB_OUTPUT"
-            else
+            [ "$files" -gt 1 ] || trusted=false
+            if [ "$trusted" != true ]; then
               echo "prepared-branch-untrusted"
               exit 1
+            elif [[ " $states " == *" OPEN "* ]]; then
+              echo "action=done" >> "$GITHUB_OUTPUT"
+            elif [ -n "$states" ]; then
+              echo "prepared-pull-request-closed"
+              exit 1
+            else
+              echo "action=open" >> "$GITHUB_OUTPUT"
             fi
+          elif [ -n "$states" ]; then
+            echo "prepared-pull-request-closed"
+            exit 1
           else
             echo "action=generate" >> "$GITHUB_OUTPUT"
           fi
@@ -503,8 +511,9 @@ jobs:
           mapfile -t changed < <(jq -r '.changed[]' "$RUNNER_TEMP/prepared.json")
           test "${#changed[@]}" -gt 1
           for path in "${changed[@]}"; do
-            [[ "$path" =~ ^config/[a-z0-9][a-z0-9_-]*\.secrets\.sops\.yaml$ || "$path" =~ ^requests/[a-z0-9][a-z0-9-]{2,62}-prepared\.yaml$ ]]
+            [[ "$path" =~ ^config/[a-z0-9][a-z0-9_-]*\.secrets\.sops\.yaml$ || "$path" =~ ^requests/prepared-[0-9a-f]{16}\.yaml$ ]]
           done
+          "$RUNNER_TEMP/venv/bin/python" public/scripts/validate-ops-request.py --root ops
           git -C ops switch -c "ops-secrets/$REQUEST"
           git -C ops add -- "${changed[@]}"
           test "$(git -C ops status --porcelain | wc -l)" = "${#changed[@]}"

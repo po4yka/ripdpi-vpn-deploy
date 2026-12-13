@@ -68,7 +68,7 @@ def test_issue_shares_one_identity_and_keeps_ciphertext(ops, capsys):
     code, out, err = run(ops, name, capsys)
     assert code == 0 and err == ""
     assert json.loads(out) == {"changed": ["config/prod.secrets.sops.yaml", "config/standby.secrets.sops.yaml",
-                                           "requests/req-one-prepared.yaml"],
+                                           f"requests/{prepare.prepared_id('req-one')}.yaml"],
                                "aliases": ["node-a", "node-b"]}
     rows = []
     for env in ("prod", "standby"):
@@ -129,11 +129,12 @@ def git(root, *args):
                           check=True, capture_output=True, text=True).stdout.strip()
 
 
-def test_prepared_tree_passes_the_ops_pull_request_rule(ops, capsys):
+@pytest.mark.parametrize("name", ["req-one", "issue-a-phone-with-a-36-char-request"])
+def test_prepared_tree_passes_the_ops_pull_request_rule(ops, capsys, name):
     git(ops, "init", "-q", "-b", "main")
     git(ops, "add", "-A")
     git(ops, "commit", "-q", "-m", "base")
-    name = request(ops, "issue-device", {"device": "new-phone", "recipient": RECIPIENT})
+    request(ops, "issue-device", {"device": "new-phone", "recipient": RECIPIENT}, name=name)
     git(ops, "add", "requests")
     git(ops, "commit", "-q", "-m", "request")
     base = git(ops, "rev-parse", "HEAD")
@@ -144,8 +145,11 @@ def test_prepared_tree_passes_the_ops_pull_request_rule(ops, capsys):
     done = subprocess.run([sys.executable, str(ROOT / "scripts/validate-ops-request.py"), "--root", str(ops), "--pr", base, head],
                           capture_output=True, text=True)
     assert done.returncode == 0, done.stdout
-    prepared = yaml.safe_load((ops / "requests/req-one-prepared.yaml").read_text())
-    assert prepared["operation"] == "none" and "req-one" in prepared["reason"] and "node-a, node-b" in prepared["reason"]
+    full = subprocess.run([sys.executable, str(ROOT / "scripts/validate-ops-request.py"), "--root", str(ops)],
+                          capture_output=True, text=True)
+    assert full.returncode == 0, full.stdout
+    prepared = yaml.safe_load((ops / f"requests/{prepare.prepared_id(name)}.yaml").read_text())
+    assert prepared["operation"] == "none" and prepared["targets"] == []
 
 
 def test_xray_cohorts_are_required_and_passed_through(ops, capsys):
