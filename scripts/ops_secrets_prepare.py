@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import importlib.util
+import hashlib
 import json
 import re
 import sys
@@ -35,6 +36,10 @@ LOCK_SUFFIX = ".new-client.lock"
 class Refused(Exception):
     pass
 
+
+
+def prepared_id(request_id: str) -> str:
+    return "prepared-" + hashlib.sha256(request_id.encode()).hexdigest()[:16]
 
 def validated_request(root: Path, request_id: str) -> dict:
     spec = importlib.util.spec_from_file_location("validate_ops_request", Path(__file__).with_name("validate-ops-request.py"))
@@ -108,7 +113,7 @@ def prepare(root: Path, request_id: str) -> dict:
     if any(record.get("phase") != "complete" for doc in documents.values()
            for record in doc.get("device_operations", {}).values()):
         raise Refused("device-operation-in-progress")
-    prepared = root / f"requests/{request_id[:52]}-prepared.yaml"
+    prepared = root / f"requests/{prepared_id(request_id)}.yaml"
     if prepared.exists():
         raise Refused("prepared-request-exists")
     if operation == "issue-device":
@@ -130,7 +135,7 @@ def prepare(root: Path, request_id: str) -> dict:
             Path(str(path) + LOCK_SUFFIX).unlink(missing_ok=True)
     prepared.write_text(yaml.safe_dump({
         "schema_version": 1, "request_id": prepared.stem, "operation": "none", "targets": [],
-        "reason": f"Prepared offline from request {request_id}. Deploy targets: {', '.join(request['targets'])}"}))
+        "reason": "Offline secrets preparation. The pull request names the source request and the deploy targets."}))
     changed = sorted(str(paths[key].relative_to(root)) for key in after) + [str(prepared.relative_to(root))]
     return {"changed": changed, "aliases": sorted(aliases[key] for key in after)}
 
