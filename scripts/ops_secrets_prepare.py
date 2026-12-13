@@ -79,6 +79,10 @@ def decrypt(path: Path) -> dict:
 def revoked(documents: dict, device: str) -> dict:
     if not any(credentials.discover(doc, device) for doc in documents.values()):
         raise Refused("device-not-found-in-fleet")
+    covered = {host for doc in documents.values() if isinstance(entry := doc.get("client_registry", {}).get(device), dict)
+               for host in entry.get("hosts", [])}
+    if not covered <= set(documents):
+        raise Refused("revoke-targets-must-cover-device-hosts")
     hashes = {entry["token_sha256"] for doc in documents.values()
               if isinstance(entry := doc.get("client_registry", {}).get(device), dict) and "token_sha256" in entry}
     after = credentials.revoke(documents, device)
@@ -101,7 +105,16 @@ def prepare(root: Path, request_id: str) -> dict:
     device = request["parameters"]["device"]
     nodes, paths, aliases = fleet(root, request["targets"])
     documents = {key: decrypt(path) for key, path in paths.items()}
+    if any(record.get("phase") != "complete" for doc in documents.values()
+           for record in doc.get("device_operations", {}).values()):
+        raise Refused("device-operation-in-progress")
+    prepared = root / f"requests/{request_id[:52]}-prepared.yaml"
+    if prepared.exists():
+        raise Refused("prepared-request-exists")
     if operation == "issue-device":
+        for node in nodes.values():
+            node["xray_cohorts"] = list(request["parameters"].get("xray_cohorts", []))
+            node["awg_instance"] = request["parameters"].get("awg_instance")
         if any(credentials.discover(doc, device) for doc in documents.values()):
             raise Refused("device-already-exists-in-fleet")
         issued_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -115,7 +128,11 @@ def prepare(root: Path, request_id: str) -> dict:
     finally:
         for path in paths.values():
             Path(str(path) + LOCK_SUFFIX).unlink(missing_ok=True)
-    return {"changed": sorted(str(paths[key].relative_to(root)) for key in after), "aliases": sorted(aliases[key] for key in after)}
+    prepared.write_text(yaml.safe_dump({
+        "schema_version": 1, "request_id": prepared.stem, "operation": "none", "targets": [],
+        "reason": f"Prepared offline from request {request_id}. Deploy targets: {', '.join(request['targets'])}"}))
+    changed = sorted(str(paths[key].relative_to(root)) for key in after) + [str(prepared.relative_to(root))]
+    return {"changed": changed, "aliases": sorted(aliases[key] for key in after)}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -128,6 +145,9 @@ def main(argv: list[str] | None = None) -> int:
     except (Refused, ValueError, InspectionError, OSError, KeyError, TypeError, yaml.YAMLError) as error:
         text = str(error)
         print(text if isinstance(error, (Refused, ValueError)) and CATEGORY.fullmatch(text) else "refused", file=sys.stderr)
+        return 1
+    except Exception:
+        print("ops_secrets_prepare: refused", file=sys.stderr)
         return 1
     print(json.dumps(result))
     return 0

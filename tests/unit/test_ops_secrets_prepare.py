@@ -1,6 +1,7 @@
 """Offline device issuance and revocation in the ops repository's real SOPS documents."""
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 import encrypted_client_document as publisher
@@ -66,7 +67,8 @@ def test_issue_shares_one_identity_and_keeps_ciphertext(ops, capsys):
     name = request(ops, "issue-device", {"device": "new-phone", "recipient": RECIPIENT})
     code, out, err = run(ops, name, capsys)
     assert code == 0 and err == ""
-    assert json.loads(out) == {"changed": ["config/prod.secrets.sops.yaml", "config/standby.secrets.sops.yaml"],
+    assert json.loads(out) == {"changed": ["config/prod.secrets.sops.yaml", "config/standby.secrets.sops.yaml",
+                                           "requests/req-one-prepared.yaml"],
                                "aliases": ["node-a", "node-b"]}
     rows = []
     for env in ("prod", "standby"):
@@ -115,3 +117,79 @@ def test_rotation_is_refused_with_its_category(ops, capsys):
     name = request(ops, "rotate-credentials", {})
     assert run(ops, name, capsys) == (1, "", "rotation-needs-encrypted-delivery\n")
     assert [path.read_bytes() for path in paths] == before
+
+
+def rewrite(root, mutate):
+    for env in ("prod", "standby"):
+        publisher.operate(root / f"config/{env}.secrets.sops.yaml", lambda doc: (mutate(doc) or doc, {}))
+
+
+def git(root, *args):
+    return subprocess.run(["git", "-C", str(root), "-c", "user.email=t@example.com", "-c", "user.name=t", *args],
+                          check=True, capture_output=True, text=True).stdout.strip()
+
+
+def test_prepared_tree_passes_the_ops_pull_request_rule(ops, capsys):
+    git(ops, "init", "-q", "-b", "main")
+    git(ops, "add", "-A")
+    git(ops, "commit", "-q", "-m", "base")
+    name = request(ops, "issue-device", {"device": "new-phone", "recipient": RECIPIENT})
+    git(ops, "add", "requests")
+    git(ops, "commit", "-q", "-m", "request")
+    base = git(ops, "rev-parse", "HEAD")
+    assert run(ops, name, capsys)[0] == 0
+    git(ops, "add", "-A")
+    git(ops, "commit", "-q", "-m", "prepared")
+    head = git(ops, "rev-parse", "HEAD")
+    done = subprocess.run([sys.executable, str(ROOT / "scripts/validate-ops-request.py"), "--root", str(ops), "--pr", base, head],
+                          capture_output=True, text=True)
+    assert done.returncode == 0, done.stdout
+    prepared = yaml.safe_load((ops / "requests/req-one-prepared.yaml").read_text())
+    assert prepared["operation"] == "none" and "req-one" in prepared["reason"] and "node-a, node-b" in prepared["reason"]
+
+
+def test_xray_cohorts_are_required_and_passed_through(ops, capsys):
+    rewrite(ops, lambda doc: doc["xray"].update(cohorts=[{"name": "edge", "port": 8443, "flow_mode": "vision", "clients": []}]))
+    name = request(ops, "issue-device", {"device": "new-phone", "recipient": RECIPIENT})
+    assert run(ops, name, capsys)[::2] == (1, "explicit-device-xray-cohorts-required\n")
+    request(ops, "issue-device", {"device": "new-phone", "recipient": RECIPIENT, "xray_cohorts": ["edge"]}, name="req-two")
+    assert run(ops, "req-two", capsys)[::2] == (0, "")
+    for env in ("prod", "standby"):
+        assert decrypt(ops, env)["xray"]["cohorts"][0]["clients"] == ["new-phone"]
+
+
+def test_awg_instance_reaches_the_issue_call(ops, capsys, monkeypatch):
+    seen = {}
+    original = prepare.credentials.issue
+
+    def spy(documents, nodes, *args, **kwargs):
+        seen.update({key: node["awg_instance"] for key, node in nodes.items()})
+        return original(documents, nodes, *args, **kwargs)
+
+    monkeypatch.setattr(prepare.credentials, "issue", spy)
+    name = request(ops, "issue-device", {"device": "new-phone", "recipient": RECIPIENT, "awg_instance": "awg0"})
+    assert run(ops, name, capsys)[0] == 0
+    assert seen == {"upcloud:prod": "awg0", "vultr:standby": "awg0"}
+
+
+def test_revoke_must_cover_every_registry_host(ops, capsys):
+    rewrite(ops, lambda doc: doc["client_registry"]["phone"].update(hosts=["upcloud:prod", "vultr:standby", "hetzner:other"]))
+    before = (ops / "config/prod.secrets.sops.yaml").read_bytes()
+    name = request(ops, "revoke-device", {"device": "phone"})
+    assert run(ops, name, capsys)[::2] == (1, "revoke-targets-must-cover-device-hosts\n")
+    assert (ops / "config/prod.secrets.sops.yaml").read_bytes() == before
+
+
+def test_unfinished_device_operation_blocks_preparation(ops, capsys):
+    rewrite(ops, lambda doc: doc.update(device_operations={"op-1": {"phase": "published"}}))
+    name = request(ops, "issue-device", {"device": "new-phone", "recipient": RECIPIENT})
+    assert run(ops, name, capsys)[::2] == (1, "device-operation-in-progress\n")
+
+
+def test_unexpected_failure_prints_no_message(ops, capsys, monkeypatch):
+    def boom(*args, **kwargs):
+        raise RuntimeError("secret-looking-text")
+
+    monkeypatch.setattr(prepare, "decrypt", boom)
+    name = request(ops, "revoke-device", {"device": "phone"})
+    assert run(ops, name, capsys) == (1, "", "ops_secrets_prepare: refused\n")

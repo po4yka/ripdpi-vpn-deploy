@@ -55,6 +55,8 @@ VALID = {
                          f"parameters:\n  device: phone-1\n  recipient: {RECIPIENT}\n"),
     "issue-hybrid.yaml": ("schema_version: 1\nrequest_id: issue-hybrid\noperation: issue-device\ntargets: [node-a]\n"
                           f"parameters:\n  device: phone-1\n  recipient: {HYBRID_RECIPIENT}\n"),
+    "issue-cohorts.yaml": ("schema_version: 1\nrequest_id: issue-cohorts\noperation: issue-device\ntargets: [node-a]\n"
+                           f"parameters:\n  device: phone-1\n  recipient: {RECIPIENT}\n  xray_cohorts: [edge-a, edge_b]\n  awg_instance: awg0\n"),
     "policy-only.yaml": "schema_version: 1\nrequest_id: policy-only\noperation: tailnet-policy\ntargets: []\n",
     "config-only.yaml": "schema_version: 1\nrequest_id: config-only\noperation: none\ntargets: []\n",
 }
@@ -85,6 +87,16 @@ BASE = "schema_version: 1\nrequest_id: bad-one\n"
      "parameters.recipient is missing or malformed"),
     (f"operation: issue-device\ntargets: [node-a]\nparameters:\n  device: phone-1\n  recipient: {HYBRID_RECIPIENT[:-1]}\n",
      "parameters.recipient is missing or malformed"),
+    (f"operation: issue-device\ntargets: [node-a]\nparameters:\n  device: phone-1\n  recipient: {RECIPIENT}\n  xray_cohorts: edge\n",
+     "parameters.xray_cohorts is missing or malformed"),
+    (f"operation: issue-device\ntargets: [node-a]\nparameters:\n  device: phone-1\n  recipient: {RECIPIENT}\n  xray_cohorts: [a, a]\n",
+     "parameters.xray_cohorts is missing or malformed"),
+    (f"operation: issue-device\ntargets: [node-a]\nparameters:\n  device: phone-1\n  recipient: {RECIPIENT}\n  xray_cohorts: ['a b']\n",
+     "parameters.xray_cohorts is missing or malformed"),
+    (f"operation: issue-device\ntargets: [node-a]\nparameters:\n  device: phone-1\n  recipient: {RECIPIENT}\n  awg_instance: ../x\n",
+     "parameters.awg_instance is missing or malformed"),
+    ("operation: revoke-device\ntargets: [node-a]\nparameters:\n  device: phone-1\n  awg_instance: awg0\n",
+     "parameters.awg_instance is not accepted by revoke-device"),
     ("operation: deploy\ntargets: [node-a]\nparameters:\n  tags: all\n", "parameters.tags is not accepted by deploy"),
     ("operation: none\ntargets: []\nreason: '{{ lookup(\"env\", \"HOME\") }}'\n", "request.reason contains template or shell syntax"),
     ("operation: none\ntargets: []\nreason: run $(id)\n", "request.reason contains template or shell syntax"),
