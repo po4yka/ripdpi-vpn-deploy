@@ -288,6 +288,8 @@ class Lifecycle:
                          resume_source=journal['source'])
         if self.action == 'refresh':
             projected['expired'] = []
+        if journal['artifact'] is not None:
+            projected['recipient_file'] = {'stage': '.device-' + 'a'*32, 'identity': '9'*20 + ':' + '9'*20}
         if len(encoded(projected)) > MAX_BYTES // 2:
             raise ValueError('device-operation-journal-capacity')
         for host, node in self.nodes.items():
@@ -349,6 +351,10 @@ class Lifecycle:
         if intent and journal['revocation'] != expected:
             raise ValueError('device-revocation-intent-changed')
         hosts = set(self.nodes)
+        if 'recipient_file' in journal and (
+                (journal['recipient_file'] is None) != (self.action == 'revoke')
+                or self.action != 'revoke' and (journal['artifact'] is None or journal['phase'] not in ('runtime-adopted', 'complete'))):
+            raise ValueError('invalid-device-operation-journal')
         if (set(journal['before']) != hosts or set(journal['after']) != hosts
                 or not set(journal['profiles']) <= hosts or not set(journal['grants']) <= {p['host'] for p in self.manifest['publishers']}
                 or not set(journal['written']) <= hosts or not set(journal['adopted']) <= set(journal['written'])
@@ -486,12 +492,20 @@ class Lifecycle:
                     del grants[token]
         journal.pop('expired', None)
         prior_revocation = journal['revocation']
+        artifact = journal['artifact']
         journal.update(action='revoke', phase='prepared', before={host: fingerprint(doc) for host, doc in documents.items()},
                        after=after, artifact=None, written=[], adopted=[], published=[])
         self._prepare_revocation(journal)
         if prior_revocation:
             for host in self.nodes:
                 self.io.runtime(host, after[host], check=True, revocation=journal['revocation'])
+        if 'recipient_file' in journal:
+            try:
+                self.io.discard_output(self.manifest['delivery']['output'], un64(artifact), journal['recipient_file'])
+            except (OSError, ValueError):
+                journal['recipient_file'] = None
+            else:
+                del journal['recipient_file']
         self.action = 'revoke'
         self.private = False
         self._save(journal)
@@ -533,8 +547,9 @@ class Lifecycle:
                 journal['written'].append(host)
                 self._save(journal)
             self._fence(journal)
-        journal['phase'] = 'authority-written'
-        self._save(journal)
+        if journal['phase'] != 'runtime-adopted':
+            journal['phase'] = 'authority-written'
+            self._save(journal)
         affected = self._runtime_hosts(journal)
         for host in sorted(affected):
             if host not in journal['adopted']:
@@ -619,7 +634,11 @@ class Lifecycle:
                 if any(not final[host]['rows'].get(token, {}).get('revoked', False) for token in hashes):
                     raise ValueError('device-final-revocation-changed')
         if journal['artifact'] is not None:
-            self.io.output(self.manifest['delivery']['output'], un64(journal['artifact']))
+            def remember(record):
+                journal['recipient_file'] = record
+                self._save(journal)
+            self.io.output(self.manifest['delivery']['output'], un64(journal['artifact']),
+                           journal.get('recipient_file'), remember)
         journal['phase'] = 'complete'
         self._save(journal)
         return self.status()

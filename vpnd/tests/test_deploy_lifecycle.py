@@ -76,7 +76,7 @@ set -eu
 target=$1
 shift
 for pair in "$@"; do
-  case "$pair" in TF_PLAN_FILE=*|TF_PLAN_APPROVAL_FILE=*|TF_PLAN_APPROVAL=*|DEPLOY_REVIEW_FILE=*|DEPLOY_REVIEW_SHA256=*) export "$pair" ;; esac
+  case "$pair" in TF_PLAN_FILE=*|TF_PLAN_APPROVAL_FILE=*|TF_PLAN_APPROVAL=*|DEPLOY_REVIEW_FILE=*|DEPLOY_REVIEW_SHA256=*|ANSIBLE_LIMIT=*) export "$pair" ;; esac
   case "$pair" in SECRETS_FILE=*) secret=${pair#SECRETS_FILE=} ;; HOST=*) host=${pair#HOST=} ;; ENV=*) export ENV=${pair#ENV=} ;; esac
 done
 test "${TF_PLAN_APPROVAL:-}" != stale
@@ -86,11 +86,16 @@ test "${DEPLOY_REVIEW_FILE:-}" != stale
 test "${TF_PLAN_FILE:-}" != stale
 printf 'make %s\n' "$target" >> "$FIXTURE_ROOT/calls"
 case "$target" in
+  _share-authority) printf '%s\n' "${SOPS_FIXTURE:-$FIXTURE_ROOT/deploy-input.json}" ;;
   plan)
     test -n "$TF_PLAN_FILE"
     printf 'upcloud/test:%064d\n' 1 > "$TF_PLAN_APPROVAL_FILE"; chmod 600 "$TF_PLAN_APPROVAL_FILE" ;;
   apply) test "$TF_PLAN_APPROVAL" = "$(printf 'upcloud/test:%064d' 1)" ;;
   dry-run|deploy|verify)
+    if [ "${EXPECTED_ADDRESS+set}" = set ]; then
+      test "$ANSIBLE_LIMIT" = fixture-node
+      test "${DEPLOY_EXPECTED_ADDRESS:-}" = "$EXPECTED_ADDRESS"
+    fi
     if [ -n "${ANSIBLE_LIMIT:-}" ]; then test "$ANSIBLE_LIMIT" = fixture-node; fi
     if [ "$target" = dry-run ] && [ -n "${DEPLOY_REVIEW_FILE:-}" ]; then
       printf '%064d\n' 2 > "$DEPLOY_REVIEW_FILE"; chmod 600 "$DEPLOY_REVIEW_FILE"
@@ -387,13 +392,38 @@ def test_rotate_flags_map_to_make_kvs(tmp_path):
     assert "RESUME=1" in full and "DRY_RUN=1" in full
 
 
+@pytest.mark.parametrize("limit", ["node-one", "node-one,node-three", ""])
+def test_runtime_keeps_the_selected_inventory_and_hosts_over_fleet_defaults(tmp_path, limit):
+    ctx = fake_ctx(tmp_path)
+    (tmp_path / ".fleet.mk").write_text(
+        "ANSIBLE_LIMIT := node-two\nANSIBLE_INVENTORY := alternate.ini\nPROVIDER := vultr\n"
+        "HOSTS := vultr:staging\n"
+    )
+    (tmp_path / "Makefile").write_text(
+        "include .fleet.mk\n"
+        "inventory:\n\t@test -z '$(HOSTS)' && test '$(ANSIBLE_INVENTORY)' = ansible/inventory/generated.ini\n"
+        "dry-run deploy verify smoke-test:\n"
+        "\t@echo '$(ANSIBLE_INVENTORY)|$(ANSIBLE_LIMIT)|$(PROVIDER)' >> selected\n"
+    )
+    steps = deploy.runtime_steps(ctx, limit=limit) if limit else deploy.plan_steps(
+        ctx, Namespace(skip_precheck=False, tag_on_success=False)
+    )
+    for command in steps:
+        if command.argv[0] in {"inventory", "dry-run", "deploy", "verify", "smoke-test"}:
+            asyncio.run(command.run(False))
+    assert (tmp_path / "selected").read_text().splitlines() == [
+        f"ansible/inventory/generated.ini|{limit}|upcloud"
+    ] * (3 if limit else 4)
+
+
 def test_reconverge_dry_run_cleans_plaintext_and_uses_scoped_inventory_name(tmp_path):
     for i, args in enumerate(
         (["reconverge", "--dry-run"], ["reconverge", "--dry-run", "--host", "alias"])
     ):
         f = Fixture(tmp_path / str(i))
         successful(
-            f.command(args, {DEPLOY_INPUTS[0]: "deploy-input.json"}, remove=DEPLOY_INPUTS[1:])
+            f.command(args, {DEPLOY_INPUTS[0]: "deploy-input.json",
+                             "EXPECTED_ADDRESS": "203.0.113.5" if i else ""}, remove=DEPLOY_INPUTS[1:])
         )
         assert not f.secrets().exists()
         calls = f.calls()
@@ -461,7 +491,7 @@ def test_doctor_redacts_both_ai_and_every_bundle_entry(tmp_path):
             assert "vpn-test.secrets.yaml" not in text and client_id not in text
 
 
-def test_share_without_xdg_decrypts_once_through_the_canonical_script(tmp_path):
+def test_share_without_xdg_decrypts_afresh_without_overwriting_plaintext(tmp_path):
     f = Fixture(tmp_path)
     f.executable("sops", '#!/bin/sh\ncat "$SOPS_FIXTURE"\n')
     source = tmp_path / "source.yaml"
@@ -487,14 +517,15 @@ def test_share_without_xdg_decrypts_once_through_the_canonical_script(tmp_path):
         )
 
     share()
-    assert f.calls() == "make decrypt\nmake emit-singbox\nmake clean\n"
+    expected = "make _share-authority\nmake decrypt\nmake emit-singbox\nmake clean\n"
+    assert f.calls() == expected
     assert not plaintext.exists()
-    plaintext.write_text(source.read_text())
+    plaintext.write_text("operator-owned\n")
     plaintext.chmod(0o600)
     share()
-    assert f.calls().count("make decrypt\n") == 1 and f.calls().count("make emit-singbox\n") == 2
-    assert f.calls().count("make clean\n") == 1
-    assert plaintext.read_text() == source.read_text()
+    assert f.calls() == expected * 2
+    assert plaintext.read_text() == "operator-owned\n"
+    assert list(plaintext.parent.iterdir()) == [plaintext]
     assert (tmp_path / "share/phone/current/index.html").is_file()
 
 
@@ -514,8 +545,9 @@ def test_share_removes_the_plaintext_it_decrypted_when_it_stops(tmp_path, stop):
     else:
         returncode, _ = f.signalled(args, "emit-singbox", signal.SIGTERM, False, extra)
         assert returncode == 128 + signal.SIGTERM
-    assert f.calls() == "make decrypt\nmake emit-singbox\nmake clean\n"
+    assert f.calls() == "make _share-authority\nmake decrypt\nmake emit-singbox\nmake clean\n"
     assert not f.secrets().exists()
+    assert not list((tmp_path / "runtime").iterdir())
 
 
 def test_every_decrypting_caller_stops_at_an_unsafe_or_missing_plaintext_file(tmp_path):

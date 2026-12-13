@@ -44,6 +44,15 @@ def private(path, content):
     return path
 
 
+def share_makefile(root, emit="""printf '%s\\n' '{"outbounds":[]}'"""):
+    (root / "Makefile").write_text(
+        "_share-authority:\n\t@echo encrypted\n"
+        'decrypt:\n\t@cp "$(SOPS_FILE)" "$(SECRETS_FILE)"\n'
+        'clean:\n\t@rm -f "$(SECRETS_FILE)"\n'
+        f"emit-singbox:\n\t@{emit}\n"
+    )
+
+
 def scaffold(root):
     for name in ["ansible/inventory", "terraform/providers/upcloud", "runtime", "bin"]:
         (root / name).mkdir(parents=True, exist_ok=True)

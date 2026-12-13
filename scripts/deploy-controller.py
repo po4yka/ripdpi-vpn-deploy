@@ -1004,6 +1004,13 @@ def controller(mode):
         if not selected_environment or any(
                 str(metadata[host["name"]].get("env", "")) != selected_environment for host in hosts):
             raise DeployError("selected inventory hosts must belong to ENV")
+        expected_provider = os.environ.get("DEPLOY_EXPECTED_PROVIDER")
+        if expected_provider and any(
+                metadata[host["name"]].get("provider") != expected_provider for host in hosts):
+            raise DeployError("selected inventory hosts must belong to PROVIDER")
+        expected_address = os.environ.get("DEPLOY_EXPECTED_ADDRESS")
+        if expected_address and (len(hosts) != 1 or hosts[0]["address"] != expected_address):
+            raise DeployError("selected inventory host must match the registered address")
         held.enter_context(operation_locks([host["name"] for host in hosts], deploy=mode == "deploy"))
         secret_data = read_input(os.environ["DEPLOY_SECRETS_FILE"], private=True, exact_mode=0o600,
                                  limit=SECRETS_LIMIT)

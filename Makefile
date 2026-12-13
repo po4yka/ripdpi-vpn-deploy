@@ -701,6 +701,12 @@ endif
 override HOME := $(value HOME)
 endif
 
+ifneq ($(filter deploy dry-run,$(MAKECMDGOALS)),)
+override DEPLOY_EXPECTED_PROVIDER := $(if $(filter command line environment,$(origin PROVIDER)),$(value PROVIDER))
+override DEPLOY_EXPECTED_ADDRESS := $(value DEPLOY_EXPECTED_ADDRESS)
+export DEPLOY_EXPECTED_PROVIDER DEPLOY_EXPECTED_ADDRESS
+endif
+
 -include .fleet.mk
 
 ifneq ($(filter blue-green,$(MAKECMDGOALS)),)
@@ -1065,6 +1071,11 @@ validate: terraform-init ansible-syntax-check
 	gitleaks git --redact --no-banner .
 	gitleaks git --staged --redact --no-banner .
 	ANSIBLE_CONFIG=$(ANSIBLE_DIR)/ansible.cfg ansible-lint $(ANSIBLE_DIR)
+
+.PHONY: _share-authority
+_share-authority: export SHARE_AUTHORITY := $(SOPS_FILE)
+_share-authority:
+	@printf '%s\n' "$$SHARE_AUTHORITY"
 
 decrypt:
 	SECRETS_FILE="$(SECRETS_FILE)" SOPS_FILE="$(SOPS_FILE)" ./scripts/decrypt-secrets.sh

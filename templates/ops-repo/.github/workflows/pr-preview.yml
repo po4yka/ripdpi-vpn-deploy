@@ -200,11 +200,14 @@ jobs:
           else
             digest="$(public/scripts/ops-ci-tofu.sh plan "$TARGET" "$RUNNER_TEMP/saved-plan/plan.age")"
           fi
-          echo "artifact=tofu-$MODE-${TARGET/\//_}-$digest" >> "$GITHUB_OUTPUT"
+          [[ "$digest" =~ ^[0-9a-f]{64}$ ]]
+          artifact="tofu-v2-$MODE-${TARGET/\//_}-$digest"
+          mv "$RUNNER_TEMP/saved-plan/plan.age" "$RUNNER_TEMP/saved-plan/$artifact.age"
+          echo "artifact=$artifact" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
         with:
           name: ${{ steps.plan.outputs.artifact }}
-          path: ${{ runner.temp }}/saved-plan/plan.age
+          path: ${{ runner.temp }}/saved-plan/${{ steps.plan.outputs.artifact }}.age
           retention-days: 7
           if-no-files-found: error
   dry-run:

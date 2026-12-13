@@ -255,10 +255,22 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           ARTIFACT: ${{ matrix.item.artifact }}
+          TARGET: ${{ matrix.item.target }}
+          OPERATION: ${{ matrix.item.operation }}
+          PLAN_SHA256: ${{ matrix.item.sha256 }}
         run: |
           [[ "$ARTIFACT" =~ ^[0-9]+$ ]]
+          case "$OPERATION" in
+            apply|dns) kind=plan ;;
+            destroy) kind=destroy-plan ;;
+            *) exit 1 ;;
+          esac
+          expected="tofu-v2-$kind-${TARGET/\//_}-$PLAN_SHA256.age"
           gh api "repos/$REPOSITORY/actions/artifacts/$ARTIFACT/zip" > "$RUNNER_TEMP/plan.zip"
-          unzip -q -d "$RUNNER_TEMP/saved-plan" "$RUNNER_TEMP/plan.zip" plan.age
+          member="$(unzip -Z1 "$RUNNER_TEMP/plan.zip")"
+          test "$member" = "$expected"
+          mkdir -m 700 "$RUNNER_TEMP/saved-plan"
+          unzip -p "$RUNNER_TEMP/plan.zip" > "$RUNNER_TEMP/saved-plan/plan.age"
       - name: Refuse a repeated apply attempt
         run: test "$GITHUB_RUN_ATTEMPT" = 1 || { echo "an apply runs once per workflow run"; exit 1; }
       - name: Join the Tailnet with the pre-signed key

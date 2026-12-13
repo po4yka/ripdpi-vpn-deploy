@@ -345,7 +345,7 @@ def test_installations_share_a_persistent_exclusive_private_lock(tmp_path):
 
 
 def test_real_offline_install_uses_packaged_assets_outside_checkout(tmp_path):
-    from artifact_helpers import SAMPLE, SHARE_TOKEN, private, scaffold, with_grant
+    from artifact_helpers import SAMPLE, SHARE_TOKEN, private, scaffold, share_makefile, with_grant
 
     builder_spec = importlib.util.spec_from_file_location(
         "delivery_package_builder", ROOT / "scripts/build-vpnd-package.py"
@@ -368,8 +368,8 @@ def test_real_offline_install_uses_packaged_assets_outside_checkout(tmp_path):
     for name, _ in render_page_set():
         assert (prefix / "share/man/man1" / (name + ".1")).is_file()
     runtime = scaffold(tmp_path / "isolated")
-    (runtime / "Makefile").write_text("emit-singbox:\n\t@printf '%s\\n' '{\"outbounds\":[]}'\n")
-    private(runtime / "runtime/vpn-test.secrets.yaml", with_grant(SAMPLE))
+    share_makefile(runtime)
+    private(runtime / "encrypted", with_grant(SAMPLE))
     token = private(runtime / "token", SHARE_TOKEN)
     environment = installer.installation_environment()
     environment.update(
