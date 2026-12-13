@@ -3,6 +3,7 @@ import base64
 import copy
 import hashlib
 import json
+import os
 import secrets
 import socket
 import ssl
@@ -75,8 +76,8 @@ class Runtime(LocalPublisherBase):
     def read_route(self, host, token, payload, *, revoked=False):
         self.route.read_route('delivery', token, b'' if revoked else payload, expected_status=410 if revoked else 200)
 
-    def output(self, path, data):
-        LocalIO.output(self, path, data)
+    output = LocalIO.output
+    discard_output = LocalIO.discard_output
 
 
 @pytest.fixture
@@ -509,6 +510,56 @@ def test_revoke_controller_resumes_real_awg_journal_through_check_then_apply(ope
     assert c.cfg.read_bytes() == candidate
     assert not (c.awg.STATE / 'pending.json').exists()
     assert not (c.awg.STATE / 'firewall.json').exists()
+
+
+@pytest.mark.parametrize('recovery', ['resume', 'revoke', 'foreign', 'replaced-during-withdrawal'])
+def test_recipient_written_before_receipt_is_reconciled_after_restart(operation, monkeypatch, recovery):
+    prepare(operation)
+    output = Path(operation.manifest['delivery']['output'])
+    intended = base64.b64decode(operation._journal()['artifact'])
+    write = operation.io.output
+
+    def interrupted(*args):
+        write(*args)
+        raise OSError('receipt not saved')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(operation.io, 'output', interrupted)
+        with pytest.raises(OSError, match='receipt not saved'):
+            operation.run()
+    assert output.read_bytes() == intended
+    retry = Lifecycle(operation.manifest, operation.io)
+    pending = retry.status()
+    assert pending['recipient_artifact'] is None
+    if recovery == 'resume':
+        assert retry.run()['recipient_artifact'] is True
+        assert output.read_bytes() == intended
+        return
+    if recovery in ('foreign', 'replaced-during-withdrawal'):
+        replacement = output.with_suffix('.new')
+        replacement.write_bytes(intended)
+        replacement.chmod(0o600)
+        identity = replacement.stat()
+        if recovery == 'foreign':
+            replacement.replace(output)
+        else:
+            rename = os.rename
+
+            def replace_before_move(src, dst, **kwargs):
+                if src == output.name:
+                    replacement.replace(output)
+                return rename(src, dst, **kwargs)
+
+            monkeypatch.setattr(os, 'rename', replace_before_move)
+    result = retry.run(pending['revocation_approval'])
+    assert result['action'] == 'revoke' and result['phase'] == 'complete'
+    rows = retry.snapshots()['upcloud:prod']['rows']
+    assert len(rows) == 1 and next(iter(rows.values()))['revoked']
+    if recovery in ('foreign', 'replaced-during-withdrawal'):
+        assert os.path.samestat(identity, output.stat())
+        assert result['recipient_artifact'] is None and output.read_bytes() == intended
+    else:
+        assert result['recipient_artifact'] is False and not output.exists()
 
 
 def test_output_collision_retains_existing_bytes_and_incomplete_operation(operation):

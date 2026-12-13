@@ -76,7 +76,7 @@ def previous_bundle(root):
 
 
 @contextmanager
-def generation(root: Path):
+def generation(root: Path, check_authority):
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     directory = os.open(root, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
     try:
@@ -102,6 +102,7 @@ def generation(root: Path):
             if not os.path.samestat(info, root.lstat()) or identity(stage) != staged:
                 raise ValueError("share output directory changed")
             os.symlink(stage.name, link.name, dir_fd=directory)
+            check_authority()
             os.replace(link.name, "current", src_dir_fd=directory, dst_dir_fd=directory)
         finally:
             if not os.path.samestat(info, root.lstat()):

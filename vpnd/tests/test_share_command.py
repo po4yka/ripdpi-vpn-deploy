@@ -1,4 +1,5 @@
 import asyncio
+import fcntl
 import io
 import os
 import re
@@ -7,7 +8,7 @@ from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
 import pytest
 import yaml
-from artifact_helpers import SAMPLE, SHARE_TOKEN, with_grant, scaffold, context, private, cli
+from artifact_helpers import SAMPLE, SHARE_TOKEN, with_grant, scaffold, context, private, cli, share_makefile
 from vpnd.commands import share
 from vpnd.pages import qr
 
@@ -15,9 +16,9 @@ from vpnd.pages import qr
 def setup(root, contents=None):
     scaffold(root)
     ctx = context(root)
-    private(ctx.secrets_file, with_grant(contents or SAMPLE))
+    private(ctx.sops_file, with_grant(contents or SAMPLE))
     private(root / "token", SHARE_TOKEN + "\n")
-    (root / "Makefile").write_text("emit-singbox:\n\t@printf '%s\\n' '{\"outbounds\":[]}'\n")
+    share_makefile(root)
     return ctx
 
 
@@ -75,7 +76,7 @@ def test_share_generates_a_bundle_for_a_canonical_xray_client(tmp_path, monkeypa
 
 def test_invalid_tokens_from_stdin_and_file_fail_before_emission(tmp_path):
     setup(tmp_path)
-    (tmp_path / "Makefile").write_text("emit-singbox:\n\t@touch emitted\n")
+    share_makefile(tmp_path, "touch emitted")
     for source in ["stdin", "token file"]:
         for token in ["", " \n\t", "a" * 15, "a" * 65, "token/invalid", "token<script>", "токен"]:
             private(tmp_path / "token", token)
@@ -91,7 +92,7 @@ def test_invalid_tokens_from_stdin_and_file_fail_before_emission(tmp_path):
                                    "format", "format-drift", "expiry-drift"])
 def test_share_checks_full_grant_before_emitting_any_artifact(tmp_path, fault):
     ctx = setup(tmp_path)
-    data = yaml.safe_load(ctx.secrets_file.read_text())
+    data = yaml.safe_load(ctx.sops_file.read_text())
     registry = data["client_registry"]
     entry = registry["phone"]
     digest = entry["token_sha256"]
@@ -115,8 +116,8 @@ def test_share_checks_full_grant_before_emitting_any_artifact(tmp_path, fault):
         entry["delivery_options"]["expires"] = "2000-01-01T00:00:00Z"
     else:
         entry["status"] = "revoked"
-    private(ctx.secrets_file, yaml.safe_dump(data))
-    (tmp_path / "Makefile").write_text("emit-singbox:\n\t@touch emitted\n")
+    private(ctx.sops_file, yaml.safe_dump(data))
+    share_makefile(tmp_path, "touch emitted")
     with pytest.raises(ValueError, match="grant") as error:
         asyncio.run(share.run(ctx, args(tmp_path)))
     assert SHARE_TOKEN not in str(error.value) and digest not in str(error.value)
@@ -127,7 +128,7 @@ def test_share_checks_full_grant_before_emitting_any_artifact(tmp_path, fault):
                                      "https://host/path", "https://host?query", "https://host#fragment"])
 def test_missing_or_unsafe_grant_origin_fails_before_creating_a_bundle(tmp_path, origin):
     ctx = setup(tmp_path)
-    private(ctx.secrets_file, with_grant(SAMPLE, origin=origin))
+    private(ctx.sops_file, with_grant(SAMPLE, origin=origin))
     with pytest.raises(ValueError, match="subscription origin"):
         asyncio.run(share.run(ctx, args(tmp_path)))
     assert not (tmp_path / "share").exists()
@@ -139,7 +140,7 @@ def test_share_rejects_mismatched_emitter_output_before_switch(tmp_path, output)
     asyncio.run(share.run(ctx, args(tmp_path)))
     current = tmp_path / "share/phone/current"
     old = current.resolve()
-    (tmp_path / "Makefile").write_text(f"emit-singbox:\n\t@printf '%s\\n' '{output}'\n")
+    share_makefile(tmp_path, f"printf '%s\\n' '{output}'")
     with pytest.raises(ValueError, match="profile differs"):
         asyncio.run(share.run(ctx, args(tmp_path)))
     assert current.resolve() == old
@@ -217,7 +218,7 @@ def test_token_trim_preserves_rejected_control_separators(tmp_path, monkeypatch)
 def test_share_uses_the_publisher_not_the_local_host_or_listener(tmp_path, port, profile, monkeypatch):
     ctx = setup(tmp_path)
     origin = f'https://publisher.example.com:{port}'
-    private(ctx.secrets_file, with_grant(SAMPLE + '\nsubscription:\n  server_name: worker.example.com\n',
+    private(ctx.sops_file, with_grant(SAMPLE + '\nsubscription:\n  server_name: worker.example.com\n',
                                          profile=profile, origin=origin))
     (tmp_path / 'ansible/inventory/generated.ini').write_text('[vpn-profile]\nfixture-node\n')
     (tmp_path / 'ansible/group_vars/vpn-profile.yml').write_text('subscription_port: 10444\n')
@@ -238,36 +239,80 @@ def test_share_uses_the_publisher_not_the_local_host_or_listener(tmp_path, port,
 
 def test_explicit_port_wins_and_bad_port_refuses_before_emission(tmp_path):
     ctx = setup(tmp_path)
-    private(ctx.secrets_file, with_grant(SAMPLE, origin='https://sub.example.com'))
+    private(ctx.sops_file, with_grant(SAMPLE, origin='https://sub.example.com'))
     (tmp_path / 'scripts/terraform-env.sh').unlink()
     asyncio.run(share.run(ctx, args(tmp_path)))
     assert f'https://sub.example.com/sub/{SHARE_TOKEN}' in (tmp_path / 'share/phone/current/index.html').read_text()
-    private(ctx.secrets_file, with_grant(SAMPLE, origin='https://sub.example.com:65536'))
-    (tmp_path / 'Makefile').write_text('emit-singbox:\n\t@touch emitted\n')
+    private(ctx.sops_file, with_grant(SAMPLE, origin='https://sub.example.com:65536'))
+    share_makefile(tmp_path, "touch emitted")
     with pytest.raises(ValueError, match='1..65535'):
         asyncio.run(share.run(ctx, args(tmp_path)))
     assert not (tmp_path / 'emitted').exists()
 
 
-@pytest.mark.parametrize("change", ["revoked", "publisher"])
+def test_share_refuses_a_revoked_grant_even_when_cached_plaintext_is_active(tmp_path):
+    ctx = setup(tmp_path)
+    cached = with_grant(SAMPLE, profile="ripdpi")
+    private(ctx.secrets_file, cached)
+    data = yaml.safe_load(cached)
+    data["client_registry"]["phone"]["status"] = "revoked"
+    private(ctx.sops_file, yaml.safe_dump(data))
+    with pytest.raises(ValueError, match="no active subscription grant"):
+        asyncio.run(share.run(ctx, args(tmp_path)))
+    assert ctx.secrets_file.read_text() == cached and not (tmp_path / "share").exists()
+    assert list(ctx.secrets_file.parent.iterdir()) == [ctx.secrets_file]
+
+
+def test_share_holds_both_writer_locks_through_the_switch(tmp_path, monkeypatch):
+    ctx = setup(tmp_path)
+    replace = os.replace
+    locks = [private(tmp_path / ("encrypted." + name + ".lock"), "")
+             for name in ("device-operation", "new-client")]
+    switches = []
+
+    def try_writers(src, dest, **kwargs):
+        if dest == "current":
+            for lock in locks:
+                with lock.open("rb+") as writer, pytest.raises(BlockingIOError):
+                    fcntl.flock(writer, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            switches.append(dest)
+        replace(src, dest, **kwargs)
+
+    monkeypatch.setattr(os, "replace", try_writers)
+    asyncio.run(share.run(ctx, args(tmp_path)))
+    assert switches == ["current"]
+    for lock in locks:
+        with lock.open("rb+") as writer:
+            fcntl.flock(writer, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            with pytest.raises(BlockingIOError):
+                asyncio.run(share.run(ctx, args(tmp_path)))
+
+
+@pytest.mark.parametrize("change", ["revoked", "publisher", "snapshot", "last-moment"])
 def test_authority_change_during_render_keeps_the_previous_bundle(tmp_path, monkeypatch, change):
     ctx = setup(tmp_path)
     asyncio.run(share.run(ctx, args(tmp_path)))
     current = tmp_path / "share/phone/current"
     old = current.resolve()
-    render = qr.write_svg
+    render = os.symlink if change == "last-moment" else qr.write_svg
 
-    def change_during_render(value, path):
-        render(value, path)
-        data = yaml.safe_load(ctx.secrets_file.read_text())
+    def change_during_render(value, path, **kwargs):
+        render(value, path, **kwargs)
+        source = ctx.sops_file
+        if change == "snapshot":
+            source, = ctx.secrets_file.parent.glob("*/secrets.yaml")
+        data = yaml.safe_load(source.read_text())
         entry = data["client_registry"]["phone"]
-        if change == "revoked":
+        if change != "publisher":
             data["subscription"] = {"revoked_tokens": [entry["token_sha256"].upper()]}
         else:
             entry["subscription_origin"] = "https://different.example.com"
-        private(ctx.secrets_file, yaml.safe_dump(data))
+        private(source, yaml.safe_dump(data))
 
-    monkeypatch.setattr(qr, "write_svg", change_during_render)
+    if change == "last-moment":
+        monkeypatch.setattr(os, "symlink", change_during_render)
+    else:
+        monkeypatch.setattr(qr, "write_svg", change_during_render)
     with pytest.raises(ValueError, match="no active subscription grant|authority changed"):
         asyncio.run(share.run(ctx, args(tmp_path)))
     assert current.resolve() == old and set(current.parent.iterdir()) == {current, old}
@@ -281,7 +326,7 @@ def test_refresh_without_qr_removes_old_token_images(tmp_path):
     old = out.resolve()
     assert (out / 'qr.svg').exists()
     private(tmp_path / 'token', 'R' * 64)
-    private(ctx.secrets_file, with_grant(SAMPLE, 'R' * 64))
+    private(ctx.sops_file, with_grant(SAMPLE, 'R' * 64))
     options.qr = False
     asyncio.run(share.run(ctx, options))
     page = (out / 'index.html').read_text()
@@ -301,7 +346,7 @@ def test_interrupted_regeneration_keeps_one_complete_prior_bundle(tmp_path, monk
     before = {item.name: item.read_bytes() for item in current.iterdir()}
     old = current.resolve()
     private(tmp_path / 'token', 'R' * 64)
-    private(ctx.secrets_file, with_grant(SAMPLE, 'R' * 64))
+    private(ctx.sops_file, with_grant(SAMPLE, 'R' * 64))
     write = share.write_private
     replace = os.replace
 
@@ -377,9 +422,9 @@ def test_committed_generation_is_reconciled_after_interrupted_cleanup(tmp_path, 
 
 def test_ripdpi_grant_emits_only_its_own_import_without_xray_or_singbox(tmp_path):
     ctx = setup(tmp_path)
-    private(ctx.secrets_file, with_grant('subscription:\n  server_name: sub.example.com\n  port: 443\n',
+    private(ctx.sops_file, with_grant('subscription:\n  server_name: sub.example.com\n  port: 443\n',
                                          profile='ripdpi'))
-    (tmp_path / 'Makefile').write_text('emit-singbox:\n\t@exit 1\n')
+    share_makefile(tmp_path, "exit 1")
     asyncio.run(share.run(ctx, args(tmp_path)))
     current = tmp_path / 'share/phone/current'
     assert {item.name for item in current.iterdir()} == {'index.html', 'qr-ripdpi.svg'}

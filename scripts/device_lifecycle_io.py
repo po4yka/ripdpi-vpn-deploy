@@ -336,20 +336,15 @@ class LocalIO:
                         raise ValueError('device-runtime-adoption-unconfirmed')
                 self.revalidate()
 
-    def output(self, path, expected):
-        from private_client_artifact import publish
-        parent = Path(path).parent.stat()
-        if parent.st_uid != os.getuid() or stat.S_IMODE(parent.st_mode) != 0o700:
-            raise ValueError('unsafe-device-output-directory')
-        try:
-            actual = private_bytes(path)
-        except FileNotFoundError:
-            publish(path, expected.decode())
-        else:
-            if actual != expected:
-                raise ValueError('device-output-conflict')
+    def output(self, path, expected, record, remember):
+        from private_client_artifact import publish_device_output
+        publish_device_output(path, expected, record, remember)
         if private_bytes(path) != expected:
             raise ValueError('device-output-unconfirmed')
+
+    def discard_output(self, path, expected, record):
+        from private_client_artifact import reconcile_device_output
+        reconcile_device_output(path, expected, record, revoke=True)
 
     def probe(self, host, profiles, mode):
         self.revalidate()

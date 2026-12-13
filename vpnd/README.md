@@ -120,8 +120,12 @@ vpnd update --explain
 vpnd completions bash
 ```
 
-`share` requires exactly one token input: stdin or a current-owner private file.
-Bearer tokens never belong in argv. When the secrets omit a port, `share` resolves the listener port from the selected Terraform inventory host and its profile. Without `--qr`, the page omits QR images and removes prior owned QR files from the bundle.
+`share` reads the token from stdin or a private file owned by the current user.
+Keep bearer tokens out of argv. Each run locks the encrypted registry selected by
+Make, decrypts a private copy and leaves existing runtime files intact. The page
+uses the HTTPS origin recorded when the publisher issued the grant. If a writer
+holds the registry lock, wait for it to finish and retry. Without `--qr`, the
+page omits QR images and removes prior owned QR files from the bundle.
 
 `doctor --host` and `probe --host` pass the registered address to host-specific checks. Fleet and local permission checks are global; configured target and path canaries are labeled separately. Use the command's `--help` for all flags.
 

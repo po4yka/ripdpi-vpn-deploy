@@ -13,6 +13,7 @@ from . import StopSignals, confirm_async, render_summary, require_deploy_inputs,
 PLAN_TARGETS = ("check-prereqs", "validate", "decrypt", "init", "plan")
 APPLY_TARGETS = ("apply", "inventory", "wait")
 BARE_GOALS = {"check-prereqs"}
+INVENTORY = "ANSIBLE_INVENTORY=ansible/inventory/generated.ini"
 
 
 def plan_steps(ctx, args):
@@ -20,14 +21,17 @@ def plan_steps(ctx, args):
         goal(ctx, name) if name in BARE_GOALS else target(ctx, name)
         for name in PLAN_TARGETS + APPLY_TARGETS
     ]
+    for command in steps:
+        if command.argv[0] == "inventory":
+            command.args([INVENTORY, "HOSTS="])
     steps += runtime_steps(ctx, skip_precheck=args.skip_precheck)
-    steps.append(target(ctx, "smoke-test"))
+    steps.append(target(ctx, "smoke-test").args([INVENTORY, "ANSIBLE_LIMIT="]))
     if args.tag_on_success:
         steps.append(target(ctx, "tag-known-good"))
     return steps
 
 
-def runtime_steps(ctx, *, skip_precheck=False, limit=None, dry_run=False):
+def runtime_steps(ctx, *, skip_precheck=False, limit="", expected_ip=None, dry_run=False):
     steps = []
     for name in ("dry-run",) if dry_run else ("dry-run", "deploy", "verify"):
         command = (
@@ -35,8 +39,9 @@ def runtime_steps(ctx, *, skip_precheck=False, limit=None, dry_run=False):
             if skip_precheck and name != "verify"
             else target(ctx, name)
         )
-        if limit is not None:
-            command.env("ANSIBLE_LIMIT", limit)
+        command.args([INVENTORY, f"ANSIBLE_LIMIT={limit}"])
+        if expected_ip is not None and name != "verify":
+            command.env("DEPLOY_EXPECTED_ADDRESS", expected_ip).sensitive(expected_ip)
         steps.append(command)
     return steps
 

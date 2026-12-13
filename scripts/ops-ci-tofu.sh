@@ -13,7 +13,11 @@ work="$RUNNER_TEMP/ops-tofu"
 mkdir -m 700 "$work"
 trap 'rm -rf "$work"' EXIT
 plan="$work/plan.tfplan"
-printf 'include %s/ops/fleet.mk\n' "$GITHUB_WORKSPACE" > public/.fleet.mk
+case "$mode" in
+  plan|apply) kind=plan ;;
+  destroy-plan|destroy) kind=destroy-plan ;;
+esac
+printf 'tofu-v2 %s %s\n' "$kind" "$target" > "$work/context"
 export PATH="$RUNNER_TEMP/venv/bin:$PATH" TF_BACKEND_ROOT="$GITHUB_WORKSPACE/ops/config/backend"
 tofu_make() {
   env -u TF_PLAN_FILE -u TF_PLAN_APPROVAL -u TF_PLAN_APPROVAL_FILE \
@@ -28,6 +32,19 @@ print("\n".join([f"### {sys.argv[1]}"] + [f"- {action}: {count}" for action, cou
     "$1" >> "$GITHUB_STEP_SUMMARY"
 }
 
+if [ "$mode" = apply ] || [ "$mode" = destroy ]; then
+  printf '%s\n' "$PLAN_AGE_KEY" > "$work/age.key"
+  unset PLAN_AGE_KEY
+  age -d -i "$work/age.key" -o "$work/bound" "$3" \
+    || { echo "the saved plan does not decrypt with this environment's key"; exit 1; }
+  [ "$(sha256sum "$work/bound" | cut -d ' ' -f 1)" = "$4" ] \
+    || { echo "the saved plan differs from the approved one; merge a new request after its preview"; exit 1; }
+  head -n 1 "$work/bound" | cmp -s - "$work/context" \
+    || { echo "saved plan context mismatch; request a new preview" >&2; exit 1; }
+  tail -n +2 "$work/bound" > "$plan"
+  test -s "$plan"
+fi
+printf 'include %s/ops/fleet.mk\n' "$GITHUB_WORKSPACE" > public/.fleet.mk
 tofu_make init > "$work/init.log" 2>&1 || { grep -E '^(Error|│ Error)' "$work/init.log" | head -n 20 >&2; exit 1; }
 if [ "$mode" = plan ] || [ "$mode" = destroy-plan ]; then
   if [ "$mode" = plan ]; then
@@ -45,22 +62,20 @@ if [ "$mode" = plan ] || [ "$mode" = destroy-plan ]; then
   summarize "${mode^} $target"
   grep -E 'Terraform policy check' "$work/plan.log" >> "$GITHUB_STEP_SUMMARY" || true
   if [ $# -eq 3 ]; then
-    age -r "$PLAN_AGE_RECIPIENT" -o "$3" "$plan"
-    printf '%s\n' "$digest"
+    cat "$work/context" "$plan" > "$work/bound"
+    [ "$(tail -n +2 "$work/bound" | sha256sum | cut -d ' ' -f 1)" = "$digest" ] \
+      || { echo "saved plan changed after review" >&2; exit 1; }
+    age -r "$PLAN_AGE_RECIPIENT" -o "$3" "$work/bound"
+    sha256sum "$work/bound" | cut -d ' ' -f 1
   fi
   exit 0
 fi
 
-printf '%s\n' "$PLAN_AGE_KEY" > "$work/age.key"
-unset PLAN_AGE_KEY
-age -d -i "$work/age.key" -o "$plan" "$3" \
-  || { echo "the saved plan does not decrypt with this environment's key"; exit 1; }
-[ "$(sha256sum "$plan" | cut -d ' ' -f 1)" = "$4" ] \
-  || { echo "the saved plan differs from the approved one; merge a new request after its preview"; exit 1; }
+digest="$(sha256sum "$plan" | cut -d ' ' -f 1)"
 summarize "${mode^} $target"
 status=0
 if [ "$mode" = apply ]; then
-  tofu_make apply TF_PLAN_FILE="$plan" TF_PLAN_APPROVAL="$target:$4" > "$work/apply.log" 2>&1 || status=$?
+  tofu_make apply TF_PLAN_FILE="$plan" TF_PLAN_APPROVAL="$target:$digest" > "$work/apply.log" 2>&1 || status=$?
 else
   tofu_make destroy DESTROY_ARGS="--apply-saved-plan $plan" > "$work/apply.log" 2>&1 || status=$?
 fi

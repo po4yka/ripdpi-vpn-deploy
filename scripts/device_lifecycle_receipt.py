@@ -14,11 +14,14 @@ def retiring(action, grant):
 
 
 def counters(journal):
+    artifact = journal['artifact'] is not None and journal['phase'] == 'complete'
+    if 'recipient_file' in journal and not artifact:
+        artifact = None
     return {'nodes_written': len(journal['written']), 'nodes_adopted': len(journal['adopted']),
             'native_credential_profiles': sum(len(rows) for key in ('profiles', 'retired_profiles')
                                               for rows in journal.get(key, {}).values()),
             'grants_confirmed': len(journal['published']), 'grants_expired': len(journal.get('expired', [])),
-            'recipient_artifact': journal['artifact'] is not None and journal['phase'] == 'complete'}
+            'recipient_artifact': artifact}
 
 
 def complete(journal):

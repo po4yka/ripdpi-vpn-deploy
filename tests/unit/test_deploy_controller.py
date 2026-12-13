@@ -126,7 +126,7 @@ sys.exit(0)
     write(root / ".gitignore", "ansible/inventory/\n__pycache__/\n")
     environment = {k: v for k, v in os.environ.items()
                    if not k.startswith(("ANSIBLE_", "GIT_", "DEPLOY_", "BACKUP_"))
-                   and k not in ("SKIP_PRECHECK", "MAKEFLAGS", "MFLAGS", "MAKEOVERRIDES", "HOSTS", "COHORTS")}
+                   and k not in ("SKIP_PRECHECK", "MAKEFLAGS", "MFLAGS", "MAKEOVERRIDES", "HOSTS", "COHORTS", "PROVIDER")}
     environment.update(HOME=str(home), PATH=str(binary) + os.pathsep + os.environ["PATH"],
                        INSPECT_KNOWN_HOSTS=str(known_hosts),
                        DEPLOY_SSH_CONTEXTS_FILE=str(contexts),
@@ -394,6 +394,38 @@ with pathlib.Path({str(workspace['calls'])!r}).open('a') as stream:
     assert source.read_bytes() == plaintext and source.stat().st_mode & 0o777 == 0o600
     assert "synthetic-private-value" not in (
         missing.stdout + missing.stderr + decrypted.stdout + decrypted.stderr + result.stdout + result.stderr)
+
+
+@pytest.mark.parametrize("target", ["deploy", "dry-run"])
+def test_environment_provider_refuses_mixed_selection_before_ssh(workspace, target):
+    workspace["env"]["PROVIDER"] = "upcloud"
+    result = invoke(workspace, target=target)
+    assert result.returncode != 0 and "must belong to PROVIDER" in result.stderr
+    assert not any(row["program"] in {"ssh", "ansible-playbook"} for row in calls(workspace))
+
+
+@pytest.mark.parametrize("target", ["deploy", "dry-run"])
+@pytest.mark.parametrize("provider,address,error", [
+    ("vultr", "192.0.2.1", "must belong to PROVIDER"),
+    ("upcloud", "192.0.2.2", "must match the registered address"),
+])
+def test_scoped_runtime_refuses_a_reassigned_host_before_ssh(workspace, target, provider, address, error):
+    workspace["env"]["DEPLOY_EXPECTED_ADDRESS"] = address
+    result = invoke(workspace, target=target, limit="node-one", PROVIDER=provider)
+    assert result.returncode != 0 and error in result.stderr
+    assert not any(row["program"] in {"ssh", "ansible-playbook"} for row in calls(workspace))
+
+
+def test_scoped_runtime_keeps_the_reviewed_node_despite_fleet_defaults(workspace):
+    write(workspace["root"] / ".fleet.mk", "ANSIBLE_LIMIT := node-two\nANSIBLE_INVENTORY := stale.ini\n"
+          "PROVIDER := vultr\nDEPLOY_EXPECTED_ADDRESS := 192.0.2.2\n")
+    commit_fixture(workspace)
+    workspace["env"]["DEPLOY_EXPECTED_ADDRESS"] = "192.0.2.1"
+    result = invoke(workspace, target="deploy", reviewed=True, limit="node-one", PROVIDER="upcloud",
+                    ANSIBLE_INVENTORY="ansible/inventory/generated.ini")
+    assert result.returncode == 0, result.stderr
+    remote = [row["args"] for row in calls(workspace) if row["program"] == "ssh"]
+    assert [args[-2] for args in remote] == ["100.64.0.1", "100.64.0.1"]
 
 
 @pytest.mark.parametrize("change", ["none", "tags", "pins", "secrets", "key", "selection", "site", "overrides"])
@@ -823,7 +855,7 @@ runpy.run_path(sys.argv[0], run_name='__main__')
 
 
 @pytest.mark.parametrize("field,target", [
-    ("ANSIBLE_LIMIT", "dry-run"), ("SECRETS_FILE", "dry-run"),
+    ("ANSIBLE_LIMIT", "dry-run"), ("SECRETS_FILE", "dry-run"), ("DEPLOY_EXPECTED_ADDRESS", "dry-run"),
     ("ANSIBLE_EXTRA_VARS_FILE", "dry-run"), ("INSPECT_KNOWN_HOSTS", "dry-run"),
     ("DEPLOY_SSH_CONTEXTS_FILE", "dry-run"), ("DEPLOY_PROMOTION_CONFIG_FILE", "deploy"),
     ("DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE", "deploy"),

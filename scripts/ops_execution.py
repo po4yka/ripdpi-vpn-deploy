@@ -227,8 +227,8 @@ def previewed(root: str, request_id: str, repository: str, wait: float = 0) -> d
     preview of the pull request head must have covered every target on one base, and the merged
     tree must equal that base outside requests/; a config change merged after the preview
     therefore refuses the mutation. An apply or dns needs the encrypted saved plan of each target,
-    an unexpired artifact named tofu-plan-<provider>_<environment>-<plan sha256> in that run; a
-    destroy needs the "destroy-plan (<target> @ <sha>)" jobs and tofu-destroy-plan-... artifacts.
+    an unexpired tofu-v2-plan-<provider>_<environment>-<bound sha256> artifact in that run; a
+    destroy needs the "destroy-plan (<target> @ <sha>)" jobs and tofu-v2-destroy-plan-... artifacts.
     """
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", repository):
         raise Refusal("invalid-repository")
@@ -269,7 +269,7 @@ def previewed(root: str, request_id: str, repository: str, wait: float = 0) -> d
         artifacts = github(f"repos/{repository}/actions/runs/{runs[0]['id']}/artifacts?per_page=100")["artifacts"]
         proof["plans"] = {}
         for target in wanted["targets"]:
-            name = re.compile(rf"tofu-{kind}-{re.escape(target.replace('/', '_'))}-([0-9a-f]{{64}})")
+            name = re.compile(rf"tofu-v2-{kind}-{re.escape(target.replace('/', '_'))}-([0-9a-f]{{64}})")
             found = [(artifact["id"], match.group(1)) for artifact in artifacts
                      if (match := name.fullmatch(str(artifact.get("name", "")))) and not artifact.get("expired")]
             if len(found) != 1:

@@ -2,7 +2,7 @@ import asyncio
 import sys
 from ..runner import ansible
 from ..runner.make import target
-from ..state import Registry
+from ..state import Registry, ipv4_limit
 from ..state.version import warn_on_skew
 from . import (
     DEPLOY_INPUTS,
@@ -43,7 +43,9 @@ async def run(ctx, args):
     with StopSignals() as stop:
         try:
             steps = [target(ctx, name) for name in ("decrypt", "init", "plan")]
-            steps += runtime_steps(ctx, limit=limit, dry_run=args.dry_run)
+            steps += runtime_steps(
+                ctx, limit=limit, expected_ip=ipv4_limit(*host) if host else None, dry_run=args.dry_run
+            )
             await run_reviewed(ctx, steps, stop)
             if args.dry_run:
                 print("dry-run only — stopping before deploy", file=sys.stderr)

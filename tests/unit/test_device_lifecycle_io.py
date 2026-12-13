@@ -6,6 +6,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import device_lifecycle_io as io
@@ -15,6 +16,41 @@ from device_lifecycle import Lifecycle
 from test_device_migration_io import plan as plan  # noqa: PLC0414
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+@pytest.mark.parametrize('boundary', ['partial', 'linked'])
+def test_process_exit_during_output_resumes_without_publishing_partial_bytes(tmp_path, boundary):
+    tmp_path.chmod(0o700)
+    output = tmp_path / 'recipient.json'
+    child = """
+import json, os, sys
+from private_client_artifact import publish_device_output
+write, link = os.write, os.link
+def partial(fd, payload):
+    write(fd, payload[:3])
+    os._exit(29)
+def linked(*args, **kwargs):
+    link(*args, **kwargs)
+    os._exit(29)
+if sys.argv[2] == 'partial':
+    os.write = partial
+else:
+    os.link = linked
+publish_device_output(sys.argv[1], b'recipient', None, lambda record: print(json.dumps(record), flush=True))
+"""
+    result = subprocess.run([sys.executable, '-c', child, str(output), boundary], cwd=ROOT / 'scripts',
+                            capture_output=True, timeout=10, check=False)
+    assert result.returncode == 29
+    record = json.loads(result.stdout)
+    stage = tmp_path / record['stage']
+    if boundary == 'partial':
+        assert stage.read_bytes() == b'rec' and not output.exists()
+    else:
+        assert output.read_bytes() == b'recipient' and output.samefile(stage)
+    records = []
+    io.LocalIO.output(None, output, b'recipient', record, records.append)
+    assert output.read_bytes() == b'recipient' and output.stat().st_nlink == 1
+    assert not stage.exists() and len(records) == int(boundary == 'partial')
 
 
 @pytest.fixture

@@ -227,6 +227,7 @@ def test_mutation_acts_only_on_the_inputs_its_preview_dry_ran(ops, tmp_path, mon
     ("dry-run-only", "target-not-previewed"),
     ("other-kind", "target-not-previewed"),
     ("other-kind-artifact", "saved-plan-unavailable"),
+    ("unbound-artifact", "saved-plan-unavailable"),
     ("no-artifact", "saved-plan-unavailable"),
     ("expired", "saved-plan-unavailable"),
     ("other-root", "saved-plan-unavailable"),
@@ -244,7 +245,8 @@ def test_tofu_mutations_need_the_encrypted_plan_of_their_kind(ops, tmp_path, mon
                               jobs=[{"name": f"{job} (hetzner/prod @ {git(ops, 'rev-parse', 'HEAD~1')})",
                                      "conclusion": "success"}])
     prefix = other if change == "other-kind-artifact" else kind
-    name = f"tofu-{prefix}-{'vultr' if change == 'other-root' else 'hetzner'}_prod-{digest}"
+    version = "" if change == "unbound-artifact" else "v2-"
+    name = f"tofu-{version}{prefix}-{'vultr' if change == 'other-root' else 'hetzner'}_prod-{digest}"
     answers["repos/example/ops/actions/runs/9/artifacts?per_page=100"] = {
         "artifacts": [] if change == "no-artifact" else [{"id": 77, "name": name, "expired": change == "expired"}]}
     fake_gh(tmp_path, monkeypatch, answers)

@@ -50,6 +50,7 @@ GREEN_COHORT="${GREEN_COHORT:-device-full-tailnet}"
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SOPS_FILE="${SOPS_FILE:-${HOME}/.config/vpn-provision/${BLUE_ENV}.secrets.sops.yaml}"
 
+[[ "$PROVIDER" =~ ^[a-z0-9-]+$ ]] || { echo 'invalid blue-green provider' >&2; exit 1; }
 for environment in "$BLUE_ENV" "$GREEN_ENV"; do
   if [[ ! "$environment" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ || "$environment" == "default" ]]; then
     echo 'blue-green requires valid distinct environments; default is reserved for prod' >&2
@@ -142,9 +143,13 @@ run_migration() {
 step() { echo; echo "==> $*"; }
 
 run_make() {
+  case "$1" in
+    wait|dry-run|deploy|verify|smoke-test)
+      set -- "$@" "ANSIBLE_LIMIT=${ANSIBLE_LIMIT:?}" ANSIBLE_INVENTORY=ansible/inventory/generated.ini ;;
+  esac
   env -u MAKELEVEL -u MAKEFLAGS -u MAKEFILES -u MFLAGS -u GNUMAKEFLAGS -u MAKEOVERRIDES \
     -u TF_PLAN_FILE -u TF_PLAN_APPROVAL -u TF_PLAN_APPROVAL_FILE -u DEPLOY_REVIEW_FILE -u DEPLOY_REVIEW_SHA256 -u DEPLOY_RECOVERY_APPROVAL \
-    make -C "$REPO_ROOT" "$@"
+    make -C "$REPO_ROOT" "$@" "ENV=$ENV" "PROVIDER=$PROVIDER"
 }
 
 require_vpn_alias() {

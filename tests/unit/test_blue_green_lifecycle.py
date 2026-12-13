@@ -60,14 +60,20 @@ def run_blue_green(tmp_path, failed_phase=None, answers=APPROVE_ALL, provider="u
     )
     phases = ("init", "plan", "apply", "wait", "dry-run", "deploy", "verify", "smoke-test")
     (root / "Makefile").write_text(
-        ".PHONY: " + " ".join(phases) + "\n" + "".join(
+        "ANSIBLE_LIMIT := other\nANSIBLE_INVENTORY := alternate.ini\n"
+        "include .fleet.mk\n.PHONY: " + " ".join(phases) + "\n" + "".join(
             f"{phase}:\n\t@python3 scripts/phase.py {phase}\n" for phase in phases
         )
     )
+    (root / ".fleet.mk").write_text("ENV := other\nPROVIDER := other\n")
     (scripts / "phase.py").write_text("""
 import json, os, pathlib, sys, time
 phase, environment = sys.argv[1], os.environ['ENV']
 root = pathlib.Path.cwd()
+if phase in ('wait', 'dry-run', 'deploy', 'verify', 'smoke-test'):
+    assert os.environ['ANSIBLE_LIMIT'] == 'node-' + environment
+    assert os.environ['ANSIBLE_INVENTORY'] == 'ansible/inventory/generated.ini'
+assert os.environ['PROVIDER'] != 'other'
 with (root / 'calls').open('a') as stream:
     stream.write(json.dumps([environment, phase]) + '\\n')
 if environment == 'green':
@@ -272,11 +278,13 @@ def test_state_alias_collision_refuses_before_private_inputs(blue, green, dry_ru
     assert "missing" not in result.stderr and "must be set" not in result.stderr
 
 
-@pytest.mark.parametrize('field,value', [('GREEN_SOPS_FILE', ''), ('DEVICE_MIGRATION_PLAN', ''),
+@pytest.mark.parametrize('field,value', [('PROVIDER', '$(error unsafe)'), ('GREEN_SOPS_FILE', ''), ('DEVICE_MIGRATION_PLAN', ''),
                                          ('DEVICE_MIGRATION_APPROVAL', 'not-reviewed')])
 def test_missing_migration_inputs_refuse_before_provider_or_secret_calls(tmp_path, field, value):
     result, calls = run_blue_green(tmp_path, extra_environment={field: value})
     assert result.returncode != 0 and calls == []
+    if field == 'PROVIDER':
+        assert 'invalid blue-green provider' in result.stderr
 
 
 def test_stale_preapproval_never_deploys_or_publishes(tmp_path):
