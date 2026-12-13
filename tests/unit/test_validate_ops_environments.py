@@ -429,6 +429,7 @@ MERGE_TEMPLATE = (ROOT / "templates/ops-repo/.github/workflows/merge-execute.yml
 
 def test_merge_template_keeps_the_receipts_key_in_its_own_environment(ops):
     catalog = ([entry("deploy-check", name) for name in DRY_RUN_SECRETS] + [entry("ops-receipts", "OPS_RECEIPTS_DEPLOY_KEY")]
+               + [entry("ops-secrets", "SOPS_AGE_KEY_PQ")]
                + [entry("tofu-plan", name) for name in PLAN_SECRETS]
                + [entry("tofu-apply", name) for name in PLAN_SECRETS + ["PLAN_AGE_KEY"]]
                + [entry("deploy", name) for name in DRY_RUN_SECRETS + ["STATE_PASSPHRASE", "STATE_ACCESS_KEY_ID",
@@ -443,6 +444,14 @@ def test_merge_template_keeps_the_receipts_key_in_its_own_environment(ops):
     result = run(ops)
     assert result.returncode == 1
     assert "secret OPS_RECEIPTS_DEPLOY_KEY does not belong to environment deploy-check" in result.stderr
+    ssh = MERGE_TEMPLATE.replace("          REQUEST: ${{ matrix.item.request }}\n        run: |\n          set -euo pipefail\n          \"$RUNNER",
+                                 "          REQUEST: ${{ matrix.item.request }}\n          KEY: ${{ secrets.CI_SSH_PRIVATE_KEY }}\n"
+                                 "        run: |\n          set -euo pipefail\n          \"$RUNNER")
+    assert ssh != MERGE_TEMPLATE
+    workflow(ops, ssh, catalog)
+    result = run(ops)
+    assert result.returncode == 1
+    assert "secret CI_SSH_PRIVATE_KEY does not belong to environment ops-secrets" in result.stderr
 
 
 def test_preview_template_keeps_plan_secrets_behind_classification(ops):
