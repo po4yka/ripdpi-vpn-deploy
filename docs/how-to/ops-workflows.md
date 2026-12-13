@@ -90,9 +90,19 @@ The `ops-secrets` job of `merge-execute` prepares a merged `issue-device` or `re
 
 The job commits the changed `*.sops.yaml` files, and only those files, to the branch `ops-secrets/<request-id>` and opens a pull request. The operator reviews and merges that pull request. If the branch already exists, the job does not generate a second time and only makes sure that a pull request exists. A request is refused when the device already exists (`issue-device`) or does not exist (`revoke-device`), and the refusal category is printed in the job log.
 
+The job generates against the current tip of `main`, not the pushed revision. The commit also adds a request `requests/<request-id>-prepared.yaml` of operation `none` that names the source request and the deploy targets, so that the pull request meets the ops pull request rule. A pull request that `GITHUB_TOKEN` opens starts no `pr-preview` run, so the owner reviews and merges it without a preview.
+
+A branch that exists without a pull request is used only if it is one commit by `ops-executor` on top of `main` that changes only secrets documents and the prepared request. Otherwise the job fails with `prepared-branch-untrusted`. If a pull request for the branch is open or merged, the job generates nothing. If it was closed without a merge, the job fails with `prepared-pull-request-closed`.
+
+An `issue-device` request can set the optional parameters `xray_cohorts` (a list of cohort names) and `awg_instance`. The job applies them to every target. Without them, a node that has Xray cohorts is refused. The job refuses when a target has an unfinished device operation (`device-operation-in-progress`). A `revoke-device` request must target every host in the registry entry of the device (`revoke-targets-must-cover-device-hosts`).
+
 The pull request does not deploy anything. After the merge, file a normal `deploy` request for the host aliases that the pull request body names. The pull request preview of that request dry-runs the merged secrets. A revocation also adds the token hashes of the device to `subscription.revoked_tokens`, which the deploy applies.
 
 `rotate-credentials` stays unclaimed, and `scripts/ops_secrets_prepare.py` refuses it with the category `rotation-needs-encrypted-delivery`. A rotation cuts off every device on the node until the client receives new credentials, and encrypted client delivery does not exist yet.
+
+Offline revocation cannot see a grant whose token hash is no longer in the registry. A live revocation through `device-lifecycle` covers those grants.
+
+Known limits: a second preparation for the same environment conflicts if the first pull request has not merged, so close the first one and merge a new request. The request is recorded as a success when its pull request is opened. A closed pull request that was not merged makes a rerun fail.
 
 ## Check the fleet on a schedule
 

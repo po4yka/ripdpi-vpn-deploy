@@ -38,8 +38,11 @@ TOFU = {"plan", "apply", "destroy", "dns"}
 HOSTS = {"dry-run", "deploy", "verify", "acceptance", "rotate-credentials", "issue-device", "revoke-device"}
 NO_TARGETS = {"tailnet-policy", "none"}
 OPERATIONS = TOFU | HOSTS | NO_TARGETS
+COHORT_NAME = re.compile(r"[A-Za-z0-9_-]{1,64}")
+AWG_INSTANCE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,14}")
+OPTIONAL = {"issue-device": {"xray_cohorts", "awg_instance"}}
 PARAMETERS = {
-    "issue-device": {"device": DEVICE, "recipient": AGE_RECIPIENT},
+    "issue-device": {"device": DEVICE, "recipient": AGE_RECIPIENT, "xray_cohorts": COHORT_NAME, "awg_instance": AWG_INSTANCE},
     "revoke-device": {"device": DEVICE},
 }
 FIELDS = {"schema_version", "request_id", "operation", "targets", "parameters", "reason"}
@@ -177,7 +180,14 @@ def check_request(path: str, text: str, roots: set[str], hosts: set[str]) -> lis
         findings.append(f"{path}: parameters.{key} is not accepted by {operation}")
     for key, pattern in allowed.items():
         value = parameters.get(key)
-        if not isinstance(value, str) or not pattern.fullmatch(value):
+        if key in OPTIONAL.get(operation, ()) and key not in parameters:
+            continue
+        if key == "xray_cohorts":
+            valid = (isinstance(value, list) and len(value) <= 32 and len(set(map(repr, value))) == len(value)
+                     and all(isinstance(item, str) and pattern.fullmatch(item) for item in value))
+        else:
+            valid = isinstance(value, str) and pattern.fullmatch(value) is not None
+        if not valid:
             findings.append(f"{path}: parameters.{key} is missing or malformed")
 
     for where, value in _strings(request, "request"):
