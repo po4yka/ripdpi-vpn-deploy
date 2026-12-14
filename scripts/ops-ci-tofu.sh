@@ -14,6 +14,7 @@ mkdir -m 700 "$work"
 trap 'rm -rf "$work"' EXIT
 plan="$work/plan.tfplan"
 case "$mode" in
+  drift) kind=drift ;;
   plan|apply) kind=plan ;;
   destroy-plan|destroy) kind=destroy-plan ;;
 esac
