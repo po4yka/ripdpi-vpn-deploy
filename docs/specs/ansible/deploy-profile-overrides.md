@@ -1,5 +1,7 @@
 # ansible/deploy-profile-overrides Specification
 
+Covers: `scripts/check-deploy-profile.py`, `ansible/group_vars/all.yml`, `ansible/playbooks/tasks/public-site-preflight.yml`
+
 ## Purpose
 Define how deploy-time variable overrides work outside version control, and
 pin the decoy public-site identity as operator-supplied material that never

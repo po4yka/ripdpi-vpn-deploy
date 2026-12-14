@@ -1,5 +1,7 @@
 # clients/device-private-delivery Specification
 
+Covers: `scripts/private_client_artifact.py`, `scripts/device_lifecycle_publishers.py`
+
 ## Purpose
 Let a fleet without a subscription publisher issue and refresh `ripdpi` and `singbox` devices through one private recipient artifact.
 

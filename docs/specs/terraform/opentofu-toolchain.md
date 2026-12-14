@@ -1,5 +1,7 @@
 # terraform/opentofu-toolchain Specification
 
+Covers: `mise.toml`, `scripts/ops-ci-tofu.sh`, `scripts/tofu_state.py`
+
 ## Purpose
 Define the pinned OpenTofu command-line tool that every infrastructure root, script, CI job and vpnd command uses, and the offline checks that must pass under it before state moves to an encrypted backend.
 

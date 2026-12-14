@@ -1,5 +1,7 @@
 # vpnd/python-delivery Specification
 
+Covers: `vpnd/pyproject.toml`, `scripts/install-vpnd.sh`, `scripts/install-vpnd.py`, `.github/workflows/release-vpnd.yml`, `.github/workflows/_python-vpnd.yml`
+
 ## Purpose
 Deliver and verify the complete Python CLI while removing authored Rust and
 retaining trusted installation, test coverage and release integrity.

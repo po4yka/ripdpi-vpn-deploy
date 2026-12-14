@@ -1,5 +1,7 @@
 # vpnd/make-interface Specification
 
+Covers: `vpnd/src/vpnd/runner/make.py`
+
 ## Purpose
 Values vpnd forwards into make command-line assignments must survive make's recursive expansion without executing anything or breaking recipe quoting.
 ## Requirements

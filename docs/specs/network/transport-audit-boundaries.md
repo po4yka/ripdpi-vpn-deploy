@@ -1,5 +1,7 @@
 # network/transport-audit-boundaries Specification
 
+Covers: `ansible/roles/split-hop-egress/*`, `ansible/roles/split-hop-ingress/*`, `ansible/roles/hysteria/*`, `ansible/roles/dns-morph-bridge/*`, `ansible/roles/warp-outbound/*`, `ansible/roles/amneziawg/*`
+
 ## Purpose
 Preserve protocol routing, client options and input safety across the audited transport combinations.
 ## Requirements

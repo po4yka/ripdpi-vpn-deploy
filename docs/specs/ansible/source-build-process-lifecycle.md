@@ -1,5 +1,7 @@
 # ansible/source-build-process-lifecycle Specification
 
+Covers: `ansible/roles/runtime-release/files/runtime_build_receipt.py`, `ansible/roles/runtime-release/tasks/source-build.yml`
+
 ## Purpose
 Keep source-build process ownership until foreground execution and cleanup finish, so output publication never depends on a stale process-group observation.
 

@@ -1,5 +1,7 @@
 # operations/disposable-liveness-trust-anchor Specification
 
+Covers: `scripts/provision-disposable-liveness-runtime.py`, `ansible/roles/liveness-sentinel/tasks/*`
+
 ## Purpose
 Let the one-shot disposable liveness executor verify the TLS certificate of a self-signed disposable staging node through an explicit, validated trust anchor, without disabling TLS verification in the liveness profiles.
 

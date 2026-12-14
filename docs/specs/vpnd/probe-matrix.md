@@ -1,5 +1,7 @@
 # vpnd/probe-matrix Specification
 
+Covers: `vpnd/src/vpnd/commands/probe_matrix.py`
+
 ## Purpose
 Preserve long-running probe-matrix observations, classification and durable
 results when the orchestration loop is implemented in Python.

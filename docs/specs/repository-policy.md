@@ -1,5 +1,7 @@
 # repository-policy Specification
 
+Covers: `.github/repository-policy.json`, `scripts/configure-repository.py`, `.github/release-please-config.json`, `scripts/check-pr-title.py`, `.github/dependabot.yml`
+
 ## Purpose
 Keep repository changes reviewable while permitting the owner to bypass CI through a pull request and preserving release identities.
 

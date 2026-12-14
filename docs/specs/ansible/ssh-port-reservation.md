@@ -1,5 +1,7 @@
 # ansible/ssh-port-reservation Specification
 
+Covers: `ansible/roles/firewall/tasks/main.yml`, `ansible/roles/firewall/templates/nftables.conf.j2`
+
 ## Purpose
 The effective SSH port stays reachable only through its source-restricted firewall rules, so no public listener in the provider-edge contract may claim that TCP port.
 ## Requirements

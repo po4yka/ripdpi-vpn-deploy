@@ -139,6 +139,13 @@ repos:
         pass_filenames: false
         files: ^(scripts|ansible/roles|terraform/shared|tools)/.*\.py$
 
+      - id: spec-drift
+        name: warn when code changes without its spec (never fails)
+        entry: python3 scripts/check-spec-drift.py
+        language: system
+        require_serial: true
+        verbose: true
+
       - id: no-co-authored-by
         name: no Co-Authored-By trailers (commit message)
         language: pygrep

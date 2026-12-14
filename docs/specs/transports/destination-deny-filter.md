@@ -1,5 +1,7 @@
 # transports/destination-deny-filter Specification
 
+Covers: `scripts/transport_destination_policy.py`, `ansible/roles/transport-egress/files/*.py`
+
 ## Purpose
 Define how operators can deny known unsafe recipient destinations for P0, P1 and Hysteria2 at the shared egress boundary, how the deny data is admitted, and which traffic the policy does not cover.
 

@@ -1,5 +1,7 @@
 # network/split-hop-family-egress Specification
 
+Covers: `ansible/roles/split-hop-egress/*`, `ansible/roles/transport-egress/*`, `ansible/group_vars/vpn-split-hop-family-egress-*.yml`
+
 ## Purpose
 On a split-hop Node A, recipient traffic of every family transport must leave through the tunnel that Node B initiated, so the client-facing address never appears as the source of recipient flows, and loss of the tunnel must stop that traffic rather than expose the address.
 

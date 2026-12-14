@@ -1,5 +1,7 @@
 # security/resolver-privacy-and-identity-drift Specification
 
+Covers: `ansible/roles/baseline/tasks/resolver.yml`, `ansible/roles/subscription-host/*`, `ansible/roles/dns-morph-bridge/*`
+
 ## Purpose
 Keep recipient destination names and visitor identity off the hosting network and the node's logs, and watch the borrowed identities the node depends on.
 

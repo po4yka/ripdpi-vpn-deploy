@@ -1,5 +1,7 @@
 # transports/reality-target-validation Specification
 
+Covers: `scripts/reality_target_validation.py`, `scripts/validate-reality-target.sh`, `scripts/scan-reality-targets.sh`
+
 ## Purpose
 Provide observable, testable guarantees for make reality target validation bounded standards-correct and truthful across accepted inputs, successful operation, failure and retained authority.
 

@@ -1,5 +1,7 @@
 # operations/topology-authenticated-probes Specification
 
+Covers: `scripts/vpn-protocol-liveness.py`, `scripts/protocol-liveness.py`, `scripts/check-transport-activation.py`, `ansible/playbooks/smoke-test.yml`, `ansible/playbooks/verify.yml`
+
 ## Purpose
 Provide observable, testable guarantees for deliver topology-aware authenticated transport health and secure smoke probes across accepted inputs, successful operation, failure and retained authority.
 ## Requirements

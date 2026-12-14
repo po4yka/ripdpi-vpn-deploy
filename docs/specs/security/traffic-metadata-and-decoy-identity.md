@@ -1,5 +1,7 @@
 # security/traffic-metadata-and-decoy-identity Specification
 
+Covers: `ansible/roles/xray/*`, `ansible/roles/reality-self-steal/*`, `ansible/roles/nginx-xhttp/*`
+
 ## Purpose
 Keep per-device traffic metadata off the node by default and remove the fleet-wide fingerprints that a public repository and a borrowed TLS identity create.
 

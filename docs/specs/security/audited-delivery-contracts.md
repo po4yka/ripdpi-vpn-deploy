@@ -1,5 +1,7 @@
 # security/audited-delivery-contracts Specification
 
+Covers: `scripts/age-recovery-*.sh`, `scripts/backup-tf-state.sh`, `scripts/emit-bundle.sh`, `scripts/validate-bundle.py`, `scripts/opslib/authenticated_http.py`, `ansible/roles/backup/*`, `ansible/roles/subscription-host/*`
+
 ## Purpose
 Repair confirmed security, recovery and delivery failures without changes to live infrastructure or unrelated protocol behavior.
 Preserve complete admitted Hysteria hopping policies for qualified native clients.

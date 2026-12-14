@@ -1,5 +1,7 @@
 # vpnd/share-bundle Specification
 
+Covers: `vpnd/src/vpnd/commands/share.py`, `vpnd/src/vpnd/pages/*`, `vpnd/src/vpnd/protected_file.py`
+
 ## Purpose
 Define correctness and permission requirements for vpnd-generated recipient bundles so a shared bundle is always usable and never exposes the bearer token through file modes or crash residue.
 

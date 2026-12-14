@@ -1,5 +1,7 @@
 # disposable-intent-preparation Specification
 
+Covers: `scripts/prepare-disposable-promotion-intent.py`
+
 ## Purpose
 Prepare the existing disposable onboarding intent and exact-alias deployment mapping locally from explicit private inputs without creating credentials or contacting infrastructure.
 ## Requirements

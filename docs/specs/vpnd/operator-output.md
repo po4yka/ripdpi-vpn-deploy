@@ -1,5 +1,7 @@
 # vpnd/operator-output Specification
 
+Covers: `vpnd/src/vpnd/cli.py`, `vpnd/src/vpnd/docs_bundle.py`, `vpnd/src/vpnd/commands/doctor.py`
+
 ## Purpose
 Every documented element of vpnd's operator surface — help text, man page, global flags — must match actual behavior, and diagnostic exports must survive partial failures.
 

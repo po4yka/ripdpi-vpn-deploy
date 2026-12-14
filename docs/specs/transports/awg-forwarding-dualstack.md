@@ -1,5 +1,7 @@
 # transports/awg-forwarding-dualstack Specification
 
+Covers: `ansible/roles/amneziawg/templates/awg0.conf.j2`, `ansible/roles/amneziawg/tasks/configure.yml`, `ansible/roles/amneziawg/defaults/main.yml`
+
 ## Purpose
 Provide observable, testable guarantees for deliver interface-correct dual-stack amneziawg forwarding and configurable mtu across accepted inputs, successful operation, failure and retained authority.
 ## Requirements

@@ -1,5 +1,7 @@
 # ci/credentialed-deploy-gating Specification
 
+Covers: `scripts/check-ci-deploy-gate.py`, `.github/workflows/ci-disposable-deploy.yml`, `.github/workflows/ci-disposable-orphan-sweep.yml`, `.github/workflows/real-vps-deploy.yml`
+
 ## Purpose
 Define the approval and secret-handling contract for every repository-owned
 workflow job that runs with cloud-provider credentials or CI key material, so

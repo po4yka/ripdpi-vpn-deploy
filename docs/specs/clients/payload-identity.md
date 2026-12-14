@@ -1,5 +1,7 @@
 # clients/payload-identity Specification
 
+Covers: `scripts/client_delivery_identity.py`, `scripts/client_payload.py`, `scripts/client-drift.py`
+
 ## Purpose
 Provide observable, testable guarantees for detect client payload drift from every consumed private input across accepted inputs, successful operation, failure and retained authority.
 ## Requirements

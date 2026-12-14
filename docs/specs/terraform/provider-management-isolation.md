@@ -1,5 +1,7 @@
 # terraform/provider-management-isolation Specification
 
+Covers: `terraform/providers/*/main.tf`, `terraform/shared/*`, `terraform/policy/ssh_cidrs.rego`
+
 ## Purpose
 Keep provider management access narrowly scoped and provision replacement nodes
 with immutable bootstrap identity and enforced operator plan policy.

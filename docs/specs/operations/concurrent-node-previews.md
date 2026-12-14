@@ -1,5 +1,7 @@
 # operations/concurrent-node-previews Specification
 
+Covers: `scripts/deploy-controller.py`, `scripts/operation_store.py`, `scripts/ops_execution.py`
+
 ## Purpose
 Let previews of different nodes run at the same time from one worktree, allow one controller operation per node on the operator machine, and keep deploys one at a time.
 

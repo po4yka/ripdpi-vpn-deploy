@@ -1,5 +1,7 @@
 # operations/management-route-warmup Specification
 
+Covers: `scripts/deploy-controller.py`, `scripts/tailnet_management.py`, `ansible/ansible.cfg`
+
 ## Purpose
 Establish the relayed Tailnet path to a node before the controller's first SSH command in a preview or deploy, refuse a route that cannot carry the run before it starts, and keep a running session through the reply gap that follows a change of the operator's home relay region.
 

@@ -1,5 +1,7 @@
 # security/cloud-image-ssh-bootstrap Specification
 
+Covers: `terraform/shared/*`, `scripts/sshd_*.py`, `ansible/roles/baseline/files/sshd_*.py`
+
 ## Purpose
 Normalize the exact packaged cloud image SSH fragment so supported fresh nodes
 can complete bootstrap without admitting unknown SSH configuration.

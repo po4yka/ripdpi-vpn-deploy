@@ -1,5 +1,7 @@
 # operations/disposable-liveness-expired-retirement Specification
 
+Covers: `scripts/disposable_liveness_executor.py`, `scripts/retire-unbound-staging-executor.py`
+
 ## Purpose
 Give every prepared disposable liveness executor a supported removal path, including one that no promotion intent names or whose run has no client left to retire, without weakening the protection of assigned executors.
 

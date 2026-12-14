@@ -1,5 +1,7 @@
 # ci/daily-security-checks Specification
 
+Covers: `.github/workflows/daily-security.yml`
+
 ## Purpose
 Find new dependency and image advisories without requiring source changes,
 and notify the owner when the actionable result changes.

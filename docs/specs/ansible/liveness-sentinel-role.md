@@ -1,5 +1,7 @@
 # ansible/liveness-sentinel-role Specification
 
+Covers: `ansible/roles/liveness-sentinel/*`
+
 ## Purpose
 TBD - created by archiving change ans-1794584539221043-liveness-sentinel-role. Update Purpose after archive.
 

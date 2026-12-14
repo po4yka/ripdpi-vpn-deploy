@@ -1,5 +1,7 @@
 # ansible/public-site-model-news Specification
 
+Covers: `ansible/roles/nginx-xhttp/files/model-news/*`, `ansible/roles/nginx-xhttp/tasks/model-news*.yml`, `ansible/roles/nginx-xhttp/templates/model-news*`
+
 ## Purpose
 The public site served by the nginx-xhttp role shows a periodically refreshed list of open-model news that comes only from pinned public sources, never republishes upstream text, never carries transport vocabulary, and never breaks the site when a source fails.
 

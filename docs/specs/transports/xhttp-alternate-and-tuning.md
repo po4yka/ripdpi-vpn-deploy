@@ -1,5 +1,7 @@
 # transports/xhttp-alternate-and-tuning Specification
 
+Covers: `ansible/roles/nginx-xhttp/templates/site.conf.j2`, `ansible/roles/xray/templates/config.json.j2`, `scripts/emit-bundle.sh`
+
 ## Purpose
 Provide observable, testable guarantees for deliver selectable alternate xhttp endpoints and measured typed tuning across accepted inputs, successful operation, failure and retained authority.
 ## Requirements

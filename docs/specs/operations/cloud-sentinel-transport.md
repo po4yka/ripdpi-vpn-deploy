@@ -1,5 +1,7 @@
 # operations/cloud-sentinel-transport Specification
 
+Covers: `scripts/install_liveness_sentinel.py`, `scripts/protocol-liveness.py`, `scripts/cloud_promotion_scope.py`, `ansible/roles/liveness-sentinel/tasks/*`
+
 ## Purpose
 Admit the management SSH route to a cloud liveness sentinel only when the reached host is provably the managed server recorded in Terraform state.
 

@@ -1,5 +1,7 @@
 # operations/service-ip-rotation Specification
 
+Covers: `ansible/roles/baseline/tasks/service-addresses.yml`, `ansible/roles/baseline/templates/service-address.service.j2`, `terraform/policy/secondary_ip.rego`, `scripts/render-inventory.sh`, `scripts/terraform-plan-policy.py`
+
 ## Purpose
 Change the IPv4 address that clients use on an existing node without replacing the server, its keys or its management identity.
 

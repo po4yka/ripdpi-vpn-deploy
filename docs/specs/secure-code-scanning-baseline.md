@@ -1,5 +1,7 @@
 # secure-code-scanning-baseline Specification
 
+Covers: `ansible/roles/monitoring/files/xray-stats-exporter.py`, `ansible/roles/monitoring/tasks/textfile-parent.yml`, `.github/workflows/codeql.yml`
+
 ## Purpose
 Keep repository-owned Python and local Xray observability code free of the
 identified CodeQL defects while preserving least-privilege metric collection,

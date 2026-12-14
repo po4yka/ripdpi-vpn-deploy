@@ -1,5 +1,7 @@
 # transport/native-acceptance Specification
 
+Covers: `scripts/build-native-transport-semantics.sh`, `scripts/build-native-naive-test.sh`, `scripts/check-transport-activation.py`
+
 ## Purpose
 Provide observable, testable guarantees for deliver isolated native acceptance for every baseline transport across accepted inputs, successful operation, failure and retained authority.
 ## Requirements

@@ -1,5 +1,7 @@
 # security/node-address-disclosure Specification
 
+Covers: `scripts/address_admission.py`, `scripts/burn-check.sh`, `ansible/roles/watchdog/*`
+
 ## Purpose
 Node addresses and hostnames stay out of third-party services, cleartext lookups, the Git worktree and tracked files unless the operator makes an explicit choice.
 

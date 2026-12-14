@@ -1,5 +1,7 @@
 # monitoring/nginx-status-detectors Specification
 
+Covers: `ansible/roles/watchdog/templates/vpn-watchdog.sh.j2`, `scripts/probing-summary-remote.py`, `scripts/probing-summary.sh`
+
 ## Purpose
 The nginx status-code detectors on a node read the access logs the decoy vhosts write, so a 403 burst against the public site is counted instead of silently missed.
 

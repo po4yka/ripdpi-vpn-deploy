@@ -1,5 +1,7 @@
 # operations/ansible-role-audit-improvements Specification
 
+Covers: `ansible/roles/subscription-host/files/retention_authority.py`, `ansible/roles/nginx-xhttp/files/activate_public_tls.py`, `ansible/roles/nginx-xhttp/files/nginx_transaction.py`, `ansible/roles/monitoring/files/xray-stats-exporter.py`, `ansible/roles/security_audit/tasks/*`
+
 ## Purpose
 Complete the remaining role audit opportunities with bounded storage, independent
 per-device access, durable runtime intent and verifiable private acceptance.

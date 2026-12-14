@@ -1,5 +1,7 @@
 # audit-boundary-correctness Specification
 
+Covers: `scripts/install-vpnd.sh`, `scripts/install-vpnd.py`, `.github/workflows/release-vpnd.yml`, `ansible/roles/monitoring/templates/logrotate-*.j2`, `ansible/roles/runtime-release/files/transport_runtime_*.py`
+
 ## Purpose
 Preserve exact identity, resource scope and complete artifacts across repaired project audit boundaries.
 
