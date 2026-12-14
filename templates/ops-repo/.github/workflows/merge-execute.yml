@@ -32,6 +32,7 @@ jobs:
       dry_run_pairs: ${{ steps.claim.outputs.dry_run_pairs }}
       deploy_pairs: ${{ steps.claim.outputs.deploy_pairs }}
       ops_secrets_pairs: ${{ steps.claim.outputs.ops_secrets_pairs }}
+      ops_delivery_pairs: ${{ steps.claim.outputs.ops_delivery_pairs }}
       requests: ${{ steps.claim.outputs.requests }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -81,11 +82,12 @@ jobs:
           def record(request_id, outcome, environment):
               call("record", "--request", request_id, "--run", os.environ["RUN_ID"], "--outcome", outcome,
                    "--environment", environment, "--run-url", os.environ["RUN_URL"], "--approver", os.environ["APPROVER"])
-          jobs = {"plan": [], "apply": [], "dry-run": [], "deploy": [], "ops-secrets": []}
+          jobs = {"plan": [], "apply": [], "dry-run": [], "deploy": [], "ops-secrets": [], "ops-delivery": []}
           job_of = {"none": None, "plan": "plan", "apply": "apply", "dns": "apply", "destroy": "apply", "dry-run": "dry-run",
-                    "deploy": "deploy", "issue-device": "ops-secrets", "revoke-device": "ops-secrets"}
+                    "deploy": "deploy", "issue-device": "ops-secrets", "revoke-device": "ops-secrets",
+                    "rotate-credentials": "ops-secrets", "deliver-device": "ops-delivery"}
           environment_of = {"plan": "tofu-plan", "apply": "tofu-apply", "dry-run": "deploy-check", "deploy": "deploy",
-                            "ops-secrets": "ops-secrets"}
+                            "ops-secrets": "ops-secrets", "ops-delivery": "ops-secrets"}
           requests, lines = [], ["### Merged requests"]
           for item in call("pending"):
               request_id = item["request_id"]
@@ -130,6 +132,10 @@ jobs:
               if job == "ops-secrets":
                   jobs[job].append({"job": job, "request": request_id, "target": ", ".join(item["targets"]), "operation": operation})
                   lines.append(f"- {request_id}: {operation} of {', '.join(item['targets'])}; prepared offline in a pull request")
+                  continue
+              if job == "ops-delivery":
+                  jobs[job].append({"job": job, "request": request_id, "target": ", ".join(item["targets"]), "operation": operation})
+                  lines.append(f"- {request_id}: {operation} of {', '.join(item['targets'])}; encrypted artifact")
                   continue
               jobs[job] += [{"request": request_id, "target": target, "operation": operation, **plans.get(target, {})}
                             for target in item["targets"]]
@@ -555,9 +561,66 @@ jobs:
         run: |
           gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "ops-secrets/$REQUEST" \
             --title "chore(secrets): $OPERATION for request $REQUEST" \
-            --body "Offline preparation of request $REQUEST ($OPERATION). The pull request changes only encrypted secrets documents and one request of operation none. A pull request that GITHUB_TOKEN opens starts no pr-preview run, so the owner reviews and merges it. After the merge, file a deploy request for the targets of the request: $TARGETS. Its pull request preview dry-runs the merged secrets."
+            --body "Offline preparation of request $REQUEST ($OPERATION). The pull request changes only encrypted secrets documents and one request of operation none. A pull request that GITHUB_TOKEN opens starts no pr-preview run, so the owner reviews and merges it. After the merge, file a deploy request for the targets of the request: $TARGETS. Its pull request preview dry-runs the merged documents. For an issue or a rotation, file a deliver-device request for the same targets after that deploy succeeds."
+  ops-delivery:
+    name: ${{ matrix.item.job }} ${{ matrix.item.request }}
+    needs: route
+    if: needs.route.outputs.ops_delivery_pairs != '[]'
+    runs-on: ubuntu-24.04
+    environment: ops-secrets
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        item: ${{ fromJSON(needs.route.outputs.ops_delivery_pairs) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          path: ops
+      - name: Read the public revision from the merged tree
+        id: lock
+        run: |
+          revision="$(sed -n 's/^revision=\([0-9a-f]\{40\}\)$/\1/p' ops/upstream.lock)"
+          test -n "$revision"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          repository: po4yka/ripdpi-vpn-deploy
+          ref: ${{ steps.lock.outputs.revision }}
+          path: public
+      - name: Install pinned Python dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r public/requirements.txt
+      - name: Validate the requests at the merged tree before any secret
+        run: '"$RUNNER_TEMP/venv/bin/python" public/scripts/validate-ops-request.py --root ops'
+      - uses: ./public/.github/actions/install-sops-age
+      - name: Encrypt the client configurations to their recipients
+        id: encrypt
+        env:
+          SOPS_AGE_KEY: ${{ secrets.SOPS_AGE_KEY_PQ }}
+          REQUEST: ${{ matrix.item.request }}
+        run: |
+          set -euo pipefail
+          directory="$(mktemp -d "$RUNNER_TEMP/delivery.XXXXXXXX")"
+          "$RUNNER_TEMP/venv/bin/python" public/scripts/ops_client_delivery.py deliver --root ops --request "$REQUEST" --out "$directory" \
+            > "$RUNNER_TEMP/delivered.json"
+          "$RUNNER_TEMP/venv/bin/python" public/scripts/ops_client_delivery.py check "$directory" > /dev/null
+          echo "directory=$directory" >> "$GITHUB_OUTPUT"
+          jq -r '.delivered[] | "- \(.device): \(.file)"' "$RUNNER_TEMP/delivered.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+        with:
+          name: client-delivery-${{ matrix.item.request }}
+          path: ${{ steps.encrypt.outputs.directory }}
+          retention-days: 3
+          if-no-files-found: error
   record:
-    needs: [route, plan, apply, dry-run, deploy, ops-secrets]
+    needs: [route, plan, apply, dry-run, deploy, ops-secrets, ops-delivery]
     if: always() && needs.route.result == 'success' && needs.route.outputs.requests != '[]'
     runs-on: ubuntu-24.04
     environment: ops-receipts
@@ -599,7 +662,7 @@ jobs:
           public/scripts/ops-receipts-remote.sh
           unset OPS_RECEIPTS_DEPLOY_KEY
           gh api --paginate "repos/$REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" \
-            --jq '.jobs[] | select(.name | test("^(plan|apply|dry-run|deploy|ops-secrets) ")) | [.name, (.conclusion // "none")] | @tsv' \
+            --jq '.jobs[] | select(.name | test("^(plan|apply|dry-run|deploy|ops-secrets|ops-delivery) ")) | [.name, (.conclusion // "none")] | @tsv' \
             > "$RUNNER_TEMP/jobs.tsv"
           "$RUNNER_TEMP/venv/bin/python" - "$RUNNER_TEMP/jobs.tsv" <<'PY'
           import json, os, subprocess, sys

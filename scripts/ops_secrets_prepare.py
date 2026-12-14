@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare a merged issue-device or revoke-device request offline in the ops repository's encrypted secrets.
+"""Prepare a merged issue-device, revoke-device or rotate-credentials request offline in the ops repository's encrypted secrets.
 
 Usage:
   ops_secrets_prepare.py --root OPS --request REQUEST_ID
@@ -7,7 +7,9 @@ Usage:
 Edits only OPS/config/<env>.secrets.sops.yaml of the request's targets, with no host connection. Decrypted data
 stays in memory. Prints one JSON object with the changed paths and the aliases whose documents changed. A refusal
 prints one category on stderr and exits 1; a refusal before the first write leaves every file unchanged.
-rotate-credentials is refused until encrypted client delivery exists.
+issue-device records the request's recipient key in the device's registry entry as delivery_recipient. rotate-credentials replaces the
+credentials of every active device on the targets and is refused while a device has no recipient, because its new configuration could
+not be delivered. The deliver-device request then encrypts the new configurations (ops_client_delivery.py).
 """
 
 from __future__ import annotations
@@ -100,14 +102,41 @@ def revoked(documents: dict, device: str) -> dict:
     return after
 
 
+def rotated(documents: dict, nodes: dict, issued_at: str) -> dict:
+    registered = {name for doc in documents.values() for name, entry in doc.get("client_registry", {}).items()
+                  if isinstance(entry, dict) and entry.get("status") in credentials.ACTIVE}
+    if not registered:
+        raise Refused("no-device-to-rotate")
+    for device in sorted(registered):
+        entries = [doc["client_registry"][device] for doc in documents.values() if device in doc.get("client_registry", {})]
+        recipients = {entry.get("delivery_recipient") for entry in entries}
+        if len(recipients) != 1 or None in recipients:
+            raise Refused("rotation-device-without-recipient")
+        (recipient,) = recipients
+        hosts = list(entries[0]["hosts"])
+        if set(hosts) != {key for key, doc in documents.items() if device in doc.get("client_registry", {})}:
+            raise Refused("rotate-targets-must-cover-device-hosts")
+        shape = {host: {"cohort": nodes[host]["cohort"],
+                        "xray_cohorts": [row["name"] for row in documents[host].get("xray", {}).get("cohorts", [])
+                                         if device in row["clients"]],
+                        "awg_instance": next((instance["name"] for instance in documents[host].get("amneziawg_secrets", {}).get("instances", [])
+                                              if any(peer.get("name") == device for peer in instance.get("peers", []))), None)}
+                 for host in hosts}
+        after = revoked(documents, device)
+        for doc in after.values():
+            doc.get("client_registry", {}).pop(device, None)
+        documents = credentials.issue(after, {**nodes, **shape}, device, hosts, issued_at)
+        for host in hosts:
+            documents[host]["client_registry"][device]["delivery_recipient"] = recipient
+    return documents
+
+
 def prepare(root: Path, request_id: str) -> dict:
     request = validated_request(root, request_id)
     operation = request["operation"]
-    if operation == "rotate-credentials":
-        raise Refused("rotation-needs-encrypted-delivery")
-    if operation not in ("issue-device", "revoke-device"):
+    if operation not in ("issue-device", "revoke-device", "rotate-credentials"):
         raise Refused("unsupported-operation")
-    device = request["parameters"]["device"]
+    device = request.get("parameters", {}).get("device")
     nodes, paths, aliases = fleet(root, request["targets"])
     documents = {key: decrypt(path) for key, path in paths.items()}
     if any(record.get("phase") != "complete" for doc in documents.values()
@@ -124,8 +153,14 @@ def prepare(root: Path, request_id: str) -> dict:
             raise Refused("device-already-exists-in-fleet")
         issued_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         after = credentials.issue(documents, nodes, device, list(nodes), issued_at)
+        for doc in after.values():
+            doc["client_registry"][device]["delivery_recipient"] = request["parameters"]["recipient"]
+    elif operation == "rotate-credentials":
+        after = rotated(documents, nodes, datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
     else:
         after = revoked(documents, device)
+        for doc in after.values():
+            doc.get("client_registry", {}).get(device, {}).pop("delivery_recipient", None)
     after = {key: document for key, document in after.items() if document != documents[key]}
     try:
         for key, document in after.items():

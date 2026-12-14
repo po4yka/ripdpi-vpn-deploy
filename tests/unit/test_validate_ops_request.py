@@ -57,6 +57,9 @@ VALID = {
                           f"parameters:\n  device: phone-1\n  recipient: {HYBRID_RECIPIENT}\n"),
     "issue-cohorts.yaml": ("schema_version: 1\nrequest_id: issue-cohorts\noperation: issue-device\ntargets: [node-a]\n"
                            f"parameters:\n  device: phone-1\n  recipient: {RECIPIENT}\n  xray_cohorts: [edge-a, edge_b]\n  awg_instance: awg0\n"),
+    "deliver-all.yaml": "schema_version: 1\nrequest_id: deliver-all\noperation: deliver-device\ntargets: [node-a]\n",
+    "deliver-phone.yaml": ("schema_version: 1\nrequest_id: deliver-phone\noperation: deliver-device\ntargets: [node-a]\n"
+                           "parameters:\n  device: phone-1\n"),
     "policy-only.yaml": "schema_version: 1\nrequest_id: policy-only\noperation: tailnet-policy\ntargets: []\n",
     "config-only.yaml": "schema_version: 1\nrequest_id: config-only\noperation: none\ntargets: []\n",
 }
@@ -95,6 +98,8 @@ BASE = "schema_version: 1\nrequest_id: bad-one\n"
      "parameters.xray_cohorts is missing or malformed"),
     (f"operation: issue-device\ntargets: [node-a]\nparameters:\n  device: phone-1\n  recipient: {RECIPIENT}\n  awg_instance: ../x\n",
      "parameters.awg_instance is missing or malformed"),
+    ("operation: deliver-device\ntargets: [node-a]\nparameters:\n  device: Phone_1\n", "parameters.device is missing or malformed"),
+    ("operation: deliver-device\ntargets: [node-a]\nparameters:\n  recipient: x\n", "parameters.recipient is not accepted by deliver-device"),
     ("operation: revoke-device\ntargets: [node-a]\nparameters:\n  device: phone-1\n  awg_instance: awg0\n",
      "parameters.awg_instance is not accepted by revoke-device"),
     ("operation: deploy\ntargets: [node-a]\nparameters:\n  tags: all\n", "parameters.tags is not accepted by deploy"),
