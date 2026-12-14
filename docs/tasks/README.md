@@ -310,18 +310,11 @@ terminal source recorded by the archive; every other content change still
 invalidates the receipt. Repeating `taskctl openspec archive` maintains those
 links without re-archiving, updating timestamps or syncing specs again.
 
-## Federation
+## Cross-repository references
 
-Each repository is authoritative for its own tasks. `./taskctl export --json` emits the versioned local portfolio contract after native record/receipt validation. Federation invokes the peer checkout's own committed exporter and validates the shared graph wire contract, exact HEAD revision and identical contract hash. A peer without a native risk assessment exports `risk: null`; its issue records and historical receipts stay intact. `./taskctl export --resolve-task TASK-ID --json` resolves one active or proven historical terminal task through that repository's native lifecycle validation. Federation commands consume a peer checkout without copying peer state into this repository:
+Each repository is authoritative for its own tasks. `./taskctl export --json` emits the versioned local portfolio contract after native record/receipt validation, and `./taskctl export --resolve-task TASK-ID --json` resolves one active or proven historical terminal task.
 
-```bash
-./taskctl federation list --peer-root ../RIPDPI
-./taskctl federation ready --peer-root ../RIPDPI
-./taskctl federation graph --peer-root ../RIPDPI
-./taskctl federation validate --peer-root ../RIPDPI
-```
-
-Without a peer checkout an external blocker remains unresolved. Strict validation accepts an active peer record or a `done` terminal record found in peer Git history; a `dropped`, missing, incompatible, or unavailable peer is not a satisfied blocker. Cancelled dependents retain their checked historical dependency edges; those edges never make a task ready or satisfy an active dependency. Cross-repository cycles are errors.
+A qualified ID such as `po4yka/RIPDPI#TRN-1786234567890456` names a task in an approved peer. `taskctl` checks only its form and the peer's approval; it does not read the peer. RIPDPI keeps its tasks as status-free files in its `docs/tasks/issues/` and deletes a file when the task is done (RIPDPI ADR 0035), so a reference to a closed RIPDPI task resolves only through that repository's Git history. A qualified blocker therefore never counts as satisfied: close it by removing the reference once the peer work is confirmed.
 
 ## Tool licenses
 

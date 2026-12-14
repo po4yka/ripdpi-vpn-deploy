@@ -843,7 +843,7 @@ export INSPECT_HOSTS INSPECT_INVENTORY INSPECT_KNOWN_HOSTS
         native-naive-build test-native-runtime test-probe-matrix-mtproto test-unit test-unit-profile test-unit-shard snapshot-check snapshot-update public-site-new public-site-build public-site-check public-site-status validate-secrets \
         actionlint-check zizmor-check zizmor-test cloud-init-schema tf-test yamllint-check shellcheck \
         ci-fast bats-test vpnd-test vpnd-lint python-lint vpnd-dependency-check vpnd-package-check vpnd-mutants tf-policy-verify \
-        task-tools task-check task-list task-ready task-graph task-federation \
+        task-tools task-check task-list task-ready task-graph \
         docs-reference docs-check check
 
 help:
@@ -889,7 +889,6 @@ help:
 	@echo "  task-list                  List portfolio tasks"
 	@echo "  task-ready                 Show the unblocked execution frontier"
 	@echo "  task-graph                 Render the local task dependency graph"
-	@echo "  task-federation PEER_ROOT=…  Validate the combined RIPDPI backlog graph"
 	@echo ""
 	@echo "── DEPLOY LIFECYCLE ───────────────────────────────────────────────────"
 	@echo "  init                       tofu init in $(TF_ROOT)"
@@ -1731,10 +1730,6 @@ task-ready:
 
 task-graph:
 	OPENSPEC_TELEMETRY=0 ./taskctl graph
-
-task-federation:
-	@test -n "$(PEER_ROOT)" || { echo "PEER_ROOT=<RIPDPI checkout> required" >&2; exit 1; }
-	OPENSPEC_TELEMETRY=0 ./taskctl federation validate --peer-root "$(PEER_ROOT)"
 
 .PHONY: liveness-profile-check
 liveness-profile-check:
