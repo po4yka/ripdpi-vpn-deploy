@@ -53,7 +53,6 @@ Variables (override on command line):
   task-list                  List portfolio tasks
   task-ready                 Show the unblocked execution frontier
   task-graph                 Render the local task dependency graph
-  task-federation PEER_ROOT=…  Validate the combined RIPDPI backlog graph
 
 ── DEPLOY LIFECYCLE ───────────────────────────────────────────────────
   init                       tofu init in $TF_ROOT

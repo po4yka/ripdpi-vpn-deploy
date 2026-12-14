@@ -4274,7 +4274,7 @@ print("{}")
                     action()
 
 
-class TaskctlFederationTest(TaskctlFixture):
+class TaskctlExportTest(TaskctlFixture):
     def setUp(self) -> None:
         super().setUp()
         self.peer_temp = tempfile.TemporaryDirectory(prefix="ripdpi-taskctl-peer-")
@@ -4406,50 +4406,6 @@ class TaskctlFederationTest(TaskctlFixture):
         )
         self.assertNotEqual(0, result.returncode)
         self.assertRegex(result.stderr, diagnostic)
-        with self.assertRaisesRegex(taskctl.ContractError, "peer task export failed"):
-            taskctl.federation_payload(self.root, self.peer)
-
-    def test_wire_rejects_malformed_or_substituted_peer_nodes(self) -> None:
-        self.add_task(self.peer, "CIC-1786234567890001")
-        self.commit(self.peer, "add peer task")
-        config = taskctl.load_project_config(self.peer)
-        revision = taskctl.git_revision(self.peer)
-        original = taskctl.export_payload(self.peer)
-        original["tasks"][0]["risk"] = None
-        taskctl.validate_federation_export(original, self.peer, config, revision)
-        mutations = (
-            lambda p: p.update(project="po4yka/other"),
-            lambda p: p.update(revision="0" * 40),
-            lambda p: p.update(contract_version=True),
-            lambda p: p.update(contract_sha256="0" * 64),
-            lambda p: p.update(extra="unexpected"),
-            lambda p: p["tasks"].append(dict(p["tasks"][0])),
-            lambda p: p["tasks"][0].update(task_id="invalid"),
-            lambda p: p["tasks"][0].update(id="po4yka/other#CIC-1786234567890001"),
-            lambda p: p["tasks"][0].update(path="docs/tasks/issues/../private.md"),
-            lambda p: p["tasks"][0].update(kind=[]),
-            lambda p: p["tasks"][0].update(risk="invented"),
-            lambda p: p["tasks"][0].update(status="invented"),
-            lambda p: p["tasks"][0].update(progress={"done": True, "total": 1}),
-            lambda p: p["tasks"][0].update(progress={"done": 2, "total": 1}),
-            lambda p: p["tasks"][0].update(status="done"),
-            lambda p: p["tasks"][0].update(historical=True),
-            lambda p: p["tasks"][0].update(terminal_revision="0" * 40),
-            lambda p: p["tasks"][0].update(parent="po4yka/unapproved#CIC-1786234567890001"),
-            lambda p: p["tasks"][0].update(blocked_by=["CIC-1786234567890001"]),
-            lambda p: p["tasks"][0].update(related_tasks=[[], []]),
-            lambda p: p["tasks"][0].update(openspec_change="../private"),
-        )
-        for index, mutate in enumerate(mutations):
-            with self.subTest(index=index):
-                payload = json.loads(json.dumps(original))
-                mutate(payload)
-                with self.assertRaises(taskctl.ContractError):
-                    taskctl.validate_federation_export(payload, self.peer, config, revision)
-        with self.assertRaisesRegex(taskctl.ContractError, "resolution identity mismatch"):
-            taskctl.validate_federation_export(
-                original, self.peer, config, revision, task_id="CIC-1786234567890999"
-            )
 
     def test_export_refuses_ignored_inputs_and_hidden_source_edits(self) -> None:
         self.add_task(self.peer, "CIC-1786234567890001")
@@ -4500,34 +4456,6 @@ class TaskctlFederationTest(TaskctlFixture):
         with self.assertRaisesRegex(taskctl.ContractError, "requires committed"):
             taskctl.export_payload(self.root)
 
-    def test_equal_local_ids_remain_distinct_and_reverse_block_is_derived(self) -> None:
-        task_id = "CIC-1786234567890001"
-        self.add_task(self.root, task_id)
-        self.add_task(self.peer, task_id, blockers=[f"po4yka/ripdpi-vpn-deploy#{task_id}"])
-        self.commit(self.root, "add local task")
-        self.commit(self.peer, "add peer task")
-
-        payload = taskctl.federation_payload(self.root, self.peer)
-        by_id = {node["id"]: node for node in payload["tasks"]}
-
-        self.assertEqual(2, len(by_id))
-        self.assertEqual(
-            [f"po4yka/RIPDPI#{task_id}"],
-            by_id[f"po4yka/ripdpi-vpn-deploy#{task_id}"]["blocks"],
-        )
-        self.assertNotIn(f"po4yka/RIPDPI#{task_id}", {node["id"] for node in payload["ready"]})
-
-    def test_cross_repository_blocker_cycle_is_rejected(self) -> None:
-        local_id = "CIC-1786234567890001"
-        peer_id = "CIC-1786234567890003"
-        self.add_task(self.root, local_id, blockers=[f"po4yka/RIPDPI#{peer_id}"])
-        self.add_task(self.peer, peer_id, blockers=[f"po4yka/ripdpi-vpn-deploy#{local_id}"])
-        self.commit(self.root, "add local cycle edge")
-        self.commit(self.peer, "add peer cycle edge")
-
-        with self.assertRaisesRegex(taskctl.ContractError, "federated blocker cycle"):
-            taskctl.federation_payload(self.root, self.peer)
-
     def test_unknown_peer_and_missing_peer_task_fail_closed(self) -> None:
         with self.assertRaisesRegex(taskctl.ContractError, "unapproved project"):
             self.add_task(
@@ -4547,185 +4475,6 @@ class TaskctlFederationTest(TaskctlFixture):
         self.commit(self.peer, "add peer anchor")
 
         self.assert_peer_resolution_refuses("CIC-1786234567890999", "missing federated task")
-
-    def test_incompatible_contract_is_rejected_before_graph_evaluation(self) -> None:
-        self.add_task(self.root, "CIC-1786234567890001")
-        self.add_task(self.peer, "CIC-1786234567890003")
-        config_path = self.peer / "tools/tasking/project.json"
-        config = json.loads(config_path.read_text(encoding="utf-8"))
-        config["federation_contract"] = 2
-        config_path.write_text(json.dumps(config) + "\n", encoding="utf-8")
-        self.commit(self.root, "add local task")
-        self.commit(self.peer, "add incompatible peer")
-
-        with self.assertRaisesRegex(taskctl.ContractError, "unsupported federation contract"):
-            taskctl.federation_payload(self.root, self.peer)
-
-    def test_contract_artifact_drift_is_rejected(self) -> None:
-        self.add_task(self.root, "CIC-1786234567890001")
-        self.add_task(self.peer, "CIC-1786234567890003")
-        contract_path = self.peer / taskctl.FEDERATION_CONTRACT_PATH
-        contract = json.loads(contract_path.read_text(encoding="utf-8"))
-        contract["implementation_hint"] = "drift"
-        contract_path.write_text(json.dumps(contract, sort_keys=True) + "\n", encoding="utf-8")
-        self.commit(self.root, "add local task")
-        self.commit(self.peer, "add drifted peer contract")
-
-        with self.assertRaisesRegex(taskctl.ContractError, "contract artifacts differ"):
-            taskctl.federation_payload(self.root, self.peer)
-
-    def test_pairwise_federation_allows_additional_approved_peers(self) -> None:
-        self.write_config(
-            self.root,
-            "po4yka/ripdpi-vpn-deploy",
-            ["po4yka/RIPDPI", "po4yka/another-repository"],
-        )
-        self.write_config(
-            self.peer,
-            "po4yka/RIPDPI",
-            ["po4yka/ripdpi-vpn-deploy", "po4yka/another-repository"],
-        )
-        self.add_task(self.root, "CIC-1786234567890001")
-        self.add_task(self.peer, "CIC-1786234567890003")
-        self.commit(self.root, "add local task")
-        self.commit(self.peer, "add peer task")
-
-        self.assertTrue(taskctl.federation_payload(self.root, self.peer)["valid"])
-
-    def test_active_dropped_blocker_is_rejected(self) -> None:
-        blocker_id = "CIC-1786234567890001"
-        consumer_id = "CIC-1786234567890005"
-        blocker = self.add_task(self.peer, blocker_id, status="review")
-        self.add_task(self.root, consumer_id, blockers=[f"po4yka/RIPDPI#{blocker_id}"])
-        document = taskctl.read_document(blocker)
-        values = dict(document.values)
-        values.update(
-            {
-                "status": "dropped",
-                "closed_at": "2026-08-09T00:00:00Z",
-                "closed_reason": "Cancelled.",
-                "evidence_summary": "Cancellation recorded.",
-            }
-        )
-        blocker.write_text(taskctl.render_document(values, document.body), encoding="utf-8")
-        work = self.peer / f"docs/tasks/work/{blocker_id}.md"
-        step_id = taskctl.read_steps(work)[0].task_id
-        work.write_text(
-            work.read_text(encoding="utf-8").replace(
-                f"- [ ] {step_id}", f"- {step_id} DROPPED:"
-            ),
-            encoding="utf-8",
-        )
-        terminal = taskctl.read_document(blocker)
-        taskctl.write_lifecycle_receipt(
-            self.peer,
-            terminal,
-            work,
-            "drop",
-            {
-                "schema": 1,
-                "task_id": blocker_id,
-                "change": None,
-                "outcome": "dropped",
-                "dropped_step_ids": [step_id],
-            },
-        )
-        taskctl.write_lifecycle_receipt(
-            self.peer,
-            terminal,
-            work,
-            "close",
-            {
-                "schema": 1,
-                "task_id": blocker_id,
-                "change": None,
-                "outcome": "dropped",
-                "issue_sha256": hashlib.sha256(blocker.read_bytes()).hexdigest(),
-                "execution_sha256": hashlib.sha256(work.read_bytes()).hexdigest(),
-            },
-        )
-        peer_documents, peer_steps = taskctl.load_state(self.peer)
-        (self.peer / "docs/tasks/board.md").write_text(
-            taskctl.render_board(self.peer, peer_documents, peer_steps), encoding="utf-8"
-        )
-        self.commit(self.root, "add consumer")
-        self.commit(self.peer, "record dropped blocker")
-
-        with self.assertRaisesRegex(taskctl.ContractError, "blocker .* was dropped"):
-            taskctl.federation_payload(self.root, self.peer)
-
-        taskctl.command_close_prepare(
-            argparse.Namespace(
-                root=self.root,
-                query=consumer_id,
-                outcome="dropped",
-                reason="Owner cancelled the dependent scope.",
-                evidence="No successful execution is claimed.",
-            )
-        )
-        self.commit(self.root, "cancel dependent scope")
-        payload = taskctl.federation_payload(self.root, self.peer)
-        consumer = next(
-            node for node in payload["tasks"] if node["task_id"] == consumer_id
-        )
-        self.assertEqual("dropped", consumer["status"])
-        self.assertEqual([f"po4yka/RIPDPI#{blocker_id}"], consumer["blocked_by"])
-        self.assertNotIn(consumer["id"], [node["id"] for node in payload["ready"]])
-
-    def test_purged_done_blocker_resolves_from_terminal_history(self) -> None:
-        blocker_id = "CIC-1786234567890001"
-        consumer_id = "CIC-1786234567890005"
-        self.add_task(self.peer, "CIC-1786234567890003")
-        blocker = self.add_task(self.peer, blocker_id, status="review")
-        self.commit(self.peer, "add peer tasks")
-        document = taskctl.read_document(blocker)
-        values = dict(document.values)
-        values.update(
-            {
-                "status": "done",
-                "closed_at": "2026-08-09T00:00:00Z",
-                "closed_reason": "Verified.",
-                "evidence_summary": "Federation fixture passed.",
-            }
-        )
-        blocker.write_text(taskctl.render_document(values, document.body), encoding="utf-8")
-        work = self.peer / f"docs/tasks/work/{blocker_id}.md"
-        work.write_text(work.read_text(encoding="utf-8").replace("- [ ]", "- [x]"), encoding="utf-8")
-        terminal = taskctl.read_document(blocker)
-        taskctl.write_lifecycle_receipt(
-            self.peer,
-            terminal,
-            work,
-            "close",
-            {
-                "schema": 1,
-                "task_id": blocker_id,
-                "change": None,
-                "outcome": "done",
-                "issue_sha256": hashlib.sha256(blocker.read_bytes()).hexdigest(),
-                "execution_sha256": hashlib.sha256(work.read_bytes()).hexdigest(),
-            },
-        )
-        self.commit(self.peer, "prepare terminal blocker")
-        blocker.unlink()
-        work.unlink()
-        work.with_suffix(".close.json").unlink()
-        anchor_docs, anchor_steps = taskctl.load_state(self.peer)
-        (self.peer / "docs/tasks/board.md").write_text(
-            taskctl.render_board(self.peer, anchor_docs, anchor_steps), encoding="utf-8"
-        )
-        self.commit(self.peer, "purge terminal blocker")
-        self.add_task(self.root, consumer_id, blockers=[f"po4yka/RIPDPI#{blocker_id}"])
-        self.commit(self.root, "add consumer")
-
-        payload = taskctl.federation_payload(self.root, self.peer)
-        ready_ids = {node["id"] for node in payload["ready"]}
-
-        self.assertIn(f"po4yka/ripdpi-vpn-deploy#{consumer_id}", ready_ids)
-        historical = next(node for node in payload["tasks"] if node["id"].endswith(f"#{blocker_id}"))
-        self.assertTrue(historical["historical"])
-        self.assertEqual("done", historical["status"])
-        self.assertFalse(any(key.startswith("_") for key in historical))
 
     def test_unversioned_peer_rejects_direct_doing_to_done_history(self) -> None:
         blocker_id = "CIC-1786234567890001"
@@ -4783,36 +4532,6 @@ class TaskctlFederationTest(TaskctlFixture):
         self.commit(self.root, "add consumer")
 
         self.assert_peer_resolution_refuses(blocker_id, "invalid terminal transition doing -> done")
-
-    def test_renamed_done_blocker_resolves_by_id_history(self) -> None:
-        blocker_id = "CIC-1786234567890001"
-        consumer_id = "CIC-1786234567890005"
-        self.add_task(self.peer, "CIC-1786234567890003")
-        blocker = self.add_task(self.peer, blocker_id, status="review")
-        self.commit(self.peer, "add peer tasks")
-        renamed = blocker.with_name("renamed-blocker.md")
-        blocker.rename(renamed)
-        self.commit(self.peer, "rename blocker without changing identity")
-        self.complete_simple_task(self.peer, renamed)
-        self.commit(self.peer, "complete renamed blocker")
-        renamed.unlink()
-        work = self.peer / f"docs/tasks/work/{blocker_id}.md"
-        work.unlink()
-        work.with_suffix(".close.json").unlink()
-        documents, steps = taskctl.load_state(self.peer)
-        (self.peer / "docs/tasks/board.md").write_text(
-            taskctl.render_board(self.peer, documents, steps), encoding="utf-8"
-        )
-        self.commit(self.peer, "purge renamed blocker")
-        self.add_task(self.root, consumer_id, blockers=[f"po4yka/RIPDPI#{blocker_id}"])
-        self.commit(self.root, "add consumer")
-
-        payload = taskctl.federation_payload(self.root, self.peer)
-
-        self.assertIn(
-            f"po4yka/ripdpi-vpn-deploy#{consumer_id}",
-            {node["id"] for node in payload["ready"]},
-        )
 
     def test_replacement_id_cannot_hide_unterminated_federated_blocker(self) -> None:
         blocker_id = "CIC-1786234567890001"

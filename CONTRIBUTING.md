@@ -231,8 +231,8 @@ Do not add `Co-Authored-By:` trailers; the commit-message hook rejects them.
   `docs/llms.txt` are generated: run `make docs-reference` after changing
   the Makefile help text, the vpnd command tree or any page.
 - Cross-repository references use qualified IDs such as
-  `po4yka/RIPDPI#TRN-...`; validate them with
-  `make task-federation PEER_ROOT=../RIPDPI`.
+  `po4yka/RIPDPI#TRN-...`; `taskctl` checks their form only (see
+  `docs/tasks/README.md#cross-repository-references`).
 
 ## Pull request titles, commits and merges
 
