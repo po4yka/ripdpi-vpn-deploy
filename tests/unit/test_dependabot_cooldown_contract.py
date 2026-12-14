@@ -1,5 +1,6 @@
 """Dependabot covers every update root, waits before a PR, and its issues stay open."""
 
+import re
 import subprocess
 from pathlib import Path
 
@@ -27,6 +28,13 @@ def test_every_dependabot_ecosystem_has_seven_day_default_cooldown():
         assert update['schedule']['interval'] == 'weekly'
         assert update['groups'] == {'routine': {'patterns': ['*']}}
         assert update['commit-message'] == {'prefix': 'chore', 'include': 'scope'}
+
+
+def test_schedule_times_are_quoted_strings_for_the_dependabot_parser():
+    times = re.findall(r"^\s+time: (.+)$", DEPENDABOT.read_text(), re.MULTILINE)
+
+    assert len(times) == len(yaml.safe_load(DEPENDABOT.read_text())["updates"])
+    assert set(times) == {'"09:00"'}
 
 
 def test_every_opentofu_lock_file_has_a_dependabot_entry():

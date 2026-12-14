@@ -6,7 +6,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
-      time: 09:00
+      time: "09:00"
       timezone: Etc/UTC
     cooldown:
       default-days: 7
@@ -26,7 +26,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
-      time: 09:00
+      time: "09:00"
       timezone: Etc/UTC
     cooldown:
       default-days: 7
@@ -46,7 +46,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
-      time: 09:00
+      time: "09:00"
       timezone: Etc/UTC
     cooldown:
       default-days: 7
@@ -66,7 +66,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
-      time: 09:00
+      time: "09:00"
       timezone: Etc/UTC
     cooldown:
       default-days: 7
@@ -86,7 +86,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
-      time: 09:00
+      time: "09:00"
       timezone: Etc/UTC
     cooldown:
       default-days: 7
@@ -106,7 +106,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
-      time: 09:00
+      time: "09:00"
       timezone: Etc/UTC
     cooldown:
       default-days: 7
@@ -125,7 +125,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
-      time: 09:00
+      time: "09:00"
       timezone: Etc/UTC
     cooldown:
       default-days: 7
@@ -145,7 +145,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
-      time: 09:00
+      time: "09:00"
       timezone: Etc/UTC
     cooldown:
       default-days: 7
@@ -165,7 +165,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
-      time: 09:00
+      time: "09:00"
       timezone: Etc/UTC
     cooldown:
       default-days: 7
@@ -185,7 +185,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
-      time: 09:00
+      time: "09:00"
       timezone: Etc/UTC
     cooldown:
       default-days: 7
@@ -204,7 +204,7 @@ updates:
     schedule:
       interval: weekly
       day: monday
-      time: 09:00
+      time: "09:00"
       timezone: Etc/UTC
     cooldown:
       default-days: 7
