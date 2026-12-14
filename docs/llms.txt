@@ -170,6 +170,7 @@
 - [ci/daily-security-checks Specification](/md/specs/ci/daily-security-checks.md)
 - [ci/github-actions-security Specification](/md/specs/ci/github-actions-security.md)
 - [ci/molecule-image-security-baseline Specification](/md/specs/ci/molecule-image-security-baseline.md)
+- [ci/ops-repository-workflows Specification](/md/specs/ci/ops-repository-workflows.md)
 
 ## specs/clients
 
