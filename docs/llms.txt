@@ -8,6 +8,7 @@
 - [Documentation](/md/README.md)
 - [Moved: RIPDPI bundle contract](/md/RIPDPI-BUNDLE.md)
 - [Documentation style guide](/md/STYLE.md)
+- [Backlog](/md/backlog.md)
 
 ## Tutorials
 
@@ -124,6 +125,7 @@
 - [0031 — Unit test policy, runtime contract and fixture decisions](/md/decisions/0031-unit-test-policy-and-fixture-decisions.md)
 - [0032 — Unit test transport, recovery and delivery decisions](/md/decisions/0032-unit-test-transport-and-recovery-decisions.md)
 - [0033 — vpnd CLI and remaining unit test decisions](/md/decisions/0033-vpnd-cli-and-unit-test-decisions.md)
+- [0034 — Living specs and a plain backlog replace OpenSpec and the task board](/md/decisions/0034-living-specs-without-openspec.md)
 - [Architecture decision records](/md/decisions/README.md)
 
 ## Research
@@ -138,6 +140,139 @@
 - [Full-graph preview cost and concurrent previews — 2026-11-26](/md/research/preview-cost-2026-11.md)
 - [REALITY target selection — 2026-07-12](/md/research/reality-target-selection-2026-07.md)
 - [XHTTP TLS-in-TLS classifier exposure — 2026-11-27](/md/research/xhttp-tls-in-tls-exposure-2026-11.md)
+
+## specs
+
+- [Behaviour specs](/md/specs/README.md)
+- [audit-boundary-correctness Specification](/md/specs/audit-boundary-correctness.md)
+- [ci-dependency-selection Specification](/md/specs/ci-dependency-selection.md)
+- [deployment-integrity Specification](/md/specs/deployment-integrity.md)
+- [disposable-intent-preparation Specification](/md/specs/disposable-intent-preparation.md)
+- [molecule-image-security-refresh Specification](/md/specs/molecule-image-security-refresh.md)
+- [operator-skill-workflows Specification](/md/specs/operator-skill-workflows.md)
+- [repository-policy Specification](/md/specs/repository-policy.md)
+- [secure-code-scanning-baseline Specification](/md/specs/secure-code-scanning-baseline.md)
+
+## specs/ansible
+
+- [ansible/deploy-profile-overrides Specification](/md/specs/ansible/deploy-profile-overrides.md)
+- [ansible/deployment-readiness-runtime Specification](/md/specs/ansible/deployment-readiness-runtime.md)
+- [ansible/liveness-sentinel-role Specification](/md/specs/ansible/liveness-sentinel-role.md)
+- [ansible/public-site-model-news Specification](/md/specs/ansible/public-site-model-news.md)
+- [ansible/source-build-process-lifecycle Specification](/md/specs/ansible/source-build-process-lifecycle.md)
+- [ansible/split-hop-live-profiles Specification](/md/specs/ansible/split-hop-live-profiles.md)
+- [ansible/split-hop-live-tls-identity Specification](/md/specs/ansible/split-hop-live-tls-identity.md)
+- [ansible/ssh-port-reservation Specification](/md/specs/ansible/ssh-port-reservation.md)
+
+## specs/ci
+
+- [ci/credentialed-deploy-gating Specification](/md/specs/ci/credentialed-deploy-gating.md)
+- [ci/daily-security-checks Specification](/md/specs/ci/daily-security-checks.md)
+- [ci/github-actions-security Specification](/md/specs/ci/github-actions-security.md)
+- [ci/molecule-image-security-baseline Specification](/md/specs/ci/molecule-image-security-baseline.md)
+
+## specs/clients
+
+- [clients/bundle-v3-generation Specification](/md/specs/clients/bundle-v3-generation.md)
+- [clients/config-registry Specification](/md/specs/clients/config-registry.md)
+- [clients/device-lifecycle Specification](/md/specs/clients/device-lifecycle.md)
+- [clients/device-private-delivery Specification](/md/specs/clients/device-private-delivery.md)
+- [clients/incy-import-material Specification](/md/specs/clients/incy-import-material.md)
+- [clients/payload-aware-failover Specification](/md/specs/clients/payload-aware-failover.md)
+- [clients/payload-identity Specification](/md/specs/clients/payload-identity.md)
+- [clients/profile-quality-mtu Specification](/md/specs/clients/profile-quality-mtu.md)
+- [clients/stable-parser-adoption Specification](/md/specs/clients/stable-parser-adoption.md)
+
+## specs/monitoring
+
+- [monitoring/nginx-status-detectors Specification](/md/specs/monitoring/nginx-status-detectors.md)
+
+## specs/network
+
+- [network/explicit-alternate-listeners Specification](/md/specs/network/explicit-alternate-listeners.md)
+- [network/provider-api-egress Specification](/md/specs/network/provider-api-egress.md)
+- [network/split-hop-family-egress Specification](/md/specs/network/split-hop-family-egress.md)
+- [network/transport-audit-boundaries Specification](/md/specs/network/transport-audit-boundaries.md)
+
+## specs/operations
+
+- [operations/ansible-role-audit-improvements Specification](/md/specs/operations/ansible-role-audit-improvements.md)
+- [operations/cloud-sentinel-transport Specification](/md/specs/operations/cloud-sentinel-transport.md)
+- [operations/concurrent-node-previews Specification](/md/specs/operations/concurrent-node-previews.md)
+- [operations/continuous-protocol-probes Specification](/md/specs/operations/continuous-protocol-probes.md)
+- [operations/deployment-maintenance-silence Specification](/md/specs/operations/deployment-maintenance-silence.md)
+- [operations/deployment-readiness-followups Specification](/md/specs/operations/deployment-readiness-followups.md)
+- [operations/deployment-recovery Specification](/md/specs/operations/deployment-recovery.md)
+- [operations/disposable-liveness-expired-retirement Specification](/md/specs/operations/disposable-liveness-expired-retirement.md)
+- [operations/disposable-liveness-trust-anchor Specification](/md/specs/operations/disposable-liveness-trust-anchor.md)
+- [operations/field-report-ingest Specification](/md/specs/operations/field-report-ingest.md)
+- [operations/fleet-health-rotation Specification](/md/specs/operations/fleet-health-rotation.md)
+- [operations/management-route-warmup Specification](/md/specs/operations/management-route-warmup.md)
+- [operations/network-block-detection Specification](/md/specs/operations/network-block-detection.md)
+- [operations/node-address-admission Specification](/md/specs/operations/node-address-admission.md)
+- [operations/observability-alerting-reliability Specification](/md/specs/operations/observability-alerting-reliability.md)
+- [operations/operator-recovery-paths Specification](/md/specs/operations/operator-recovery-paths.md)
+- [operations/ops-roles-audit-repairs Specification](/md/specs/operations/ops-roles-audit-repairs.md)
+- [operations/payload-verified-probes Specification](/md/specs/operations/payload-verified-probes.md)
+- [operations/private-ops-repository Specification](/md/specs/operations/private-ops-repository.md)
+- [operations/resource-bounded-observability Specification](/md/specs/operations/resource-bounded-observability.md)
+- [operations/service-ip-rotation Specification](/md/specs/operations/service-ip-rotation.md)
+- [operations/topology-authenticated-probes Specification](/md/specs/operations/topology-authenticated-probes.md)
+
+## specs/security
+
+- [security/ansible-role-p1-safety Specification](/md/specs/security/ansible-role-p1-safety.md)
+- [security/ansible-role-p2-lifecycle Specification](/md/specs/security/ansible-role-p2-lifecycle.md)
+- [security/audited-delivery-contracts Specification](/md/specs/security/audited-delivery-contracts.md)
+- [security/baseline-host-hardening Specification](/md/specs/security/baseline-host-hardening.md)
+- [security/ci-operator-identities Specification](/md/specs/security/ci-operator-identities.md)
+- [security/cloud-image-ssh-bootstrap Specification](/md/specs/security/cloud-image-ssh-bootstrap.md)
+- [security/edge-ingest-and-runner-gates Specification](/md/specs/security/edge-ingest-and-runner-gates.md)
+- [security/network-protocol-correctness Specification](/md/specs/security/network-protocol-correctness.md)
+- [security/node-address-disclosure Specification](/md/specs/security/node-address-disclosure.md)
+- [security/operator-surface-hardening Specification](/md/specs/security/operator-surface-hardening.md)
+- [security/reality-admission-delivery-integrity Specification](/md/specs/security/reality-admission-delivery-integrity.md)
+- [security/resolver-privacy-and-identity-drift Specification](/md/specs/security/resolver-privacy-and-identity-drift.md)
+- [security/revocation-and-pinned-delivery Specification](/md/specs/security/revocation-and-pinned-delivery.md)
+- [security/traffic-metadata-and-decoy-identity Specification](/md/specs/security/traffic-metadata-and-decoy-identity.md)
+- [security/upcloud-stateless-return-path Specification](/md/specs/security/upcloud-stateless-return-path.md)
+
+## specs/terraform
+
+- [terraform/encrypted-remote-state Specification](/md/specs/terraform/encrypted-remote-state.md)
+- [terraform/opentofu-toolchain Specification](/md/specs/terraform/opentofu-toolchain.md)
+- [terraform/provider-management-isolation Specification](/md/specs/terraform/provider-management-isolation.md)
+- [terraform/remote-state-readers Specification](/md/specs/terraform/remote-state-readers.md)
+
+## specs/transports
+
+- [transports/awg-device-binding Specification](/md/specs/transports/awg-device-binding.md)
+- [transports/awg-forwarding-dualstack Specification](/md/specs/transports/awg-forwarding-dualstack.md)
+- [transports/awg-instance-wire-shape Specification](/md/specs/transports/awg-instance-wire-shape.md)
+- [transports/awg-source-runtime Specification](/md/specs/transports/awg-source-runtime.md)
+- [transports/destination-deny-filter Specification](/md/specs/transports/destination-deny-filter.md)
+- [transports/hysteria-ech-profiles Specification](/md/specs/transports/hysteria-ech-profiles.md)
+- [transports/hysteria-stable-runtime Specification](/md/specs/transports/hysteria-stable-runtime.md)
+- [transport/input-semantics Specification](/md/specs/transports/input-semantics.md)
+- [transport/native-acceptance Specification](/md/specs/transports/native-acceptance.md)
+- [transports/protocol-audit-compatibility Specification](/md/specs/transports/protocol-audit-compatibility.md)
+- [transports/reality-target-validation Specification](/md/specs/transports/reality-target-validation.md)
+- [transport/reliable-four-protocol-portfolio Specification](/md/specs/transports/reliable-four-protocol-portfolio.md)
+- [transports/resolved-destination-boundary Specification](/md/specs/transports/resolved-destination-boundary.md)
+- [transports/runtime-acceptance-transaction Specification](/md/specs/transports/runtime-acceptance-transaction.md)
+- [transports/xhttp-alternate-and-tuning Specification](/md/specs/transports/xhttp-alternate-and-tuning.md)
+- [transports/xhttp-endpoint-contract Specification](/md/specs/transports/xhttp-endpoint-contract.md)
+
+## specs/vpnd
+
+- [vpnd/command-contract Specification](/md/specs/vpnd/command-contract.md)
+- [vpnd/make-interface Specification](/md/specs/vpnd/make-interface.md)
+- [vpnd/operator-output Specification](/md/specs/vpnd/operator-output.md)
+- [vpnd/probe-matrix Specification](/md/specs/vpnd/probe-matrix.md)
+- [vpnd/python-delivery Specification](/md/specs/vpnd/python-delivery.md)
+- [vpnd/runtime-safety Specification](/md/specs/vpnd/runtime-safety.md)
+- [vpnd/secrets-path Specification](/md/specs/vpnd/secrets-path.md)
+- [vpnd/share-bundle Specification](/md/specs/vpnd/share-bundle.md)
 
 ## Optional
 

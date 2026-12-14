@@ -48,11 +48,6 @@ Variables (override on command line):
   hoster-placement-check     TCP entry on a hoster family without UDP (HOSTS, COHORTS; no state)
   transport-activation-check Missing fallback activation preconditions (HOSTS, COHORTS; CONFIG_ONLY=1)
   install-hooks              Install pre-commit hooks
-  task-tools                 Install pinned mdtask and OpenSpec tools
-  task-check                 Validate task, mdtask, OpenSpec, board, and history contracts
-  task-list                  List portfolio tasks
-  task-ready                 Show the unblocked execution frontier
-  task-graph                 Render the local task dependency graph
 
 ── DEPLOY LIFECYCLE ───────────────────────────────────────────────────
   init                       tofu init in $TF_ROOT

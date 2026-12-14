@@ -18,8 +18,9 @@ def _ignored_by_repository(tmp_path: Path, candidate: str) -> None:
     assert result.stdout.startswith(".gitignore:")
 
 
-def test_tasking_dependencies_are_ignored_without_global_config(tmp_path: Path) -> None:
-    _ignored_by_repository(tmp_path, "tools/tasking/node_modules/package/index.js")
+def test_temporary_plans_and_progress_notes_are_ignored_without_global_config(tmp_path: Path) -> None:
+    _ignored_by_repository(tmp_path, ".plans/drop-openspec.md")
+    _ignored_by_repository(tmp_path, ".work/long-run/progress.md")
 
 
 def test_credential_qr_artifacts_are_ignored_without_global_config(tmp_path: Path) -> None:

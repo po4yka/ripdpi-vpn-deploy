@@ -62,7 +62,7 @@ def test_retired_skills_stay_out_of_the_tree() -> None:
         if set(PurePosixPath(path).parts[2:3]) & retired
         or path.endswith((".openspec-target", "generated-assets.lock.json"))
     )
-    assert not found, f"retired skills: use ./taskctl and the runbooks in docs/ instead: {found}"
+    assert not found, f"retired skills: use docs/specs/, docs/backlog.md and the runbooks in docs/ instead: {found}"
 
 
 def test_skills_have_portable_frontmatter() -> None:

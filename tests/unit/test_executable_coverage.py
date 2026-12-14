@@ -203,7 +203,7 @@ def test_actual_native_staging_preserves_sources_and_scopes_cleanup(tmp_path, mi
 def test_local_and_ci_partition_native_tests_without_silent_skips():
     makefile = (ROOT / "Makefile").read_text()
     assert (
-        'pytest tests/unit/ scripts/tests/ -m "not native_runtime" --fail-on-skip'
+        'pytest tests/unit/ -m "not native_runtime" --fail-on-skip'
         in makefile
     )
     baseline = makefile.split('test-native-runtime:\n', 1)[1].split('\n\n', 1)[0]
@@ -331,7 +331,7 @@ def test_local_and_ci_partition_native_tests_without_silent_skips():
     }
 
 
-def test_make_test_unit_covers_both_suites_without_nested_make_noise(tmp_path):
+def test_make_test_unit_runs_the_unit_suite_without_nested_make_noise(tmp_path):
     unit = tmp_path / "tests/unit"
     unit.mkdir(parents=True)
     (tmp_path / "tests/conftest.py").write_text(
@@ -343,11 +343,6 @@ def test_make_test_unit_covers_both_suites_without_nested_make_noise(tmp_path):
         "def test_json():\n"
         "    result = subprocess.run(['make', '-f', 'json.mk'], capture_output=True, text=True, check=True)\n"
         "    assert json.loads(result.stdout) == {'ok': True}\n"
-    )
-    auxiliary = tmp_path / "scripts/tests"
-    auxiliary.mkdir(parents=True)
-    (auxiliary / "test_auxiliary.py").write_text(
-        (unit / "test_json.py").read_text().replace("test_json", "test_auxiliary")
     )
     import os
 
@@ -364,4 +359,4 @@ def test_make_test_unit_covers_both_suites_without_nested_make_noise(tmp_path):
         timeout=30,
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "2 passed" in result.stdout, result.stdout
+    assert "1 passed" in result.stdout, result.stdout

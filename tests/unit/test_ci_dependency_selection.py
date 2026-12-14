@@ -33,7 +33,7 @@ def test_selected_engine_checks_run_through_the_required_reusable_workflow():
     "path,selected,unselected",
     [
         (
-            "docs/tasks/issues/example.md",
+            "docs/backlog.md",
             {"vpnd-test", "vpnd-lint", "vpnd-sbom"},
             {"molecule", "tf-test", "go-helper"},
         ),

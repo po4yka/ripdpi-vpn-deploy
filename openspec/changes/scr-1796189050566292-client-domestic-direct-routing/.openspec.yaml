@@ -1,4 +1,0 @@
-schema: ripdpi-deploy-change
-created: 2026-12-02
-goal: SCR-1796189050566292 Route domestic destinations outside the tunnel in
-  emitted client profiles

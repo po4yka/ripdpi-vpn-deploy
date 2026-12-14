@@ -118,7 +118,7 @@ def test_active_content_filter_is_rejected_without_execution(repo, tmp_path, dri
     result = run(repo, "--json")
     assert result.returncode == 2
     assert not result.stdout
-    assert result.stderr == "workspace-status: checkout or selected task metadata unavailable\n"
+    assert result.stderr == "workspace-status: checkout metadata unavailable\n"
     assert not marker.exists()
     assert (repo / ".git/index").read_bytes() == index
 
@@ -263,7 +263,7 @@ def test_blobless_clone_does_not_fetch_for_rename_detection(repo, tmp_path, monk
     assert not marker.exists(), "discovery must not invoke the promisor remote"
     assert result.returncode == 2
     assert not result.stdout
-    assert result.stderr == "workspace-status: checkout or selected task metadata unavailable\n"
+    assert result.stderr == "workspace-status: checkout metadata unavailable\n"
     assert {path.name: path.read_bytes() for path in (partial / ".git/objects/pack").iterdir()} == before
 
 
@@ -352,7 +352,7 @@ def test_non_checkout_fails_without_raw_git_diagnostics(tmp_path):
     result = run(tmp_path, "--json")
     assert result.returncode == 2
     assert not result.stdout
-    assert result.stderr == "workspace-status: checkout or selected task metadata unavailable\n"
+    assert result.stderr == "workspace-status: checkout metadata unavailable\n"
 
 
 @pytest.mark.parametrize("variable", ["PROVIDER", "ENV", "SECRETS_FILE", "UNUSED_DISCOVERY_INPUT", "SHELL", ".SHELLFLAGS"])
@@ -403,66 +403,3 @@ def test_sanitized_make_entry_bypasses_inherited_makefiles_and_flags(repo, tmp_p
     assert result.returncode == 0, result.stderr
     assert "HEAD: " + git(repo, "rev-parse", "HEAD") in result.stdout
     assert not marker.exists()
-
-
-@pytest.mark.parametrize("expires", [False, True])
-def test_task_audit_budget_allows_slow_queries_and_keeps_timeout_private(monkeypatch, repo, capsys, expires):
-    document = {"task": {"id": "owned-task", "status": "doing", "openspec_change": "owned-change"},
-                "path": "docs/tasks/issues/owned.md", "execution": "openspec/changes/owned-change/tasks.md"}
-    taskctl = repo / "taskctl"
-    taskctl.write_text(
-        f"#!{sys.executable}\nimport sys,time\n"
-        "print('private-task-diagnostic',file=sys.stderr,flush=True)\n"
-        "time.sleep(1)\n"
-        + "print(" + repr(json.dumps(document)) + ")\n"
-    )
-    taskctl.chmod(0o700)
-    spec = importlib.util.spec_from_file_location("workspace_audit_budget", SCRIPT)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    original = subprocess.run
-
-    def scaled_query(argv, *args, **kwargs):
-        if argv[0] == str(taskctl):
-            kwargs["timeout"] = .5 if expires else kwargs["timeout"] / 100
-        return original(argv, *args, **kwargs)
-
-    monkeypatch.setattr(module.subprocess, "run", scaled_query)
-    monkeypatch.chdir(repo)
-    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "--task", "owned-task", "--json"])
-    assert module.main() == (2 if expires else 0)
-    output = capsys.readouterr()
-    assert "private-task-diagnostic" not in output.out + output.err
-    if expires:
-        assert not output.out
-        assert output.err == "workspace-status: checkout or selected task metadata unavailable\n"
-    else:
-        assert json.loads(output.out)["task"]["id"] == "owned-task"
-
-
-def test_task_pointers_use_real_taskctl(monkeypatch, repo):
-    portfolio = json.loads(subprocess.run(
-        [str(ROOT / "taskctl"), "list", "--json"], cwd=ROOT, check=True,
-        capture_output=True, text=True,
-    ).stdout)
-    selected = next(task for task in portfolio["tasks"] if task["spec_mode"] == "required")
-    expected = json.loads(subprocess.run(
-        [str(ROOT / "taskctl"), "show", "--json", selected["id"]], cwd=ROOT,
-        check=True, capture_output=True, text=True,
-    ).stdout)
-    monkeypatch.setenv("GIT_DIR", str(repo / ".git"))
-    monkeypatch.setenv("GIT_WORK_TREE", str(repo))
-    result = run(ROOT, "--task", selected["id"], "--json")
-    assert result.returncode == 0, result.stderr
-    assert json.loads(result.stdout)["task"] == {
-        "id": selected["id"], "status": selected["status"], "portfolio": expected["path"],
-        "execution": expected["execution"], "change": selected["openspec_change"],
-    }
-
-
-@pytest.mark.parametrize("task_id", ["missing-task", ""])
-def test_bad_selected_task_fails_without_dumping_portfolio(task_id):
-    result = run(ROOT, "--task", task_id, "--json")
-    assert result.returncode == 2
-    assert not result.stdout
-    assert result.stderr == "workspace-status: checkout or selected task metadata unavailable\n"

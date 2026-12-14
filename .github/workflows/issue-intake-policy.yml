@@ -34,8 +34,8 @@ jobs:
               repo: context.repo.repo,
               issue_number: issue.number,
               body: [
-                'This repository uses the Git-native backlog under `docs/tasks/` for planned work.',
-                'A maintainer can convert actionable, non-sensitive information into a portfolio task.',
+                'This repository keeps planned work in the Git-native backlog `docs/backlog.md`.',
+                'A maintainer can convert actionable, non-sensitive information into a backlog item.',
                 'For vulnerabilities, use Private Vulnerability Reporting; never post ' +
                   'credentials, host identifiers, or policy data publicly.'
               ].join('\n\n')

@@ -12,7 +12,7 @@ Reproducible, layered IaC for a four-tier outbound connectivity stack (P0 VLESS+
 
 Layer ownership is strict: Terraform owns VPS, provider firewall, SSH key, DNS and floating IP; cloud-init owns the admin user, SSH hardening, python3 and the marker file; Ansible owns all runtime state; SOPS + age own secrets at rest; `vpnd` is a convenience CLI in front of Make/Terraform/Ansible/SOPS, never a replacement. The Makefile is the canonical operator surface.
 
-Run `env -u MAKEFILES -u MAKEFLAGS -u GNUMAKEFLAGS -u MFLAGS make workspace-status` once at session start, and again only after you switch worktree or branch. Use this prefix only on a direct `make` call; pytest, git, Python and `./taskctl` never need it. Give subagents its output instead of having them run it. For a selected task, use `python3 scripts/workspace-status.py --task <TASK-ID> --json`.
+Run `env -u MAKEFILES -u MAKEFLAGS -u GNUMAKEFLAGS -u MFLAGS make workspace-status` once at session start, and again only after you switch worktree or branch. Use this prefix only on a direct `make` call; pytest, git and Python never need it. Give subagents its output instead of having them run it.
 
 ## Hard rules
 
@@ -49,20 +49,20 @@ Toolchains are pinned in `mise.toml`; if a non-interactive shell resolves a diff
 - `docs/README.md` lists every page; `docs/STYLE.md` sets the rules `tests/unit/test_docs_index.py` enforces. Generated references (`make docs-reference`) are never edited by hand.
 - Before collecting or moving credentials, issuing or revoking access, changing operator configuration or preparing recovery, read [the local kit contract](docs/how-to/local-operator-kit.md). After an interruption or worktree change, follow [operator maintenance](docs/how-to/operator-maintenance.md) before reusing live inputs or retrying a transaction.
 - Design decisions live in `docs/decisions/`; change recipes (new role, provider, vpnd command, AWG cohort) in [the change recipes](docs/how-to/change-recipes.md). When the user says "remember", record a rule as a test or lint, and a reason as a decision record.
-- Tracked work goes through `./taskctl` (`./taskctl --help`); `docs/tasks/README.md` is the policy, and `./taskctl validate` enforces it.
+- Behaviour lives in living specs under `docs/specs/` ([format](docs/specs/README.md)): a change to behaviour updates its spec in the same commit. Open work lives in `docs/backlog.md`; remove an item only with observed evidence that it is done. Plans are temporary: use plan mode or the ignored `.plans/`; a long autonomous run may keep `.work/<task>/progress.md`, deleted before merge.
 - Skills live in `.agents/skills/<name>/SKILL.md`: `vpn-acceptance` (evidence) and `vpn-cleanup` (temporary-resource retirement). Deployment and bootstrap follow [the deploy runbook](docs/how-to/deploy.md); preparing a PR does not authorize a live recipe.
 - Canonical sources for contracts, schemas, toggles and pins are listed in [the source-of-truth reference](docs/reference/source-of-truth.md).
 
 ## Code and commits
 
 - Make the smallest complete change; reuse before writing new code; add no abstraction nobody asked for. Never remove security checks, secret handling or required gates to make a change smaller.
-- Tracked source carries no comments (`scripts/check-comments.py`); a non-obvious why goes in `docs/decisions/`, a known shortcut in a task.
+- Tracked source carries no comments (`scripts/check-comments.py`); a non-obvious why goes in `docs/decisions/`, a known shortcut in `docs/backlog.md`.
 - Conventional Commits; `CHANGELOG.md` is never edited by hand. No mention of AI assistants or their vendors in commit messages. Commit the task's own changes with explicit paths; keep diffs focused.
 - Stage everything that belongs to the commit and confirm that `git diff --name-only` is empty before `git commit`: pre-commit moves unstaged changes into a patch file for the whole hook run, and a hook auto-fix conflict can lose that patch. On a cold hook cache, run `python3 -m pre_commit install-hooks` first; if `git ls-files -s` then lists foreign paths, `git read-tree HEAD` rebuilds the index. A gitleaks "go version does not match" failure means an inherited `GOROOT`: commit with `env -u GOROOT git commit`.
 
 ## Worktrees and pull requests
 
-- Start each change in its own worktree from fresh `origin/main` (`git worktree add -b <branch> .worktrees/<slug> origin/main`). A new worktree has no ignored inputs: run `make task-tools` before `./taskctl openspec`, and take live inventory and input mappings from the local operator kit as [the deploy runbook](docs/how-to/deploy.md) describes.
+- Start each change in its own worktree from fresh `origin/main` (`git worktree add -b <branch> .worktrees/<slug> origin/main`). A new worktree has no ignored inputs: take live inventory and input mappings from the local operator kit as [the deploy runbook](docs/how-to/deploy.md) describes.
 - Open a pull request ready for review; use a draft only for a named merge condition, stated in the description's first line. After each push, confirm the head (`gh pr view <n> --json headRefOid`) and report `gh pr checks <n>`. Never call a pull request ready while a required check is pending or failed. The merge path is auto-merge (`gh pr merge <n> --auto --rebase`), enabled by the user or on request.
 - `main` accepts rebase merges only; rebasing an open branch needs a force-push, so ask for it once and name the branch.
 - When the user reports a merge, fetch `origin/main`, confirm `gh pr view <n> --json state`, report the merge commit's `ci` run, then remove the worktree and local branch you created (`git branch -D`).

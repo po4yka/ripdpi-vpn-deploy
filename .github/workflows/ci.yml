@@ -119,53 +119,6 @@ jobs:
       - name: Verify fail-closed scope and findings
         run: make zizmor-test
 
-  task-contract:
-    name: task-contract
-    runs-on: ubuntu-24.04
-    timeout-minutes: 8
-    env:
-      OPENSPEC_TELEMETRY: "0"
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1  # v7.1.0
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: tools/tasking/package-lock.json
-
-      - name: Install pinned tasking tools
-        run: npm ci --prefix tools/tasking --ignore-scripts
-
-      - name: Validate local task contracts
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          PUSH_BEFORE_SHA: ${{ github.event.before }}
-        run: |
-          args=()
-          base_sha=""
-          if [[ "$EVENT_NAME" == "pull_request" && -n "$PR_BASE_SHA" ]]; then
-            base_sha="$PR_BASE_SHA"
-          elif [[ "$EVENT_NAME" == "push" && "$PUSH_BEFORE_SHA" != "0000000000000000000000000000000000000000" ]]; then
-            base_sha="$PUSH_BEFORE_SHA"
-          fi
-          if [[ -n "$base_sha" ]]; then
-            git cat-file -e "${base_sha}^{commit}" || {
-              echo "::error::Task-contract base commit is unavailable: $base_sha"
-              exit 1
-            }
-            if git cat-file -e "${base_sha}:tools/tasking/project.json"; then
-              args+=(--base "$base_sha")
-            else
-              echo "::notice::Pre-contract bootstrap base; strict history starts with the next change"
-            fi
-          fi
-          ./taskctl validate "${args[@]}"
-
   terraform:
     timeout-minutes: 10
     needs: selection
@@ -1100,7 +1053,6 @@ jobs:
       - gitleaks
       - actionlint
       - zizmor
-      - task-contract
       - terraform
       - terraform-exception
       - cloud-init

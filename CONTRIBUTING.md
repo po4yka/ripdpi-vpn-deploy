@@ -9,14 +9,11 @@ the documentation rules are in [docs/STYLE.md](docs/STYLE.md). Please read
 
 ## What to work on
 
-- Open tasks live in `docs/tasks/issues/`; `make task-list` prints them and
-  [docs/tasks/README.md](docs/tasks/README.md) explains the lifecycle. Every
-  non-trivial PR names a Task ID.
-- Features, infrastructure behaviour, schemas, security or network changes,
-  deployment lifecycle and cross-repository contracts go through an
-  OpenSpec change. Narrow work records an allowed `spec_reason`. Use
-  `./taskctl`; never edit the generated board or run archive commands
-  directly.
+- Open work lives in [docs/backlog.md](docs/backlog.md). A PR that finishes
+  an item removes it and names the evidence that it is done.
+- Behaviour is described by living specs in [docs/specs/](docs/specs/README.md).
+  A PR that changes behaviour updates the matching spec in the same commit;
+  a non-obvious trade-off gets a record in `docs/decisions/`.
 - Pull requests in these directions are closed with a pointer to the
   rationale: a CDN as the filtered-path baseline
   ([decision 0001](docs/decisions/0001-cdn-not-filtered-path-baseline.md)),
@@ -106,7 +103,6 @@ export PATH="$HOME/.local/bin:$PATH"
 export ANSIBLE_COLLECTIONS_PATH="$PWD/.ansible/collections"
 mise exec "${setup_gate_tools[@]}" -- ansible-galaxy collection install \
   -r requirements.yml --collections-path "$ANSIBLE_COLLECTIONS_PATH"
-mise exec "${setup_gate_tools[@]}" -- make task-tools
 for setup_provider in $(printf '%s' "$setup_providers" | tr ',' ' '); do
   mise exec "${setup_gate_tools[@]}" -- tofu \
     -chdir="terraform/providers/$setup_provider" init -backend=false
@@ -170,22 +166,21 @@ in a clean checkout without `.fleet.mk` before attributing it to source.
    mise exec "${setup_gate_tools[@]}" -- make check
    ```
 
-   `make check` is the fail-closed union of `make task-check`,
-   `make validate` and `make ci-fast`, whose unit tests include the docs guards.
+   `make check` is the fail-closed union of `make validate` and
+   `make ci-fast`, whose unit tests include the docs guards.
    `make -j 4 check` runs the independent checks in parallel. When changing a
    role, also run `make molecule-test ROLE=<name>` when Docker is available.
    [The testing reference](docs/reference/testing.md) maps each area to its
    CI coverage and names the lanes that remain CI-only.
 3. Fill in [the pull request template](.github/PULL_REQUEST_TEMPLATE.md):
-   Task ID, scope, the exact commands you ran and what they showed. A
+   spec, backlog item, scope, the exact commands you ran and what they showed. A
    skipped or failing check is reported as such.
 4. `.github/workflows/ci.yml` owns the required PR workflow. Its
    `required checks` aggregator requires every selected job to succeed and
    every unselected job to be planned as skipped.
    [Branch protection](docs/how-to/branch-protection.md) lists the required
    statuses. Every PR is rebase-merged, so each of its commits lands on
-   `main` unchanged; task lifecycle PRs keep their review, terminal and purge
-   commits separate for the task-contract audit.
+   `main` unchanged.
 
 ## Commit messages
 
@@ -230,9 +225,6 @@ Do not add `Co-Authored-By:` trailers; the commit-message hook rejects them.
 - `docs/reference/make-targets.md`, `docs/reference/vpnd-commands.md` and
   `docs/llms.txt` are generated: run `make docs-reference` after changing
   the Makefile help text, the vpnd command tree or any page.
-- Cross-repository references use qualified IDs such as
-  `po4yka/RIPDPI#TRN-...`; `taskctl` checks their form only (see
-  `docs/tasks/README.md#cross-repository-references`).
 
 ## Pull request titles, commits and merges
 

@@ -174,14 +174,6 @@ def test_combined_validators_preserve_every_check_and_required_context():
     assert not OLD_CONTEXTS.intersection(item.get("name") for item in jobs.values())
 
 
-def test_taskctl_consumers_checkout_verifiable_terminal_history():
-    jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]
-    for name in ("task-contract", "unit-tests"):
-        checkout = next(step for step in jobs[name]["steps"]
-                        if step.get("uses", "").startswith("actions/checkout@"))
-        assert checkout["with"].get("fetch-depth") == 0, name
-
-
 def _matrix_rows(job):
     matrix = job.get("strategy", {}).get("matrix", {})
     if "include" in matrix:

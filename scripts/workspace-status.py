@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Describe the caller's checkout using local Git metadata and taskctl."""
+"""Describe the caller's checkout using local Git metadata."""
 
 import argparse
 import json
@@ -12,7 +12,7 @@ import tempfile
 
 def environment() -> dict[str, str]:
     return {**{key: value for key, value in os.environ.items() if not key.startswith("GIT_")},
-            "GIT_OPTIONAL_LOCKS": "0", "GIT_NO_LAZY_FETCH": "1", "OPENSPEC_TELEMETRY": "0"}
+            "GIT_OPTIONAL_LOCKS": "0", "GIT_NO_LAZY_FETCH": "1"}
 
 
 def git(cwd: Path, *args: str, check: bool = True, input: str | None = None) -> subprocess.CompletedProcess:
@@ -44,9 +44,7 @@ def reject_content_filters(root: Path) -> None:
         raise ValueError("active content filter requires external execution")
 
 
-def summary(task_id: str | None) -> dict:
-    if task_id == "":
-        raise ValueError("empty selected task")
+def summary() -> dict:
     cwd = Path.cwd()
     root = Path(git(cwd, "rev-parse", "--show-toplevel").stdout.removesuffix("\n"))
     head = git(root, "rev-parse", "--verify", "HEAD^{commit}").stdout.strip()
@@ -73,35 +71,21 @@ def summary(task_id: str | None) -> dict:
             changes["unstaged"] += status[1] != " "
             if "R" in status or "C" in status:
                 next(entries)
-    task = None
-    if task_id:
-        result = subprocess.run(
-            [str(root / "taskctl"), "show", "--json", task_id], cwd=root,
-            capture_output=True, text=True, check=True, timeout=300,
-            env=environment(),
-        )
-        document = json.loads(result.stdout)
-        task = {
-            "id": document["task"]["id"], "status": document["task"]["status"],
-            "portfolio": document["path"], "execution": document["execution"],
-            "change": document["task"]["openspec_change"],
-        }
     return {
-        "schema": 1, "cwd": str(cwd), "worktree": str(root), "head": head,
+        "schema": 2, "cwd": str(cwd), "worktree": str(root), "head": head,
         "branch": branch.stdout.strip() if branch.returncode == 0 else None,
-        "shallow": shallow, "known_main": base, "changes": changes, "task": task,
+        "shallow": shallow, "known_main": base, "changes": changes,
     }
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--json", action="store_true", help="emit the same summary as JSON")
-    parser.add_argument("--task", metavar="TASK-ID", help="resolve the selected task through taskctl")
     args = parser.parse_args()
     try:
-        report = summary(args.task)
+        report = summary()
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, StopIteration):
-        print("workspace-status: checkout or selected task metadata unavailable", file=sys.stderr)
+        print("workspace-status: checkout metadata unavailable", file=sys.stderr)
         return 2
     if args.json:
         print(json.dumps(report, sort_keys=True))
@@ -116,12 +100,6 @@ def main() -> int:
         elif base["revision"]:
             print(f"divergence: ahead={base['ahead']} behind={base['behind']}")
         print("changes: " + " ".join(f"{key}={value}" for key, value in report["changes"].items()))
-        task = report["task"]
-        if task:
-            print(f"task: {task['id']} ({task['status']})\nportfolio: {task['portfolio']}\nexecution: {task['execution']}")
-            print(f"change: {('openspec/changes/' + task['change']) if task['change'] else '(not required)'}")
-        else:
-            print("task: unspecified (use --task TASK-ID; discover with ./taskctl list)")
     return 0
 
 

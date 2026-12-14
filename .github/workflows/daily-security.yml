@@ -33,7 +33,7 @@ jobs:
           scan-type: fs
           scan-ref: .
           scanners: vuln
-          skip-dirs: .git,.cache,.ansible,.terraform,.venv,tools/tasking/node_modules
+          skip-dirs: .git,.cache,.ansible,.terraform,.venv
           severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
           ignore-unfixed: false
           exit-code: '1'

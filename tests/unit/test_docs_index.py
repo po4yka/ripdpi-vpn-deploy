@@ -14,7 +14,8 @@ from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "docs"
-OUTSIDE_TREE = {"tasks", "demo", "measurements"}
+OUTSIDE_TREE = {"specs", "demo", "measurements"}
+TOP_LEVEL = {"README.md", "STYLE.md", "backlog.md"}
 TYPE_BY_FOLDER = {
     "tutorials": "tutorial",
     "how-to": "how-to",
@@ -58,7 +59,7 @@ def _pages() -> list[Path]:
         rel = path.relative_to(DOCS)
         if rel.parts[0] in OUTSIDE_TREE:
             continue
-        if len(rel.parts) == 1 and (rel.name in {"README.md", "STYLE.md"} or rel.name in REDIRECT_STUBS):
+        if len(rel.parts) == 1 and (rel.name in TOP_LEVEL or rel.name in REDIRECT_STUBS):
             continue
         pages.append(path)
     return pages
@@ -90,7 +91,7 @@ def test_pages_live_in_a_known_folder_with_a_conforming_name() -> None:
 
 def test_every_page_opens_with_a_status_line_matching_its_folder() -> None:
     bad = []
-    for page in [*_pages(), DOCS / "README.md", DOCS / "STYLE.md", *(DOCS / s for s in REDIRECT_STUBS)]:
+    for page in [*_pages(), *(DOCS / s for s in TOP_LEVEL), *(DOCS / s for s in REDIRECT_STUBS)]:
         lines = page.read_text().splitlines()
         rel = page.relative_to(DOCS)
         if not lines or not lines[0].startswith("# "):
@@ -123,7 +124,7 @@ def test_relative_links_resolve_to_tracked_files() -> None:
     tracked = _tracked()
     tracked_dirs = {str(parent) for path in tracked for parent in PurePosixPath(path).parents if str(parent) != "."}
     broken = []
-    documents = [*_pages(), DOCS / "README.md", DOCS / "STYLE.md", ROOT / "README.md", ROOT / "CONTRIBUTING.md", ROOT / "AGENTS.md"]
+    documents = [*_pages(), *(DOCS / s for s in TOP_LEVEL), DOCS / "specs" / "README.md", ROOT / "README.md", ROOT / "CONTRIBUTING.md", ROOT / "AGENTS.md"]
     for document in documents:
         folder = PurePosixPath(document.relative_to(ROOT)).parent
         for link in LINK.findall(document.read_text()):

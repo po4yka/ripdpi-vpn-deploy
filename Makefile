@@ -843,7 +843,6 @@ export INSPECT_HOSTS INSPECT_INVENTORY INSPECT_KNOWN_HOSTS
         native-naive-build test-native-runtime test-probe-matrix-mtproto test-unit test-unit-profile test-unit-shard snapshot-check snapshot-update public-site-new public-site-build public-site-check public-site-status validate-secrets \
         actionlint-check zizmor-check zizmor-test cloud-init-schema tf-test yamllint-check shellcheck \
         ci-fast bats-test vpnd-test vpnd-lint python-lint vpnd-dependency-check vpnd-package-check vpnd-mutants tf-policy-verify \
-        task-tools task-check task-list task-ready task-graph \
         docs-reference docs-check check
 
 help:
@@ -884,11 +883,6 @@ help:
 	@echo "  hoster-placement-check     TCP entry on a hoster family without UDP (HOSTS, COHORTS; no state)"
 	@echo "  transport-activation-check Missing fallback activation preconditions (HOSTS, COHORTS; CONFIG_ONLY=1)"
 	@echo "  install-hooks              Install pre-commit hooks"
-	@echo "  task-tools                 Install pinned mdtask and OpenSpec tools"
-	@echo "  task-check                 Validate task, mdtask, OpenSpec, board, and history contracts"
-	@echo "  task-list                  List portfolio tasks"
-	@echo "  task-ready                 Show the unblocked execution frontier"
-	@echo "  task-graph                 Render the local task dependency graph"
 	@echo ""
 	@echo "── DEPLOY LIFECYCLE ───────────────────────────────────────────────────"
 	@echo "  init                       tofu init in $(TF_ROOT)"
@@ -1594,18 +1588,18 @@ test-probe-matrix-mtproto:
 PYTEST_WORKERS ?= auto
 
 test-unit:
-	env -u MAKELEVEL -u MAKEFLAGS -u MFLAGS -u MAKEOVERRIDES python3 -m pytest tests/unit/ scripts/tests/ -m "not native_runtime" --fail-on-skip -q -n "$(PYTEST_WORKERS)" --dist loadfile
+	env -u MAKELEVEL -u MAKEFLAGS -u MFLAGS -u MAKEOVERRIDES python3 -m pytest tests/unit/ -m "not native_runtime" --fail-on-skip -q -n "$(PYTEST_WORKERS)" --dist loadfile
 
 test-unit-profile:
 	mkdir -p .pytest-shards
-	env -u MAKELEVEL -u MAKEFLAGS -u MFLAGS -u MAKEOVERRIDES python3 -m pytest tests/unit/ scripts/tests/ -m "not native_runtime" --fail-on-skip -q --store-durations --clean-durations --durations-path .pytest-shards/durations.json
+	env -u MAKELEVEL -u MAKEFLAGS -u MFLAGS -u MAKEOVERRIDES python3 -m pytest tests/unit/ -m "not native_runtime" --fail-on-skip -q --store-durations --clean-durations --durations-path .pytest-shards/durations.json
 	python3 -c 'import gzip; from pathlib import Path; Path("tests/pytest-durations.json.gz").write_bytes(gzip.compress(Path(".pytest-shards/durations.json").read_bytes(), mtime=0))'
 
 test-unit-shard:
 	@case "$${PYTEST_GROUP:-}" in 1|2|3|4) ;; *) echo "PYTEST_GROUP must be 1, 2, 3 or 4" >&2; exit 2 ;; esac
 	mkdir -p .pytest-shards
 	python3 -c 'import gzip; from pathlib import Path; Path(".pytest-shards/durations.json").write_bytes(gzip.decompress(Path("tests/pytest-durations.json.gz").read_bytes()))'
-	env -u MAKELEVEL -u MAKEFLAGS -u MFLAGS -u MAKEOVERRIDES python3 -m pytest tests/unit/ scripts/tests/ -m "not native_runtime" --fail-on-skip -q --splits 4 --group "$$PYTEST_GROUP" --splitting-algorithm least_duration --durations-path .pytest-shards/durations.json --store-durations --clean-durations --shard-report .pytest-shards/report.json -o faulthandler_timeout=120 -n "$(PYTEST_WORKERS)" --dist loadfile
+	env -u MAKELEVEL -u MAKEFLAGS -u MFLAGS -u MAKEOVERRIDES python3 -m pytest tests/unit/ -m "not native_runtime" --fail-on-skip -q --splits 4 --group "$$PYTEST_GROUP" --splitting-algorithm least_duration --durations-path .pytest-shards/durations.json --store-durations --clean-durations --shard-report .pytest-shards/report.json -o faulthandler_timeout=120 -n "$(PYTEST_WORKERS)" --dist loadfile
 
 snapshot-check:
 	python3 scripts/render-snapshots.py
@@ -1716,21 +1710,6 @@ python-lint:
 	  scripts ansible/roles terraform/shared tools
 
 
-task-tools:
-	npm ci --prefix tools/tasking --ignore-scripts
-
-task-check:
-	OPENSPEC_TELEMETRY=0 ./taskctl validate
-
-task-list:
-	OPENSPEC_TELEMETRY=0 ./taskctl list
-
-task-ready:
-	OPENSPEC_TELEMETRY=0 ./taskctl ready
-
-task-graph:
-	OPENSPEC_TELEMETRY=0 ./taskctl graph
-
 .PHONY: liveness-profile-check
 liveness-profile-check:
 	python3 scripts/check-liveness-profile-compatibility.py --sing-box-version 1.14.3 --xray-version 26.10.31
@@ -1757,7 +1736,7 @@ promtool-check:
 	@command -v promtool >/dev/null 2>&1 || { echo "missing: promtool $(PROMTOOL_VERSION) (run: mise install)" >&2; exit 1; }
 	@promtool --version 2>&1 | grep -F "version $(PROMTOOL_VERSION)" >/dev/null || { echo "promtool $(PROMTOOL_VERSION) required (run: mise install)" >&2; exit 1; }
 
-check: task-check validate ci-fast
+check: validate ci-fast
 
 docs-reference:
 	python3 scripts/docs-reference.py

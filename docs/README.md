@@ -149,6 +149,7 @@ Accepted architecture decision records, numbered and immutable. Index: [decision
 | [Unit test policy, runtime contract and fixture decisions](decisions/0031-unit-test-policy-and-fixture-decisions.md) | Decisions for the tests/unit suites from the identifier policy to split-hop retirement: fail-closed public address scan, CI gate and hosted runner model, Snell recipient refusal, Naive adoption, revocation restore and finish rules, firewall split-hop defaults, and fixture, fault and native-lab rules | — |
 | [Unit test transport, recovery and delivery decisions](decisions/0032-unit-test-transport-and-recovery-decisions.md) | Unit test and pinned production decisions for SSH ownership recovery, the subscription mirror, split-hop profiles, the Tailnet network executor, transport egress and runtime transactions, secret-safe fixtures and REALITY target validation | — |
 | [vpnd CLI and remaining unit test decisions](decisions/0033-vpnd-cli-and-unit-test-decisions.md) | vpnd update-check deadlines and owned worker, doctor redaction patterns and path spellings, mutation exclusions, deploy input and name validation, former-native compatibility, runner cancellation, share/QR output, and the remaining vpnd and tests/unit fixture choices | — |
+| [Living specs and a plain backlog replace OpenSpec and the task board](decisions/0034-living-specs-without-openspec.md) | Specs in docs/specs, open work in docs/backlog.md, temporary plans, removal of taskctl, mdtask and the task-contract gate | — |
 
 ## Research
 
@@ -181,7 +182,8 @@ Historical audits and notes kept for provenance. Links from these pages are not 
 
 | Folder | Contract |
 |---|---|
-| [tasks/](tasks/README.md) | Portfolio tasks and execution records, managed only through `./taskctl` |
+| [backlog.md](backlog.md) | Open work: now, awaiting acceptance, next and research items |
+| [specs/](specs/README.md) | Living behaviour specs (Requirement + Scenario), changed in the same commit as the code |
 | [demo/](demo/README.md) | Static demo of the recipient page served by the subscription host |
 | [measurements/](measurements/access-attempt-unblock-TEMPLATE.md) | Measurement report template and dated reports |
 | [OBSERVABILITY-OPERATIONS.md](OBSERVABILITY-OPERATIONS.md) | Redirect stub kept for immutable closed task records |

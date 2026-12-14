@@ -20,7 +20,7 @@ def test_every_dependabot_ecosystem_has_seven_day_default_cooldown():
         ('opentofu', '/terraform/providers/scaleway'), ('opentofu', '/terraform/ops/egress-proxy'),
         ('opentofu', '/terraform/ops/porkbun'), ('opentofu', '/terraform/exception/cascade-ingress'),
         ('pip', '/'), ('pip', '/vpnd'),
-        ('npm', '/tools/tasking'), ('gomod', '/tools/probe-matrix-mtproto'),
+        ('gomod', '/tools/probe-matrix-mtproto'),
     }
     for update in updates:
         assert update["cooldown"] == {"default-days": 7}

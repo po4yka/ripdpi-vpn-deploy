@@ -199,25 +199,6 @@ updates:
     commit-message:
       prefix: chore
       include: scope
-  - package-ecosystem: npm
-    directory: /tools/tasking
-    schedule:
-      interval: weekly
-      day: monday
-      time: 09:00
-      timezone: Etc/UTC
-    cooldown:
-      default-days: 7
-    open-pull-requests-limit: 3
-    labels:
-      - dependencies
-    groups:
-      routine:
-        patterns:
-          - '*'
-    commit-message:
-      prefix: chore
-      include: scope
   - package-ecosystem: gomod
     directory: /tools/probe-matrix-mtproto
     schedule:
