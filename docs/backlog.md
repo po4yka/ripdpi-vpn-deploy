@@ -315,6 +315,8 @@ Done when:
 
 Every SOPS document and age file of the operator kit, the ops repository and CI is encrypted to one hybrid ML-KEM-768 with X25519 recipient, with a new data key. This is the first gap in the ranking of `docs/research/pq-key-agreement-inventory-2026-12.md`: the longest-lived ciphertext, and it protects every other secret.
 
+All six steps ran by 2026-12-14 with operator authorization, and the local operator kit holds their receipts. The detectors, validators and mixed-recipient check are merged. The kit and ops documents are hybrid-only with new data keys, and the CI identity is hybrid. The secrets in pre-move classical copies are rotated and deployed. The classical seals, archives, identity and rollback copies are deleted, and the off-site kit seal is hybrid. Two gaps keep the kit-audit criterion open. First, the Kuma recovery identity is a new classical X25519 identity: the monitoring host's age 1.1.1 cannot encrypt to a hybrid recipient, and `observability_kuma` uses the host package. Second, ten runtime logs in the kit keep X25519 stanzas that no remaining identity decrypts; delete them. The Ed25519 operator and staging SSH keys are not rotated by owner decision, because this adversary recovers an Ed25519 key from its public key.
+
 Done when:
 
 - Gitleaks, the user-data policy, the operator kit scanner and `vpnd doctor` detect an `AGE-SECRET-KEY-PQ-1` key, before any hybrid key exists outside tests.
