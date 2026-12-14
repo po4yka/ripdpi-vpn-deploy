@@ -111,14 +111,6 @@ def test_revoking_an_absent_device_is_refused(ops, capsys):
     assert run(ops, name, capsys)[::2] == (1, "device-not-found-in-fleet\n")
 
 
-def test_rotation_is_refused_with_its_category(ops, capsys):
-    paths = [ops / f"config/{env}.secrets.sops.yaml" for env in ("prod", "standby")]
-    before = [path.read_bytes() for path in paths]
-    name = request(ops, "rotate-credentials", {})
-    assert run(ops, name, capsys) == (1, "", "rotation-needs-encrypted-delivery\n")
-    assert [path.read_bytes() for path in paths] == before
-
-
 def rewrite(root, mutate):
     for env in ("prod", "standby"):
         publisher.operate(root / f"config/{env}.secrets.sops.yaml", lambda doc: (mutate(doc) or doc, {}))

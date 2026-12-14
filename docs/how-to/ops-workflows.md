@@ -86,7 +86,7 @@ Only the executor writes `ops-receipts`: a deploy key with write access, held as
 
 ## Prepare device credentials offline
 
-The `ops-secrets` job of `merge-execute` prepares a merged `issue-device` or `revoke-device` request. It decrypts `config/<env>.secrets.sops.yaml` in memory with the CI age key, edits only the documents of the request targets, and makes no connection to any host. It prints no secret, URL or QR code, and it creates no client delivery material.
+The `ops-secrets` job of `merge-execute` prepares a merged `issue-device`, `revoke-device` or `rotate-credentials` request. It decrypts `config/<env>.secrets.sops.yaml` in memory with the CI age key, edits only the documents of the request targets, and makes no connection to any host. It prints no secret, URL or QR code, and it creates no client delivery material; [encrypted delivery](#deliver-client-configurations-encrypted) is a separate request.
 
 The job commits the changed `*.sops.yaml` files and one prepared request, and nothing else, to the branch `ops-secrets/<request-id>` and opens a pull request. The operator reviews and merges that pull request. If the branch already exists, the job does not generate a second time and only makes sure that a pull request exists. A request is refused when the device already exists (`issue-device`) or does not exist (`revoke-device`), and the refusal category is printed in the job log.
 
@@ -94,15 +94,21 @@ The job generates against the current tip of `main`, not the pushed revision. Th
 
 If a pull request from this repository for the branch is merged, the job generates nothing. A branch that exists is used only if it is one commit by `ops-executor` on an ancestor of `main` that adds or changes at least one secrets document and the prepared request and nothing else; otherwise the job fails with `prepared-branch-untrusted`. A trusted branch with an open pull request needs nothing more, a trusted branch without a pull request gets one only if its parent is the current tip of `main` (otherwise the job fails with `prepared-branch-stale`: delete the branch and merge a new request), and a pull request closed without a merge fails the job with `prepared-pull-request-closed`. Pull requests from forks are ignored.
 
-An `issue-device` request can set the optional parameters `xray_cohorts` (a list of cohort names) and `awg_instance`. The job applies them to every target. Without them, a node that has Xray cohorts is refused. The job refuses when a target has an unfinished device operation (`device-operation-in-progress`). A `revoke-device` request must target every host in the registry entry of the device (`revoke-targets-must-cover-device-hosts`).
+An `issue-device` request stores its `recipient` age key in the registry entry of the device (`delivery_recipient`, encrypted with the rest of the document); a revocation removes it. An `issue-device` request can set the optional parameters `xray_cohorts` (a list of cohort names) and `awg_instance`. The job applies them to every target. Without them, a node that has Xray cohorts is refused. The job refuses when a target has an unfinished device operation (`device-operation-in-progress`). A `revoke-device` request must target every host in the registry entry of the device (`revoke-targets-must-cover-device-hosts`).
 
 The pull request does not deploy anything. After the merge, file a normal `deploy` request for the host aliases that the pull request body names. The pull request preview of that request dry-runs the merged secrets. A revocation also adds the token hashes of the device to `subscription.revoked_tokens`, which the deploy applies.
 
-`rotate-credentials` stays unclaimed, and `scripts/ops_secrets_prepare.py` refuses it with the category `rotation-needs-encrypted-delivery`. A rotation cuts off every device on the node until the client receives new credentials, and encrypted client delivery does not exist yet.
+A `rotate-credentials` request takes no parameters. The job replaces the credentials of every active device on the targets (new Xray identity, passwords and AmneziaWG keys, same cohorts and AmneziaWG instance), adds the old token hashes of each device to `subscription.revoked_tokens`, and keeps `delivery_recipient`. It refuses with `rotation-device-without-recipient` when one active device has no recipient, and with `rotate-targets-must-cover-device-hosts` when the targets differ from the hosts of a device. A rotation cuts off every device on the node until the device receives its new configuration, so file the `deliver-device` request for the same targets right after the deploy succeeds. A device that was issued before recipients were stored needs a live `device-lifecycle` run or a re-issue first.
 
 Offline revocation cannot see a grant whose token hash is no longer in the registry. A live revocation through `device-lifecycle` covers those grants.
 
 Known limits: a second preparation for the same environment conflicts if the first pull request has not merged, so close the first one and merge a new request. The request is recorded as a success when its pull request is opened. A closed pull request that was not merged makes a rerun fail.
+
+## Deliver client configurations encrypted
+
+After the `deploy` of an issuance or a rotation has succeeded, merge a `deliver-device` request: `targets` are the same host aliases, and the optional parameter `device` limits it to one device (without it, every active device of the targets). The `ops-delivery` job decrypts the merged secrets documents in memory, builds the sing-box configuration of each device, encrypts it with age to the stored `delivery_recipient`, and writes only ASCII-armored ciphertext. `scripts/ops_client_delivery.py check` refuses any file that is not age ciphertext before the job uploads the directory as the artifact `client-delivery-<request-id>` with 3 days of retention. The log lists device and file names only. Download the artifact and open each `<device>.json.age` with the identity of the device. A device without a recipient fails with `device-without-recipient`.
+
+The RIPDPI bundle is not delivered here, because it needs an attested node address that CI does not have. Why the recipient lives in the registry and why delivery is a separate request: [decision 0035](../decisions/0035-encrypted-client-delivery-in-ops-ci.md).
 
 ## Check the fleet on a schedule
 

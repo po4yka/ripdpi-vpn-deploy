@@ -150,6 +150,7 @@ Accepted architecture decision records, numbered and immutable. Index: [decision
 | [Unit test transport, recovery and delivery decisions](decisions/0032-unit-test-transport-and-recovery-decisions.md) | Unit test and pinned production decisions for SSH ownership recovery, the subscription mirror, split-hop profiles, the Tailnet network executor, transport egress and runtime transactions, secret-safe fixtures and REALITY target validation | — |
 | [vpnd CLI and remaining unit test decisions](decisions/0033-vpnd-cli-and-unit-test-decisions.md) | vpnd update-check deadlines and owned worker, doctor redaction patterns and path spellings, mutation exclusions, deploy input and name validation, former-native compatibility, runner cancellation, share/QR output, and the remaining vpnd and tests/unit fixture choices | — |
 | [Living specs and a plain backlog replace OpenSpec and the task board](decisions/0034-living-specs-without-openspec.md) | Specs in docs/specs, open work in docs/backlog.md, temporary plans, removal of taskctl, mdtask and the task-contract gate | — |
+| [Ops CI delivers client configurations as age ciphertext](decisions/0035-encrypted-client-delivery-in-ops-ci.md) | Where the recipient key is kept, why delivery is its own request, ciphertext-only artifacts, rotation refusal without a recipient, sing-box format | — |
 
 ## Research
 

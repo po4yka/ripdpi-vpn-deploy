@@ -1,6 +1,6 @@
 # ci/ops-repository-workflows Specification
 
-Covers: `templates/ops-repo/.github/workflows/*`, `scripts/ops_execution.py`, `scripts/ops_secrets_prepare.py`, `scripts/ops-receipts-remote.sh`
+Covers: `templates/ops-repo/.github/workflows/*`, `scripts/ops_execution.py`, `scripts/ops_secrets_prepare.py`, `scripts/ops_client_delivery.py`, `scripts/ops-receipts-remote.sh`
 
 ## Purpose
 Run fleet operations from merged request files in the private ops repository: each mutation runs once after the operator merges it, device credentials are prepared offline in CI, the fleet is checked every day, and every run leaves a receipt that a reader without Actions access can use. The operator procedure is in [the ops workflows how-to](../../how-to/ops-workflows.md).
@@ -31,16 +31,17 @@ The `merge-execute` workflow MUST claim each pending request on `ops-receipts` b
 
 ### Requirement: REQ-OPSWF-SECRETS-IN-CI — Device credentials are prepared offline in CI and activated by a separate deploy
 
-The `ops-secrets` job MUST prepare a merged `issue-device` or `revoke-device` request in memory with the CI age key, change only `config/<env>.secrets.sops.yaml` of the request targets, and make no host connection. Its output MUST contain no secret value, URL, QR code or client delivery material. The job MUST commit the changed secrets documents and one prepared `none` request, and nothing else, to `ops-secrets/<request-id>`, and open a pull request for operator review. The prepared pull request MUST NOT deploy. Only a separate `deploy` request, previewed and merged after that pull request, activates the change on a node.
+The `ops-secrets` job MUST prepare a merged `issue-device`, `revoke-device` or `rotate-credentials` request in memory with the CI age key, change only `config/<env>.secrets.sops.yaml` of the request targets, and make no host connection. Its output MUST contain no secret value, URL, QR code or client delivery material. The job MUST commit the changed secrets documents and one prepared `none` request, and nothing else, to `ops-secrets/<request-id>`, and open a pull request for operator review. The prepared pull request MUST NOT deploy. Only a separate `deploy` request, previewed and merged after that pull request, activates the change on a node.
 
-`rotate-credentials` MUST be refused with `rotation-needs-encrypted-delivery`: a rotation cuts off every device on the node, and CI has no encrypted client delivery. Issuance MUST refuse a device name that exists anywhere in the fleet, revocation MUST refuse an absent device and MUST target every host of the device, and both MUST refuse while a device operation is unfinished. A refusal before the first write MUST leave every file unchanged.
+Issuance MUST store the request's recipient key as `client_registry.<device>.delivery_recipient` and MUST refuse a device name that exists anywhere in the fleet. Revocation MUST remove the recipient, MUST refuse an absent device and MUST target every host of the device. A rotation MUST replace the credentials of every active device on the targets, keep each recipient and cohort selection, and add the old token hashes to `subscription.revoked_tokens`. A rotation MUST be refused with `rotation-device-without-recipient` while any active device has no recipient, and with `rotate-targets-must-cover-device-hosts` when the targets differ from the hosts of a device. All three MUST refuse while a device operation is unfinished. A refusal before the first write MUST leave every file unchanged.
 
 #### Scenario: Issue a device
 
 - **WHEN** a merged `issue-device` request is prepared
-- **THEN** the targets share one new identity, only their secrets documents change, and the prepared tree passes the ops pull request rule
+- **THEN** the targets share one new identity, only their secrets documents change, the recipient is stored in the registry, and the prepared tree passes the ops pull request rule
 - Test: tests/unit/test_ops_secrets_prepare.py::test_issue_shares_one_identity_and_keeps_ciphertext
 - Test: tests/unit/test_ops_secrets_prepare.py::test_prepared_tree_passes_the_ops_pull_request_rule
+- Test: tests/unit/test_ops_client_delivery.py::test_revocation_drops_the_recipient
 
 #### Scenario: Revoke a device
 
@@ -48,11 +49,47 @@ The `ops-secrets` job MUST prepare a merged `issue-device` or `revoke-device` re
 - **THEN** the device is removed from every target and its token hashes are added to `subscription.revoked_tokens`
 - Test: tests/unit/test_ops_secrets_prepare.py::test_revoke_removes_the_device_and_records_the_token_hash
 
-#### Scenario: Rotation
+#### Scenario: Rotate credentials
 
-- **WHEN** a `rotate-credentials` request is prepared
-- **THEN** preparation fails with `rotation-needs-encrypted-delivery` and no file changes
-- Test: tests/unit/test_ops_secrets_prepare.py::test_rotation_is_refused_with_its_category
+- **WHEN** a `rotate-credentials` request is prepared and every active device has a recipient
+- **THEN** each device has new credentials in every target, keeps its recipient, and the old token hash is revoked
+- Test: tests/unit/test_ops_client_delivery.py::test_rotation_replaces_credentials_and_delivers_them_to_the_stored_recipient
+
+#### Scenario: Rotation without a recipient
+
+- **WHEN** an active device on the targets has no recipient, or the targets do not cover its hosts
+- **THEN** preparation fails with its category and no file changes
+- Test: tests/unit/test_ops_client_delivery.py::test_rotation_is_refused_while_a_device_has_no_recipient
+- Test: tests/unit/test_ops_client_delivery.py::test_rotation_must_cover_every_device_host
+
+### Requirement: REQ-OPSWF-ENCRYPTED-DELIVERY — Client configurations leave CI only as age ciphertext
+
+A merged `deliver-device` request MUST make the `ops-delivery` job build the client configuration of each selected active device from the merged encrypted documents in memory and encrypt it to the `delivery_recipient` of the device before anything is written. The job MUST write only strict age-armored files named `<device>.json.age`, MUST run the ciphertext check before it uploads them, and MUST upload them only as an Actions artifact with a retention of at most 3 days. A file that is not age ciphertext MUST fail the job. The job MUST NOT print a configuration, URL or QR code, and MUST NOT write plaintext to the workspace, an artifact or a log. A device without a recipient or an inactive device MUST be refused, and the targets MUST cover every host of each selected device.
+
+#### Scenario: Deliver to the recipient
+
+- **WHEN** a `deliver-device` request names an issued device
+- **THEN** the artifact directory holds one ciphertext file that only the identity of the recipient opens, and its content and log output show no credential
+- Test: tests/unit/test_ops_client_delivery.py::test_issued_device_receives_only_ciphertext_that_its_key_opens
+
+#### Scenario: Plaintext in the artifact directory
+
+- **WHEN** a file is plain text, has a wrong name or a damaged armor, or the directory is empty
+- **THEN** the check fails with `delivery-file-not-ciphertext` or `no-delivery-files`
+- Test: tests/unit/test_ops_client_delivery.py::test_check_refuses_every_file_that_is_not_age_ciphertext
+
+#### Scenario: Device that cannot receive
+
+- **WHEN** the device has no recipient or is not active in the targets
+- **THEN** the request fails and no file is written
+- Test: tests/unit/test_ops_client_delivery.py::test_device_without_a_recipient_is_not_delivered
+- Test: tests/unit/test_ops_client_delivery.py::test_unknown_device_is_not_delivered
+
+#### Scenario: Encryption fails
+
+- **WHEN** age refuses the recipient
+- **THEN** the job fails with `encryption-failed` and keeps no output
+- Test: tests/unit/test_ops_client_delivery.py::test_encryption_failure_is_refused_without_output
 
 ### Requirement: REQ-OPSWF-SCHEDULED — Drift and verify run every day
 
