@@ -1,5 +1,7 @@
 # operations/resource-bounded-observability Specification
 
+Covers: `ansible/roles/observability_agent/files/*`, `ansible/roles/observability_agent/tasks/*`, `ansible/roles/observability_control_plane/files/observability-disk-guard.py`, `ansible/roles/observability_control_plane/files/observability-authority-snapshot.py`, `scripts/observability-contract.py`
+
 ## Purpose
 Provide private, bounded small-fleet monitoring as deployable source with positive isolated runtime acceptance, preserving truthful boundaries between that evidence and future live deployment.
 ## Requirements

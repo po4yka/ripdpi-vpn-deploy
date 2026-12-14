@@ -1,5 +1,7 @@
 # deployment-integrity Specification
 
+Covers: `scripts/drift-since-tag.sh`, `ansible/roles/firewall/tasks/main.yml`, `ansible/playbooks/security-audit.yml`, `ansible/playbooks/verify.yml`, `Makefile`, `vpnd/src/vpnd/runner/*`
+
 ## Purpose
 Ensure deployment security and runtime lifecycle behavior remain consistent across every supported operator entry point.
 

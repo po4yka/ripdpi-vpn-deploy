@@ -1,5 +1,7 @@
 # clients/bundle-v3-generation Specification
 
+Covers: `scripts/emit-bundle.sh`, `scripts/bundle_health.py`, `scripts/validate-bundle.py`, `contract/ripdpi-bundle.schema.json`, `scripts/ripdpi_cohort_fingerprint.py`
+
 ## Purpose
 Define how the bundle generator derives endpoint health from server-side liveness data and emits the field-report configuration and rotating cohort token in bundle v3.
 

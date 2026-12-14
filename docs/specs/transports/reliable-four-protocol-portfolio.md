@@ -1,5 +1,7 @@
 # transport/reliable-four-protocol-portfolio Specification
 
+Covers: `scripts/transport_semantics.py`, `scripts/check-transport-activation.py`, `ansible/roles/runtime-release/files/transport_runtime_accept.py`
+
 ## Purpose
 Provide observable, testable guarantees for deliver isolated reliable and upgradeable four-protocol connectivity across accepted inputs, successful operation, failure and retained authority.
 ## Requirements

@@ -1,5 +1,7 @@
 # clients/profile-quality-mtu Specification
 
+Covers: `scripts/client_payload.py`, `scripts/emit-bundle.sh`, `contract/ripdpi-bundle.schema.json`
+
 ## Purpose
 Deliver bounded, verifiable transfer-quality selection and packet-size diagnosis
 through the existing recipient runtime without inventing network evidence.

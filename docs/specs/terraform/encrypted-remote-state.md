@@ -1,5 +1,7 @@
 # terraform/encrypted-remote-state Specification
 
+Covers: `scripts/tofu_state.py`, `scripts/backup-tf-state.sh`, `scripts/restore-tf-state.py`, `terraform/*/*/state.tf`
+
 ## Purpose
 Define client-side encryption for state and saved plans. Define storage, locking, migration and recovery of fleet provider state in the versioned Scaleway bucket.
 

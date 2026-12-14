@@ -1,5 +1,7 @@
 # transports/protocol-audit-compatibility Specification
 
+Covers: `scripts/check-singbox-client-compatibility.py`, `scripts/check-xray-breaking-changes.py`, `scripts/transport_semantics.py`
+
 ## Purpose
 Keep delivered protocol configurations compatible with their pinned engines and
 reject invalid identities before runtime mutation or client publication.

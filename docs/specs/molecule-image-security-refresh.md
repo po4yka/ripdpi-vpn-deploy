@@ -1,5 +1,7 @@
 # molecule-image-security-refresh Specification
 
+Covers: `images/molecule-debian13/Dockerfile`, `.github/workflows/publish-molecule-debian13.yml`, `.github/workflows/image-scan.yml`
+
 ## Purpose
 Keep the immutable Debian 13 image used by Molecule free of fixable HIGH and CRITICAL vulnerabilities so dependency and infrastructure changes are evaluated by the repository security gate.
 ## Requirements

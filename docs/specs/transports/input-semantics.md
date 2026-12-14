@@ -1,5 +1,7 @@
 # transport/input-semantics Specification
 
+Covers: `scripts/transport_semantics.py`, `scripts/validate-secrets.py`, `scripts/validate-ansible-extra-vars.py`
+
 ## Purpose
 Provide observable, testable guarantees for reject incoherent transport inputs before runtime mutation across accepted inputs, successful operation, failure and retained authority.
 ## Requirements

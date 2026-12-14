@@ -1,5 +1,7 @@
 # security/revocation-and-pinned-delivery Specification
 
+Covers: `scripts/emit-bundle.sh`, `scripts/client_delivery_identity.py`, `ansible/playbooks/rollback-config.yml`, `ansible/playbooks/rotate-credentials.yml`
+
 ## Purpose
 A revoked device credential stays unusable across rollback and share bundles, device payloads go only to hosts with a pinned identity, and removing a secrets recipient ends that recipient's access to later versions.
 

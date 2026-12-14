@@ -1,5 +1,7 @@
 # terraform/remote-state-readers Specification
 
+Covers: `scripts/tofu_state.py`, `scripts/ops_deploy_inputs.py`, `scripts/ops-ci-tofu.sh`
+
 ## Purpose
 Define how operator scripts read OpenTofu state after state moved to the encrypted remote backend, and how the disposable CI deploy keeps its state.
 

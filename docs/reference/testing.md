@@ -337,6 +337,7 @@ When `NODE_EXPORTER_TEXTFILE_DIR` is set, burn-check refreshes `vpn_burn.prom` o
 
 Local pre-commit configuration (`.pre-commit-config.yaml`) catches common issues before CI cycles. Each hook takes seconds; ansible-lint lints the whole `ansible/` tree, so it runs in `make validate` and in the `ansible` CI job whenever Ansible inputs change:
 
+- `spec-drift` — warns, without failing, when a staged file is covered by a spec in `docs/specs/` and none of its specs is staged. The CI selection job runs the same check against the pull request base.
 - `terraform_fmt`, `terraform_docs`, `terraform_tflint` via `antonbabenko/pre-commit-terraform` — Terraform formatting, auto-generated per-provider README, and security linting.
 - `vpnd-python-lint` (local hook) — Ruff over vpnd source/tests, using the pinned Python tooling.
 - `prettier` scoped to JSON files in `tests/fixtures/` and `secrets/schema.json` only — does not touch markdown or vendored package.json files.

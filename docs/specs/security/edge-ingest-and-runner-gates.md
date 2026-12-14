@@ -1,5 +1,7 @@
 # security/edge-ingest-and-runner-gates Specification
 
+Covers: `terraform/providers/upcloud/firewall.tf`, `ansible/roles/observability_control_plane/*`, `.claude/settings.json`, `.github/repository-policy.json`, `scripts/configure-repository.py`
+
 ## Purpose
 The provider edge firewall, the collector ingest path, the self-hosted runner lane and the agent settings file each have a gate in the tree, so that a safe state does not depend on a manual step or on the honest side of a boundary.
 

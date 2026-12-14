@@ -1,5 +1,7 @@
 # vpnd/runtime-safety Specification
 
+Covers: `vpnd/src/vpnd/runner/process.py`, `vpnd/src/vpnd/protected_file.py`, `vpnd/src/vpnd/runner/sops.py`
+
 ## Purpose
 Retain the security boundaries and lifecycle guarantees of the operator CLI
 independently of its implementation language.

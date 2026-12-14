@@ -1,5 +1,7 @@
 # security/baseline-host-hardening Specification
 
+Covers: `ansible/roles/baseline/*`, `ansible/roles/tailnet-management/*`
+
 ## Purpose
 Define the kernel, account, package and journal-budget properties that every managed VPN node must hold after baseline convergence, so that a recreated node does not return to distribution or provider defaults.
 

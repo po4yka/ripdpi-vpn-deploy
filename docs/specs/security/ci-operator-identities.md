@@ -1,5 +1,7 @@
 # security/ci-operator-identities Specification
 
+Covers: `scripts/validate-ops-*.py`, `scripts/ops-ci-*.sh`, `scripts/ops_*.py`
+
 ## Purpose
 Define the CI identities that operate the fleet from the private ops repository, the GitHub environments that hold them, which operations need a required reviewer, and how each identity is revoked without affecting the operator or other identities.
 

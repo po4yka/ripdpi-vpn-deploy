@@ -1,5 +1,7 @@
 # operations/private-ops-repository Specification
 
+Covers: `scripts/validate-ops-repo.py`, `scripts/validate-ops-environments.py`, `scripts/validate-ops-request.py`, `scripts/ops_deploy_inputs.py`
+
 ## Purpose
 Define the private ops repository that holds sensitive, non-secret operator configuration, pins the public deployment repository by commit SHA, and replaces the workstation-only operator kit as the shared source for CI and cloud sessions.
 

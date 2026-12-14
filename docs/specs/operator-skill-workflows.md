@@ -1,5 +1,7 @@
 # operator-skill-workflows Specification
 
+Covers: `.agents/skills/vpn-acceptance/SKILL.md`, `.agents/skills/vpn-cleanup/SKILL.md`
+
 ## Purpose
 Provide discoverable project skills that guide the actual node lifecycle and role implementation without adding execution authority or duplicating runtime enforcement.
 

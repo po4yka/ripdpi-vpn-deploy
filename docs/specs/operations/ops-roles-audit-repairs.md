@@ -1,5 +1,7 @@
 # operations/ops-roles-audit-repairs Specification
 
+Covers: `ansible/roles/watchdog/templates/vpn-watchdog.sh.j2`, `ansible/roles/watchdog/defaults/main.yml`, `ansible/roles/backup/templates/vpn-backup*`, `ansible/roles/package_updates/tasks/main.yml`, `ansible/roles/tailnet-management/tasks/no-logs.yml`, `scripts/fleet_inspection.py`
+
 ## Purpose
 Define the recovery, backup, patch-window and local-audit properties that the operations roles must hold on a managed node, so that a wedged transport is recovered without harm to a serving one, a backup failure is visible, and routine maintenance does not link or interrupt all nodes at once.
 

@@ -1,5 +1,7 @@
 # clients/payload-aware-failover Specification
 
+Covers: `scripts/payload_failover_policy.py`, `scripts/payload_probe_content.py`, `contract/ripdpi-bundle.payload-failover.json`
+
 ## Purpose
 Deliver an explicit usable-data failover contract consumed by the supported recipient runtime.
 

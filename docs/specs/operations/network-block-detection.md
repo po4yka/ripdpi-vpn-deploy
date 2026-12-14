@@ -1,5 +1,7 @@
 # operations/network-block-detection Specification
 
+Covers: `ansible/roles/observability_control_plane/templates/observability-alert-rules.yml.j2`, `scripts/fleet_rotation.py`, `scripts/fleet-rotate.sh`, `scripts/field-analytics-evidence.py`
+
 ## Purpose
 Define the alert and rotation hint that identify a network-specific block when server probes are healthy but client reports show failure.
 

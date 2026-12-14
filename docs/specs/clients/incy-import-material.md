@@ -1,5 +1,7 @@
 # clients/incy-import-material Specification
 
+Covers: `scripts/incy_config.py`
+
 ## Purpose
 Convert one issued device's canonical client payload into INCY share links for P0 REALITY, P1 XHTTP and P2 Hysteria2, written only to a private file, complete for every field the payload requires and refusing what the links cannot carry.
 

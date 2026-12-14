@@ -1,5 +1,7 @@
 # vpnd/command-contract Specification
 
+Covers: `vpnd/src/vpnd/cli.py`, `vpnd/src/vpnd/commands/*`
+
 ## Purpose
 Preserve the complete operator interface and its useful behavior when the
 implementation of vpnd changes from Rust to Python.

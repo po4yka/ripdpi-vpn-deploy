@@ -1,5 +1,7 @@
 # ansible/split-hop-live-tls-identity Specification
 
+Covers: `ansible/group_vars/vpn-split-hop-family-egress-live.yml`, `ansible/roles/reality-self-steal/*`
+
 ## Purpose
 The live split-hop Node A serves real devices from a production address. This capability defines the TLS identity that its committed profile presents on that address, so that the profile passes the production TLS identity preflight without a recorded exception.
 

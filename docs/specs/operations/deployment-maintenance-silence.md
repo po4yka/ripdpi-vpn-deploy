@@ -1,5 +1,7 @@
 # operations/deployment-maintenance-silence Specification
 
+Covers: `scripts/deployment_silence.py`, `scripts/deploy-controller.py`, `ansible/roles/observability_control_plane/files/observability-silence-gateway.py`
+
 ## Purpose
 Planned transport restarts during a deploy or a credential rotation must not raise the critical external coverage alert for the node under change, while real coverage loss outside that window and other alerts for the node still notify the operator.
 

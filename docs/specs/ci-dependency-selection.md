@@ -1,5 +1,7 @@
 # ci-dependency-selection Specification
 
+Covers: `scripts/select-ci-checks.py`, `.github/workflows/ci.yml`
+
 ## Purpose
 Schedule every affected CI consumer while preserving fail-closed protected-main admission.
 ## Requirements

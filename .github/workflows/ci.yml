@@ -41,6 +41,11 @@ jobs:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/select-ci-checks.py
+      - name: Warn when code changes without its spec
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: python3 scripts/check-spec-drift.py --base "$PR_BASE_SHA"
 
   gitleaks:
     timeout-minutes: 5

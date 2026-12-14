@@ -1,5 +1,7 @@
 # vpnd/secrets-path Specification
 
+Covers: `vpnd/src/vpnd/secrets.py`, `vpnd/src/vpnd/config.py`, `vpnd/src/vpnd/runner/make.py`
+
 ## Purpose
 Keep the decrypted runtime secrets file at exactly one operator-visible location across vpnd, make, and ansible entry points, and keep its location out of every exported diagnostic.
 ## Requirements

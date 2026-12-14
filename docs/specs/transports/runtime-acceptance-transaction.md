@@ -1,5 +1,7 @@
 # transports/runtime-acceptance-transaction Specification
 
+Covers: `ansible/roles/runtime-release/files/transport_runtime_*.py`, `ansible/roles/runtime-release/files/runtime_release_activate.py`
+
 ## Purpose
 Provide observable, testable guarantees for commit transport runtimes only after complete configuration and readiness acceptance across accepted inputs, successful operation, failure and retained authority.
 ## Requirements

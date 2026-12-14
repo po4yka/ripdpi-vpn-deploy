@@ -1,5 +1,7 @@
 # transports/hysteria-ech-profiles Specification
 
+Covers: `scripts/hysteria_ech.py`, `ansible/roles/hysteria/templates/config.yaml.j2`
+
 ## Purpose
 Provide observable, testable guarantees for deliver coordinated hysteria ech server and recipient profiles across accepted inputs, successful operation, failure and retained authority.
 ## Requirements

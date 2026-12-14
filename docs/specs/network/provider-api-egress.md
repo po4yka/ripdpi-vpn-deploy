@@ -1,5 +1,7 @@
 # network/provider-api-egress Specification
 
+Covers: `ansible/roles/egress-proxy/*`, `ansible/playbooks/egress-proxy.yml`, `terraform/ops/egress-proxy/*`, `terraform/policy/egress_address.rego`
+
 ## Purpose
 Define the dedicated egress node that gives CI one fixed source address for provider API calls: its CONNECT-only allowlist proxy, Tailnet-only access path, hardening, secret-free state, provider-side allowlists and break-glass procedures.
 

@@ -1,5 +1,7 @@
 # ansible/split-hop-live-profiles Specification
 
+Covers: `ansible/group_vars/vpn-split-hop-*-live.yml`, `scripts/check-deploy-profile.py`
+
 ## Purpose
 TBD - created by archiving change ans-1794574965811688-split-hop-live-cohort-profiles. Update Purpose after archive.
 

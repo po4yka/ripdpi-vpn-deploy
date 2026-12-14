@@ -1,5 +1,7 @@
 # operations/fleet-health-rotation Specification
 
+Covers: `scripts/fleet_rotation.py`, `scripts/fleet_rotation_liveness.py`, `scripts/fleet_status.py`, `scripts/fleet-rotate.sh`, `scripts/fleet-status.sh`, `scripts/fleet_inspection.py`
+
 ## Purpose
 Provide truthful fleet observations and preserve independently authenticated
 survivor availability while continuing only an unchanged rotation plan.

@@ -1,5 +1,7 @@
 # ci/github-actions-security Specification
 
+Covers: `.github/workflows/*`, `.github/dependabot.yml`, `.github/actionlint.yaml`, `.pre-commit-config.yaml`
+
 ## Purpose
 Define a reproducible, fail-closed security baseline for every repository-owned
 GitHub Actions, Dependabot, and pre-commit definition without expanding access

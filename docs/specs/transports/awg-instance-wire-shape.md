@@ -1,5 +1,7 @@
 # transports/awg-instance-wire-shape Specification
 
+Covers: `ansible/roles/amneziawg/tasks/guard-wireguard-shape.yml`, `ansible/roles/amneziawg/tasks/guard-s34.yml`, `ansible/roles/amneziawg/templates/awg0.conf.j2`
+
 ## Purpose
 Every production AmneziaWG instance has its own junk, padding and port values, none of which this repository publishes, and no header value that is a WireGuard message type.
 

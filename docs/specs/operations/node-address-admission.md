@@ -1,5 +1,7 @@
 # operations/node-address-admission Specification
 
+Covers: `scripts/address_admission.py`, `contract/node-address-check.schema.json`, `scripts/client_payload.py`
+
 ## Purpose
 Refuse to publish a node address that a filtered-side vantage cannot reach, and keep ICMP out of admission and liveness evidence.
 

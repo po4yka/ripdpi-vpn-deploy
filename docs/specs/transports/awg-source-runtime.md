@@ -1,5 +1,7 @@
 # transports/awg-source-runtime Specification
 
+Covers: `scripts/test-awg-source-candidate.py`, `ansible/roles/amneziawg/files/awg_source_correction.py`, `ansible/roles/amneziawg/files/awg-source-correction.json`, `ansible/roles/amneziawg/files/awg-udp-checksum-zero.patch.json`
+
 ## Purpose
 Provide an executable local AmneziaWG source-upgrade candidate without external
 infrastructure or claims about physical clients or production deployment.

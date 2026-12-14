@@ -1,5 +1,7 @@
 # security/ansible-role-p1-safety Specification
 
+Covers: `ansible/roles/xray/*`, `ansible/roles/subscription-host/*`, `ansible/roles/backup/*`, `ansible/roles/watchdog/*`, `ansible/roles/nginx-xhttp/*`
+
 ## Purpose
 Preserve critical role authority and availability during convergence, restart,
 rotation, missing state and hostile or stalled local/public inputs.

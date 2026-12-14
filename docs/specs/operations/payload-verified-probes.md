@@ -1,5 +1,7 @@
 # operations/payload-verified-probes Specification
 
+Covers: `scripts/payload_probe_content.py`, `scripts/serve-payload-probe.py`, `scripts/probe-payload-throttle.sh`, `ansible/roles/watchdog/files/vpn-watchdog-bulk-body.py`, `ansible/roles/payload_origin/tasks/main.yml`
+
 ## Purpose
 Observe useful payload transfer without accepting short successful HTTP responses as evidence.
 ## Requirements

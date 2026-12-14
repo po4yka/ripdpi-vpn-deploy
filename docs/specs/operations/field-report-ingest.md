@@ -1,5 +1,7 @@
 # operations/field-report-ingest Specification
 
+Covers: `ansible/roles/subscription-host/files/vpn-field-report.py`, `ansible/roles/subscription-host/tasks/field-report.yml`, `ansible/roles/subscription-host/templates/vpn-field-report.*`, `contract/client-field-report.schema.json`, `contract/client-network-hint.schema.json`
+
 ## Purpose
 Define how the subscription host accepts, validates, limits and aggregates anonymous client field reports into bounded Prometheus metrics and alerts.
 

@@ -1,5 +1,7 @@
 # operations/deployment-recovery Specification
 
+Covers: `scripts/deploy-controller.py`, `scripts/recovery_promotion.py`, `scripts/restore-tf-state.py`, `scripts/backup-tf-state.sh`, `scripts/client_payload.py`
+
 ## Purpose
 Keep deployment phases ordered and retain complete accepted VPN authority when
 candidate publication fails, while preserving exact environment recovery state.

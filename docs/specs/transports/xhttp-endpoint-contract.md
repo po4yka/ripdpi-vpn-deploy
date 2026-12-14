@@ -1,5 +1,7 @@
 # transports/xhttp-endpoint-contract Specification
 
+Covers: `ansible/roles/nginx-xhttp/templates/site.conf.j2`, `ansible/roles/xray/templates/config.json.j2`, `scripts/client_payload.py`
+
 ## Purpose
 Provide observable, testable guarantees for align xhttp endpoint paths forwarded attribution and served origins across accepted inputs, successful operation, failure and retained authority.
 ## Requirements

@@ -1,5 +1,7 @@
 # security/upcloud-stateless-return-path Specification
 
+Covers: `terraform/providers/upcloud/*.tf`
+
 ## Purpose
 Preserve required server-initiated traffic when the UpCloud Public & Utility
 firewall is enabled, without weakening SSH or public-listener boundaries.

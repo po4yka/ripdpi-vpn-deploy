@@ -1,5 +1,7 @@
 # security/operator-surface-hardening Specification
 
+Covers: `ansible/roles/backup/*`, `ansible/roles/nginx-xhttp/*`, `ansible/roles/xray/*`, `ansible/roles/firewall/*`
+
 ## Purpose
 Deployed nodes cannot erase offsite backups or forge telemetry for other nodes. SSH sources stay narrow. The public surfaces reveal no software versions and no cross-network REALITY identity.
 

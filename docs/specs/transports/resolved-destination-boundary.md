@@ -1,5 +1,7 @@
 # transports/resolved-destination-boundary Specification
 
+Covers: `scripts/transport_destination_policy.py`, `scripts/transport_egress_*.py`, `ansible/roles/transport-egress/files/*.py`
+
 ## Purpose
 Define observable guarantees for resolved destination isolation in P0, P1 and Hysteria2 across accepted inputs, successful operation, failure and retained authority.
 Preserve that isolation while failing over TCP connection attempts across one immutable admitted DNS snapshot under a shared deadline, without replaying application bytes.

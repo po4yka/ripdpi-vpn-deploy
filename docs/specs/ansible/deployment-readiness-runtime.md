@@ -1,5 +1,7 @@
 # ansible/deployment-readiness-runtime Specification
 
+Covers: `ansible/roles/monitoring/templates/logrotate-xray.j2`, `ansible/roles/xray-runtime/*`, `scripts/transport_destination_policy.py`, `ansible/roles/watchdog/*`, `ansible/roles/hysteria/*`
+
 ## Purpose
 Keep routine maintenance, host packages, forwarded device traffic, watchdog
 recovery and runtime pins from causing outages or crossing the documented

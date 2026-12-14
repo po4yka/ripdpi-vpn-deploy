@@ -1,5 +1,7 @@
 # operations/continuous-protocol-probes Specification
 
+Covers: `scripts/vpn-protocol-liveness.py`, `scripts/protocol-liveness.py`, `ansible/roles/observability_control_plane/files/observability-protocol-liveness-adapter.py`, `ansible/roles/monitoring/files/xray-stats-exporter.py`
+
 ## Purpose
 Define continuous per-protocol authenticated probe metrics and privacy-preserving aggregate peer exporters for AmneziaWG and Hysteria2.
 

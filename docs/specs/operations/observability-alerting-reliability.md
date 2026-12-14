@@ -1,5 +1,7 @@
 # operations/observability-alerting-reliability Specification
 
+Covers: `ansible/roles/observability_control_plane/files/observability-telegram-relay.py`, `ansible/roles/observability_control_plane/files/observability-expected-target-renderer.py`, `ansible/roles/observability_control_plane/templates/observability-alert-rules.yml.j2`, `ansible/roles/observability_control_plane/templates/observability-alertmanager.yml.j2`, `ansible/roles/observability_deadman/files/observability-deadman.py`, `ansible/roles/observability_kuma/files/observability-kuma-recovery.py`, `ansible/roles/watchdog/files/vpn-watchdog-notify.py`, `ansible/roles/watchdog/files/vpn-watchdog-state.py`
+
 ## Purpose
 Make bounded alert delivery, producer freshness, desired coverage and observer backup recovery truthful at the actual runtime boundaries.
 ## Requirements

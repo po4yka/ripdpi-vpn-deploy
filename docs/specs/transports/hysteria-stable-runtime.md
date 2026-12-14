@@ -1,5 +1,7 @@
 # transports/hysteria-stable-runtime Specification
 
+Covers: `scripts/hysteria-runtimes.json`, `scripts/hysteria_release.py`, `ansible/roles/hysteria/templates/config.yaml.j2`, `ansible/roles/hysteria/defaults/main.yml`
+
 ## Purpose
 Provide observable, testable guarantees for upgrade hysteria with validated congestion and udp resource profiles across accepted inputs, successful operation, failure and retained authority.
 ## Requirements

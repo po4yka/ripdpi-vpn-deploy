@@ -1,5 +1,7 @@
 # operations/operator-recovery-paths Specification
 
+Covers: `ansible/playbooks/rollback-config.yml`, `ansible/playbooks/rollback-xray.yml`, `ansible/playbooks/rotate-credentials.yml`, `ansible/playbooks/tasks/transport-ingress-recover-commit.yml`, `ansible/playbooks/tasks/transport-ingress-restore.yml`, `ansible/roles/runtime-release/files/transport_runtime_*.py`
+
 ## Purpose
 Guarantee that operator incident paths cannot wedge or widen: an interrupted protected ingress deploy is compensated by the next deploy through the existing single compensation owner, the credential rotation and rollback verbs act on exactly one named inventory node, and operator runtime rollback states and proves what it moves.
 ## Requirements

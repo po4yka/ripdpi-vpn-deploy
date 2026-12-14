@@ -1,5 +1,7 @@
 # ci/molecule-image-security-baseline Specification
 
+Covers: `images/molecule-debian13/Dockerfile`, `.github/workflows/publish-molecule-debian13.yml`, `.github/workflows/image-scan.yml`
+
 ## Purpose
 Ensure each Debian 13 Molecule base image used in CI is reproducible and free
 of fixed HIGH or CRITICAL vulnerabilities at its verified build point.

@@ -1,5 +1,7 @@
 # security/network-protocol-correctness Specification
 
+Covers: `ansible/roles/firewall/*`, `ansible/roles/dns-morph-bridge/*`, `ansible/roles/amneziawg/*`, `ansible/roles/hysteria/*`
+
 ## Purpose
 Preserve packet and DNS identity while making network safety checks and
 profile transitions accurately reflect their accepted runtime scope.

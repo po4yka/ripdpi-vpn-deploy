@@ -1,5 +1,7 @@
 # clients/stable-parser-adoption Specification
 
+Covers: `scripts/check-singbox-client-compatibility.py`, `scripts/emit-singbox.sh`
+
 ## Purpose
 Provide observable, testable guarantees for upgrade verified recipient parsers to the current stable client line across accepted inputs, successful operation, failure and retained authority.
 ## Requirements

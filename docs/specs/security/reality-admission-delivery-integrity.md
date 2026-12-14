@@ -1,5 +1,7 @@
 # security/reality-admission-delivery-integrity Specification
 
+Covers: `ansible/roles/xray/*`, `ansible/roles/reality-self-steal/*`, `ansible/roles/watchdog/*`, `scripts/emit-bundle.sh`
+
 ## Purpose
 Keep P0 REALITY nodes indistinguishable under ClientHello replay and keep production Xray builds within reviewed releases. Watchdog and smoke probes, share URIs, bundle topology and XHTTP paths must describe the recipient path that devices actually use.
 

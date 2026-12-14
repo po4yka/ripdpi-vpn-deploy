@@ -1,5 +1,7 @@
 # security/ansible-role-p2-lifecycle Specification
 
+Covers: `ansible/roles/hysteria/*`, `ansible/roles/amneziawg/*`, `ansible/roles/watchdog/*`
+
 ## Purpose
 Guarantee complete, recoverable runtime ownership and truthful evidence for
 the audited P2 Ansible role configuration and lifecycle paths.

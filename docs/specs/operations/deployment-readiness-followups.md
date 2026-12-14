@@ -1,5 +1,7 @@
 # operations/deployment-readiness-followups Specification
 
+Covers: `scripts/blue-green.sh`, `scripts/destroy.sh`, `scripts/deploy-controller.py`, `ansible/roles/nginx-xhttp/templates/site.conf.j2`
+
 ## Purpose
 Keep every operator deploy path reviewable and bound to the intended
 environment, keep decrypted secrets off disk after an operation stops, and keep

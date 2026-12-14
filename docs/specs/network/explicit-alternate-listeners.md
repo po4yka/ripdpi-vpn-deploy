@@ -1,5 +1,7 @@
 # network/explicit-alternate-listeners Specification
 
+Covers: `ansible/roles/xray/*`, `ansible/playbooks/tasks/public-listener-preflight.yml`, `terraform/providers/upcloud/listeners.tf`
+
 ## Purpose
 Keep alternate public REALITY listeners an explicit operator choice across deployment layers.
 ## Requirements

@@ -1,5 +1,7 @@
 # clients/device-lifecycle Specification
 
+Covers: `scripts/device_lifecycle*.py`, `scripts/device-lifecycle.py`
+
 ## Purpose
 Provide one reviewed, resumable device lifecycle across the complete declared
 fleet, protocol authorities and subscription publishers without false completion.
