@@ -278,7 +278,7 @@ Applies to: `.pre-commit-config.yaml`.
 
 ### Makefile operator surface
 
-These rules apply to the goal groups that a later OpenSpec change, [the Make input boundary](../../openspec/changes/sec-1796032585822084-make-input-boundary/proposal.md), proposes to declare once per group. Until that change lands, the per-group blocks in the `Makefile` carry them.
+These rules apply to the goal groups that a later OpenSpec change, the Make input boundary (backlog item [Declare Makefile caller-input rules once per goal group](../backlog.md#declare-makefile-caller-input-rules-once-per-goal-group)), proposes to declare once per group. Until that change lands, the per-group blocks in the `Makefile` carry them.
 
 #### Caller input is literal data
 

@@ -2,7 +2,7 @@
 """Comment ratchet: refuse new source comments and record removals.
 
 Comments are banned in tracked source. Decisions belong in docs/decisions/,
-known shortcuts in docs/tasks/issues/. Existing comments are grandfathered by
+known shortcuts in docs/backlog.md. Existing comments are grandfathered by
 a per-file line count in tests/comment-baseline.json that may only shrink.
 Machine-read directives (noqa, shellcheck, yamllint, Rego METADATA, ...) are
 not comments for this rule.
@@ -36,7 +36,6 @@ EXCLUDED = re.compile(
     | ^tests/fixtures/
     | (^|/)fixtures?/ | -fixture/ | \.fixture$
     | ^contract/
-    | ^openspec/changes/archive/
     | ^docs/
     | ^tests/bats/test_helper/
     | \.proptest-regressions$
@@ -70,8 +69,8 @@ ANSIBLE_MANAGED = re.compile(r"ansible_managed")
 HASH_SUFFIXES = {
     "py", "sh", "bash", "bats", "yml", "yaml", "example", "tf", "hcl", "tftpl", "rego",
     "toml", "conf", "cfg", "ini", "service", "timer", "slice", "socket", "target",
-    "nft", "env", "mk", "local", "upstream", "sources", "ansible-lint", "mdtaskrc",
-    "proptest-regressions", "openspec-target",
+    "nft", "env", "mk", "local", "upstream", "sources", "ansible-lint",
+    "proptest-regressions",
 }
 SLASH_SUFFIXES = {"go", "js", "cjs", "mjs", "css", "xml"}
 

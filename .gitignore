@@ -66,8 +66,9 @@ vpnd/config/*.yaml
 *.qr.png
 *.qr.png.*
 
-# Tasking toolchain dependencies (reproducible via make task-tools)
-tools/tasking/node_modules/
+# Temporary plans and long-run progress notes (deleted before merge)
+.plans/
+.work/
 
 # OS
 .DS_Store

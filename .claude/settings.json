@@ -12,7 +12,6 @@
       "Edit(/ansible/**)",
       "Edit(/contract/**)",
       "Edit(/docs/**)",
-      "Edit(/openspec/**)",
       "Edit(/scripts/**)",
       "Edit(/terraform/**)",
       "Edit(/tests/**)",

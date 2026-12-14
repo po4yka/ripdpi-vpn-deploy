@@ -1,3 +1,0 @@
-schema: ripdpi-deploy-change
-created: 2026-10-24
-goal: SEC-1792842686096891 Stop terminal reviews on worker-delivered signals

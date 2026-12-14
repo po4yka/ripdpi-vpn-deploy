@@ -1,4 +1,0 @@
-schema: ripdpi-deploy-change
-created: 2026-12-04
-goal: ANS-1796396521355533 Build the operator-certificate listener list from
-  role declarations

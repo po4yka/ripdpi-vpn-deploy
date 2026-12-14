@@ -18,7 +18,7 @@ This page defines how documentation in this repository is organised, named and w
 | `research/` | research | read dated findings that are not normative | `research/android-client.md` |
 | `archive/` | archive | read a historical audit or note kept for provenance | `archive/control-drift-audit-2026-07.md` |
 
-`docs/tasks/` (portfolio), `docs/demo/` (recipient page demo) and `docs/measurements/` (measurement templates and reports) keep their own contracts and are outside this tree.
+`docs/backlog.md` (open work), `docs/specs/` (living behaviour specs), `docs/demo/` (recipient page demo) and `docs/measurements/` (measurement templates and reports) keep their own contracts and are outside this tree.
 
 Placement test: a page that is mostly numbered steps against live infrastructure is a how-to; a page that is mostly tables or contracts is reference; a page that argues a choice and carries an acceptance status is a decision; a page with a date in its name or a "historical snapshot" banner is research or archive. A page that mixes types gets split, with the how-to part keeping the shortest path to the commands.
 

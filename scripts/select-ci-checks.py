@@ -11,7 +11,7 @@ import urllib.request
 
 
 ALWAYS = {
-    "gitleaks", "actionlint", "zizmor", "task-contract", "shellcheck",
+    "gitleaks", "actionlint", "zizmor", "shellcheck",
     "python-validators", "unit-tests", "pytest-required",
 }
 CHECKS = {
@@ -48,8 +48,6 @@ PATHS = (
     ("tests/native/", {"native"}),
     ("tests/integration/", {"ansible", "native"}),
     ("scripts/tests/", set()),
-    ("tools/tasking/", set()),
-    ("openspec/", set()),
     (".agents/", set()),
     (".claude/", set()),
 )
@@ -73,7 +71,7 @@ JOB_NAMES = {
 }
 
 
-MENTION_INERT = ("docs/", "openspec/", ".agents/", ".claude/", "tests/snapshot/", "tests/fixtures/", "tests/stubs/",
+MENTION_INERT = ("docs/", ".agents/", ".claude/", "tests/snapshot/", "tests/fixtures/", "tests/stubs/",
                  "templates/ops-repo/")
 TOKEN = re.compile(r"[\w-]+(?:\.[\w-]+)*")
 IMPORT = re.compile(r"\b(?:import|from)[ \t]+\.*([A-Za-z_][\w., \t]*)")
