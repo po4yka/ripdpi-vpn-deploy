@@ -12,7 +12,7 @@ import urllib.request
 from opslib.authenticated_http import open_no_redirect
 
 
-API_URL = "https://api.vultr.com/v2/account"
+API_URL = "https://api.vultr.com/v2/instances?per_page=1"
 TIMEOUT_SECONDS = 10
 
 
@@ -46,7 +46,7 @@ def main() -> int:
             )
             return 78
         if exc.code in {401, 403}:
-            print("vultr control plane: API credentials rejected", file=sys.stderr)
+            print(f"vultr control plane: API credentials rejected (HTTP {exc.code})", file=sys.stderr)
             return 77
         print(f"vultr control plane: API returned HTTP {exc.code}", file=sys.stderr)
         return 69
