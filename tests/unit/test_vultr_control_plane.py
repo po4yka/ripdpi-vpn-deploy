@@ -7,6 +7,8 @@ import runpy
 import urllib.error
 from pathlib import Path
 
+import pytest
+
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "check-vultr-control-plane.py"
@@ -22,7 +24,7 @@ def test_allowlist_rejection_is_actionable_and_redacted(monkeypatch, capsys) -> 
 
     def reject(*_args: object, **_kwargs: object) -> object:
         raise urllib.error.HTTPError(
-            "https://api.vultr.com/v2/account",
+            "https://api.vultr.com/v2/instances?per_page=1",
             401,
             "Unauthorized",
             {},
@@ -39,14 +41,15 @@ def test_allowlist_rejection_is_actionable_and_redacted(monkeypatch, capsys) -> 
     assert token not in output.out + output.err
 
 
-def test_other_unauthorized_response_is_classified_as_credentials(monkeypatch, capsys) -> None:
+@pytest.mark.parametrize("status", [401, 403])
+def test_other_rejection_is_classified_as_credentials_with_status(monkeypatch, capsys, status: int) -> None:
     module = _module()
 
     def reject(*_args: object, **_kwargs: object) -> object:
         raise urllib.error.HTTPError(
-            "https://api.vultr.com/v2/account",
-            401,
-            "Unauthorized",
+            "https://api.vultr.com/v2/instances?per_page=1",
+            status,
+            "Rejected",
             {},
             io.BytesIO(b'{"error":"Invalid API key"}'),
         )
@@ -55,7 +58,7 @@ def test_other_unauthorized_response_is_classified_as_credentials(monkeypatch, c
     monkeypatch.setenv("VULTR_API_KEY", "invalid-secret")
 
     assert module["main"]() == 77
-    assert "credentials rejected" in capsys.readouterr().err
+    assert f"credentials rejected (HTTP {status})" in capsys.readouterr().err
 
 
 def test_successful_authenticated_probe_passes(monkeypatch, capsys) -> None:
@@ -70,10 +73,17 @@ def test_successful_authenticated_probe_passes(monkeypatch, capsys) -> None:
         def __exit__(self, *_args: object) -> None:
             return None
 
-    monkeypatch.setitem(module["main"].__globals__, "open_no_redirect", lambda *_args, **_kwargs: Response())
+    requests: list[object] = []
+
+    def respond(request: object, **_kwargs: object) -> Response:
+        requests.append(request)
+        return Response()
+
+    monkeypatch.setitem(module["main"].__globals__, "open_no_redirect", respond)
     monkeypatch.setenv("TF_VAR_vultr_api_key", "valid-secret")
 
     assert module["main"]() == 0
+    assert [request.full_url for request in requests] == ["https://api.vultr.com/v2/instances?per_page=1"]
     assert "control plane: OK" in capsys.readouterr().err
 
 

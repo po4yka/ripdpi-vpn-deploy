@@ -50,7 +50,7 @@ tofu_make init > "$work/init.log" 2>&1 || { grep -E '^(Error|│ Error)' "$work/
 if [ "$mode" != apply ] && [ "$mode" != destroy ]; then
   if [ "$mode" != destroy-plan ]; then
     tofu_make plan TF_PLAN_FILE="$plan" TF_PLAN_APPROVAL_FILE="$work/checked" > "$work/plan.log" 2>&1 \
-      || { grep -E 'Error|policy check' "$work/plan.log" | head -n 20 >&2; exit 1; }
+      || { grep -E 'Error|policy check|control plane' "$work/plan.log" | head -n 20 >&2; exit 1; }
   else
     tofu_make destroy DESTROY_ARGS="--save-plan $plan" > "$work/plan.log" 2>&1 \
       || { grep -E '^(Error|│ Error)|refusing|does not delete expected resource' "$work/plan.log" | head -n 20 >&2; exit 1; }
