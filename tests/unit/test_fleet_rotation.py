@@ -46,7 +46,7 @@ def plan(tmp_path):
 
 
 def journal_path(tmp_path):
-    return tmp_path / ".omc/state/fleet-rotate-rotation-a.json"
+    return tmp_path / ".fleet-state/fleet-rotate-rotation-a.json"
 
 
 def run(rotation, plan, tmp_path, monkeypatch, *, answers=(True, True), **kwargs):
@@ -139,7 +139,7 @@ def test_interrupted_child_never_replays(rotation, plan, tmp_path, monkeypatch):
 def test_dry_run_has_no_state_or_health_reads(rotation, plan, tmp_path, monkeypatch):
     monkeypatch.setattr(rotation, "healthy_survivors", lambda *_: pytest.fail("health in dry-run"))
     assert rotation.run_plan(plan, root=tmp_path, dry_run=True) == 0
-    assert not (tmp_path / ".omc").exists()
+    assert not (tmp_path / ".fleet-state").exists()
 
 
 BLOCKED_ALERT = {
@@ -164,7 +164,7 @@ def test_plan_mode_shows_block_hints_and_starts_no_rotation(rotation, plan, tmp_
     assert "blocked-network hints (advisory; nothing is rotated from them): 1\n" in out
     assert ("  hint: xhttp blocked in as64500 (ZZ); stages tls_handshake=3000 tcp_reset=1200; "
             "Network as64500 blocks xhttp while the sentinel sees it healthy.\n") in out
-    assert not (tmp_path / ".omc").exists()
+    assert not (tmp_path / ".fleet-state").exists()
 
 
 def test_block_hints_are_refused_outside_plan_mode(rotation, plan, tmp_path, monkeypatch):
@@ -173,7 +173,7 @@ def test_block_hints_are_refused_outside_plan_mode(rotation, plan, tmp_path, mon
     monkeypatch.setattr(rotation, "execute_rotation", lambda *_: pytest.fail("rotation started"))
     with pytest.raises(rotation.RotationError, match="block-hints-require-dry-run"):
         rotation.run_plan(plan, root=tmp_path, hints=hints, confirm=lambda _: True)
-    assert not (tmp_path / ".omc").exists()
+    assert not (tmp_path / ".fleet-state").exists()
 
 
 @pytest.mark.parametrize("stall_shape,expected", [
@@ -214,7 +214,6 @@ def test_malformed_block_hints_refuse(rotation, plan, tmp_path, text):
 @pytest.mark.parametrize("document", ["{}", '{"next_idx":1}', '{"schema_version":1,"next_idx":-1}', '{bad'])
 def test_legacy_or_malformed_journal_preserved(rotation, plan, tmp_path, document):
     path = journal_path(tmp_path)
-    path.parent.parent.mkdir(mode=0o700)
     path.parent.mkdir(mode=0o700)
     path.write_text(document)
     path.chmod(0o600)
@@ -234,7 +233,6 @@ def test_existing_progress_not_overwritten(rotation, plan, tmp_path, monkeypatch
 @pytest.mark.parametrize("kind", ["journal", "lock"])
 def test_symlink_refuses_without_touching_target(rotation, plan, tmp_path, kind):
     path = journal_path(tmp_path)
-    path.parent.parent.mkdir(mode=0o700)
     path.parent.mkdir(mode=0o700)
     target = tmp_path / "unrelated"
     target.write_text("preserve")
@@ -254,7 +252,7 @@ def test_duplicate_yaml_keys_refuse(rotation, plan, tmp_path):
     plan.write_text(plan.read_text() + "min_active: 0\n")
     with pytest.raises(rotation.RotationError):
         rotation.run_plan(plan, root=tmp_path, dry_run=True)
-    assert not (tmp_path / ".omc").exists()
+    assert not (tmp_path / ".fleet-state").exists()
 
 
 def test_completion_write_failure_leaves_inflight(rotation, plan, tmp_path, monkeypatch):

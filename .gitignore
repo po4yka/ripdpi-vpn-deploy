@@ -94,13 +94,14 @@ Thumbs.db
 # (scripts/refresh-ip-asn-dataset.sh); deploy copies it from here.
 /.cache/ip-asn/
 
-# Claude Code / oh-my-claudecode local state
+# Claude Code local state
 # Track project-scoped skills and shared settings only; ignore runtime state under .claude/.
 /.claude/*
 !/.claude/skills/
 !/.claude/settings.json
-.omc/
-.omo/
+
+# Fleet rotation progress journals and locks (scripts/fleet_rotation.py).
+.fleet-state/
 
 # Generated deployment and Python package SBOMs, and staged release assets
 sbom/*.json

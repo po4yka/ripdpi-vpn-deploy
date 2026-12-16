@@ -85,7 +85,7 @@ _run_dry() {
   cp "$PLAN" "$checkout/plan.yaml"
   run bash "$checkout/scripts/fleet-rotate.sh" --plan "$checkout/plan.yaml" --dry-run
   assert_success
-  [ ! -e "$checkout/.omc" ]
+  [ ! -e "$checkout/.fleet-state" ]
   [ ! -e "$checkout/liveness.yaml" ]
 }
 

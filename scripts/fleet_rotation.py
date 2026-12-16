@@ -100,7 +100,7 @@ def plan_digest(plan):
 
 class Journal:
     def __init__(self, root, plan_id):
-        self.directory = Path(root) / ".omc" / "state"
+        self.directory = Path(root) / ".fleet-state"
         self.path = self.directory / f"fleet-rotate-{plan_id}.json"
         self.lock_path = self.path.with_suffix(".lock")
         self.pending_path = self.path.with_suffix(".pending")
@@ -108,7 +108,7 @@ class Journal:
 
     def __enter__(self):
         try:
-            for directory in (self.directory.parent, self.directory):
+            for directory in (self.directory,):
                 directory.mkdir(mode=0o700, exist_ok=True)
                 info = directory.lstat()
                 if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.geteuid()
