@@ -1,4 +1,4 @@
-FROM --platform=$BUILDPLATFORM golang:1.27.4-bookworm@sha256:4fa7c968ba93f1635670522dbb01a2c78150443e1385746924566079f36570ea AS healthcheck
+FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS healthcheck
 ARG TARGETOS
 ARG TARGETARCH
 WORKDIR /src
@@ -31,9 +31,11 @@ RUN cp -a node_modules/@louislam/sqlite3/lib/binding /tmp/sqlite3-binding \
        libssl3=3.0.22-1~deb12u2 \
        libuuid1=2.38.1-5+deb12u4 \
        libzstd1=1.5.4+dfsg2-5+deb12u1 \
+       login=1:4.13.1+dfsg1-0+deb12u1 \
        mount=2.38.1-5+deb12u4 \
        nscd=2.36-9+deb12u15 \
        openssl=3.0.22-1~deb12u2 \
+       passwd=1:4.13.1+dfsg1-0+deb12u1 \
        util-linux=2.38.1-5+deb12u4 \
        util-linux-extra=2.38.1-5+deb12u4 \
        zlib1g=1:1.2.13.dfsg-1+deb12u1 \
