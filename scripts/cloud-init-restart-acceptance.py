@@ -404,7 +404,7 @@ _IMAGE_REFERENCES = {
     ),
     "ubuntu2404": (
         "ghcr.io/po4yka/ripdpi-vpn-deploy/molecule-ubuntu2404"
-        "@sha256:0eb01285c802cbcc2bd777f246824fc7ca42070d0def96d5f97470b0c2f42fcb"
+        "@sha256:5bd6f59727e70ee3175ec99a0effedf0c07debe6e303f60da172f88f2600f035"
     ),
 }
 
