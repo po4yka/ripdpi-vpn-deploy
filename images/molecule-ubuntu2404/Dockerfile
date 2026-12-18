@@ -1,4 +1,4 @@
-FROM geerlingguy/docker-ubuntu2404-ansible@sha256:29e6f9d736c3401815d98f626a41c55a54a4ef1edb9d1d1223018746d3acba14
+FROM geerlingguy/docker-ubuntu2404-ansible@sha256:178626f57e1bb38adcf5c16f86c2c6cc48ad104defdac2d1b1fdd2d0fc09e80d
 
 RUN apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get -y dist-upgrade \
