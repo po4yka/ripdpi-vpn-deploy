@@ -22,7 +22,7 @@
 
 - name: Install inert public TLS prerequisites before ingress capture
   ansible.builtin.apt:
-    name: [nginx, openssl, util-linux, 'certbot=2.9.0-1', 'python3-certbot=2.9.0-1']
+    name: [nginx, openssl, util-linux, 'certbot=2.9.0-1ubuntu0.1', 'python3-certbot=2.9.0-1ubuntu0.1']
     state: present
     update_cache: true
     cache_valid_time: 3600
