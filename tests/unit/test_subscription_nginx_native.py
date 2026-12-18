@@ -37,13 +37,13 @@ def nginx_server(*, routes_enabled=True, upstream=None, rate="5r/m", burst=1, ne
     assert os.geteuid() == 0 and shutil.which("nginx")
     base = Path("/var/lib") / ("vpn-p2-bearer-" + uuid.uuid4().hex[:12])
     base.mkdir(mode=0o755)
-    with socket.socket() as socket_file:
-        socket_file.bind(("127.0.0.1", 0))
-        port = socket_file.getsockname()[1]
-    if upstream is None:
-        with socket.socket() as socket_file:
-            socket_file.bind(("127.0.0.1", 0))
-            upstream = socket_file.getsockname()[1]
+    with socket.socket() as listener_socket, socket.socket() as upstream_socket:
+        listener_socket.bind(("127.0.0.1", 0))
+        port = listener_socket.getsockname()[1]
+        if upstream is None:
+            upstream_socket.bind(("127.0.0.1", 0))
+            upstream = upstream_socket.getsockname()[1]
+    assert upstream != port
     certificate, key = base / "certificate.pem", base / "key.pem"
     subprocess.run(
         [
