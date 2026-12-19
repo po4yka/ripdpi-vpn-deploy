@@ -1,0 +1,7 @@
+Package: certbot
+Version: 2.9.0-1ubuntu0.1
+Architecture: all
+
+Package: python3-certbot
+Version: 2.9.0-1ubuntu0.1
+Architecture: all

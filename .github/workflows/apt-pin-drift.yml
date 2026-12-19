@@ -1,0 +1,39 @@
+---
+name: apt-pin-drift
+
+on:
+  pull_request:
+    paths:
+      - 'ansible/roles/**'
+      - 'scripts/check-apt-pin-drift.py'
+      - '.github/workflows/apt-pin-drift.yml'
+  schedule:
+    - cron: '41 6 * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apt-pin-drift-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: apt pins match the newest update and security versions
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned Python tooling
+        run: pip install --require-hashes --no-deps -r requirements.txt
+
+      - name: Compare apt pins with the archive
+        run: python3 scripts/check-apt-pin-drift.py
