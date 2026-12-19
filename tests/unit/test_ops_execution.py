@@ -302,6 +302,26 @@ def test_a_later_success_of_the_same_mutation_reconciles_earlier_failures(ops):
     assert "superseded_by" not in listed["dry-run-node-a"]
 
 
+def test_a_success_for_another_device_does_not_reconcile_a_failure(ops):
+    for name, device in (("recipient-phone", "phone"), ("recipient-tablet", "tablet"), ("recipient-phone-again", "phone")):
+        (ops / f"requests/{name}.yaml").write_text(
+            f"schema_version: 1\nrequest_id: {name}\noperation: set-recipient\ntargets: [node-a]\n"
+            f"parameters:\n  device: {device}\n")
+    git(ops, "add", "-A")
+    git(ops, "-c", "user.name=t", "-c", "user.email=t@invalid", "commit", "-qm", "recipients")
+    ok(ops, "claim", "--request", "recipient-phone", "--run", "111")
+    assert record(ops, "recipient-phone", "111", "failure").returncode == 0
+    ok(ops, "claim", "--request", "recipient-tablet", "--run", "112")
+    assert record(ops, "recipient-tablet", "112", "success").returncode == 0
+    listed = {item["request_id"]: item for item in ok(ops, "pending")}
+    assert "superseded_by" not in listed["recipient-phone"]
+
+    ok(ops, "claim", "--request", "recipient-phone-again", "--run", "113")
+    assert record(ops, "recipient-phone-again", "113", "success").returncode == 0
+    listed = {item["request_id"]: item for item in ok(ops, "pending")}
+    assert listed["recipient-phone"]["superseded_by"] == "recipient-phone-again"
+
+
 def test_scheduled_run_records_every_check_and_fails_on_any_failure(ops, tmp_path):
     checks = tmp_path / "checks.json"
     checks.write_text(json.dumps([{"check": "verify", "target": "node-a", "outcome": "success"},

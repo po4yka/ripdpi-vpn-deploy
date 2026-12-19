@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare a merged issue-device, revoke-device or rotate-credentials request offline in the ops repository's encrypted secrets.
+"""Prepare a merged issue-device, revoke-device, set-recipient or rotate-credentials request offline in the ops repository's encrypted secrets.
 
 Usage:
   ops_secrets_prepare.py --root OPS --request REQUEST_ID
@@ -10,11 +10,14 @@ prints one category on stderr and exits 1; a refusal before the first write leav
 issue-device records the request's recipient key in the device's registry entry as delivery_recipient. rotate-credentials replaces the
 credentials of every active device on the targets and is refused while a device has no recipient, because its new configuration could
 not be delivered. The deliver-device request then encrypts the new configurations (ops_client_delivery.py).
+set-recipient records a recipient key for an active device that has none, on exactly the hosts of the device, and changes no
+credential, so a device issued before recipients were stored can be rotated and delivered without a re-issue.
 """
 
 from __future__ import annotations
 
 import argparse
+import copy
 import importlib.util
 import hashlib
 import json
@@ -102,6 +105,23 @@ def revoked(documents: dict, device: str) -> dict:
     return after
 
 
+def with_recipient(documents: dict, device: str, recipient: str) -> dict:
+    carriers = {key for key, doc in documents.items() if isinstance(doc.get("client_registry", {}).get(device), dict)}
+    if not carriers:
+        raise Refused("device-not-found-in-fleet")
+    entries = [documents[key]["client_registry"][device] for key in carriers]
+    if any(entry.get("status") not in credentials.ACTIVE for entry in entries):
+        raise Refused("device-not-active")
+    if carriers != set(documents) or any(set(entry.get("hosts", [])) != carriers for entry in entries):
+        raise Refused("set-recipient-targets-must-match-device-hosts")
+    if any("delivery_recipient" in entry for entry in entries):
+        raise Refused("device-recipient-already-set")
+    after = copy.deepcopy(documents)
+    for key in carriers:
+        after[key]["client_registry"][device]["delivery_recipient"] = recipient
+    return after
+
+
 def rotated(documents: dict, nodes: dict, issued_at: str) -> dict:
     registered = {name for doc in documents.values() for name, entry in doc.get("client_registry", {}).items()
                   if isinstance(entry, dict) and entry.get("status") in credentials.ACTIVE}
@@ -134,7 +154,7 @@ def rotated(documents: dict, nodes: dict, issued_at: str) -> dict:
 def prepare(root: Path, request_id: str) -> dict:
     request = validated_request(root, request_id)
     operation = request["operation"]
-    if operation not in ("issue-device", "revoke-device", "rotate-credentials"):
+    if operation not in ("issue-device", "revoke-device", "set-recipient", "rotate-credentials"):
         raise Refused("unsupported-operation")
     device = request.get("parameters", {}).get("device")
     nodes, paths, aliases = fleet(root, request["targets"])
@@ -155,6 +175,8 @@ def prepare(root: Path, request_id: str) -> dict:
         after = credentials.issue(documents, nodes, device, list(nodes), issued_at)
         for doc in after.values():
             doc["client_registry"][device]["delivery_recipient"] = request["parameters"]["recipient"]
+    elif operation == "set-recipient":
+        after = with_recipient(documents, device, request["parameters"]["recipient"])
     elif operation == "rotate-credentials":
         after = rotated(documents, nodes, datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
     else:
@@ -170,7 +192,7 @@ def prepare(root: Path, request_id: str) -> dict:
             Path(str(path) + LOCK_SUFFIX).unlink(missing_ok=True)
     prepared.write_text(yaml.safe_dump({
         "schema_version": 1, "request_id": prepared.stem, "operation": "none", "targets": [],
-        "reason": "Offline secrets preparation. The pull request names the source request and the deploy targets."}))
+        "reason": "Offline secrets preparation. The pull request names the source request and its targets."}))
     changed = sorted(str(paths[key].relative_to(root)) for key in after) + [str(prepared.relative_to(root))]
     return {"changed": changed, "aliases": sorted(aliases[key] for key in after)}
 

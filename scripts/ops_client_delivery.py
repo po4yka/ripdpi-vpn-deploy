@@ -6,7 +6,7 @@ Usage:
   ops_client_delivery.py check DIR
 
 deliver decrypts the targets' encrypted secrets documents in memory, builds one sing-box configuration per device from the
-shared client payload code, encrypts it with age to the delivery_recipient that issue-device stored in the registry entry, and
+shared client payload code, encrypts it with age to the delivery_recipient that issue-device or set-recipient stored in the registry entry, and
 writes only ASCII-armored ciphertext, one DIR/<device>.json.age per device, into a new owner-only directory. It prints one JSON object
 that lists the device names and the SHA-256 of each file, and no configuration, URL or QR code. check refuses any file in DIR that is
 not age ciphertext, so an upload step can run it before anything leaves the runner. A refusal prints one category on stderr and

@@ -130,6 +130,11 @@ def now() -> str:
     return datetime.now(UTC).isoformat(timespec="microseconds")
 
 
+def scope(root: str, wanted: dict) -> tuple:
+    document = yaml.safe_load(git(root, "show", f"HEAD:requests/{wanted['request_id']}.yaml"))
+    return wanted["operation"], tuple(sorted(wanted["targets"])), json.dumps(document.get("parameters") or {}, sort_keys=True)
+
+
 def pending(root: str) -> list[dict]:
     base = tip(root)
     listed = git(root, "ls-tree", "--name-only", "HEAD", "requests/")
@@ -148,16 +153,17 @@ def pending(root: str) -> list[dict]:
             result.append({**wanted, "refused": "request-id-reused"})
             continue
         if state and state.get("outcome") == "success":
-            successes.setdefault((wanted["operation"], tuple(sorted(wanted["targets"]))), []).append(
+            successes.setdefault(scope(root, wanted), []).append(
                 (state.get("claimed_at", ""), wanted["request_id"]))
             continue
         result.append({**wanted, "phase": state.get("phase") if state else "new",
                        "outcome": state.get("outcome") if state else None,
                        "claimed_at": state.get("claimed_at") if state else None})
     for item in result:
-        later = [entry for entry in successes.get((item.get("operation"), tuple(sorted(item.get("targets", [])))), [])
-                 if item.get("claimed_at") and entry[0] > item["claimed_at"]]
-        if later and "refused" not in item and item["operation"] not in READ_ONLY:
+        if "refused" in item or item["operation"] in READ_ONLY or not item.get("claimed_at"):
+            continue
+        later = [entry for entry in successes.get(scope(root, item), []) if entry[0] > item["claimed_at"]]
+        if later:
             item["superseded_by"] = max(later)[1]
     return result
 

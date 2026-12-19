@@ -85,7 +85,7 @@ jobs:
           jobs = {"plan": [], "apply": [], "dry-run": [], "deploy": [], "ops-secrets": [], "ops-delivery": []}
           job_of = {"none": None, "plan": "plan", "apply": "apply", "dns": "apply", "destroy": "apply", "dry-run": "dry-run",
                     "deploy": "deploy", "issue-device": "ops-secrets", "revoke-device": "ops-secrets",
-                    "rotate-credentials": "ops-secrets", "deliver-device": "ops-delivery"}
+                    "set-recipient": "ops-secrets", "rotate-credentials": "ops-secrets", "deliver-device": "ops-delivery"}
           environment_of = {"plan": "tofu-plan", "apply": "tofu-apply", "dry-run": "deploy-check", "deploy": "deploy",
                             "ops-secrets": "ops-secrets", "ops-delivery": "ops-secrets"}
           requests, lines = [], ["### Merged requests"]
@@ -561,7 +561,7 @@ jobs:
         run: |
           gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "ops-secrets/$REQUEST" \
             --title "chore(secrets): $OPERATION for request $REQUEST" \
-            --body "Offline preparation of request $REQUEST ($OPERATION). The pull request changes only encrypted secrets documents and one request of operation none. A pull request that GITHUB_TOKEN opens starts no pr-preview run, so the owner reviews and merges it. After the merge, file a deploy request for the targets of the request: $TARGETS. Its pull request preview dry-runs the merged documents. For an issue or a rotation, file a deliver-device request for the same targets after that deploy succeeds."
+            --body "Offline preparation of request $REQUEST ($OPERATION). The pull request changes only encrypted secrets documents and one request of operation none. A pull request that GITHUB_TOKEN opens starts no pr-preview run, so the owner reviews and merges it. After the merge of an issue, a revocation or a rotation, file a deploy request for the targets of the request: $TARGETS. Its pull request preview dry-runs the merged documents. For an issue or a rotation, file a deliver-device request for the same targets after that deploy succeeds. A set-recipient request changes no credential and needs no deploy: file the rotation or the delivery directly."
   ops-delivery:
     name: ${{ matrix.item.job }} ${{ matrix.item.request }}
     needs: route

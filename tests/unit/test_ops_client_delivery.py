@@ -137,3 +137,14 @@ def test_rotation_replaces_credentials_and_delivers_them_to_the_stored_recipient
 def test_encryption_failure_is_refused_without_output(ops, tmp_path, capsys):
     with pytest.raises(prepare.Refused, match="encryption-failed"):
         delivery.encrypt("age1notarecipient", b"plain")
+
+
+def test_set_recipient_lets_an_earlier_device_be_delivered(ops, device, tmp_path, capsys):
+    identity, recipient = device
+    name = request(ops, "set-recipient", {"device": "phone", "recipient": recipient}, targets=("node-a",))
+    assert run(ops, name, capsys)[0] == 0
+    ask = request(ops, "deliver-device", {"device": "phone"}, name="deliver-one", targets=("node-a",))
+    out = out_dir(tmp_path)
+    assert deliver(ops, ask, out, capsys)[::2] == (0, "")
+    assert sorted(path.name for path in out.iterdir()) == ["phone.json.age"]
+    assert json.loads(decrypt_for(identity, out / "phone.json.age"))["outbounds"]

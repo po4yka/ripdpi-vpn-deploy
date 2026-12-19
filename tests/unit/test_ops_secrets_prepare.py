@@ -189,3 +189,75 @@ def test_unexpected_failure_prints_no_message(ops, capsys, monkeypatch):
     monkeypatch.setattr(prepare, "decrypt", boom)
     name = request(ops, "revoke-device", {"device": "phone"})
     assert run(ops, name, capsys) == (1, "", "ops_secrets_prepare: refused\n")
+
+
+def test_set_recipient_records_the_key_and_changes_no_credential(ops, capsys):
+    before = {env: decrypt(ops, env) for env in ("prod", "standby")}
+    name = request(ops, "set-recipient", {"device": "phone", "recipient": RECIPIENT}, targets=("node-a",))
+    code, out, err = run(ops, name, capsys)
+    assert code == 0 and err == ""
+    assert json.loads(out) == {"changed": ["config/prod.secrets.sops.yaml", f"requests/{prepare.prepared_id('req-one')}.yaml"],
+                               "aliases": ["node-a"]}
+    after = decrypt(ops, "prod")
+    entry = after["client_registry"]["phone"]
+    assert entry.pop("delivery_recipient") == RECIPIENT
+    assert entry == before["prod"]["client_registry"]["phone"]
+    assert {key: value for key, value in after.items() if key != "client_registry"} == \
+        {key: value for key, value in before["prod"].items() if key != "client_registry"}
+    assert decrypt(ops, "standby") == before["standby"]
+
+
+def test_set_recipient_lets_a_rotation_through(ops, capsys):
+    rotation = request(ops, "rotate-credentials", {}, name="rotate-one", targets=("node-a",))
+    assert run(ops, rotation, capsys)[::2] == (1, "rotation-device-without-recipient\n")
+    name = request(ops, "set-recipient", {"device": "phone", "recipient": RECIPIENT}, targets=("node-a",))
+    assert run(ops, name, capsys)[0] == 0
+    assert run(ops, rotation, capsys)[::2] == (0, "")
+    assert decrypt(ops, "prod")["client_registry"]["phone"]["delivery_recipient"] == RECIPIENT
+
+
+@pytest.mark.parametrize(("mutate", "device", "targets", "category"), [
+    (None, "ghost", ("node-a",), "device-not-found-in-fleet"),
+    (None, "phone", ("node-a", "node-b"), "set-recipient-targets-must-match-device-hosts"),
+    (lambda doc: doc["client_registry"]["phone"].update(status="revoked"), "phone", ("node-a",), "device-not-active"),
+    (lambda doc: doc["client_registry"]["phone"].update(delivery_recipient=RECIPIENT), "phone", ("node-a",),
+     "device-recipient-already-set"),
+])
+def test_set_recipient_refusals_leave_ciphertext_unchanged(ops, capsys, mutate, device, targets, category):
+    if mutate:
+        rewrite(ops, mutate)
+    paths = [ops / f"config/{env}.secrets.sops.yaml" for env in ("prod", "standby")]
+    before = [path.read_bytes() for path in paths]
+    name = request(ops, "set-recipient", {"device": device, "recipient": RECIPIENT}, targets=targets)
+    assert run(ops, name, capsys)[::2] == (1, f"{category}\n")
+    assert [path.read_bytes() for path in paths] == before
+    assert not (ops / f"requests/{prepare.prepared_id(name)}.yaml").exists()
+
+
+def rewrite_one(root, env, mutate):
+    def transform(doc):
+        mutate(doc)
+        return doc, {}
+
+    publisher.operate(root / f"config/{env}.secrets.sops.yaml", transform)
+
+
+def test_set_recipient_writes_every_host_of_a_shared_device(ops, capsys):
+    rewrite(ops, lambda doc: doc["client_registry"]["phone"].update(hosts=["upcloud:prod", "vultr:standby"]))
+    name = request(ops, "set-recipient", {"device": "phone", "recipient": RECIPIENT})
+    assert run(ops, name, capsys)[::2] == (0, "")
+    assert [decrypt(ops, env)["client_registry"]["phone"]["delivery_recipient"] for env in ("prod", "standby")] == [RECIPIENT] * 2
+
+
+@pytest.mark.parametrize(("mutate", "targets"), [
+    (lambda root: rewrite(root, lambda doc: doc["client_registry"]["phone"].update(hosts=["upcloud:prod", "vultr:standby"])),
+     ("node-a",)),
+    (lambda root: rewrite_one(root, "standby", lambda doc: doc["client_registry"].pop("phone")), ("node-a", "node-b")),
+])
+def test_set_recipient_targets_must_equal_the_device_hosts(ops, capsys, mutate, targets):
+    mutate(ops)
+    paths = [ops / f"config/{env}.secrets.sops.yaml" for env in ("prod", "standby")]
+    before = [path.read_bytes() for path in paths]
+    name = request(ops, "set-recipient", {"device": "phone", "recipient": RECIPIENT}, targets=targets)
+    assert run(ops, name, capsys)[::2] == (1, "set-recipient-targets-must-match-device-hosts\n")
+    assert [path.read_bytes() for path in paths] == before
