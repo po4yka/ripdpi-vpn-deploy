@@ -167,6 +167,7 @@
 
 ## specs/ci
 
+- [ci/apt-pin-drift Specification](/md/specs/ci/apt-pin-drift.md)
 - [ci/credentialed-deploy-gating Specification](/md/specs/ci/credentialed-deploy-gating.md)
 - [ci/daily-security-checks Specification](/md/specs/ci/daily-security-checks.md)
 - [ci/github-actions-security Specification](/md/specs/ci/github-actions-security.md)
