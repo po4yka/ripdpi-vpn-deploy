@@ -97,6 +97,13 @@
   notify: Restart snell
   when: not ansible_check_mode
 
+- name: Install Snell own-address egress guard tooling
+  ansible.builtin.apt:
+    name: nftables
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
 - name: Install Snell systemd unit
   ansible.builtin.template:
     src: snell.service.j2

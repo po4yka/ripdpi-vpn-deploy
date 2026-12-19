@@ -1052,6 +1052,26 @@ Done when:
 
 <sub>was `EPC-1795085241910080` · epic · priority high · risk high · related: `po4yka/RIPDPI#DGN-1795085498592630` · history: `openspec/changes/epc-1795085241910080-field-analytics-epic/` at `1b55dc26b65c`</sub>
 
+### Give the egress normalizer a per-device connection share
+
+The normalizer sees one SOCKS identity for each frontend, not for each device, so its ceilings are shared by every recipient of a node. `REQ-PROTO-RDB-CAPACITY` lets a full pool serve a new request by displacing the least recently active one, but one credential that keeps many streams active, or opens requests fast enough to hold the displacement bound, can still close other recipients' idle streams and cause refusals. Fast association churn can also still hold the UDP port quarantine. A per-device bound needs the device identity at the normalizer or a bound in each frontend.
+
+Done when:
+
+- One device cannot hold more than a stated share of the connection and association ceilings, for both the Xray and the Hysteria2 frontend.
+- A test holds that share from one identity and shows that another identity's idle stream survives.
+- The spec states the share and what a device over its share observes.
+
+### Keep the Naive and Snell own-address guard in the persisted firewall
+
+Each unit loads its own-address guard (`REQ-PROTO-RDB-DIRECT`) as a separate table when it starts. A Tailnet firewall restore replaces the whole ruleset from its snapshot, so a guard that was loaded after the snapshot is absent until the service restarts, and nothing reports it. The guard also leaves loopback to the application lists, and it matches local addresses only, not IPv6 subnet-router anycast.
+
+Done when:
+
+- The persisted ruleset carries the per-identity rules, so `nftables.service` and the Tailnet snapshots restore them, and a deploy check refuses a running Naive or Snell unit without them.
+- A Snell request to `::ffff:127.0.0.1` is refused in a test.
+- The guard covers an anycast address of the node when forwarding is on, or a test shows that such an address accepts no connection.
+
 ### Offer X25519MLKEM768 first in the nginx TLS profiles on OpenSSL 3.5
 
 P1 XHTTP, the REALITY self-steal site and the subscription host select the hybrid X25519MLKEM768 group for every client that offers it, on every node whose OpenSSL accepts it. This is the second gap in the ranking of `docs/research/pq-key-agreement-inventory-2026-12.md`: the subscription host delivers per-device credentials over classical TLS today, and the self-steal site decides the P0 group of its node.

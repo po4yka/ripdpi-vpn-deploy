@@ -8,6 +8,7 @@ Wants=network-online.target
 User=naive
 Group=naive
 ExecStartPre=+/usr/bin/python3 -Es /usr/local/libexec/ripdpi-consumer/device_revocation_barrier.py admit caddy-naive.service
+ExecStartPre=+/usr/sbin/nft "add table inet ripdpi_naive_egress; delete table inet ripdpi_naive_egress; add table inet ripdpi_naive_egress; add chain inet ripdpi_naive_egress output { type filter hook output priority 0; policy accept; };{% for listener in public_listener_contract | default([]) if listener.name != 'cdn-front' %} add rule inet ripdpi_naive_egress output meta skuid naive ct direction original fib daddr type local{{ ' meta nfproto ' ~ listener.family if (listener.family | default('dual', true)) != 'dual' else '' }} {{ listener.protocol }} dport {{ listener.port if listener.port is not none else listener.port_range }} accept;{% endfor %} add rule inet ripdpi_naive_egress output meta skuid naive ct direction original fib daddr type local ip daddr != 127.0.0.0/8 drop; add rule inet ripdpi_naive_egress output meta skuid naive ct direction original fib daddr type local ip6 daddr != ::1 drop"
 ExecStart=/usr/local/bin/caddy-naive run --config {{ naive.config_dir }}/caddy.json
 ExecReload=/usr/local/bin/caddy-naive reload --config {{ naive.config_dir }}/caddy.json
 Restart=on-failure

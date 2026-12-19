@@ -200,12 +200,13 @@ def eventually(predicate, timeout=2):
 
 
 @contextmanager
-def running(addresses, routes, *, seconds=1, on_request=None):
+def running(addresses, routes, *, seconds=1, on_request=None, limits=None):
     gateway = Gateway(routes, on_request)
     with socket.socket() as reserve:
         reserve.bind(("127.0.0.1", 0))
         settings = config(reserve.getsockname()[1], gateway.port)
     settings["limits"]["connect_seconds"] = seconds
+    settings["limits"].update(limits or {})
     resolver = Resolver(addresses)
     server = normalizer.Normalizer(settings, resolver=resolver)
     server.start()
@@ -219,7 +220,7 @@ def running(addresses, routes, *, seconds=1, on_request=None):
         gateway.close()
         assert not worker.is_alive()
         assert not server.workers
-        assert server.connections._value == settings["limits"]["max_connections"]
+        assert not server.slots and not server.evicting
 
 
 def connect(settings, *, payload=b"", host="fixture.example"):
@@ -318,7 +319,7 @@ def test_shared_deadline_and_candidate_cap_close_every_stalled_control(monkeypat
         assert all(connection.fileno() == -1 for connection in sockets)
         assert all(int(row[0].split(".")[-1]) <= 8 for row in gateway.records)
         assert not gateway.payloads
-        assert server.connections._value == settings["limits"]["max_connections"]
+        assert not server.slots and not server.evicting
 
 
 def test_refused_answers_stop_at_eight_without_sending_denied_literals():
@@ -371,7 +372,62 @@ def test_cancellation_reclaims_both_inflight_controls_and_capacity(stop):
             else:
                 connection.close()
             eventually(lambda: not gateway.connections and not server.workers)
-            assert server.connections._value == settings["limits"]["max_connections"]
+            assert not server.slots and not server.evicting
             assert not gateway.payloads
         finally:
             connection.close()
+
+
+def test_full_pool_serves_a_newcomer_and_closes_only_the_idlest_relay():
+    endpoint = Destination()
+    streams = []
+    try:
+        with running(["192.0.2.2"], {"192.0.2.2": endpoint}, limits={"max_connections": 2}) as (server, settings, _, _):
+            for payload in (b"idle-stream", b"active-stream"):
+                stream = connect(settings, payload=payload)
+                streams.append(stream)
+                normalizer._frame(stream, wire.upstream_reply)
+                assert stream.recv(4096) == payload
+            idle, active = streams
+            time.sleep(0.05)
+            active.sendall(b"recent")
+            assert active.recv(4096) == b"recent"
+            newcomer = connect(settings, payload=b"newcomer")
+            streams.append(newcomer)
+            normalizer._frame(newcomer, wire.upstream_reply)
+            assert newcomer.recv(4096) == b"newcomer"
+            with suppress(ConnectionResetError):
+                assert idle.recv(4096) == b""
+            active.sendall(b"retained")
+            assert active.recv(4096) == b"retained"
+            eventually(lambda: len(server.slots) == 2 and not server.evicting)
+            for stream in streams:
+                stream.close()
+            eventually(lambda: not server.slots and not server.workers)
+    finally:
+        for stream in streams:
+            stream.close()
+        endpoint.close()
+
+
+def test_eviction_cancels_a_victim_that_is_still_connecting():
+    endpoint = Destination()
+    streams = []
+    try:
+        with running(["192.0.2.1"], {"192.0.2.1": "stall", "192.0.2.2": endpoint}, seconds=10,
+                     limits={"max_connections": 1}) as (server, settings, resolver, gateway):
+            streams.append(connect(settings, payload=b"pipelined-before-eviction"))
+            eventually(lambda: len(gateway.records) == 1)
+            resolver.addresses = ["192.0.2.2"]
+            started = time.monotonic()
+            newcomer = connect(settings, payload=b"served")
+            streams.append(newcomer)
+            normalizer._frame(newcomer, wire.upstream_reply)
+            assert newcomer.recv(4096) == b"served"
+            eventually(lambda: not server.evicting and len(server.slots) == 1)
+            eventually(lambda: gateway.closed == ["192.0.2.1"])
+            assert time.monotonic() - started < 5
+    finally:
+        for stream in streams:
+            stream.close()
+        endpoint.close()

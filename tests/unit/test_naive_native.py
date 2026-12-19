@@ -659,6 +659,7 @@ def test_naive_unacknowledged_revocation_is_adopted_by_actual_unit():
         unit_file.write_text(
             canonical_unit.replace("User=naive", "User=" + principal)
             .replace("Group=naive", "Group=" + principal)
+            .replace("meta skuid naive ", f"meta skuid {account.pw_uid} ")
             .replace("/usr/local/bin/caddy-naive", str(binary))
             .replace("/var/lib/naive", str(base / "home"))
             .replace("/usr/local/libexec/ripdpi-consumer/device_revocation_barrier.py",
@@ -839,6 +840,7 @@ def test_naive_unacknowledged_revocation_is_adopted_by_actual_unit():
 
     finally:
         subprocess.run(["systemctl", "stop", unit], capture_output=True, timeout=10)
+        subprocess.run(["nft", "delete", "table", "inet", "ripdpi_naive_egress"], capture_output=True, timeout=10)
         unit_file.unlink(missing_ok=True)
         subprocess.run(["systemctl", "daemon-reload"], capture_output=True, timeout=10)
         shutil.rmtree(base)

@@ -33,6 +33,7 @@ MAX_RESOLVER_RESPONSE = 8192
 MAX_CONNECT_CANDIDATES = 8
 MAX_CONNECT_CONTROLS = 2
 CONNECT_STAGGER_SECONDS = 0.25
+MAX_PENDING_EVICTIONS = 32
 LISTENERS = {"direct_xray": "direct", "direct_hysteria": "direct", "warp_xray": "warp"}
 
 
@@ -497,6 +498,15 @@ class _GatewayConnect:
         return False
 
 
+class _Slot:
+    __slots__ = ("connection", "last", "evicted")
+
+    def __init__(self, connection, last):
+        self.connection = connection
+        self.last = last
+        self.evicted = False
+
+
 class Normalizer:
     def __init__(self, config, *, resolver=None, clock=time.monotonic):
         self.config = validate_config(config)
@@ -509,8 +519,9 @@ class Normalizer:
         except PolicyError:
             raise NormalizerError("destination-filter-refused") from None
         self.policy = DestinationPolicy(**config["policy"], deny=deny)
-        self.connections = threading.BoundedSemaphore(self.limits["max_connections"])
-        self.associations = threading.BoundedSemaphore(self.limits["max_associations"])
+        self.slots = set()
+        self.association_slots = set()
+        self.evicting = 0
         self.pending = threading.BoundedSemaphore(self.limits["max_pending_packets"])
         self.front_pools = {item["name"]: PortPool(item["udp_port_min"], item["udp_port_max"])
                             for item in config["listeners"]}
@@ -520,6 +531,42 @@ class Normalizer:
         self.workers = set()
         self.retired = []
         self.lock = threading.Lock()
+
+    def _evict(self, members):
+        if self.evicting >= MAX_PENDING_EVICTIONS:
+            return False
+        victim = min(members, key=lambda slot: slot.last)
+        victim.evicted = True
+        with suppress(OSError):
+            victim.connection.shutdown(socket.SHUT_RDWR)
+        self.slots.discard(victim)
+        self.association_slots.discard(victim)
+        self.evicting += 1
+        return True
+
+    def _admit(self, connection):
+        with self.lock:
+            if len(self.slots) >= self.limits["max_connections"] and not self._evict(self.slots):
+                return None
+            slot = _Slot(connection, self.clock())
+            self.slots.add(slot)
+            return slot
+
+    def _admit_association(self, slot):
+        with self.lock:
+            if slot.evicted:
+                return False
+            if len(self.association_slots) >= self.limits["max_associations"] and not self._evict(self.association_slots):
+                return False
+            self.association_slots.add(slot)
+            return True
+
+    def _release(self, slot):
+        with self.lock:
+            if slot.evicted:
+                self.evicting -= 1
+            self.slots.discard(slot)
+            self.association_slots.discard(slot)
 
     def start(self):
         try:
@@ -585,13 +632,18 @@ class Normalizer:
                         connection, source = listening.accept()
                     except BlockingIOError:
                         continue
-                    if not self.connections.acquire(blocking=False):
+                    slot = self._admit(connection)
+                    if slot is None:
                         connection.close()
                         continue
-                    worker = threading.Thread(target=self._handle, args=(connection, source, item), daemon=True)
-                    with self.lock:
-                        worker.start()
-                        self.workers.add(worker)
+                    worker = threading.Thread(target=self._handle, args=(connection, source, item, slot), daemon=True)
+                    try:
+                        with self.lock:
+                            worker.start()
+                            self.workers.add(worker)
+                    except RuntimeError:
+                        self._release(slot)
+                        connection.close()
         finally:
             self.stopped.set()
             selector.close()
@@ -615,7 +667,7 @@ class Normalizer:
             if worker is not threading.current_thread():
                 worker.join(timeout=max(0, deadline - time.monotonic()))
 
-    def _destinations(self, host, port, network, control):
+    def _destinations(self, host, port, network, control, slot):
         range_exempt = False
         try:
             values = (str(normalize_address(host)),)
@@ -623,11 +675,11 @@ class Normalizer:
             name = canonical_name(host)
             range_exempt = self.policy.admit_name(name)
             values = self.resolver.resolve(name, port, network,
-                                           lambda: self.stopped.is_set() or _closed(control)
+                                           lambda: self.stopped.is_set() or slot.evicted or _closed(control)
                                            or (network == "udp" and bool(_wait([control], timeout=0)[0])))
         return self.policy.admitted_candidates(values, port, network, range_exempt)
 
-    def _connect_candidates(self, item, candidates, port, control):
+    def _connect_candidates(self, item, candidates, port, control, slot):
         backend = self.config["backends"][item["backend"]]
         started = time.monotonic()
         deadline = started + self.limits["connect_seconds"]
@@ -635,7 +687,7 @@ class Normalizer:
         attempt_seconds = self.limits["connect_seconds"] / max(1, waves)
         active, index, next_start = {}, 0, started
         try:
-            while not self.stopped.is_set() and not _closed(control):
+            while not self.stopped.is_set() and not slot.evicted and not _closed(control):
                 now = time.monotonic()
                 if now >= deadline:
                     break
@@ -683,7 +735,7 @@ class Normalizer:
                         next_start = time.monotonic()
                         continue
                     if complete:
-                        if (self.stopped.is_set() or _closed(control) or time.monotonic() >= deadline
+                        if (self.stopped.is_set() or slot.evicted or _closed(control) or time.monotonic() >= deadline
                                 or not self.policy.allows(attempt.literal, port, "tcp")):
                             raise NormalizerError("upstream-unavailable")
                         del active[connection]
@@ -713,7 +765,7 @@ class Normalizer:
             connection.close()
             raise NormalizerError("upstream-unavailable") from None
 
-    def _handle(self, connection, source, item):
+    def _handle(self, connection, source, item, slot):
         backend_control = None
         phase = "greeting"
         try:
@@ -727,16 +779,16 @@ class Normalizer:
             phase = "request"
             _, command, host, port = _frame(connection, request, deadline)
             if command == 1:
-                candidates = self._destinations(host, port, "tcp", connection)[:MAX_CONNECT_CANDIDATES]
-                backend_control = self._connect_candidates(item, candidates, port, connection)
+                candidates = self._destinations(host, port, "tcp", connection, slot)[:MAX_CONNECT_CANDIDATES]
+                backend_control = self._connect_candidates(item, candidates, port, connection, slot)
                 connection.settimeout(self.limits["connect_seconds"])
                 connection.sendall(reply(item["address"], item["port"]))
                 phase = "relay"
-                self._relay(connection, backend_control)
+                self._relay(connection, backend_control, slot)
             else:
                 if item["name"] != "direct_hysteria" and (host not in ("0.0.0.0", "::") or port):
                     raise WireError("invalid-association-metadata")
-                self._association(connection, source, item)
+                self._association(connection, source, item, slot)
         except (OSError, ValueError):
             if phase != "relay":
                 with suppress(OSError):
@@ -746,18 +798,18 @@ class Normalizer:
             connection.close()
             if backend_control is not None:
                 backend_control.close()
-            self.connections.release()
+            self._release(slot)
             with self.lock:
                 self.workers.discard(threading.current_thread())
 
-    def _relay(self, client, backend):
-        last = self.clock()
+    def _relay(self, client, backend, slot):
+        slot.last = last = self.clock()
         buffers = {client: bytearray(), backend: bytearray()}
         peers = {client: backend, backend: client}
         read_open, pending_fin = set(peers), set()
         for connection in peers:
             connection.setblocking(False)
-        while not self.stopped.is_set() and self.clock() - last < self.limits["idle_seconds"]:
+        while not self.stopped.is_set() and not slot.evicted and self.clock() - last < self.limits["idle_seconds"]:
             readers = [connection for connection in read_open if len(buffers[peers[connection]]) < MAX_STREAM_BUFFER]
             writers = [connection for connection in peers if buffers[connection]]
             if not readers and not writers:
@@ -771,7 +823,7 @@ class Normalizer:
                 if not sent:
                     return
                 del buffers[connection][:sent]
-                last = self.clock()
+                slot.last = last = self.clock()
             for connection in readable:
                 try:
                     data = connection.recv(min(16384, MAX_STREAM_BUFFER - len(buffers[peers[connection]])))
@@ -782,14 +834,14 @@ class Normalizer:
                     pending_fin.add(peers[connection])
                     continue
                 buffers[peers[connection]].extend(data)
-                last = self.clock()
+                slot.last = last = self.clock()
             for connection in tuple(pending_fin):
                 if not buffers[connection]:
                     connection.shutdown(socket.SHUT_WR)
                     pending_fin.remove(connection)
 
-    def _association(self, control, source, item):
-        if not self.associations.acquire(blocking=False):
+    def _association(self, control, source, item, slot):
+        if not self._admit_association(slot):
             raise NormalizerError("association-capacity")
         front = upstream = backend_control = None
         front_port = upstream_port = None
@@ -804,9 +856,9 @@ class Normalizer:
             source_ip = str(normalize_address(source[0]))
             pinned_source = None
             bindings, admitted = {}, set()
-            last = self.clock()
+            slot.last = last = self.clock()
             maximum = self.limits["max_datagram_bytes"]
-            while not self.stopped.is_set() and self.clock() - last < self.limits["idle_seconds"]:
+            while not self.stopped.is_set() and not slot.evicted and self.clock() - last < self.limits["idle_seconds"]:
                 ready = _wait([control, backend_control, front, upstream])[0]
                 if control in ready or backend_control in ready:
                     break
@@ -822,7 +874,7 @@ class Normalizer:
                         if key not in bindings:
                             if len(bindings) >= self.limits["max_bindings_per_association"]:
                                 continue
-                            bindings[key] = self._destinations(host, port, "udp", control)[0]
+                            bindings[key] = self._destinations(host, port, "udp", control, slot)[0]
                         literal = bindings[key]
                         if not self.policy.allows(literal, port, "udp"):
                             continue
@@ -832,7 +884,7 @@ class Normalizer:
                         upstream.send(packet)
                         admitted.add((literal, port))
                         pinned_source = address
-                        last = self.clock()
+                        slot.last = last = self.clock()
                     except (OSError, ValueError):
                         continue
                     finally:
@@ -845,7 +897,7 @@ class Normalizer:
                                 or not self.policy.allows(host, port, "udp")):
                             continue
                         front.sendto(encoded_datagram(host, port, payload, maximum), pinned_source)
-                        last = self.clock()
+                        slot.last = last = self.clock()
                     except (OSError, ValueError):
                         continue
         finally:
@@ -863,7 +915,8 @@ class Normalizer:
                         self.retired.append(pair)
             elif front is not None:
                 self.front_pools[item["name"]].release(front, front_port)
-            self.associations.release()
+            with self.lock:
+                self.association_slots.discard(slot)
 
 
 def main():

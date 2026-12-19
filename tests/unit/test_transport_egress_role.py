@@ -887,7 +887,10 @@ def test_normalizer_unit_binds_only_the_pinned_digest_files():
     assert f'BindReadOnlyPaths=/etc/ripdpi/transport-egress/destination-deny/{"d" * 64}.txt:/tmp/n\n' in enabled
     assert f'BindReadOnlyPaths=/etc/ripdpi/transport-egress/destination-deny/{"e" * 64}.txt:/tmp/r\n' in enabled
     assert 'PrivateTmp=true' in enabled
-    assert 'LimitNOFILE=143' in enabled.splitlines()
+    import transport_egress_normalizer
+    evictions = transport_egress_normalizer.MAX_PENDING_EVICTIONS
+    assert f'TasksMax={1 + 1 + 16 + evictions}' in enabled.splitlines()
+    assert f'LimitNOFILE={4 + 11 + 128 + 5 * evictions}' in enabled.splitlines()
 
 
 def readiness_controller(mod):
