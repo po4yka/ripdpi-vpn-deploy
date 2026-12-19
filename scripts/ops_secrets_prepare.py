@@ -30,18 +30,15 @@ import device_lifecycle_credentials as credentials
 import encrypted_client_document as encrypted
 from awg_device_binding import host_identity
 from fleet_inspection import InspectionError, select_hosts
+from ops_device_artifacts import Refused, artifacts, endpoints
 
 CATEGORY = re.compile(r"[a-z][a-z0-9-]{2,80}")
 LOCK_SUFFIX = ".new-client.lock"
 
 
-class Refused(Exception):
-    pass
-
-
-
 def prepared_id(request_id: str) -> str:
     return "prepared-" + hashlib.sha256(request_id.encode()).hexdigest()[:16]
+
 
 def validated_request(root: Path, request_id: str) -> dict:
     spec = importlib.util.spec_from_file_location("validate_ops_request", Path(__file__).with_name("validate-ops-request.py"))
@@ -116,6 +113,8 @@ def rotated(documents: dict, nodes: dict, issued_at: str) -> dict:
         hosts = list(entries[0]["hosts"])
         if set(hosts) != {key for key, doc in documents.items() if device in doc.get("client_registry", {})}:
             raise Refused("rotate-targets-must-cover-device-hosts")
+        if any(set(entry["hosts"]) != set(hosts) or entry["status"] not in credentials.ACTIVE for entry in entries):
+            raise Refused("rotate-targets-must-cover-device-hosts")
         shape = {host: {"cohort": nodes[host]["cohort"],
                         "xray_cohorts": [row["name"] for row in documents[host].get("xray", {}).get("cohorts", [])
                                          if device in row["clients"]],
@@ -161,6 +160,10 @@ def prepare(root: Path, request_id: str) -> dict:
         after = revoked(documents, device)
         for doc in after.values():
             doc.get("client_registry", {}).get(device, {}).pop("delivery_recipient", None)
+    if operation != "revoke-device":
+        addresses = endpoints(root, request["targets"])
+        if not sum(1 for _ in artifacts(nodes, paths, after, addresses, device)):
+            raise Refused("no-delivery-files")
     after = {key: document for key, document in after.items() if document != documents[key]}
     try:
         for key, document in after.items():

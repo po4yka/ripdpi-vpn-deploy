@@ -199,7 +199,8 @@ def test_installed_validator_admits_only_the_published_site_tree(change):
             validate(document)
 
 
-def test_supplied_tls_probe_names_the_certificate_when_the_masquerade_names_no_host(tmp_path):
+@pytest.mark.parametrize("masquerade", [{"type": "file"}, {"type": "proxy", "proxy": {"url": "https://other.test"}}])
+def test_supplied_tls_probe_uses_device_name_even_for_wildcard_and_unrelated_origin(tmp_path, masquerade):
     subprocess.run(["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1",
                     "-nodes", "-days", "1", "-subj", "/CN=unrelated.example.test",
                     "-addext", "subjectAltName=DNS:*.example.test,DNS:site.example.test",
@@ -208,5 +209,10 @@ def test_supplied_tls_probe_names_the_certificate_when_the_masquerade_names_no_h
     document = hysteria_config(hysteria_masquerade_dir=SITE)
     document["tls"] = {"cert": str(tmp_path / "cert.pem"), "key": str(tmp_path / "key.pem")}
     probe = load_runtime_module("transport_runtime_probe")
-    client = probe.hysteria_client(document, 1080, document["tls"]["cert"], "device")
-    assert client["tls"]["sni"] == "site.example.test"
+    document["masquerade"] = masquerade
+    with pytest.raises(probe.ProbeRefused, match="frontend-tls-name-missing"):
+        probe.hysteria_client(document, 1080, document["tls"]["cert"], "device")
+    client = probe.hysteria_client(document, 1080, document["tls"]["cert"], "device", tls_server_name="vpn.example.test")
+    assert client["tls"] == {"sni": "vpn.example.test", "insecure": False, "ca": document["tls"]["cert"]}
+    subprocess.run(["openssl", "verify", "-CAfile", document["tls"]["cert"], "-verify_hostname",
+                    client["tls"]["sni"], document["tls"]["cert"]], check=True, capture_output=True)

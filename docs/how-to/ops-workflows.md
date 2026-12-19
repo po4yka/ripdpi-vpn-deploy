@@ -94,6 +94,8 @@ The job generates against the current tip of `main`, not the pushed revision. Th
 
 If a pull request from this repository for the branch is merged, the job generates nothing. A branch that exists is used only if it is one commit by `ops-executor` on an ancestor of `main` that adds or changes at least one secrets document and the prepared request and nothing else; otherwise the job fails with `prepared-branch-untrusted`. A trusted branch with an open pull request needs nothing more, a trusted branch without a pull request gets one only if its parent is the current tip of `main` (otherwise the job fails with `prepared-branch-stale`: delete the branch and merge a new request), and a pull request closed without a merge fails the job with `prepared-pull-request-closed`. Pull requests from forks are ignored.
 
+The request validator uses the pinned age binary to check the recipient, including its checksum. For issuance and rotation the job builds and encrypts every selected device file in memory before the first write. It discards this trial output. Resolve any invalid recipient or unsupported profile before retrying. This check cannot prove that the owner still has the identity.
+
 An `issue-device` request stores its `recipient` age key in the registry entry of the device (`delivery_recipient`, encrypted with the rest of the document); a revocation removes it. An `issue-device` request can set the optional parameters `xray_cohorts` (a list of cohort names) and `awg_instance`. The job applies them to every target. Without them, a node that has Xray cohorts is refused. The job refuses when a target has an unfinished device operation (`device-operation-in-progress`). A `revoke-device` request must target every host in the registry entry of the device (`revoke-targets-must-cover-device-hosts`).
 
 The pull request does not deploy anything. After the merge, file a normal `deploy` request for the host aliases that the pull request body names. The pull request preview of that request dry-runs the merged secrets. A revocation also adds the token hashes of the device to `subscription.revoked_tokens`, which the deploy applies.
@@ -106,7 +108,14 @@ Known limits: a second preparation for the same environment conflicts if the fir
 
 ## Deliver client configurations encrypted
 
-After the `deploy` of an issuance or a rotation has succeeded, merge a `deliver-device` request: `targets` are the same host aliases, and the optional parameter `device` limits it to one device (without it, every active device of the targets). The `ops-delivery` job decrypts the merged secrets documents in memory, builds the sing-box configuration of each device, encrypts it with age to the stored `delivery_recipient`, and writes only ASCII-armored ciphertext. `scripts/ops_client_delivery.py check` refuses any file that is not age ciphertext before the job uploads the directory as the artifact `client-delivery-<request-id>` with 3 days of retention. The log lists device and file names only. Download the artifact and open each `<device>.json.age` with the identity of the device. A device without a recipient fails with `device-without-recipient`.
+After the `deploy` of an issuance or a rotation has succeeded, merge a `deliver-device` request: `targets` are the same host aliases, and the optional parameter `device` limits it to one device (without it, every active device of the targets). The `ops-delivery` job decrypts the merged secrets documents in memory, builds each required device file, encrypts it with age to the stored `delivery_recipient`, and writes only ASCII-armored ciphertext. `scripts/ops_client_delivery.py check` refuses any file that is not age ciphertext before the job uploads the directory as the artifact `client-delivery-<request-id>` with 3 days of retention. The log lists device and file names only. Download the artifact and open every applicable file with the identity of the device. A device without a recipient fails with `device-without-recipient`.
+
+| Transport | Encrypted file |
+| --- | --- |
+| REALITY and Hysteria2 | `<device>.json.age` for sing-box |
+| XHTTP | `<device>.xray.json.age` for native Xray |
+| AmneziaWG | `<device>.<provider>.<env>.awg.conf.age` with the matching device key |
+| Naive | `<device>.<provider>.<env>.naive.txt.age` |
 
 The RIPDPI bundle is not delivered here, because it needs an attested node address that CI does not have. Why the recipient lives in the registry and why delivery is a separate request: [decision 0035](../decisions/0035-encrypted-client-delivery-in-ops-ci.md).
 

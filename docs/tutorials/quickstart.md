@@ -227,16 +227,17 @@ The bundle carries the same live credentials as the sing-box document and goes t
 
 Do not import the RIPDPI artifact into a plain sing-box client: it contains both the non-standard `ripdpi` object and an XHTTP outbound.
 
-For just URI strings (v2rayN and simpler clients):
+To enroll a new laptop and write share links, set `SERVER_IPV4` to the verified service address. Use the deployed `COHORT`. If the server defines Xray cohorts, set `XRAY_COHORTS` to the comma-separated names assigned to this device. For an existing identity, use [read-only export](../how-to/rotate.md).
 
 ```bash
 install -d -m 0700 secrets/local/clients/laptop
 OUTPUT=secrets/local/clients/laptop/uris.txt \
 SOPS_FILE=~/.config/vpn-provision/prod.secrets.sops.yaml \
+COHORT=fullstack SERVER_IPV4="${SERVER_IPV4:?Set the verified service address}" \
 ./scripts/new-client.sh --emit-uri laptop
 ```
 
-URI templates are written only to the new private recipient file; stdout contains metadata. AmneziaWG recovery keys remain in the encrypted registry. Deliver the selected device material through a secure channel. For P1 XHTTP client profiles, use the nginx public port `nginx_xhttp_public_port` (`8443` by default), not the localhost Xray inbound port `nginx_xhttp_port`.
+The new private recipient file contains complete links. Standard output contains metadata only. AmneziaWG recovery keys remain in the encrypted registry. Deliver the selected device material through a secure channel. For P1 XHTTP client profiles, use the nginx public port `nginx_xhttp_public_port` (`8443` by default), not the localhost Xray inbound port `nginx_xhttp_port`.
 
 ## 8. External health check
 

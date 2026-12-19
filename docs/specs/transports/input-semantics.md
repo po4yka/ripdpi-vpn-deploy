@@ -1,6 +1,6 @@
 # transport/input-semantics Specification
 
-Covers: `scripts/transport_semantics.py`, `scripts/validate-secrets.py`, `scripts/validate-ansible-extra-vars.py`
+Covers: `scripts/transport_semantics.py`, `scripts/validate-secrets.py`, `scripts/validate-ansible-extra-vars.py`, `ansible/playbooks/tasks/transport-input-preflight.yml`, `ansible/roles/xray/molecule/default/converge.yml`, `scripts/check-singbox-client-compatibility.py`
 
 ## Purpose
 Provide observable, testable guarantees for reject incoherent transport inputs before runtime mutation across accepted inputs, successful operation, failure and retained authority.
@@ -60,3 +60,13 @@ The implementation MUST validate field relationships without disclosing password
 
 - **WHEN** any source proposes nonzero S3 or S4 without a verified floor
 - **THEN** all affected consumers refuse and the floor policy is unchanged
+
+### Requirement: REQ-REALITY-KEY-PAIR — Validate the public key before publication
+
+Strict secrets validation, REALITY preflight and profile export MUST check the canonical unpadded base64url encodings and compare the supplied public key with the X25519 public key derived from the server private key. Diagnostics MUST omit both keys. Only example validation may accept a pair of placeholders.
+
+#### Scenario: Two valid keys come from different generations
+
+- **WHEN** the public key belongs to another server key pair
+- **THEN** validation and private export refuse before use
+- Test: tests/unit/test_secrets_schema.py::test_strict_reality_pair_and_private_export_refuse_invalid_keys

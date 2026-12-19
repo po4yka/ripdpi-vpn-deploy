@@ -204,6 +204,7 @@ def test_actual_xray_profile_issue_revoke_and_last_device(native_tools, owned_or
     source["nginx_xhttp"]["fallback_enabled"] = False
     pair = command([native_tools["xray"], "x25519"]).decode()
     values = dict(line.split(": ", 1) for line in pair.splitlines() if ": " in line)
+    source["xray"]["reality_private_key"] = values["PrivateKey"]
     source["xray"]["reality_public_key"] = values["Password (PublicKey)"]
     if shape in {"mux", "sudoku"}:
         config["vpn"]["xray_flow_mode"] = "mux"

@@ -7,7 +7,7 @@ import hashlib
 import secrets
 import uuid
 
-from awg_client import host_context
+from awg_client import assign_xray_cohorts, host_context
 from awg_device_binding import (
     NAME,
     host_identity,
@@ -120,14 +120,7 @@ def issue(documents, nodes, name, hosts, issued_at, *, identity=None):
         entry = _registry(hosts, nodes, issued_at)
         if 'xray' in kinds:
             doc['xray']['clients'].append({'name': name, 'uuid': identity['uuid'], 'short_id': identity['short_id']})
-            cohorts = doc['xray'].get('cohorts', [])
-            chosen = node.get('xray_cohorts', [])
-            if (len(chosen) != len(set(chosen)) or bool(cohorts) != bool(chosen)
-                    or not set(chosen) <= {row['name'] for row in cohorts}):
-                raise ValueError('explicit-device-xray-cohorts-required')
-            for row in cohorts:
-                if row['name'] in chosen:
-                    row['clients'].append(name)
+            assign_xray_cohorts(doc['xray'], name, node.get('xray_cohorts', []))
         if 'hysteria' in kinds:
             doc['hysteria']['clients'].append({'name': name, 'password': identity['hysteria_password']})
         if 'awg' in kinds:

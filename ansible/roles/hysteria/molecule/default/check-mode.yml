@@ -20,6 +20,7 @@
       key_pem: '{{ transport_native_hysteria_tls.key_pem }}'
       bandwidth_up: 100 mbps
       bandwidth_down: 200 mbps
+      server_name: vpn.example.com
       masquerade_url: https://vpn.example.com
       salamander_enabled: false
       clients:
