@@ -190,7 +190,7 @@ def _setup(tmp_path: Path) -> tuple[Path, dict[str, str], str]:
         "endpoint": "203.0.113.9",
         "expected_xray_version": "v26.10.31",
         "expected_mtg_version": "v2.2.8",
-        "expected_mtproto_helper_version": "gotd-v0.160.0",
+        "expected_mtproto_helper_version": "gotd-v0.179.0",
         "protocols": {
             "mtproto": {"port": 10443, "secret": secret},
             "xhttp-vless": {"port": 11443, "server_name": "probe.example", "path": "/vless", "uuid": "00000000-0000-4000-8000-000000000001"},
@@ -234,7 +234,7 @@ while True:
     _executable(mtproto, """#!/usr/bin/env python3
 import json, sys
 if sys.argv[1:] == ["--version"]:
-    print("gotd-v0.160.0")
+    print("gotd-v0.179.0")
     raise SystemExit(0)
 request = json.load(sys.stdin)
 assert "secret" in request
@@ -359,7 +359,7 @@ def test_mtproto_authentication_rejection_is_error_and_request_is_stdin_only(tmp
     _executable(helper, f"""#!/usr/bin/env python3
 import json, pathlib, sys
 if sys.argv[1:] == ["--version"]:
-    print("gotd-v0.160.0")
+    print("gotd-v0.179.0")
     raise SystemExit(0)
 pathlib.Path({str(argv_log)!r}).write_text(repr(sys.argv))
 json.load(sys.stdin)

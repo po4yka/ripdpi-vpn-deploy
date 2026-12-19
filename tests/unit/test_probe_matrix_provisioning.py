@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+import re
 import stat
 import subprocess
 
@@ -96,5 +97,18 @@ def test_profile_emitter_writes_atomic_owner_only_driver_profile(tmp_path: Path)
     document = json.loads(output.read_text())
     assert document["target_id"] == "generic-dual"
     assert document["expected_mtg_version"] == "v2.2.8"
-    assert document["expected_mtproto_helper_version"] == "gotd-v0.160.0"
+    assert document["expected_mtproto_helper_version"] == "gotd-v0.179.0"
     assert document["protocols"]["mtproto"]["secret"] == "ee" + "aa" * 16 + "example.com".encode().hex()
+
+
+def test_mtproto_helper_version_matches_its_gotd_dependency() -> None:
+    go_mod = (ROOT / "tools/probe-matrix-mtproto/go.mod").read_text()
+    dependency = re.search(r"^require github\.com/gotd/td (v\S+)$", go_mod, re.MULTILINE)
+    assert dependency is not None
+    expected = f"gotd-{dependency.group(1)}"
+    helper = re.search(r'^const helperVersion = "([^"]+)"$', (ROOT / "tools/probe-matrix-mtproto/main.go").read_text(), re.MULTILINE)
+    assert helper is not None and helper.group(1) == expected
+    schema = json.loads((ROOT / "contract/probe-matrix-target.schema.json").read_text())
+    assert schema["properties"]["expected_mtproto_helper_version"]["const"] == expected
+    example = json.loads((ROOT / "vpnd/config/probe-matrix-target.example.json").read_text())
+    assert example["expected_mtproto_helper_version"] == expected
