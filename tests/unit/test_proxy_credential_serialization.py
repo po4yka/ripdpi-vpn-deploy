@@ -87,6 +87,42 @@ def test_snell_and_naive_refuse_canonical_private_destinations():
     assert [proxy["acl"] for proxy in proxies] == [[{"subjects": deny, "allow": False}]]
 
 
+def _egress_guard(template, values, table, user):
+    unit = render_template(ROOT / template, values)
+    lines = [line for line in unit.splitlines() if line.startswith("ExecStartPre=+/usr/sbin/nft ")]
+    assert len(lines) == 1
+    assert unit.index(lines[0]) < unit.index("ExecStart=")
+    commands = [item.strip() for item in lines[0].removeprefix('ExecStartPre=+/usr/sbin/nft "').removesuffix('"').split("; ")]
+    prefix = f"add rule inet {table} output meta skuid {user} ct direction original fib daddr type local "
+    assert commands[:3] == [f"add table inet {table}", f"delete table inet {table}", f"add table inet {table}"]
+    assert commands[3:6] == [f"add chain inet {table} output {{ type filter hook output priority 0", "policy accept", "}"]
+    assert commands[-2:] == [prefix + "ip daddr != 127.0.0.0/8 drop", prefix + "ip6 daddr != ::1 drop"]
+    assert all(item.startswith(prefix) for item in commands[6:-2])
+    return [item.removeprefix(prefix) for item in commands[6:-2]]
+
+
+def test_snell_and_naive_originate_to_own_addresses_only_on_published_listeners():
+    naive = yaml.safe_load((ROOT / "ansible/roles/naive/defaults/main.yml").read_text())["naive"]
+    snell = yaml.safe_load((ROOT / "ansible/roles/snell/defaults/main.yml").read_text())["snell"]
+    units = [("ansible/roles/naive/templates/caddy-naive.service.j2", {"naive": naive}, "ripdpi_naive_egress", "naive"),
+             ("ansible/roles/snell/templates/snell.service.j2", {"snell": snell}, "ripdpi_snell_egress", "snell")]
+    contract = [
+        {"name": "xray", "protocol": "tcp", "port": 443, "port_range": None, "family": None},
+        {"name": "public-site", "protocol": "tcp", "port": 80, "port_range": None, "family": "dual"},
+        {"name": "hysteria-hop", "protocol": "udp", "port": None, "port_range": "20000-20100", "family": "ipv4"},
+        {"name": "amneziawg", "protocol": "udp", "port": 51820, "port_range": None, "family": "ipv6"},
+        {"name": "cdn-front", "protocol": "tcp", "port": 8443, "port_range": None, "family": "dual"},
+    ]
+    for template, values, table, user in units:
+        assert _egress_guard(template, {**values, "public_listener_contract": []}, table, user) == []
+        assert _egress_guard(template, {**values, "public_listener_contract": contract}, table, user) == [
+            "tcp dport 443 accept",
+            "tcp dport 80 accept",
+            "meta nfproto ipv4 udp dport 20000-20100 accept",
+            "meta nfproto ipv6 udp dport 51820 accept",
+        ]
+
+
 @pytest.mark.parametrize("credential", CREDENTIALS, ids=IDS)
 def test_trojan_target_and_actual_probe_driver_preserve_exact_passwords(credential):
     schema = json.loads((ROOT / "secrets/schema.json").read_text())

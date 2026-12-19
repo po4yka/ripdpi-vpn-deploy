@@ -1,9 +1,9 @@
 # transports/resolved-destination-boundary Specification
 
-Covers: `scripts/transport_destination_policy.py`, `scripts/transport_egress_*.py`, `ansible/roles/transport-egress/files/*.py`
+Covers: `scripts/transport_destination_policy.py`, `scripts/transport_egress_*.py`, `ansible/roles/transport-egress/files/*.py`, `ansible/roles/naive/templates/caddy-naive.service.j2`, `ansible/roles/snell/templates/snell.service.j2`
 
 ## Purpose
-Define observable guarantees for resolved destination isolation in P0, P1 and Hysteria2 across accepted inputs, successful operation, failure and retained authority.
+Define observable guarantees for resolved destination isolation in P0, P1 and Hysteria2 across accepted inputs, successful operation, failure and retained authority, and the own-address boundary of the transports that dial without the normalizer.
 Preserve that isolation while failing over TCP connection attempts across one immutable admitted DNS snapshot under a shared deadline, without replaying application bytes.
 ## Requirements
 ### Requirement: REQ-PROTO-RDB-POLICY — Complete recipient address isolation
@@ -156,6 +156,41 @@ Malformed policy, unavailable resolution or unsupported runtime semantics MUST r
 - **THEN** the running root controller replaces only that frontend and acknowledges its admitted new PID within a shared deadline
 - **AND** normalizer, gateways and the other frontend keep their PIDs; unexpected authority drift refuses that acknowledgement and retains guarded full recovery
 - **AND** the watchdog's finite service deadline covers every enabled protected request at the supported maximum timeout
+
+### Requirement: REQ-PROTO-RDB-CAPACITY — Full pools serve newcomers
+
+The normalizer MUST keep its configured connection and association ceilings without refusing a new recipient request only because older requests hold every place. When a pool is full, admission MUST shut down the least recently active request in that pool, in any phase, and serve the newcomer. The number of requests that are still closing MUST be bounded; at that bound admission is refused until one of them has closed. The service task and descriptor limits MUST include that bound, and a worker that cannot start MUST return its place without stopping the service.
+
+#### Scenario: Held connections cannot lock out a new request
+
+- **WHEN** every connection place is held and one held stream has been silent longer than the others
+- **THEN** a new authenticated request completes and only the silent stream closes
+- **AND** the remaining streams keep relaying and the pool returns to its ceiling
+
+#### Scenario: A request that is still connecting can be displaced
+
+- **WHEN** the least recently active request is still waiting for its upstream connection
+- **THEN** its client and upstream controls close within the polling interval and its place returns
+
+#### Scenario: Eviction pressure stays bounded
+
+- **WHEN** the number of requests that are still closing reaches the fixed bound
+- **THEN** a further request is refused and no held request is closed for it
+
+### Requirement: REQ-PROTO-RDB-DIRECT — Direct-dialing transports cannot reach hidden local listeners
+
+A recipient transport that dials destinations without the normalizer (Naive, Snell) MUST NOT originate a connection to an address of its own node, except to loopback and to a port in the public listener contract. The guard MUST be active before the service accepts a recipient, and the service MUST NOT start without it.
+
+#### Scenario: Own address reaches only published ports
+
+- **WHEN** the service identity connects to a non-loopback address of the node
+- **THEN** a port in the public listener contract answers and every other port, including the SSH port, receives no packet
+- **AND** a client on a local address still receives replies from the service's own listener
+
+#### Scenario: Missing guard refuses the start
+
+- **WHEN** the guard table cannot be loaded
+- **THEN** the unit fails before the service process starts
 
 ### Requirement: REQ-PROTO-RDB-FAILOVER — Bounded TCP candidate connection
 A named TCP request MUST use one immutable, deduplicated, policy-admitted DNS

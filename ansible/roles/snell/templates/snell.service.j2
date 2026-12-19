@@ -8,6 +8,7 @@ Type=simple
 User=snell
 Group=snell
 ExecStartPre=+/usr/bin/python3 -Es /usr/local/libexec/ripdpi-consumer/device_revocation_barrier.py admit snell.service
+ExecStartPre=+/usr/sbin/nft "add table inet ripdpi_snell_egress; delete table inet ripdpi_snell_egress; add table inet ripdpi_snell_egress; add chain inet ripdpi_snell_egress output { type filter hook output priority 0; policy accept; };{% for listener in public_listener_contract | default([]) if listener.name != 'cdn-front' %} add rule inet ripdpi_snell_egress output meta skuid snell ct direction original fib daddr type local{{ ' meta nfproto ' ~ listener.family if (listener.family | default('dual', true)) != 'dual' else '' }} {{ listener.protocol }} dport {{ listener.port if listener.port is not none else listener.port_range }} accept;{% endfor %} add rule inet ripdpi_snell_egress output meta skuid snell ct direction original fib daddr type local ip daddr != 127.0.0.0/8 drop; add rule inet ripdpi_snell_egress output meta skuid snell ct direction original fib daddr type local ip6 daddr != ::1 drop"
 ExecStart=/usr/local/bin/sing-box-snell run -c {{ snell.config_dir }}/config.json
 Restart=on-failure
 RestartSec=5s

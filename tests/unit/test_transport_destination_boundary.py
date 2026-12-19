@@ -671,20 +671,76 @@ def test_disconnected_peer_refusal_releases_connection_and_worker():
     peer.close()
     worker = threading.current_thread()
     server.workers.add(worker)
-    admitted = server.connections.acquire(blocking=False)
-    assert admitted
+    slot = server._admit(connection)
+    assert slot is not None
     try:
-        server._handle(connection, ("127.0.0.1", 12345), value["listeners"][0])
+        server._handle(connection, ("127.0.0.1", 12345), value["listeners"][0], slot)
         assert connection.fileno() == -1
         assert worker not in server.workers
         assert resolver.calls == []
-        for _ in range(value["limits"]["max_connections"]):
-            available = server.connections.acquire(blocking=False)
-            assert available
-        exhausted = server.connections.acquire(blocking=False)
-        assert not exhausted
+        assert not server.slots and not server.association_slots and not server.evicting
     finally:
         connection.close()
+
+
+def test_full_pools_admit_newcomers_by_evicting_the_least_recently_active_slot():
+    value = config()
+    value["limits"]["max_connections"] = 2
+    value["limits"]["max_associations"] = 1
+    ticks = iter(range(100))
+    server = normalizer.Normalizer(value, resolver=OwnedResolver(), clock=lambda: next(ticks))
+    controls = [socket.socketpair() for _ in range(3)]
+    for _, peer in controls:
+        peer.settimeout(2)
+    first, second = server._admit(controls[0][0]), server._admit(controls[1][0])
+    second.last = -1
+    third = server._admit(controls[2][0])
+    assert second.evicted and not first.evicted
+    assert controls[1][1].recv(1) == b""
+    assert server.slots == {first, third} and server.evicting == 1
+    server._release(second)
+    assert server.evicting == 0
+    assert server._admit_association(first)
+    assert not server._admit_association(second)
+    assert server._admit_association(third)
+    assert first.evicted and server.association_slots == {third} and server.slots == {third}
+    assert controls[0][1].recv(1) == b""
+    server._release(first)
+    assert server.evicting == 0
+    for pair in controls:
+        for control in pair:
+            control.close()
+
+
+def test_pending_eviction_budget_refuses_admission_instead_of_unbounded_workers():
+    value = config()
+    value["limits"]["max_connections"] = 1
+    server = normalizer.Normalizer(value, resolver=OwnedResolver())
+    with socket.socket() as control, socket.socket() as newcomer:
+        held = server._admit(control)
+        server.evicting = normalizer.MAX_PENDING_EVICTIONS
+        assert server._admit(newcomer) is None
+        assert not held.evicted and server.slots == {held}
+
+
+def test_failed_worker_start_returns_its_place_and_keeps_serving(monkeypatch):
+    with running() as (server, value, _, _):
+        started = threading.Thread.start
+        refused = []
+
+        def start(worker):
+            if worker._target == server._handle and not refused:
+                refused.append(worker)
+                raise RuntimeError("can't start new thread")
+            started(worker)
+
+        monkeypatch.setattr(threading.Thread, "start", start)
+        listener = value["listeners"][0]
+        with socket.create_connection(("127.0.0.1", listener["port"]), timeout=2) as dropped:
+            dropped.settimeout(2)
+            assert dropped.recv(1) == b""
+        assert refused and not server.slots and not server.evicting
+        auth(listener["port"], listener).close()
 
 
 @pytest.mark.parametrize("address,port", [("127.0.0.2", None), ("::1", None), ("127.0.0.55", 0)])

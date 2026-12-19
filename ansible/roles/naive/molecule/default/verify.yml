@@ -30,6 +30,54 @@
         argv: [systemctl, is-active, caddy-naive.service]
       changed_when: false
 
+    - name: Read the active Naive own-address egress guard
+      ansible.builtin.command:
+        argv: [nft, list, table, inet, ripdpi_naive_egress]
+      register: naive_egress_guard
+      changed_when: false
+
+    - name: Require own-address denial for connections the Naive identity originates
+      ansible.builtin.assert:
+        that:
+          - naive_egress_guard.stdout is search('ct direction original fib daddr type local ip daddr != 127.0.0.0/8 drop')
+          - naive_egress_guard.stdout is search('ct direction original fib daddr type local ip6 daddr != ::1 drop')
+
+    - name: Probe own-address reachability as the Naive service identity
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |-
+            import os, pwd, socket, sys
+            account = pwd.getpwnam("naive")
+            address = socket.gethostbyname(socket.gethostname())
+            if address.startswith("127."):
+                sys.exit(5)
+            listener = socket.socket()
+            listener.bind(("0.0.0.0", 0))
+            listener.listen(1)
+            os.setgid(account.pw_gid)
+            os.setuid(account.pw_uid)
+            results = []
+            for target in (address, "127.0.0.1"):
+                client = socket.socket()
+                client.settimeout(2)
+                try:
+                    client.connect((target, listener.getsockname()[1]))
+                    results.append("open")
+                except OSError:
+                    results.append("refused")
+                finally:
+                    client.close()
+            print(" ".join(results))
+      register: naive_egress_probe
+      changed_when: false
+
+    - name: Require a hidden own-address port to stay closed and loopback to stay open
+      ansible.builtin.assert:
+        that:
+          - naive_egress_probe.stdout == 'refused open'
+
     - name: native JSON configuration is present at expected path
       ansible.builtin.stat:
         path: /etc/naive/caddy.json

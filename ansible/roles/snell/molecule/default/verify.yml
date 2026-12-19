@@ -44,6 +44,51 @@
     - name: Check service state
       ansible.builtin.command: {cmd: systemctl is-active snell.service}
       changed_when: false
+    - name: Read the active Snell own-address egress guard
+      ansible.builtin.command:
+        argv: [nft, list, table, inet, ripdpi_snell_egress]
+      register: snell_egress_guard
+      changed_when: false
+    - name: Require own-address denial for connections the Snell identity originates
+      ansible.builtin.assert:
+        that:
+          - snell_egress_guard.stdout is search('ct direction original fib daddr type local ip daddr != 127.0.0.0/8 drop')
+          - snell_egress_guard.stdout is search('ct direction original fib daddr type local ip6 daddr != ::1 drop')
+
+    - name: Probe own-address reachability as the Snell service identity
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |-
+            import os, pwd, socket, sys
+            account = pwd.getpwnam("snell")
+            address = socket.gethostbyname(socket.gethostname())
+            if address.startswith("127."):
+                sys.exit(5)
+            listener = socket.socket()
+            listener.bind(("0.0.0.0", 0))
+            listener.listen(1)
+            os.setgid(account.pw_gid)
+            os.setuid(account.pw_uid)
+            results = []
+            for target in (address, "127.0.0.1"):
+                client = socket.socket()
+                client.settimeout(2)
+                try:
+                    client.connect((target, listener.getsockname()[1]))
+                    results.append("open")
+                except OSError:
+                    results.append("refused")
+                finally:
+                    client.close()
+            print(" ".join(results))
+      register: snell_egress_probe
+      changed_when: false
+    - name: Require a hidden own-address port to stay closed and loopback to stay open
+      ansible.builtin.assert:
+        that:
+          - snell_egress_probe.stdout == 'refused open'
 
     - name: Create upgraded test archive member directory
       ansible.builtin.file:

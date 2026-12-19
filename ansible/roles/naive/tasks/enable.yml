@@ -49,6 +49,13 @@
     update_cache: true
     cache_valid_time: 3600
 
+- name: Install Naive own-address egress guard tooling
+  ansible.builtin.apt:
+    name: nftables
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
 - name: Create naive system user
   ansible.builtin.user:
     name: naive
