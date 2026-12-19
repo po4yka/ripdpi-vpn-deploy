@@ -57,6 +57,8 @@ VALID = {
                           f"parameters:\n  device: phone-1\n  recipient: {HYBRID_RECIPIENT}\n"),
     "issue-cohorts.yaml": ("schema_version: 1\nrequest_id: issue-cohorts\noperation: issue-device\ntargets: [node-a]\n"
                            f"parameters:\n  device: phone-1\n  recipient: {RECIPIENT}\n  xray_cohorts: [edge-a, edge_b]\n  awg_instance: awg0\n"),
+    "recipient-phone.yaml": ("schema_version: 1\nrequest_id: recipient-phone\noperation: set-recipient\ntargets: [node-a]\n"
+                             f"parameters:\n  device: phone-1\n  recipient: {HYBRID_RECIPIENT}\n"),
     "deliver-all.yaml": "schema_version: 1\nrequest_id: deliver-all\noperation: deliver-device\ntargets: [node-a]\n",
     "deliver-phone.yaml": ("schema_version: 1\nrequest_id: deliver-phone\noperation: deliver-device\ntargets: [node-a]\n"
                            "parameters:\n  device: phone-1\n"),
@@ -102,6 +104,9 @@ BASE = "schema_version: 1\nrequest_id: bad-one\n"
     ("operation: deliver-device\ntargets: [node-a]\nparameters:\n  recipient: x\n", "parameters.recipient is not accepted by deliver-device"),
     ("operation: revoke-device\ntargets: [node-a]\nparameters:\n  device: phone-1\n  awg_instance: awg0\n",
      "parameters.awg_instance is not accepted by revoke-device"),
+    ("operation: set-recipient\ntargets: [node-a]\nparameters:\n  device: phone-1\n", "parameters.recipient is missing or malformed"),
+    (f"operation: set-recipient\ntargets: [node-a]\nparameters:\n  device: phone-1\n  recipient: {RECIPIENT}\n  awg_instance: awg0\n",
+     "parameters.awg_instance is not accepted by set-recipient"),
     ("operation: deploy\ntargets: [node-a]\nparameters:\n  tags: all\n", "parameters.tags is not accepted by deploy"),
     ("operation: none\ntargets: []\nreason: '{{ lookup(\"env\", \"HOME\") }}'\n", "request.reason contains template or shell syntax"),
     ("operation: none\ntargets: []\nreason: run $(id)\n", "request.reason contains template or shell syntax"),

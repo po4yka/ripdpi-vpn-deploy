@@ -9,7 +9,7 @@ Run fleet operations from merged request files in the private ops repository: ea
 
 ### Requirement: REQ-OPSWF-EXECUTE-ONCE — Merged requests run once after the operator merges
 
-The `merge-execute` workflow MUST claim each pending request on `ops-receipts` before it acts. A merged `none`, `plan` or `dry-run` request MUST stay read-only. A mutation MUST act only on the operation, targets and inputs that its merged pull-request preview dry-ran or planned. An apply or destroy MUST use the encrypted saved plan of its kind. A recorded success MUST make a rerun skip. A rerun after an interrupted or failed mutation MUST stop for operator review and MUST NOT repeat the mutation; only a later success of the same mutation reconciles the earlier failures.
+The `merge-execute` workflow MUST claim each pending request on `ops-receipts` before it acts. A merged `none`, `plan` or `dry-run` request MUST stay read-only. A mutation MUST act only on the operation, targets and inputs that its merged pull-request preview dry-ran or planned. An apply or destroy MUST use the encrypted saved plan of its kind. A recorded success MUST make a rerun skip. A rerun after an interrupted or failed mutation MUST stop for operator review and MUST NOT repeat the mutation; only a later success of the same mutation, with the same operation, targets and parameters, reconciles the earlier failures.
 
 #### Scenario: Rerun after success
 
@@ -23,6 +23,13 @@ The `merge-execute` workflow MUST claim each pending request on `ops-receipts` b
 - **THEN** a rerun halts the mutation and a read-only request is claimed again
 - Test: tests/unit/test_ops_execution.py::test_interrupted_mutation_halts_but_read_only_request_reclaims
 
+#### Scenario: A success for another device
+
+- **WHEN** a device request failed and a later request of the same operation and targets for another device succeeds
+- **THEN** the failed request stays unreconciled until a request with its own parameters succeeds
+- Test: tests/unit/test_ops_execution.py::test_a_success_for_another_device_does_not_reconcile_a_failure
+- Test: tests/unit/test_ops_execution.py::test_a_later_success_of_the_same_mutation_reconciles_earlier_failures
+
 #### Scenario: Inputs differ from the preview
 
 - **WHEN** a merged mutation names inputs that its preview did not dry-run
@@ -31,9 +38,9 @@ The `merge-execute` workflow MUST claim each pending request on `ops-receipts` b
 
 ### Requirement: REQ-OPSWF-SECRETS-IN-CI — Device credentials are prepared offline in CI and activated by a separate deploy
 
-The `ops-secrets` job MUST prepare a merged `issue-device`, `revoke-device` or `rotate-credentials` request in memory with the CI age key, change only `config/<env>.secrets.sops.yaml` of the request targets, and make no host connection. Its output MUST contain no secret value, URL, QR code or client delivery material. The job MUST commit the changed secrets documents and one prepared `none` request, and nothing else, to `ops-secrets/<request-id>`, and open a pull request for operator review. The prepared pull request MUST NOT deploy. Only a separate `deploy` request, previewed and merged after that pull request, activates the change on a node.
+The `ops-secrets` job MUST prepare a merged `issue-device`, `revoke-device`, `set-recipient` or `rotate-credentials` request in memory with the CI age key, change only `config/<env>.secrets.sops.yaml` of the request targets, and make no host connection. Its output MUST contain no secret value, URL, QR code or client delivery material. The job MUST commit the changed secrets documents and one prepared `none` request, and nothing else, to `ops-secrets/<request-id>`, and open a pull request for operator review. The prepared pull request MUST NOT deploy. Only a separate `deploy` request, previewed and merged after that pull request, activates a credential change on a node; a recipient change touches no node and needs no deploy.
 
-Issuance MUST store the request's recipient key as `client_registry.<device>.delivery_recipient` and MUST refuse a device name that exists anywhere in the fleet. Revocation MUST remove the recipient, MUST refuse an absent device and MUST target every host of the device. A rotation MUST replace the credentials of every active device on the targets, keep each recipient and cohort selection, and add the old token hashes to `subscription.revoked_tokens`. A rotation MUST be refused with `rotation-device-without-recipient` while any active device has no recipient, and with `rotate-targets-must-cover-device-hosts` when the targets differ from the hosts of a device. All three MUST refuse while a device operation is unfinished. A refusal before the first write MUST leave every file unchanged.
+Issuance MUST store the request's recipient key as `client_registry.<device>.delivery_recipient` and MUST refuse a device name that exists anywhere in the fleet. Revocation MUST remove the recipient, MUST refuse an absent device and MUST target every host of the device. A rotation MUST replace the credentials of every active device on the targets, keep each recipient and cohort selection, and add the old token hashes to `subscription.revoked_tokens`. A rotation MUST be refused with `rotation-device-without-recipient` while any active device has no recipient, and with `rotate-targets-must-cover-device-hosts` when the targets differ from the hosts of a device. Setting a recipient MUST add `delivery_recipient` to an active device that has none, MUST change nothing else, and MUST be refused for an absent or inactive device, a device that already has a recipient, or targets that differ from the hosts of the device. All four MUST refuse while a device operation is unfinished. A refusal before the first write MUST leave every file unchanged.
 
 #### Scenario: Issue a device
 
@@ -61,6 +68,19 @@ Issuance MUST store the request's recipient key as `client_registry.<device>.del
 - **THEN** preparation fails with its category and no file changes
 - Test: tests/unit/test_ops_client_delivery.py::test_rotation_is_refused_while_a_device_has_no_recipient
 - Test: tests/unit/test_ops_client_delivery.py::test_rotation_must_cover_every_device_host
+
+#### Scenario: Add a recipient to an earlier device
+
+- **WHEN** a merged `set-recipient` request names an active device without a recipient and targets exactly its hosts
+- **THEN** only `delivery_recipient` of that device changes, and a later rotation of the targets is no longer refused
+- Test: tests/unit/test_ops_secrets_prepare.py::test_set_recipient_records_the_key_and_changes_no_credential
+- Test: tests/unit/test_ops_secrets_prepare.py::test_set_recipient_lets_a_rotation_through
+
+#### Scenario: Refused recipient change
+
+- **WHEN** a `set-recipient` request names an absent or inactive device, a device that has a recipient, or targets that differ from its hosts
+- **THEN** preparation fails with its category and no file changes
+- Test: tests/unit/test_ops_secrets_prepare.py::test_set_recipient_refusals_leave_ciphertext_unchanged
 
 ### Requirement: REQ-OPSWF-ENCRYPTED-DELIVERY — Client configurations leave CI only as age ciphertext
 

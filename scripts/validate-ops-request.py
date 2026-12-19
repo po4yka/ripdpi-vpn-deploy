@@ -35,7 +35,8 @@ AGE_RECIPIENT = re.compile(r"age1(?:pq1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{1952}|
 UNGATED = re.compile(r"(requests/.*|receipts/.*|README\.md|.*/README\.md)")
 
 TOFU = {"plan", "apply", "destroy", "dns"}
-HOSTS = {"dry-run", "deploy", "verify", "acceptance", "rotate-credentials", "issue-device", "revoke-device", "deliver-device"}
+HOSTS = {"dry-run", "deploy", "verify", "acceptance", "rotate-credentials", "issue-device", "revoke-device", "set-recipient",
+         "deliver-device"}
 NO_TARGETS = {"tailnet-policy", "none"}
 OPERATIONS = TOFU | HOSTS | NO_TARGETS
 COHORT_NAME = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -44,6 +45,7 @@ OPTIONAL = {"issue-device": {"xray_cohorts", "awg_instance"}, "deliver-device": 
 PARAMETERS = {
     "issue-device": {"device": DEVICE, "recipient": AGE_RECIPIENT, "xray_cohorts": COHORT_NAME, "awg_instance": AWG_INSTANCE},
     "revoke-device": {"device": DEVICE},
+    "set-recipient": {"device": DEVICE, "recipient": AGE_RECIPIENT},
     "deliver-device": {"device": DEVICE},
 }
 FIELDS = {"schema_version", "request_id", "operation", "targets", "parameters", "reason"}
