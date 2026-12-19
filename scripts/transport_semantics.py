@@ -582,6 +582,25 @@ def mtg_errors(raw: object, *, allow_placeholders: bool = False) -> list[tuple[s
     return []
 
 
+def reality_key_errors(xray, *, allow_placeholders=False):
+    if not isinstance(xray, dict):
+        return [('xray', 'missing REALITY authority')]
+    private, public = xray.get('reality_private_key'), xray.get('reality_public_key')
+    if allow_placeholders and all(isinstance(key, str) and PLACEHOLDER.fullmatch(key) for key in (private, public)):
+        return []
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+    for field, value in (('reality_private_key', private), ('reality_public_key', public)):
+        if isinstance(value, str) and re.fullmatch(r'[A-Za-z0-9_-]{43}', value):
+            raw = base64.urlsafe_b64decode(value + '=')
+            if any(raw) and base64.urlsafe_b64encode(raw).decode().rstrip('=') == value:
+                continue
+        return [('xray.' + field, 'expected a canonical unpadded 32-byte REALITY key')]
+    derived = X25519PrivateKey.from_private_bytes(base64.urlsafe_b64decode(private + '=')).public_key().public_bytes_raw()
+    if base64.urlsafe_b64encode(derived).decode().rstrip('=') != public:
+        return [('xray.reality_public_key', 'REALITY key pair does not match')]
+    return []
+
+
 def cohort_errors(raw: object, *, allow_placeholders: bool = False) -> list[tuple[str, str]]:
     if not isinstance(raw, dict):
         return [("xray", "must be a mapping")]
@@ -946,6 +965,11 @@ def transport_errors(doc: object, context: object = None, *, sections: list[str]
         errors.extend(mtg_errors(doc.get("probe_matrix_target_secrets"), allow_placeholders=allow_placeholders))
     if "xray" in sections:
         errors.extend(cohort_errors(doc.get("xray"), allow_placeholders=allow_placeholders))
+        xray = doc.get('xray')
+        if ((not isinstance(context.get('vpn'), dict) or context['vpn'].get('enable_xray_reality', True))
+                and (context.get('require_reality_pair') or isinstance(xray, dict)
+                     and {'reality_private_key', 'reality_public_key'} & xray.keys())):
+            errors.extend(reality_key_errors(xray, allow_placeholders=allow_placeholders))
     vpn = context.get("vpn")
     if (isinstance(vpn, dict) and vpn.get('enable_hysteria_realm', False)
             and isinstance(doc.get('hysteria'), dict) and 'acme' in doc['hysteria']):

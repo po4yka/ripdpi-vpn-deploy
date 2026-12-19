@@ -20,7 +20,7 @@ pytestmark = pytest.mark.usefixtures("stub_tofu_backend")
 UUID = "abcdef12-3456-4789-8abc-def012345678"
 FIXTURE_LINKS = [
     f"vless://{UUID}@198.51.100.10:443?encryption=none&security=reality&type=tcp&sni=cdn.example.com"
-    f"&fp=chrome&pbk={'A' * 43}&sid=11223344&flow=xtls-rprx-vision#p0-reality-upcloud-prod",
+    "&fp=chrome&pbk=j0DFrbaPJWJK5bIU6nZ6bslNgp09e14a0bpvPiE4KF8&sid=11223344&flow=xtls-rprx-vision#p0-reality-upcloud-prod",
     f"vless://{UUID}@198.51.100.10:8443?encryption=none&security=tls&type=xhttp&sni=vpn.example.com"
     "&fp=chrome&host=vpn.example.com&path=%2F5f3a9c0e1b7d4a26b8e9c3f1d0a47e62&mode=auto#p1-xhttp-upcloud-prod",
     "hysteria2://laptop:fixture-hysteria-password-laptop-001@198.51.100.10:443"

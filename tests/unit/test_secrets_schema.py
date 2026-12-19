@@ -119,6 +119,7 @@ def example_doc():
 @pytest.fixture
 def filled():
     """A fully-filled, strict-mode-conformant secrets document."""
+    xray_fixture = yaml.safe_load(PLAIN_FIXTURE.read_text())["xray"]
     sha = "a" * 64
     pem = (
         "-----BEGIN CERTIFICATE-----\n"
@@ -130,8 +131,8 @@ def filled():
             "version": "v26.10.31",
             "linux_amd64_sha256": sha,
             "linux_arm64_sha256": sha,
-            "reality_private_key": "AAAAAAAAAAAAAAAAAAAAAAAA",
-            "reality_public_key": "BBBBBBBBBBBBBBBBBBBBBBBB",
+            "reality_private_key": xray_fixture["reality_private_key"],
+            "reality_public_key": xray_fixture["reality_public_key"],
             "target": "mirror.example.com:443",
             "server_names": ["mirror.example.com"],
             "xhttp_path": "/5f3a9c0e1b7d4a26",
@@ -1265,3 +1266,31 @@ def test_xhttp_path_minimum_spares_device_operation_records(filled, tmp_path):
     assert "xray.xhttp_path" not in reported
     filled["xray"]["xhttp_path"] = "/app-sync"
     assert "  xray.xhttp_path: failed minLength constraint" in _validate_cli(filled, tmp_path).stderr
+
+
+@pytest.mark.parametrize("fault", ["crossed", "padded", "short", "noncanonical", "missing"])
+def test_strict_reality_pair_and_private_export_refuse_invalid_keys(filled, tmp_path, fault):
+    import base64
+    import client_payload
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+    xray = filled["xray"]
+    if fault == "missing":
+        del xray["reality_private_key"]
+    elif fault == "crossed":
+        public = X25519PrivateKey.generate().public_key().public_bytes_raw()
+        xray["reality_public_key"] = base64.urlsafe_b64encode(public).decode().rstrip("=")
+    elif fault == "short":
+        xray["reality_private_key"] = xray["reality_private_key"][:-1]
+    elif fault == "noncanonical":
+        xray["reality_private_key"] = xray["reality_private_key"][:-1] + "9"
+    else:
+        xray["reality_public_key"] += "="
+    result = _validate_cli(filled, tmp_path)
+    expected = "xray: failed required constraint" if fault == "missing" else "xray.reality_"
+    assert result.returncode == 1 and expected in result.stderr
+    assert xray["reality_public_key"] not in result.stdout + result.stderr
+    selected = client_payload.options("singbox", hosts=["upcloud:prod"], cohorts=["p0-minimal"])
+    path = str(tmp_path / "input")
+    with pytest.raises(ValueError, match="invalid-transport-input"):
+        client_payload.materialize("phone", selected, documents={path: filled}, source_paths=[path],
+                                   endpoints={"upcloud:prod": "192.0.2.1"}, private_only=True)

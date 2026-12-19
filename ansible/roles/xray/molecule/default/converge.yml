@@ -32,6 +32,7 @@
       linux_amd64_sha256: e4bd9119f50ae7c41658b1abd0679ae06f98bd864a2907ff33f2f2cf7081b214
       linux_arm64_sha256: 1811c8f1da0c3b6dc707ebaf1c8390e987ba39859a8f0a7aadd8526157f2ec8d
       reality_private_key: 6MpEOecc4Vy3oLd7MWFEozYpJ61O6x98ULDrgYVJxV8
+      reality_public_key: NHs5FGnuiLhZ2JIcvqkC2H6wEhfPjL40RNtSmbr2fQQ
       target: 192.0.2.90:8444
       server_names:
         - vpn.example.com

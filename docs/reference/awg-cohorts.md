@@ -92,7 +92,7 @@ Before setting a verified floor, test the candidate on physical Android arm64 ha
 
 ## Operational notes
 
-- The same H1..H4 set must be deployed on both server and client. If you rotate H values on the server, push the new client config (the `new-client.sh` flow handles this when `amneziawg_secrets.instances[].h*` is bumped).
+- The client and server must use the same H1..H4 set. After a change, export the existing device configuration again with `scripts/emit-awg.sh` and supply its matching private key through the private handoff.
 - A single host can run several AmneziaWG instances at once — one `awg-quick@<name>.service` per entry under `amneziawg_secrets.instances`. Each instance has its own listen port + address pool + Jc/H1..H4 set, so you can serve the `narrow-junk-sequential` profile and a broad-rule profile from the same VPS without cross-contaminating fingerprints. Empty/missing instances and top-level shadow keys/peers refuse admission.
 
 ## Device issuance and revocation
@@ -105,7 +105,7 @@ Existing encrypted documents must be migrated explicitly to the instance list an
 
 Standalone export supports `OUTPUT=<new-file> scripts/emit-awg.sh <device>` for a no-clobber owner-only recipient artifact in a private `0700` directory. The configuration contains `PrivateKey = <CLIENT_PRIVATE_KEY>` and cannot connect until the device's matching key is supplied separately. Issuance stores that key in the encrypted registry and emits metadata; it does not create a plaintext key file. Follow [Private-key handoff](ripdpi-bundle.md#private-key-handoff) for the existing manual delivery process. Existing, linked, shared or tracked output destinations refuse; ordinary stdout remains available for an explicitly selected recipient. Device addresses are unreserved IPv4 /32 and IPv6 /128 identities inside the selected instance's pools; broader prefix routing requires explicit `address_kind: routed` ownership.
 
-`new-client.sh --emit-uri` requires `OUTPUT=<new private recipient file>` in a `0700` directory. The destination is reserved before enrollment and removed on transaction failure. URI passwords never enter metadata stdout.
+If the server defines Xray cohorts, set `XRAY_COHORTS` to a unique comma-separated list of assigned cohort names. `new-client.sh --emit-uri` requires `COHORT`, the verified `SERVER_IPV4`, and a new `OUTPUT` file in a private `0700` directory. The command reserves the destination before enrollment. It refuses an unsupported link option before publication. Only metadata goes to standard output. Use `make emit-incy` to export links for an existing device.
 
 ## Local source-upgrade candidate
 

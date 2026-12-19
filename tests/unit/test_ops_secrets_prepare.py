@@ -10,7 +10,7 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-RECIPIENT = ("age1" + "qpzry9x8gf2tvdw0s3jn54khce6mua7l" * 2)[:62]
+RECIPIENT = "age1q2xjv9mtf9v28fn7m23d8x7r7rtak5e9rch67j49c2pj37yg9v7qtmft2f"
 INVENTORY = """[vpn]
 node-a ansible_host=192.0.2.10 ansible_user=deploy ansible_port=22 ansible_ssh_private_key_file=/k/a provider=upcloud env=prod
 node-b ansible_host=192.0.2.11 ansible_user=deploy ansible_port=22 ansible_ssh_private_key_file=/k/b provider=vultr env=standby

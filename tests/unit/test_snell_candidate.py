@@ -116,7 +116,7 @@ def test_client_emitter_keeps_snell_out_of_automatic_selection() -> None:
     import client_payload
 
     payload, automatic = client_payload._singbox_payload(
-        [{"tag": "p0-reality-a"}, {"tag": "p3-snell-v4-fresh-a"}], ["p3-snell-v4-fresh-a"], "", "")
+        [{"tag": "p0-reality-a"}, {"tag": "p3-snell-v4-fresh-a"}], ["p3-snell-v4-fresh-a"], [])
     selectors = {outbound["tag"]: outbound for outbound in payload["outbounds"] if "outbounds" in outbound}
     assert automatic == ["p0-reality-a"]
     assert selectors["auto"]["outbounds"] == ["p0-reality-a"]
