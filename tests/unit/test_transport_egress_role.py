@@ -889,8 +889,9 @@ def test_normalizer_unit_binds_only_the_pinned_digest_files():
     assert 'PrivateTmp=true' in enabled
     import transport_egress_normalizer
     evictions = transport_egress_normalizer.MAX_PENDING_EVICTIONS
-    assert f'TasksMax={1 + 1 + 16 + evictions}' in enabled.splitlines()
-    assert f'LimitNOFILE={4 + 11 + 128 + 5 * evictions}' in enabled.splitlines()
+    handshakes = transport_egress_normalizer.MAX_UNAUTHENTICATED
+    assert f'TasksMax={1 + 1 + 16 + evictions + handshakes}' in enabled.splitlines()
+    assert f'LimitNOFILE={4 + 11 + 128 + 5 * evictions + 2 * handshakes}' in enabled.splitlines()
 
 
 def readiness_controller(mod):

@@ -159,7 +159,7 @@ Malformed policy, unavailable resolution or unsupported runtime semantics MUST r
 
 ### Requirement: REQ-PROTO-RDB-CAPACITY — Full pools serve newcomers
 
-The normalizer MUST keep its configured connection and association ceilings without refusing a new recipient request only because older requests hold every place. When a pool is full, admission MUST shut down the least recently active request in that pool, in any phase, and serve the newcomer. The number of requests that are still closing MUST be bounded; at that bound admission is refused until one of them has closed. The service task and descriptor limits MUST include that bound, and a worker that cannot start MUST return its place without stopping the service.
+The normalizer MUST keep its configured connection and association ceilings without refusing a new recipient request only because older requests hold every place. When a pool is full, admission MUST shut down the least recently active request in that pool, in any phase, and serve the newcomer. Only a request that has passed frontend authentication MAY displace another; requests that have not yet authenticated hold a separate fixed bound and displace nobody. The number of requests that are still closing MUST be bounded; at that bound admission is refused until one of them has closed. The service task and descriptor limits MUST include both bounds, and a worker that cannot start MUST return its place without stopping the service.
 
 #### Scenario: Held connections cannot lock out a new request
 

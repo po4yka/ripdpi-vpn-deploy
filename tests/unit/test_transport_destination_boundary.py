@@ -678,7 +678,8 @@ def test_disconnected_peer_refusal_releases_connection_and_worker():
         assert connection.fileno() == -1
         assert worker not in server.workers
         assert resolver.calls == []
-        assert not server.slots and not server.association_slots and not server.evicting
+        assert not server.unauthenticated and not server.slots
+        assert not server.association_slots and not server.evicting
     finally:
         connection.close()
 
@@ -692,10 +693,12 @@ def test_full_pools_admit_newcomers_by_evicting_the_least_recently_active_slot()
     controls = [socket.socketpair() for _ in range(3)]
     for _, peer in controls:
         peer.settimeout(2)
-    first, second = server._admit(controls[0][0]), server._admit(controls[1][0])
+    first, second, third = (server._admit(pair[0]) for pair in controls)
+    assert server._promote(first) and server._promote(second)
+    assert server.unauthenticated == {third} and not second.evicted
     second.last = -1
-    third = server._admit(controls[2][0])
-    assert second.evicted and not first.evicted
+    assert server._promote(third)
+    assert second.evicted and not first.evicted and not server.unauthenticated
     assert controls[1][1].recv(1) == b""
     assert server.slots == {first, third} and server.evicting == 1
     server._release(second)
@@ -718,9 +721,30 @@ def test_pending_eviction_budget_refuses_admission_instead_of_unbounded_workers(
     server = normalizer.Normalizer(value, resolver=OwnedResolver())
     with socket.socket() as control, socket.socket() as newcomer:
         held = server._admit(control)
+        assert server._promote(held)
         server.evicting = normalizer.MAX_PENDING_EVICTIONS
-        assert server._admit(newcomer) is None
-        assert not held.evicted and server.slots == {held}
+        waiting = server._admit(newcomer)
+        assert not server._promote(waiting)
+        assert not held.evicted and server.slots == {held} and not server.unauthenticated
+
+
+def test_unauthenticated_peers_hold_a_separate_bound_and_displace_nobody():
+    value = config()
+    value["limits"]["max_connections"] = 1
+    server = normalizer.Normalizer(value, resolver=OwnedResolver())
+    controls = [socket.socket() for _ in range(normalizer.MAX_UNAUTHENTICATED + 2)]
+    try:
+        held = server._admit(controls[0])
+        assert server._promote(held)
+        waiting = [server._admit(control) for control in controls[1:]]
+        assert waiting[-1] is None and None not in waiting[:-1]
+        assert len(server.unauthenticated) == normalizer.MAX_UNAUTHENTICATED
+        assert not held.evicted and server.slots == {held} and not server.evicting
+        server._release(waiting[0])
+        assert server._admit(controls[-1]) is not None
+    finally:
+        for control in controls:
+            control.close()
 
 
 def test_failed_worker_start_returns_its_place_and_keeps_serving(monkeypatch):
@@ -739,7 +763,7 @@ def test_failed_worker_start_returns_its_place_and_keeps_serving(monkeypatch):
         with socket.create_connection(("127.0.0.1", listener["port"]), timeout=2) as dropped:
             dropped.settimeout(2)
             assert dropped.recv(1) == b""
-        assert refused and not server.slots and not server.evicting
+        assert refused and not server.unauthenticated and not server.slots and not server.evicting
         auth(listener["port"], listener).close()
 
 
