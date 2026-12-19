@@ -34,6 +34,7 @@ MAX_CONNECT_CANDIDATES = 8
 MAX_CONNECT_CONTROLS = 2
 CONNECT_STAGGER_SECONDS = 0.25
 MAX_PENDING_EVICTIONS = 32
+MAX_UNAUTHENTICATED = 32
 LISTENERS = {"direct_xray": "direct", "direct_hysteria": "direct", "warp_xray": "warp"}
 
 
@@ -519,6 +520,7 @@ class Normalizer:
         except PolicyError:
             raise NormalizerError("destination-filter-refused") from None
         self.policy = DestinationPolicy(**config["policy"], deny=deny)
+        self.unauthenticated = set()
         self.slots = set()
         self.association_slots = set()
         self.evicting = 0
@@ -546,11 +548,20 @@ class Normalizer:
 
     def _admit(self, connection):
         with self.lock:
-            if len(self.slots) >= self.limits["max_connections"] and not self._evict(self.slots):
+            if len(self.unauthenticated) >= MAX_UNAUTHENTICATED:
                 return None
             slot = _Slot(connection, self.clock())
-            self.slots.add(slot)
+            self.unauthenticated.add(slot)
             return slot
+
+    def _promote(self, slot):
+        with self.lock:
+            self.unauthenticated.discard(slot)
+            if len(self.slots) >= self.limits["max_connections"] and not self._evict(self.slots):
+                return False
+            slot.last = self.clock()
+            self.slots.add(slot)
+            return True
 
     def _admit_association(self, slot):
         with self.lock:
@@ -565,6 +576,7 @@ class Normalizer:
         with self.lock:
             if slot.evicted:
                 self.evicting -= 1
+            self.unauthenticated.discard(slot)
             self.slots.discard(slot)
             self.association_slots.discard(slot)
 
@@ -777,6 +789,8 @@ class Normalizer:
             _, response = _frame(connection, lambda data: authentication(data, item["username"], item["password"]), deadline)
             connection.sendall(response)
             phase = "request"
+            if not self._promote(slot):
+                raise NormalizerError("connection-capacity")
             _, command, host, port = _frame(connection, request, deadline)
             if command == 1:
                 candidates = self._destinations(host, port, "tcp", connection, slot)[:MAX_CONNECT_CANDIDATES]
