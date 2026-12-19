@@ -54,7 +54,10 @@ def _read_tracked_content(path: Path) -> str:
                         value.pop("integrity")
             return value
         return json.dumps(json.loads(path.read_text(), object_hook=semantic_fields)).lower()
-    return path.read_text(errors="ignore").lower()
+    text = path.read_text(errors="ignore")
+    if path.name == ".terraform.lock.hcl":
+        text = re.sub(r'"(?:h1|zh):[A-Za-z0-9+/]+=*"', '""', text)
+    return text.lower()
 
 
 def test_policy_excludes_its_corpus_and_encrypted_secret_fixtures():
@@ -86,6 +89,17 @@ def test_policy_rejects_corrupt_gzip_content(tmp_path):
     path.write_bytes(b"invalid gzip")
     with pytest.raises(gzip.BadGzipFile):
         _read_tracked_content(path)
+
+
+def test_policy_ignores_only_terraform_lock_hashes(tmp_path):
+    path = tmp_path / ".terraform.lock.hcl"
+    path.write_text(
+        'provider "x" {\n  version = "1.0.0"\n  hashes = [\n    "h1:' + FORBIDDEN[3] + 'AAAA=",\n'
+        '    "zh:' + FORBIDDEN[3] + '0123",\n  ]\n}\n# ' + FORBIDDEN[0] + "\n"
+    )
+    content = _read_tracked_content(path)
+    assert FORBIDDEN[3] not in content
+    assert FORBIDDEN[0] in content and 'version = "1.0.0"' in content
 
 
 @pytest.mark.parametrize("valid_digest", [False, True])
