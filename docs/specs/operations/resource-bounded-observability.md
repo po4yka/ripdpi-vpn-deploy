@@ -1,6 +1,6 @@
 # operations/resource-bounded-observability Specification
 
-Covers: `images/observability-kuma/Dockerfile`, `images/observability-kuma/runtime-compatibility.cjs`, `ansible/roles/observability_agent/files/*`, `ansible/roles/observability_agent/tasks/*`, `ansible/roles/observability_control_plane/files/observability-disk-guard.py`, `ansible/roles/observability_control_plane/files/observability-authority-snapshot.py`, `scripts/observability-contract.py`
+Covers: `ansible/roles/observability_kuma/defaults/main.yml`, `ansible/roles/observability_kuma/tasks/main.yml`, `images/observability-kuma/Dockerfile`, `images/observability-kuma/runtime-compatibility.cjs`, `ansible/roles/observability_agent/files/*`, `ansible/roles/observability_agent/tasks/*`, `ansible/roles/observability_control_plane/files/observability-disk-guard.py`, `ansible/roles/observability_control_plane/files/observability-authority-snapshot.py`, `scripts/observability-contract.py`
 
 ## Purpose
 Provide private, bounded small-fleet monitoring as deployable source with positive isolated runtime acceptance, preserving truthful boundaries between that evidence and future live deployment.
@@ -41,6 +41,13 @@ The implementation MUST provide a pinned private Uptime Kuma container with boun
 - **WHEN** the publisher tests an amd64 or arm64 Bookworm image
 - **THEN** the runtime compatibility check MUST confirm that `libexpat1` is installed at the reviewed version `2.5.0-1+deb12u6` before publication.
 - Test: images/observability-kuma/runtime-compatibility.cjs
+
+#### Scenario: Select a scanned Kuma image by architecture
+
+- **WHEN** the observer role renders the service for `x86_64` or `aarch64`
+- **THEN** it MUST use the verified Linux image digest for `amd64` or `arm64`, respectively. The role MUST reject a digest for a different architecture. A new build does not change the approved rollback references.
+- Test: tests/unit/test_observability_kuma.py::test_container_exact_arch_pin_loopback_and_resource_bounds
+- Test: tests/unit/test_observability_kuma.py::test_observer_admission_rejects_foreign_image
 
 #### Scenario: Missing signals and recovery
 
