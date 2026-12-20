@@ -63,7 +63,7 @@ def test_encrypted_two_instance_tcp_udp_export_revocation_and_rejection(encrypte
         return doc, {}
     operate(path, rename)
     for i, name in enumerate(names):
-        command([sys.executable, str(ROOT / "scripts/awg_client.py"), "enroll", f"new{i}", "--host", "upcloud:fixture", "--instance", name, "--file", str(path)])
+        command([sys.executable, str(ROOT / "scripts/awg_client_cli.py"), "enroll", f"new{i}", "--host", "upcloud:fixture", "--instance", name, "--file", str(path)])
     issued = decrypt(path)
     for client, entry in issued['client_registry'].items():
         resolve_binding(issued, {}, client, 'upcloud:fixture', entry['awg_binding']['instance'])
@@ -149,7 +149,7 @@ def test_encrypted_two_instance_tcp_udp_export_revocation_and_rejection(encrypte
             candidate.write_text(accepted)
             command(['ip', 'netns', 'exec', f'awgc-{token}-0', str(tools), 'setconf', f'c{token}0', str(candidate)])
             assert probe(0) == 0
-        command([sys.executable, str(ROOT / "scripts/awg_client.py"), "revoke", "new0", "--host", "upcloud:fixture", "--instance", names[0], "--file", str(path)])
+        command([sys.executable, str(ROOT / "scripts/awg_client_cli.py"), "revoke", "new0", "--host", "upcloud:fixture", "--instance", names[0], "--file", str(path)])
         final = decrypt(path)
         assert final['amneziawg_secrets']['instances'][1] == issued['amneziawg_secrets']['instances'][1]
         values = merge_render_vars(); values['_inst'] = resolve_binding(final, {}, 'device0', 'upcloud:fixture', names[0]).instance
@@ -157,7 +157,7 @@ def test_encrypted_two_instance_tcp_udp_export_revocation_and_rejection(encrypte
         candidate.write_text(native_config(render_template(ROOT / 'ansible/roles/amneziawg/templates/awg0.conf.j2', values)))
         command(['ip', 'netns', 'exec', f'awgs-{token}-0', str(tools), 'setconf', names[0], str(candidate)])
         assert probe(0) != 0 and probe(1) == 0, 'revocation must remove only the selected authenticated device'
-        command([sys.executable, str(ROOT / "scripts/awg_client.py"), "enroll", "new0", "--host", "upcloud:fixture", "--instance", names[0], "--file", str(path)])
+        command([sys.executable, str(ROOT / "scripts/awg_client_cli.py"), "enroll", "new0", "--host", "upcloud:fixture", "--instance", names[0], "--file", str(path)])
         reissued = decrypt(path)
         assert reissued['amneziawg_secrets']['instances'][1] == issued['amneziawg_secrets']['instances'][1]
         refreshed = reissued['client_registry']['new0']

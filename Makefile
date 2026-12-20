@@ -288,7 +288,7 @@ MAKEOVERRIDES :=
 .PHONY: awg-issue awg-revoke
 awg-issue awg-revoke:
 	@test -n "$${AWG_CLIENT_LITERAL:-}" && test -n "$${AWG_SOPS_FILE_LITERAL:-}" && test -n "$${AWG_INSTANCE_LITERAL:-}" || { echo "CLIENT, SOPS_FILE and AWG_INSTANCE are required" >&2; exit 1; }
-	@python3 scripts/awg_client.py $(if $(filter awg-issue,$(MAKECMDGOALS)),enroll,revoke) \
+	@python3 scripts/awg_client_cli.py $(if $(filter awg-issue,$(MAKECMDGOALS)),enroll,revoke) \
 	  --file "$${AWG_SOPS_FILE_LITERAL}" --host "$${AWG_PROVIDER_LITERAL}:$${AWG_ENV_LITERAL}" \
 	  --instance "$${AWG_INSTANCE_LITERAL}" --cohort "$${AWG_COHORT_LITERAL}" -- "$${AWG_CLIENT_LITERAL}"
 	@./scripts/audit-log.sh append-best-effort --action "$(MAKECMDGOALS)" --client "$${AWG_CLIENT_LITERAL}" \

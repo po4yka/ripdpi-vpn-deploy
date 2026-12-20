@@ -1,6 +1,6 @@
 # clients/config-registry Specification
 
-Covers: `vpnd/src/vpnd/state/registry.py`, `scripts/new-client.sh`, `scripts/encrypted_client_document.py`, `scripts/client-drift.py`, `scripts/awg_client.py`, `scripts/device_lifecycle_credentials.py`
+Covers: `vpnd/src/vpnd/state/registry.py`, `scripts/new-client.sh`, `scripts/encrypted_client_document.py`, `scripts/client-drift.py`, `scripts/awg_client.py`, `scripts/awg_client_cli.py`, `scripts/device_lifecycle_credentials.py`
 
 ## Purpose
 An encrypted per-device registry that records client configuration issuance

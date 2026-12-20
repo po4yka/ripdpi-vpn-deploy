@@ -22,7 +22,7 @@ if [[ "$emit_uri" == 1 ]]; then
   [[ -n "${OUTPUT:-}" ]] || { echo "OUTPUT=<new private recipient file> required with --emit-uri" >&2; exit 2; }
   uri_args+=(--emit-uri --output "$OUTPUT" --endpoint "${SERVER_IPV4:?SERVER_IPV4 required}" --cohort "${COHORT:?COHORT required}")
 fi
-python3 "${repo_root}/scripts/awg_client.py" enroll --host "${provider}:${deploy_env}" \
+python3 "${repo_root}/scripts/awg_client_cli.py" enroll --host "${provider}:${deploy_env}" \
   --file "$sops_file" --all-profiles "${uri_args[@]}" -- "$1"
 ENV="$deploy_env" PROVIDER="$provider" "${repo_root}/scripts/audit-log.sh" append-best-effort \
   --action new-client --client "$1" --note "emit_uri=${emit_uri}" >&2
