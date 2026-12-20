@@ -39,7 +39,10 @@ def authorities():
     target = copy.deepcopy(source)
     target['client_registry'] = {}
     target['xray']['clients'] = [item for item in target['xray']['clients'] if item['name'] != 'phone']
-    target['xray']['reality_private_key'] = 'independent-target-server-authority'
+    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
+    independent = X25519PrivateKey.generate()
+    target['xray'].update(reality_private_key=base64.urlsafe_b64encode(independent.private_bytes_raw()).decode().rstrip('='),
+                          reality_public_key=base64.urlsafe_b64encode(independent.public_key().public_bytes_raw()).decode().rstrip('='))
     target['hysteria']['clients'] = [item for item in target['hysteria']['clients'] if item['name'] != 'phone']
     target['hysteria']['key_pem'] = 'independent-target-tls-authority'
     instance = target['amneziawg_secrets']['instances'][0]

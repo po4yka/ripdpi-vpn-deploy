@@ -60,6 +60,8 @@ def test_lenient_example_uuid_placeholders_are_not_authentication_identities():
 @pytest.mark.parametrize("check_mode", [False, True])
 def test_actual_controller_uuid_admission_precedes_mutation(tmp_path, second, check_mode):
     document = devices(second)
+    sample = yaml.safe_load((ROOT / "tests/fixtures/secrets-sample.yml").read_text())["xray"]
+    document.update({key: sample[key] for key in ("reality_private_key", "reality_public_key")})
     marker = tmp_path / "mutation"
     play = tmp_path / "preflight.yml"
     play.write_text(yaml.safe_dump([{

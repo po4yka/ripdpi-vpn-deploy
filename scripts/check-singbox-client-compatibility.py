@@ -51,9 +51,6 @@ def fixture_document() -> dict:
         document = yaml.safe_load(FIXTURE.read_text(encoding="utf-8")) or {}
     except (OSError, yaml.YAMLError) as exc:
         raise CompatibilityError(f"cannot load fixture: {type(exc).__name__}") from exc
-    document["xray"][
-        "reality_public_key"
-    ] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
     clients = document["hysteria"].setdefault("clients", [])
     if not any(client.get("name") == "laptop" for client in clients):
         clients.append(

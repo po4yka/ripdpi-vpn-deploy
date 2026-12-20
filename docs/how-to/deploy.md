@@ -22,6 +22,7 @@ For the last verified release snapshot, provider-to-role mapping, recorded gate 
 - The private deploy inputs exist with mode `0600`: `DEPLOY_SSH_CONTEXTS_FILE`, the promotion mapping and a fresh `DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE` sink.
 - Secrets decrypt inside the guarded subshell printed below; plaintext never outlives the block.
 - The watchdog has its own credentials: a dedicated `xray.clients` identity (default name `watchdog`) for REALITY and XHTTP, and a separate `hysteria.clients` identity when Hysteria is enabled. Enroll them before the first deploy; recipient credentials are never used as a fallback, and a failed authenticated probe marks the node unhealthy without restarting a locally healthy service.
+- For supplied Hysteria2 certificates, set `hysteria.server_name` to the DNS name the device verifies. Without it the probe uses the ECH inner name, then `nginx_xhttp.server_name`. The masquerade site can have a different name. Native ACME uses the managed domain.
 - The transport canary also needs its own probe identities: the Xray client `watchdog` and the Hysteria client `runtime-acceptance-hysteria` (`transport_runtime_probe_clients`). With the watchdog enabled, Hysteria also needs a client named `watchdog` with a password no other client uses. `scripts/bootstrap-secrets.sh` creates none of these three entries; `scripts/ci-bootstrap-secrets.sh` creates the first two only, because staging runs without the watchdog. Add them to `xray.clients` and `hysteria.clients` in the shape of the existing entries, not with `new-client.sh`, which also issues an AmneziaWG peer. Without them the deploy stops at "Admit owned transport probe inputs" or "Validate dedicated Hysteria watchdog identity".
 - A production node (inventory `env` or `vpn_build_environment` is `prod`) has its operator-owned site trees (`nginx_xhttp_public_site_dir`, and `reality_self_steal_public_site_dir` when self-steal is enabled) and presents one TLS identity, or records `tls_identity_exception`; see [deploy profiles](../reference/deploy-profiles.md#one-tls-identity-for-each-production-address). The dry run refuses at the same preflight.
 - `make deploy-canary` refuses production secrets, including production file names under a canary-named directory: `SECRETS_FILE` must have the basename `vpn-canary.secrets.yaml` and `SOPS_FILE` the basename `canary.secrets.sops.yaml`.
@@ -337,10 +338,13 @@ ICMP is never evidence. An attestation records the ICMP echo result as a hint on
 
 ## Add a new client device
 
+Set `SERVER_IPV4` to the verified service IPv4 address and select the deployed `COHORT`. If the server defines REALITY cohorts, set `XRAY_COHORTS` to the comma-separated names approved for this device. For an existing device, use [read-only export](rotate.md).
+
 ```bash
 install -d -m 0700 secrets/local/clients/laptop
 OUTPUT=secrets/local/clients/laptop/uris.txt \
 SOPS_FILE=~/.config/vpn-provision/prod.secrets.sops.yaml \
+COHORT=fullstack SERVER_IPV4="${SERVER_IPV4:?Set the verified service address}" \
 ./scripts/new-client.sh --emit-uri laptop
 
 (

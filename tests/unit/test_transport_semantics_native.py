@@ -149,6 +149,10 @@ def test_exact_xray_parser_accepts_explicit_known_cohort_members(tmp_path):
     if not private:
         pytest.fail("Xray native key generator did not return the expected contract")
     values["xray"]["reality_private_key"] = private
+    values["xray"]["reality_public_key"] = next(line.split(": ", 1)[1] for line in pair.splitlines()
+                                                  if line.startswith("Password (PublicKey): "))
+    from transport_semantics import reality_key_errors
+    assert not reality_key_errors(values["xray"])
     values["xray"]["target"] = "owned.example:443"
     values["xray"]["server_names"] = ["owned.example"]
     values["xray"]["clients"] = [{"name": "native-device",

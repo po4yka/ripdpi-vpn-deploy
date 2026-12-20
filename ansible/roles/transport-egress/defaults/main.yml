@@ -68,3 +68,7 @@ transport_runtime_timeout_seconds: 60
 transport_runtime_probe_clients:
   xray: "{{ watchdog.reality_probe_client | default('watchdog') }}"
   hysteria: runtime-acceptance-hysteria
+transport_runtime_frontend_clients: >-
+  {{ transport_runtime_probe_clients | combine(
+     {'hysteria_sni': hysteria.server_name | default(hysteria.ech.inner_name | default(nginx_xhttp.server_name | default(''), true), true)}
+     if (vpn.enable_hysteria | default(false) | bool) and hysteria.acme is not defined else {}) }}

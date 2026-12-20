@@ -41,7 +41,6 @@ def _require_tool(name: str) -> None:
 def _secrets_as_json(tmp_path: Path) -> Path:
     """Return path to a JSON copy of secrets-sample.yml, with laptop in all client lists."""
     raw = yaml.safe_load(FIXTURES.joinpath("secrets-sample.yml").read_text())
-    raw["xray"]["reality_public_key"] = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 
     hy_clients = raw.get("hysteria", {}).get("clients", [])
     if not any(c.get("name") == "laptop" for c in hy_clients):
@@ -956,6 +955,41 @@ def test_uri_qr_encodes_one_complete_share_uri_without_changing_secrets(tmp_path
     assert (tmp_path / "payload").read_text() == (
         "vless://abcdef12-3456-4789-8abc-def012345678@198.51.100.10:443"
         "?encryption=none&security=reality&type=tcp&sni=cdn.example.com&fp=chrome"
-        "&pbk=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&sid=11223344&flow=xtls-rprx-vision"
+        "&pbk=j0DFrbaPJWJK5bIU6nZ6bslNgp09e14a0bpvPiE4KF8&sid=11223344&flow=xtls-rprx-vision"
         "#p0-reality-upcloud-prod\n"
     )
+
+
+@pytest.mark.parametrize("argument", ["--per-app-bypass", "--per-app-via-tun"])
+@pytest.mark.parametrize("packages", ["", ",", ",com.app", "com.app,", "bad name", "com.app,com.app", "com..app", "*"])
+def test_invalid_per_app_selection_never_emits_a_route(argument, packages, tmp_path):
+    result = _run_script("laptop", tmp_path, extra_args=[argument, packages])
+    assert result.returncode != 0 and not result.stdout
+    assert "invalid-per-app-routing" in result.stderr
+
+
+def test_per_app_route_sets_are_disjoint_and_nonempty(tmp_path):
+    import client_payload
+    selected = client_payload.options("singbox", hosts=["upcloud:prod"], cohorts=["p0-minimal"])
+    with pytest.raises(ValueError, match="invalid-per-app-routing"):
+        client_payload.materialize("phone", selected, source_paths=[], per_app_bypass="com.chat",
+                                   per_app_via_tun="com.chat,com.other")
+    result = _run_script("laptop", tmp_path, extra_args=["--per-app-bypass", "com.chat,android",
+                                                        "--per-app-via-tun", "com.other"])
+    assert result.returncode == 0
+    assert json.loads(result.stdout)["route"]["rules"][:2] == [
+        {"action": "route", "outbound": "direct", "package_name": ["com.chat", "android"]},
+        {"action": "route", "outbound": "select", "package_name": ["com.other"]}]
+
+
+def test_inventory_cohort_skips_management_groups_and_refuses_ambiguity(tmp_path, monkeypatch):
+    import client_payload
+    monkeypatch.setattr(client_payload, "ROOT", tmp_path)
+    inventory = tmp_path / "ansible/inventory/generated.ini"
+    inventory.parent.mkdir(parents=True)
+    inventory.write_text("[vpn-observability-control]\nnode-a\n[vpn-core:children]\nnode-a\n[vpn-p1-web]\nnode-a\n")
+    assert client_payload.inventory_cohort("node-a") == "p1-web"
+    assert client_payload.inventory_cohort("node-b") == ""
+    inventory.write_text(inventory.read_text() + "[vpn-p2-udp]\nnode-a\n")
+    with pytest.raises(ValueError, match="ambiguous-vpn-cohort"):
+        client_payload.inventory_cohort("node-a")

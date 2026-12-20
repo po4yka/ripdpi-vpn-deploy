@@ -10,9 +10,28 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/validate-ops-request.py"
-RECIPIENT = "age1" + "qpzry9x8gf2tvdw0s3jn54khce6mua7l" * 2
-RECIPIENT = RECIPIENT[:62]
-HYBRID_RECIPIENT = "age1pq1" + "qpzry9x8gf2tvdw0s3jn54khce6mua7l" * 61
+RECIPIENT = "age1q2xjv9mtf9v28fn7m23d8x7r7rtak5e9rch67j49c2pj37yg9v7qtmft2f"
+HYBRID_RECIPIENT = (
+    "age1pq1zpath9nv3jdyewa35ac4sm9gykctffm2dqgugn8k2f7aee63j0duejq6ca2dvye6kdyt6vy5qtvhkuq6j0f04xdfjatep9a5ph"
+    "ds6cevzpjkdsgeaz9j6eds56gjt6x4fudsjhtclxln78pxe8yjtzlp8gcepzrysw654ycrlkrh6t4q00rsy3aqc3djm7pnqlsgclhxcz0"
+    "ptq766g4rj7dyd04fvtljvdc8qv3pngfjhukdyf5cm4ue5p64xjcg5xw8w7qr9tu2jcrtpt078dpvmzmlvfdj3h627rl53zw7vte2cfqt"
+    "fcuyl2u5s233y92tfrqf2cgt24vqnfgs2mwnfcymca82tpyz9eymaw25pq64xmwvcx46kkhpvgqlyu52v6v3h6zv5txrv3u0xey5cvwt2"
+    "2lc4e5ywek30jvxsmx9r3xtst2mhcc8psrxgpppxx2qjfd3m9pr5qzl9f0vljjsqpwycqwpghasqfehc4pt8xfv49c8p3af7vtzy0j5xt"
+    "vrkkt6vxj7ghpxv35e33swy6vp0flpsjp3gvvkpnt4ttwl22rp9few6c3eew5vkk0mpdtfc9k3y6q3jqyc5r6cu9ggfysn934ldxy02wy"
+    "lnvk84ynhgz6598k50dyll33zqj93eglv3cdgcwa7pswmf724679pzxnfjxyu3ted66hgrfuf68ymgvvqcwxrqa9zkdcc9vxf5u9mn7hp"
+    "50ccgpva9q7st35xmmf2xkfxk5teyf8hrphq73e77pvrsuw3wtlyppy2ld7l8wsgnvnqrudev27nsa95q50fcj6h9nvgt8vjs29gtnrvc"
+    "d4kvwnurl4ps64ts0thpjk5dgrgl2yq357qcenst3prfg26q79lrutdkvszyjvfwkce9wnl8yeuz2re32m390z6yd6tnpwp3wud76rrtv"
+    "aqq2fm02gtc2k2v0pq2rzln57tmxhyh75p2lt25x5m94mzw5c2p33z07dwdpldyagvg7m6rxmve6fznf9g3w3zj3tf7dqkj3vcy9zgcz7"
+    "0w93fa3lxnlpn8mzqghhypngtkarn2q9cca43s2xy7zs5cj96xaamwf97xkspgp9rmtn6htf4w4p7q8gf32jkzfegxa3s9jq249as4g43"
+    "rv5947s267uffyzw09pku7rj3ke9hpjf78ltxz0xxrshvtpnrpchmsuqtvg8cu75qqztapldjd63md4kstgeyaxggttf5xpcstrjmumzn"
+    "0xk0mvhr8khp32mjxc75n79tnzuq6l4z2gte2erg462xekf78rxel5dsxr4sj5u49ykw4eh3wrcjshjtp9kfxnv2gqqgs92ck5t5tlkqz"
+    "8gjq76ypaqg2m39e6p283et9vn3fuwmdg8mcq25e83xlp7twenmvdlt4az922p5gy5ngfncs67gasdnaw04huhhf95vx0wxyk0vrqe2ay"
+    "mqmvtnjxv05gd27cp6m8uj75cdefjs773thtfkdms9fxn35pg205umathysr2cwe2232wfryywlmrsc3tewvzvzpp2y0pszquyg7z6dvj"
+    "egwgc7a95qd6czmu2rcr7e2e2eew2k2cww9dm9pd3q2jgwe5qutzkct3hf6352sltg4ux69gtaxzprmgegg7aj4kqad5xqjsxx9dgzgzy"
+    "cmpyv50g9c4vn2k54q4nffgqsxs9jmkgxtt0k3yyalncdg06x9pmtrn2u5qjulm8hhfh3ln726z39n6vzxt66afkcj2t2gdgptvahz64g"
+    "3kfkzmjm2r0p7udwudlj40rnc27y7s9uptkpc0tpu4hcjkjrsc28w6pqxujekwvefvcqdgrwepvdkdml340gj4g29hvs6xhywmde3pvcn"
+    "wat74xgs9t9cd7s7azexsfcmltqrc7vpt5y8x4sznhkte5fmgwpl28vwlzkcmgyf9dnqc"
+)
 
 
 def git(repository: Path, *args: str) -> str:
@@ -178,3 +197,14 @@ def test_pr_with_only_prose_needs_no_request(ops):
     (ops / "README.md").write_text("notes\n")
     head = commit(ops, "docs")
     assert run(ops, "--pr", base, head).returncode == 0
+
+
+@pytest.mark.parametrize("recipient", [RECIPIENT, HYBRID_RECIPIENT])
+@pytest.mark.parametrize("operation", ["issue-device", "set-recipient"])
+def test_wrong_checksum_refused_before_issuance(ops, recipient, operation):
+    wrong = recipient[:-1] + ("q" if recipient[-1] != "q" else "p")
+    path = write(ops, "bad-recipient.yaml", f"schema_version: 1\nrequest_id: bad-recipient\noperation: {operation}\n"
+                 f"targets: [node-a]\nparameters:\n  device: phone\n  recipient: {wrong}\n")
+    done = run(ops, path)
+    assert done.returncode == 1 and "parameters.recipient is missing or malformed" in done.stdout
+    assert wrong not in done.stdout + done.stderr

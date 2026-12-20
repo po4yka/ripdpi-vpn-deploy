@@ -3,6 +3,7 @@ import json
 import subprocess
 
 import ops_client_delivery as delivery
+import ops_device_artifacts as artifacts
 import ops_secrets_prepare as prepare
 import pytest
 from test_ops_secrets_prepare import decrypt, ops, request, rewrite, run  # noqa: F401
@@ -135,8 +136,71 @@ def test_rotation_replaces_credentials_and_delivers_them_to_the_stored_recipient
 
 
 def test_encryption_failure_is_refused_without_output(ops, tmp_path, capsys):
-    with pytest.raises(prepare.Refused, match="encryption-failed"):
-        delivery.encrypt("age1notarecipient", b"plain")
+    with pytest.raises(prepare.Refused, match="invalid-device-recipient"):
+        artifacts.encrypt("age1notarecipient", b"plain")
+
+
+@pytest.mark.parametrize("cohort", ["p1-web", "p2-udp", "fullstack"])
+def test_issuance_and_rotation_deliver_each_enabled_transport(ops, device, tmp_path, capsys, cohort):
+    inventory = ops / "config/inventories/current.ini"
+    inventory.write_text(inventory.read_text().replace("p0-minimal", cohort))
+    rewrite(ops, lambda doc: doc["client_registry"]["phone"].update(
+        delivery_recipient=device[1], hosts=["upcloud:prod", "vultr:standby"]))
+    issue = request(ops, "issue-device", {"device": "tablet", "recipient": device[1]}, name="issue-tablet")
+    assert run(ops, issue, capsys)[::2] == (0, "")
+    old = decrypt(ops, "prod")
+    rotate = request(ops, "rotate-credentials", {}, name="rotate-all")
+    assert run(ops, rotate, capsys)[::2] == (0, "")
+    current = decrypt(ops, "prod")
+    ask = request(ops, "deliver-device", {"device": "tablet"}, name="deliver-tablet")
+    out = out_dir(tmp_path)
+    code, stdout, err = deliver(ops, ask, out, capsys)
+    assert (code, err) == (0, "")
+    assert delivery.check(out) == len(json.loads(stdout)["delivered"])
+    expected = set()
+    if cohort != "p2-udp":
+        expected.add("tablet.xray.json.age")
+        xray = json.loads(decrypt_for(device[0], out / "tablet.xray.json.age"))
+        assert xray["outbounds"][1]["streamSettings"]["network"] == "xhttp"
+        user = xray["outbounds"][1]["settings"]["vnext"][0]["users"][0]
+        assert user["id"] == current["xray"]["clients"][-1]["uuid"] != old["xray"]["clients"][-1]["uuid"]
+    if cohort != "p1-web":
+        expected.add("tablet.json.age")
+        payload = json.loads(decrypt_for(device[0], out / "tablet.json.age"))
+        assert any(row["type"] == "hysteria2" for row in payload["outbounds"])
+        for provider, env in (("upcloud", "prod"), ("vultr", "standby")):
+            filename = f"tablet.{provider}.{env}.awg.conf.age"
+            expected.add(filename)
+            config = decrypt_for(device[0], out / filename)
+            private = decrypt(ops, env)["client_registry"]["tablet"]["awg_private_key"]
+            assert "PrivateKey = " + private in config and private not in stdout
+            assert old["client_registry"]["tablet"]["awg_private_key"] not in config
+    assert {item.name for item in out.iterdir()} == expected
+
+
+@pytest.mark.parametrize("fault", ["recipient", "xray", "encryption"])
+def test_undeliverable_rotation_preserves_every_encrypted_authority(ops, device, capsys, monkeypatch, fault):
+    inventory = ops / "config/inventories/current.ini"
+    inventory.write_text(inventory.read_text().replace("p0-minimal", "p1-web"))
+    def mutate(doc):
+        recipient = device[1]
+        if fault == "recipient":
+            recipient = recipient[:-1] + ("q" if recipient[-1] != "q" else "p")
+        doc["client_registry"]["phone"].update(delivery_recipient=recipient, hosts=["upcloud:prod", "vultr:standby"])
+        if fault == "xray":
+            doc["xray"]["version"] = "v1.0.0"
+    rewrite(ops, mutate)
+    if fault == "encryption":
+        def refuse(*args):
+            raise prepare.Refused("encryption-failed")
+        monkeypatch.setattr(artifacts, "encrypt", refuse)
+    before = {p: p.read_bytes() for p in (ops / "config").glob("*.sops.yaml")}
+    rotate = request(ops, "rotate-credentials", {}, name="rotate-all")
+    expected = {"recipient": "invalid-device-recipient", "xray": "unsupported-native-xhttp-version",
+                "encryption": "encryption-failed"}[fault]
+    assert run(ops, rotate, capsys) == (1, "", expected + "\n")
+    assert len(before) == 2 and all(path.read_bytes() == data for path, data in before.items())
+    assert not list((ops / "requests").glob("prepared-*"))
 
 
 def test_set_recipient_lets_an_earlier_device_be_delivered(ops, device, tmp_path, capsys):

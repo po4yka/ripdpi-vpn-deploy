@@ -112,7 +112,7 @@ make source-drift ANSIBLE_LIMIT="$deploy_alias"
 
 Run `make clean` when abandoning recovery, including after an interrupted shell. Successful convergence is source evidence. Complete the selected authenticated client checks in [deployment acceptance](deploy.md#acceptance-scope-and-completion) before declaring service restored. Existing clients require the correct endpoint; DNS or floating-IP changes are separate authorized actions.
 
-If clients used bare IP, regenerate selected client exports with the canonical emitter and updated endpoint. New device issuance with `scripts/new-client.sh --emit-uri <name>` requires `OUTPUT=<new private recipient file>`; issuance refuses an existing client identity and does not serve as read-only recovery.
+For clients that used a bare IP, regenerate the existing device export with the updated endpoint. Follow the [REALITY rotation procedure](rotate.md) for share links. Use `scripts/new-client.sh` only for a new identity.
 
 ## Path B — restore from restic snapshot
 

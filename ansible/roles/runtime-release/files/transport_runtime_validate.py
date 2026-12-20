@@ -540,14 +540,15 @@ def project_hysteria_tls(document, directory, certificate, key):
 
 
 def validate_hysteria(binary, raw, certificate, key, unit, timeout, client_name, *, gateway_binary, transaction=None, ech_key=None,
-                      cache=None, checkpoint=lambda _stage: None):
+                      tls_server_name=None, cache=None, checkpoint=lambda _stage: None):
     if (not isinstance(gateway_binary, str) or not Path(gateway_binary).is_absolute()
             or str(Path(gateway_binary)) != gateway_binary or '..' in Path(gateway_binary).parts):
         raise Refusal('gateway-runtime-unavailable')
     if transaction is None:
         with Transaction(STATE) as tx:
             validate_hysteria(binary, raw, certificate, key, unit, timeout, client_name,
-                              gateway_binary=gateway_binary, transaction=tx, ech_key=ech_key, cache=cache, checkpoint=checkpoint)
+                              gateway_binary=gateway_binary, transaction=tx, ech_key=ech_key, tls_server_name=tls_server_name,
+                              cache=cache, checkpoint=checkpoint)
         return
     tx = transaction
     recover_validation(tx)
@@ -570,7 +571,7 @@ def validate_hysteria(binary, raw, certificate, key, unit, timeout, client_name,
             document = yaml.safe_load(raw)
             manifest = None
             if cache is None:
-                projected_name = project_hysteria_tls(document, directory, certificate, key)
+                projected_name = project_hysteria_tls(document, directory, certificate, key) or tls_server_name
             else:
                 from transport_semantics import hysteria_native_acme
                 hysteria_native_acme(document['acme'])

@@ -1,6 +1,6 @@
 # clients/config-registry Specification
 
-Covers: `vpnd/src/vpnd/state/registry.py`, `scripts/new-client.sh`, `scripts/encrypted_client_document.py`, `scripts/client-drift.py`
+Covers: `vpnd/src/vpnd/state/registry.py`, `scripts/new-client.sh`, `scripts/encrypted_client_document.py`, `scripts/client-drift.py`, `scripts/awg_client.py`, `scripts/device_lifecycle_credentials.py`
 
 ## Purpose
 An encrypted per-device registry that records client configuration issuance
@@ -182,3 +182,13 @@ in the same operator action.
   or unknown client references, or target evidence mismatches
 - **THEN** the command exits non-zero before changing the SOPS ciphertext and
   prints no plaintext or secret value
+
+### Requirement: REQ-REGISTRY-ENROLLMENT-LINKS — Enroll a device with explicit REALITY membership
+
+All-profile issuance MUST require a unique list of existing Xray cohorts when the server defines cohorts. It MUST update only those memberships. URI output MUST use the selected profile, verified IPv4 endpoint and new device credentials. If a link cannot represent that profile, issuance MUST refuse before publication. Export for an existing device MUST preserve its identity.
+
+#### Scenario: Only the second cohort is selected
+
+- **WHEN** a new device selects the second of two server cohorts
+- **THEN** the device belongs to that cohort only and its link uses that port
+- Test: tests/unit/test_awg_encrypted_transactions.py::test_all_profile_issuance_requires_explicit_membership_before_publication

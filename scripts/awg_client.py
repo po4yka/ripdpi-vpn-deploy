@@ -50,7 +50,17 @@ def host_context(cohort=''):
     return selected_context(context, ['awg'])
 
 
-def enroll(document, context, name, host, instance=None, *, all_profiles=False):
+def assign_xray_cohorts(xray, name, chosen):
+    cohorts = xray.get('cohorts', [])
+    if (len(chosen) != len(set(chosen)) or bool(cohorts) != bool(chosen)
+            or not set(chosen) <= {row['name'] for row in cohorts}):
+        raise ValueError('explicit-device-xray-cohorts-required')
+    for row in cohorts:
+        if row['name'] in chosen:
+            row['clients'].append(name)
+
+
+def enroll(document, context, name, host, instance=None, *, all_profiles=False, xray_cohorts=()):
     binding = resolve_binding(document, context, name, host, instance, enrollment=True)
     addresses = binding.peer['allowed_ips']
     registry = document.setdefault('client_registry', {})
@@ -67,6 +77,7 @@ def enroll(document, context, name, host, instance=None, *, all_profiles=False):
     peer = {'name': name, 'public_key': public, 'preshared_key': base64.b64encode(secrets.token_bytes(32)).decode(), 'allowed_ips': addresses}
     document['amneziawg_secrets']['instances'][binding.index]['peers'].append(peer)
     if all_profiles:
+        assign_xray_cohorts(document['xray'], name, xray_cohorts)
         for root, credential in (('xray', {'uuid': str(uuid.uuid4()), 'short_id': secrets.token_hex(4)}),
                                  ('hysteria', {'password': secrets.token_urlsafe(24)})):
             clients = document[root]['clients']
@@ -160,6 +171,7 @@ def main():
     parser.add_argument('--file')
     parser.add_argument('--all-profiles', action='store_true')
     parser.add_argument('--emit-uri', action='store_true')
+    parser.add_argument('--xray-cohort', action='append', default=[])
     args = parser.parse_args()
     if NAME.fullmatch(args.name) is None:
         print('client name must contain 1-64 ASCII letters, digits, underscores or hyphens', file=sys.stderr)
@@ -170,19 +182,22 @@ def main():
         if args.action in ('enroll', 'revoke'):
             if not args.file:
                 raise BindingError('missing-encrypted-document')
-            transform = lambda doc: (enroll(doc, context, args.name, args.host, args.instance, all_profiles=args.all_profiles)
+            transform = lambda doc: (enroll(doc, context, args.name, args.host, args.instance, all_profiles=args.all_profiles,
+                                             xray_cohorts=args.xray_cohort)
                                      if args.action == 'enroll' else revoke(doc, context, args.name, args.host, args.instance))
             if args.emit_uri:
-                if args.action != 'enroll' or not args.all_profiles or not args.output:
+                if args.action != 'enroll' or not args.all_profiles or not args.output or not args.endpoint or not args.cohort:
                     raise BindingError('private-uri-output-required')
                 from private_client_artifact import new_output
                 with new_output(args.output) as (write, validate):
                     def transaction(doc):
                         updated, metadata = transform(doc)
-                        xray = next(item for item in updated['xray']['clients'] if item['name'] == args.name)
-                        hy = next(item for item in updated['hysteria']['clients'] if item['name'] == args.name)
-                        uris = [f"vless://{xray['uuid']}@<SERVER_IP>:443?type=raw&security=reality&flow=xtls-rprx-vision&sni=<SNI>&pbk=<REALITY_PUBLIC_KEY>&sid={xray['short_id']}#{args.name}",
-                                f"hysteria2://{args.name}:{hy['password']}@<SERVER_IP>:443/?sni=<SERVER_HOSTNAME>#{args.name}"]
+                        from client_payload import incy_links, materialize, options
+                        source = str(Path(args.file).absolute())
+                        selected = options('ripdpi', hosts=[args.host], cohorts=[args.cohort], awg_host='', utls='')
+                        payload, _ = materialize(args.name, selected, documents={source: updated}, source_paths=[source],
+                                                 private_only=True, endpoints={args.host: str(ipaddress.IPv4Address(args.endpoint))})
+                        uris = incy_links(payload)
                         write('\n'.join(uris) + '\n')
                         return updated, {**metadata, 'output': args.output}
                     result = operate(args.file, transaction, before_publish=lambda _mark_external: validate())

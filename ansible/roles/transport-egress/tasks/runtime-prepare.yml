@@ -75,7 +75,7 @@
       - "{{ '--recover' if (_transport_runtime_retirement | default(false) | bool) else '--bootstrap' }}"
     stdin: >-
       {{ ({} if (_transport_runtime_retirement | default(false) | bool) else
-         {'candidates': [], 'clients': transport_runtime_probe_clients, 'probe_url': transport_runtime_probe_url,
+         {'candidates': [], 'clients': transport_runtime_frontend_clients, 'probe_url': transport_runtime_probe_url,
           'asset_dir': transport_runtime_geodata_candidate_dir | default(none),
           'expected_status': transport_runtime_probe_expected_status | int,
           'timeout': transport_runtime_timeout_seconds | int}) |

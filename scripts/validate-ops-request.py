@@ -26,12 +26,13 @@ from pathlib import Path
 
 import yaml
 
+from ops_recipient import AGE_RECIPIENT, valid_recipient
+
 REQUEST_PATH = re.compile(r"requests/([a-z0-9][a-z0-9-]{2,62})\.yaml")
 TFVARS_PATH = re.compile(r"config/tfvars/([a-z0-9-]+)/([A-Za-z0-9][A-Za-z0-9-]*)\.tfvars")
 INVENTORY_PATH = re.compile(r"config/inventories/[^/]+\.ini")
 HOST = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,62}")
 DEVICE = re.compile(r"[a-z0-9][a-z0-9-]{0,31}")
-AGE_RECIPIENT = re.compile(r"age1(?:pq1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{1952}|[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{58})")
 UNGATED = re.compile(r"(requests/.*|receipts/.*|README\.md|.*/README\.md)")
 
 TOFU = {"plan", "apply", "destroy", "dns"}
@@ -190,6 +191,8 @@ def check_request(path: str, text: str, roots: set[str], hosts: set[str]) -> lis
                      and all(isinstance(item, str) and pattern.fullmatch(item) for item in value))
         else:
             valid = isinstance(value, str) and pattern.fullmatch(value) is not None
+        if key == "recipient" and valid:
+            valid = valid_recipient(value)
         if not valid:
             findings.append(f"{path}: parameters.{key} is missing or malformed")
 
