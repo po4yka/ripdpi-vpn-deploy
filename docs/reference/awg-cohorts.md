@@ -97,6 +97,8 @@ Before setting a verified floor, test the candidate on physical Android arm64 ha
 
 ## Device issuance and revocation
 
+The Make targets and shell commands use `scripts/awg_client_cli.py`. Update direct Python command lines to use this path. The shared `scripts/awg_client.py` module only handles in-memory device data.
+
 Use `AWG_INSTANCE=<name> PROVIDER=<provider> ENV=<environment>` with `scripts/new-client.sh <device>` for the all-profile transaction. Issuance uses the selected server subnet, reserves server/network/broadcast and peer claims, and stores distinct device keys plus the exact `awg_binding` in the encrypted registry. It never stages plaintext on disk or emits recovery/server keys.
 
 `make awg-issue CLIENT=<device> SOPS_FILE=<private-encrypted-file> PROVIDER=… ENV=… AWG_INSTANCE=…` issues AWG alone. The corresponding `make awg-revoke` removes only that AWG peer and recovery binding, preserving other transport identities and registry state. The encrypted file must be owner-only `0600` in a private directory. Both verbs share the canonical device writer lock and retain the prior document on failure.

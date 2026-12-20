@@ -1,6 +1,6 @@
 # transports/awg-device-binding Specification
 
-Covers: `scripts/awg_device_binding.py`, `scripts/awg_client.py`, `ansible/roles/amneziawg/files/consumer.py`
+Covers: `scripts/awg_device_binding.py`, `scripts/awg_client.py`, `scripts/awg_client_cli.py`, `ansible/roles/amneziawg/files/consumer.py`
 
 ## Purpose
 Provide observable, testable guarantees for deliver authoritative amneziawg device enrollment and client bindings across accepted inputs, successful operation, failure and retained authority.

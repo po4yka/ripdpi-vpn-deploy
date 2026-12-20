@@ -9,7 +9,8 @@ import sys
 import pytest
 import yaml
 
-from awg_client import enroll, export, config, public_key, revoke, main
+from awg_client import enroll, export, config, public_key, revoke
+from awg_client_cli import main
 import encrypted_client_document as publisher
 from test_awg_device_binding import document
 
@@ -143,7 +144,7 @@ def test_cli_export_retains_existing_or_unsafe_output(encrypted, fault):
         target.write_bytes(prior); os.link(target, output)
     else:
         directory.chmod(0o755)
-    script = Path(__file__).resolve().parents[2] / 'scripts/awg_client.py'
+    script = Path(__file__).resolve().parents[2] / 'scripts/awg_client_cli.py'
     before = path.read_bytes()
     result = subprocess.run([sys.executable, str(script), 'config', 'first', '--host', 'upcloud:fixture',
                              '--instance', 'awg0', '--endpoint', '192.0.2.1', '--output', str(output)],
@@ -160,7 +161,7 @@ def test_cli_publishes_only_a_new_private_selected_recipient(encrypted):
     source = decrypt(path)
     directory = path.parent / 'recipient'; directory.mkdir(mode=0o700)
     output = directory / 'device.conf'
-    script = Path(__file__).resolve().parents[2] / 'scripts/awg_client.py'
+    script = Path(__file__).resolve().parents[2] / 'scripts/awg_client_cli.py'
     result = subprocess.run([sys.executable, str(script), 'config', 'first', '--host', 'upcloud:fixture',
                              '--instance', 'awg0', '--endpoint', '192.0.2.1', '--output', str(output)],
                             input=json.dumps(source).encode(), capture_output=True, timeout=20)
@@ -313,7 +314,7 @@ def test_cli_recipient_close_failure_reports_committed_state(encrypted, monkeypa
             raise OSError('injected-recipient-close')
 
     monkeypatch.setattr(os, 'close', close)
-    monkeypatch.setattr(sys, 'argv', ['awg_client.py', 'enroll', 'uri-device', '--host', 'upcloud:fixture',
+    monkeypatch.setattr(sys, 'argv', ['awg_client_cli.py', 'enroll', 'uri-device', '--host', 'upcloud:fixture',
                                      '--instance', 'awg0', '--file', str(path), '--all-profiles', '--emit-uri', '--endpoint', '192.0.2.1', '--cohort', 'fullstack', '--output', str(output)])
     assert main() == 3
     observed = capsys.readouterr()
@@ -445,7 +446,7 @@ def test_fifo_authority_refuses_promptly_and_releases_writer_lock(encrypted, pos
         os.mkfifo(path, mode=0o600)
     else:
         os.mkfifo(str(path) + '.new-client.lock', mode=0o600)
-    script = Path(__file__).resolve().parents[2] / 'scripts/awg_client.py'
+    script = Path(__file__).resolve().parents[2] / 'scripts/awg_client_cli.py'
     result = subprocess.run([sys.executable, str(script), 'enroll', 'first', '--host', 'upcloud:fixture',
                              '--instance', 'awg0', '--file', str(path)], capture_output=True, timeout=3)
     assert result.returncode == 2 and b'awg-device-operation-refused' in result.stderr
