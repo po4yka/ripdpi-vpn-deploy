@@ -1,6 +1,6 @@
 # transports/runtime-acceptance-transaction Specification
 
-Covers: `tests/integration/transport_runtime_acceptance/hysteria_probe_startup.py`, `ansible/roles/runtime-release/files/transport_runtime_*.py`, `ansible/roles/runtime-release/files/runtime_release_activate.py`, `ansible/roles/transport-egress/defaults/main.yml`, `ansible/roles/transport-egress/tasks/runtime-*.yml`, `ansible/roles/hysteria/molecule/default/*`
+Covers: `tests/unit/test_transport_runtime_acceptance_native.py`, `tests/integration/transport_runtime_acceptance/hysteria_probe_startup.py`, `ansible/roles/runtime-release/files/transport_runtime_*.py`, `ansible/roles/runtime-release/files/runtime_release_activate.py`, `ansible/roles/transport-egress/defaults/main.yml`, `ansible/roles/transport-egress/tasks/runtime-*.yml`, `ansible/roles/hysteria/molecule/default/*`
 
 ## Purpose
 Provide observable, testable guarantees for commit transport runtimes only after complete configuration and readiness acceptance across accepted inputs, successful operation, failure and retained authority.
@@ -118,3 +118,10 @@ For supplied PEM, candidate validation and live readiness MUST use the Hysteria 
 - **THEN** it passes the device TLS name for startup and the CA, authentication and unavailable-server checks. Only the wrong-name check changes the TLS name. All probes keep certificate verification enabled.
 - Test: tests/unit/test_transport_runtime_validation.py::test_native_startup_fixture_does_not_accept_infrastructure_refusals
 - Test: tests/unit/test_transport_runtime_acceptance_native.py::test_complete_native_upgrade_and_unchanged_retry_preserve_distinct_previous
+
+#### Scenario: Resume revocation with a supplied certificate
+
+- **WHEN** native validation or device revocation stops and resumes with a supplied Hysteria certificate
+- **THEN** the checks use the device TLS name from the protected client parameters. The removed client must connect before revocation and fail after it. The surviving client must still connect. A missing TLS name or a probe setup error cannot prove revocation.
+- Test: tests/unit/test_transport_runtime_acceptance_native.py::test_native_revocation_never_restores_credentials_and_exact_resume_converges
+- Test: tests/unit/test_transport_runtime_acceptance_native.py::test_hysteria_admission_sigkill_reconciles_exact_validation_lease

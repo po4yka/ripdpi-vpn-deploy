@@ -486,7 +486,7 @@ with Transaction(STATE) as tx:
   Path('/etc/hysteria/server.fullchain.pem').read_bytes(),Path('/etc/hysteria/server.key').read_bytes(),
   unit,values['timeout'],values['clients']['hysteria'],
   gateway_binary=unit_binary(Path('/etc/systemd/system',gateway_units()[0]).read_text())[0],
-  transaction=tx,checkpoint=checkpoint)
+  tls_server_name=values['clients']['hysteria_sni'],transaction=tx,checkpoint=checkpoint)
 '''
         process = subprocess.Popen(['/usr/bin/python3', '-Es', '-c', source,
             '/usr/local/libexec/ripdpi-transport-egress'], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
@@ -705,6 +705,8 @@ def test_native_revocation_never_restores_credentials_and_exact_resume_converges
         binary, assets, _ = unit_binary(unit.read_text())
         options = dict(asset_dir=assets if profile == 'xray' else None,
                        url=parameters['probe_url'], client_name=removed['name'], timeout=8)
+        if profile == 'hysteria':
+            options['tls_server_name'] = parameters['clients']['hysteria_sni']
         probe(binary, old, **options)
         authority = {'operation_id': str(uuid.uuid4()), 'intent_sha256': secrets.token_hex(32)}
         lab.context[profile]['clients'].remove(removed)
@@ -760,12 +762,12 @@ with Transaction(STATE,revocation=v['authority']) as tx: tx.apply(v['plan'],a,ch
                 assert tx.apply(plan, adapter)['status'] == 'accepted'
             with Transaction(STATE) as tx, pytest.raises(Refusal, match='revocation-rollback-forbidden'):
                 tx.compensate_latest(adapter)
-        with pytest.raises(ProbeRefused):
+        with pytest.raises(ProbeRefused, match='^(authenticated-traffic-refused|client-exited)$'):
             probe(binary, old, **options)
         surviving = parameters['clients'][profile]
         probe(binary, config, **{**options, 'client_name': surviving})
         assert lab.converge(profile, site=True) == 0
-        with pytest.raises(ProbeRefused):
+        with pytest.raises(ProbeRefused, match='^(authenticated-traffic-refused|client-exited)$'):
             probe(binary, old, **options)
         probe(binary, config, **{**options, 'client_name': surviving})
         assert not (STATE / 'pending.json').exists() and not (STATE / 'outer.json').exists()
