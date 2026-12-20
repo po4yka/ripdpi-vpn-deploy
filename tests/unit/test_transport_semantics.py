@@ -177,13 +177,18 @@ def test_early_controller_preflight_precedes_every_mutation_boundary(tmp_path):
         assert all("ansible.builtin.assert" in task for task in tasks[:position])
 
 
-@pytest.mark.parametrize("input_kind", ["accepted", "empty-membership", "duplicate-client-name", "odd-short-id", "alias-short-id"])
+@pytest.mark.parametrize("input_kind", ["accepted", "empty-membership", "duplicate-client-name", "odd-short-id", "alias-short-id", "crossed-key", "missing-pair"])
 @pytest.mark.parametrize("check_mode", [False, True])
 def test_actual_controller_preflight_preserves_before_mutation_and_check_mode(tmp_path, input_kind, check_mode):
     marker = tmp_path / "mutation"
     valid = input_kind in ("accepted", "empty-membership")
     xray = {"clients": [{"name": "device", "uuid": "00000000-0000-4000-8000-000000000001", "short_id": "aa"}],
             "cohorts": [{"name": "technical", "clients": [] if input_kind == "empty-membership" else ["device"]}]}
+    if input_kind != "missing-pair":
+        sample = yaml.safe_load((ROOT / "tests/fixtures/secrets-sample.yml").read_text())["xray"]
+        xray.update({key: sample[key] for key in ("reality_private_key", "reality_public_key")})
+    if input_kind == "crossed-key":
+        xray["reality_public_key"] = base64.urlsafe_b64encode(bytes(range(32, 64))).decode().rstrip("=")
     if input_kind == "duplicate-client-name":
         xray["clients"].append({"name": "device", "uuid": "00000000-0000-4000-8000-000000000002", "short_id": "bb"})
     if input_kind == "odd-short-id":
@@ -413,3 +418,12 @@ def test_actual_controller_preflight_applies_production_awg_rules(tmp_path, env,
     result = subprocess.run(["ansible-playbook", "-i", "localhost,", str(play)], capture_output=True, text=True, timeout=30)
     assert (result.returncode == 0) is accepted, result.stdout + result.stderr
     assert marker.exists() is accepted
+
+
+def test_preflight_requires_both_reality_keys_only_for_enabled_reality():
+    document = {"xray": {"clients": []}}
+    context = {"vpn": {"enable_xray_reality": True}, "require_reality_pair": True}
+    errors = transport_errors(document, context, sections=["xray"])
+    assert [path for path, _ in errors] == ["xray.reality_private_key"]
+    context["vpn"]["enable_xray_reality"] = False
+    assert not transport_errors(document, context, sections=["xray"])

@@ -129,13 +129,17 @@ def hysteria_defaults(mapping):
 def inventory_cohort(hostname):
     path = ROOT / 'ansible/inventory/generated.ini'
     section = ''
+    cohorts = set()
     for line in path.read_text().splitlines() if path.exists() else []:
         line = line.strip()
         if line.startswith('[') and line.endswith(']'):
             section = line[1:-1]
         elif line and not line.startswith('#') and line.split()[0] == hostname and section.startswith('vpn-') and ':' not in section:
-            return section[4:]
-    return ''
+            if section != 'vpn-observability-control':
+                cohorts.add(section[4:])
+    if len(cohorts) > 1:
+        raise ValueError('ambiguous-vpn-cohort')
+    return next(iter(cohorts), '')
 
 
 def materialize(client, o, **kwargs):
@@ -174,9 +178,9 @@ def native_delivery(document, resolved, client, host, endpoint):
     return result, bindings
 
 
-def _materialize(client, o, *, documents=None, source_paths=None, private_only=False, per_app_bypass='',
-                 per_app_via_tun='', extended=False, xhttp_only=False, endpoints=None, include_health=True, admission=True):
-    _check_request(client, o, per_app_bypass, per_app_via_tun, extended=extended, xhttp_only=xhttp_only)
+def _materialize(client, o, *, documents=None, source_paths=None, private_only=False, per_app_bypass=None,
+                 per_app_via_tun=None, extended=False, xhttp_only=False, endpoints=None, include_health=True, admission=True):
+    rules = _check_request(client, o, per_app_bypass, per_app_via_tun, extended=extended, xhttp_only=xhttp_only)
     health_file = os.environ.get('BUNDLE_HEALTH_FILE') if extended and include_health else None
     health = bundle_health.load_config(health_file) if health_file else None
     sources = source_paths if source_paths is not None else paths(o['hosts'])
@@ -240,11 +244,26 @@ def _materialize(client, o, *, documents=None, source_paths=None, private_only=F
         raise ValueError('no enabled outbounds resolved from Ansible profile toggles')
     if o['format'] == 'xray':
         return _native_xray_config(outbounds), []
-    payload, automatic = _singbox_payload(outbounds, snell_tags, per_app_bypass, per_app_via_tun)
+    payload, automatic = _singbox_payload(outbounds, snell_tags, rules)
     if extended:
         payload['ripdpi'] = _ripdpi_section(o, automatic, awg, extras, topology, failover_policies, field_reports,
                                             health, owners, outbounds)
     return payload, bindings
+
+
+def _package_rules(bypass, via_tun):
+    rules = []
+    seen = set()
+    for value, target in ((bypass, 'direct'), (via_tun, 'select')):
+        if value is None:
+            continue
+        packages = value.split(',')
+        for package in packages:
+            if package in seen or not re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)*', package):
+                raise ValueError('invalid-per-app-routing')
+            seen.add(package)
+        rules.append(dict(package_name=packages, action='route', outbound=target))
+    return rules
 
 
 def _check_request(client, o, per_app_bypass, per_app_via_tun, *, extended, xhttp_only):
@@ -258,6 +277,7 @@ def _check_request(client, o, per_app_bypass, per_app_via_tun, *, extended, xhtt
         raise ValueError('--xhttp-only requires --profile-format ripdpi')
     if not re.fullmatch(r'[A-Za-z0-9_-]{1,64}', client):
         raise ValueError('invalid-client')
+    return _package_rules(per_app_bypass, per_app_via_tun)
 
 
 def _host_inputs(host, source, loaded, cohort, *, private_only, endpoints, admit):
@@ -322,7 +342,7 @@ def _reality_outbounds(client, xray, profile, vpn, credential, ip, host_tag, fin
     reality_key = xray.get('reality_public_key')
     if (not isinstance(server_names, list) or not server_names
             or not isinstance(server_names[0], str) or not server_names[0]
-            or not isinstance(reality_key, str) or not reality_key):
+            or not isinstance(reality_key, str) or not reality_key or not xray.get('reality_private_key')):
         raise ValueError('missing-selected-reality-authority')
     flow = vpn.get('xray_flow_mode') or profile.get('p0_reality_flow_mode', 'vision')
     shapes = profile.get('p0_reality_shapes', {})
@@ -449,7 +469,7 @@ def _native_xray_config(outbounds):
                 routing=dict(rules=rules))
 
 
-def _singbox_payload(outbounds, snell_tags, per_app_bypass, per_app_via_tun):
+def _singbox_payload(outbounds, snell_tags, rules):
     """Return the sing-box payload around the proxy outbounds and the url-test candidate tags."""
     automatic = [outbound['tag'] for outbound in outbounds if outbound['tag'] not in snell_tags]
     selectors = []
@@ -460,8 +480,6 @@ def _singbox_payload(outbounds, snell_tags, per_app_bypass, per_app_via_tun):
         selectors.append(dict(type='urltest', tag='auto', outbounds=automatic, url='https://www.gstatic.com/generate_204',
                               interval='30m', tolerance=50))
     selectors += [dict(type='direct', tag='direct'), dict(type='block', tag='block')]
-    rules = [dict(package_name=list(filter(None, value.split(','))), action='route', outbound=target)
-             for value, target in ((per_app_bypass, 'direct'), (per_app_via_tun, 'select')) if value]
     payload = dict(log=dict(level='warn', timestamp=True), dns=dict(servers=[dict(type='https', tag='remote', server='1.1.1.1', detour='select')]),
                    inbounds=[dict(type='tun', tag='tun-in', interface_name='tun0', address=['172.19.0.1/30', 'fdfe:dcba:9876::1/126'], auto_route=True, strict_route=True, stack='system')],
                    outbounds=outbounds + selectors, route=dict(rules=rules + [dict(action='sniff'), dict(protocol='dns', action='hijack-dns')], final='select', auto_detect_interface=True))
@@ -643,15 +661,15 @@ def main():
     parser.add_argument('--xhttp-only', action='store_true')
     parser.add_argument('--server-ipv4', type=ipaddress.IPv4Address,
                         help='use the verified address of one explicitly selected host and cohort')
-    parser.add_argument('--per-app-bypass', default='')
-    parser.add_argument('--per-app-via-tun', default='')
+    parser.add_argument('--per-app-bypass')
+    parser.add_argument('--per-app-via-tun')
     parser.add_argument('--share-uri', action='store_true', help='print the one VLESS+REALITY share URI instead of JSON')
     parser.add_argument('--incy-links', metavar='OUTPUT', help='write INCY share links to a new owner-only file')
     args = parser.parse_args()
     try:
         if 'VPN_SUBSCRIPTION_GRANT' in os.environ:
             if (args.profile_format != 'sing-box' or args.bundle or args.share_uri or args.incy_links is not None
-                    or args.xhttp_only or args.server_ipv4 or args.per_app_bypass or args.per_app_via_tun):
+                    or args.xhttp_only or args.server_ipv4 or args.per_app_bypass is not None or args.per_app_via_tun is not None):
                 raise ValueError('unexpected-grant-options')
             print(json.dumps(granted_singbox(args.client, os.environ['VPN_SUBSCRIPTION_GRANT']), indent=2))
             return 0
@@ -678,7 +696,7 @@ def main():
             print(share_uri(payload) if args.share_uri else json.dumps(payload, indent=2))
         return 0
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, StopIteration, subprocess.SubprocessError, yaml.YAMLError) as error:
-        safe = {'--xhttp-only requires --profile-format ripdpi', 'ECH requires the verified official sing-box engine; RIPDPI export is unsupported', 'BBR resource profiles require the verified official sing-box engine; RIPDPI export is unsupported', 'invalid-hysteria-hopping', 'P0 REALITY finalmask requires an Xray client', 'P0 REALITY Mux.Cool requires an Xray client; sing-mux is incompatible', 'conflicting vpn.hysteria_realm values across HOSTS', 'ambiguous-device-binding', 'missing-device-binding', 'plaintext secrets cannot be combined with SOPS_FILES', 'missing-snell-variant', 'share URI requires sing-box format', 'share URI requires exactly one REALITY endpoint; select it with HOSTS and COHORTS', 'INCY links take no other output option', 'unsupported-incy-field', 'unsupported-incy-xhttp-mode', 'unsupported-incy-outbound', 'unsafe-recipient-output', 'incy-output-exists', 'recipient-output-changed', 'invalid-health-config', 'health-ttl-exceeds-maximum', 'invalid-field-report-config', 'conflicting-field-report-config', 'payload-input-unavailable', 'payload-deadline-exceeded'}
+        safe = {'invalid-per-app-routing', 'ambiguous-vpn-cohort', '--xhttp-only requires --profile-format ripdpi', 'ECH requires the verified official sing-box engine; RIPDPI export is unsupported', 'BBR resource profiles require the verified official sing-box engine; RIPDPI export is unsupported', 'invalid-hysteria-hopping', 'P0 REALITY finalmask requires an Xray client', 'P0 REALITY Mux.Cool requires an Xray client; sing-mux is incompatible', 'conflicting vpn.hysteria_realm values across HOSTS', 'ambiguous-device-binding', 'missing-device-binding', 'plaintext secrets cannot be combined with SOPS_FILES', 'missing-snell-variant', 'share URI requires sing-box format', 'share URI requires exactly one REALITY endpoint; select it with HOSTS and COHORTS', 'INCY links take no other output option', 'unsupported-incy-field', 'unsupported-incy-xhttp-mode', 'unsupported-incy-outbound', 'unsafe-recipient-output', 'incy-output-exists', 'recipient-output-changed', 'invalid-health-config', 'health-ttl-exceeds-maximum', 'invalid-field-report-config', 'conflicting-field-report-config', 'payload-input-unavailable', 'payload-deadline-exceeded'}
         detail = str(error) if isinstance(error, address_admission.AdmissionRefused) or isinstance(error, ValueError) and str(error) in safe else ('plaintext secrets unavailable' if 'VPN_SECRETS_FILE' in os.environ else 'materialization refused')
         print('client-payload: ' + detail, file=__import__('sys').stderr)
         return 2

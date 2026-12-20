@@ -1,6 +1,6 @@
 # ci/ops-repository-workflows Specification
 
-Covers: `templates/ops-repo/.github/workflows/*`, `scripts/ops_execution.py`, `scripts/ops_secrets_prepare.py`, `scripts/ops_client_delivery.py`, `scripts/ops-receipts-remote.sh`
+Covers: `templates/ops-repo/.github/workflows/*`, `scripts/ops_execution.py`, `scripts/ops_secrets_prepare.py`, `scripts/ops_client_delivery.py`, `scripts/ops_device_artifacts.py`, `scripts/ops_recipient.py`, `scripts/validate-ops-request.py`, `scripts/ops-receipts-remote.sh`
 
 ## Purpose
 Run fleet operations from merged request files in the private ops repository: each mutation runs once after the operator merges it, device credentials are prepared offline in CI, the fleet is checked every day, and every run leaves a receipt that a reader without Actions access can use. The operator procedure is in [the ops workflows how-to](../../how-to/ops-workflows.md).
@@ -84,12 +84,12 @@ Issuance MUST store the request's recipient key as `client_registry.<device>.del
 
 ### Requirement: REQ-OPSWF-ENCRYPTED-DELIVERY — Client configurations leave CI only as age ciphertext
 
-A merged `deliver-device` request MUST make the `ops-delivery` job build the client configuration of each selected active device from the merged encrypted documents in memory and encrypt it to the `delivery_recipient` of the device before anything is written. The job MUST write only strict age-armored files named `<device>.json.age`, MUST run the ciphertext check before it uploads them, and MUST upload them only as an Actions artifact with a retention of at most 3 days. A file that is not age ciphertext MUST fail the job. The job MUST NOT print a configuration, URL or QR code, and MUST NOT write plaintext to the workspace, an artifact or a log. A device without a recipient or an inactive device MUST be refused, and the targets MUST cover every host of each selected device.
+A merged `deliver-device` request MUST make the `ops-delivery` job build the client configuration of each selected active device from the merged encrypted documents in memory and encrypt it to the `delivery_recipient` of the device before anything is written. The job MUST write only strict age-armored files for the selected transports, MUST run the ciphertext check before it uploads them, and MUST upload them only as an Actions artifact with a retention of at most 3 days. A file that is not age ciphertext MUST fail the job. The job MUST NOT print a configuration, URL or QR code, and MUST NOT write plaintext to the workspace, an artifact or a log. A device without a recipient or an inactive device MUST be refused, and the targets MUST cover every host of each selected device.
 
 #### Scenario: Deliver to the recipient
 
 - **WHEN** a `deliver-device` request names an issued device
-- **THEN** the artifact directory holds one ciphertext file that only the identity of the recipient opens, and its content and log output show no credential
+- **THEN** the artifact directory holds one ciphertext file per artifact that only the identity of the recipient opens, and its content and log output show no credential
 - Test: tests/unit/test_ops_client_delivery.py::test_issued_device_receives_only_ciphertext_that_its_key_opens
 
 #### Scenario: Plaintext in the artifact directory
@@ -133,3 +133,25 @@ Each run MUST record its request ID, operation, targets, public repository revis
 - Test: tests/unit/test_ops_execution.py::test_concurrent_writer_keeps_the_first_record
 - Test: tests/unit/test_ops_execution.py::test_receipt_refuses_token_bearing_or_foreign_run_urls
 - Test: tests/unit/test_ops_execution.py::test_request_id_reuse_with_other_content_is_refused
+
+### Requirement: REQ-OPSWF-DELIVERY-PREFLIGHT — Confirm delivery before replacing credentials
+
+The request validator MUST verify each classic or hybrid recipient with age for both `issue-device` and `set-recipient`. Before the first encrypted document changes, issuance and rotation MUST build and encrypt every affected artifact in memory using the delivery code. Preparation MUST discard the trial ciphertext. Delivery MUST use sing-box for REALITY and Hysteria2, native Xray for XHTTP, and a separate file per node for AmneziaWG or Naive. It MUST refuse a profile that lacks a usable route. It MUST NOT issue a RIPDPI bundle without address admission.
+
+#### Scenario: An invalid recipient has the expected length
+
+- **WHEN** the checksum of a classic or hybrid key is wrong
+- **THEN** validation refuses the request without logging the recipient
+- Test: tests/unit/test_validate_ops_request.py::test_wrong_checksum_refused_before_issuance
+
+#### Scenario: A selected profile cannot be delivered
+
+- **WHEN** a stored recipient, a renderer or encryption fails
+- **THEN** the encrypted documents and prepared request set stay unchanged
+- Test: tests/unit/test_ops_client_delivery.py::test_undeliverable_rotation_preserves_every_encrypted_authority
+
+#### Scenario: Rotation includes native transports
+
+- **WHEN** the device uses P1, P2 or a combined profile
+- **THEN** the device can open each applicable file and recover the new credentials for every selected node
+- Test: tests/unit/test_ops_client_delivery.py::test_issuance_and_rotation_deliver_each_enabled_transport

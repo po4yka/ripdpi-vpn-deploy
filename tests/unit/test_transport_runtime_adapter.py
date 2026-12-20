@@ -39,7 +39,7 @@ def consumer_bootstrap(request):
     status = yaml.safe_load(environment.from_string(defaults['transport_runtime_probe_expected_status']).render(
         watchdog_secrets=watchdog))
     variables = {'role_path': str(role), 'transport_egress_libexec_dir': str(LIBRARY),
-        'transport_runtime_candidates': [], 'transport_runtime_probe_clients': {},
+        'transport_runtime_candidates': [], 'transport_runtime_frontend_clients': {},
         'transport_runtime_probe_url': 'https://canary.example.test',
         'transport_runtime_probe_expected_status': status, 'transport_runtime_timeout_seconds': 10}
     program = environment.get_template('bootstrap.py.j2').render(**variables)
@@ -235,11 +235,13 @@ def test_ech_admission_uses_exact_staged_unit_credential(monkeypatch, directory,
     candidates = [{'path': path, 'data': base64.b64encode(raw).decode()} for path, raw in contents.items()]
     observed = []
     monkeypatch.setattr(native, 'validate_hysteria', lambda *args, **kwargs: observed.append((args, kwargs)))
-    adapter = accept.Adapter(candidates, 'http://owned.example/', 204, 10, {'xray': 'probe', 'hysteria': 'probe'})
+    adapter = accept.Adapter(candidates, 'http://owned.example/', 204, 10,
+                             {'xray': 'probe', 'hysteria': 'probe', 'hysteria_sni': 'private.example'})
     if credential == 'selected':
         adapter.validate()
         assert len(observed) == 1
         assert observed[0][0][4] == unit
+        assert observed[0][1]['tls_server_name'] == 'private.example'
         assert observed[0][1]['ech_key'] == contents[key]
         assert observed[0][1]['gateway_binary'] == '/selected/xray'
     else:
@@ -1110,3 +1112,30 @@ def test_absent_subtree_cannot_hide_invalid_candidate_authority(parameter_area, 
     with core.Transaction(state_root, uid=uid) as tx:
         with pytest.raises(core.Refusal):
             accept.omit_absent_subtrees([{'path':path,'absent':True,**extra}], tx)
+
+
+@pytest.mark.parametrize('sni', ['*.example', 'untrusted/path', 'bad..example', '', None, 'x' * 64 + '.example'])
+def test_invalid_protected_hysteria_name_refused(sni):
+    value = parameters('owned')
+    value['clients']['hysteria_sni'] = sni
+    with pytest.raises(accept.Refusal, match='probe-client-invalid'):
+        accept.validate_parameters(value)
+
+
+def test_readiness_uses_accepted_name_instead_of_new_candidate(tmp_path, monkeypatch):
+    directory = tmp_path / 'etc/systemd/system'
+    directory.mkdir(parents=True)
+    (directory / 'hysteria-server.service').write_text('ExecStart=/owned/hysteria server -c /owned/config.yaml\n')
+    live = parameters('live')
+    live['clients']['hysteria_sni'] = 'accepted.example'
+    monkeypatch.setattr(accept, 'Path', lambda path: tmp_path / str(path).lstrip('/'))
+    monkeypatch.setattr(accept, 'fields', lambda unit: state('active', 'enabled'))
+    monkeypatch.setattr(accept, 'read_parameters', lambda: accept.validate_parameters(live))
+    monkeypatch.setattr(os.path, 'samefile', lambda *args: True)
+    observed = []
+    monkeypatch.setattr(accept, 'probe', lambda *args, **kwargs: observed.append(kwargs))
+    adapter = accept.Adapter([], 'https://candidate.example', 204, 10,
+                             {'xray': 'other', 'hysteria': 'other', 'hysteria_sni': 'candidate.example'})
+    monkeypatch.setattr(adapter, 'generation_ready', lambda deadline: None)
+    adapter.ready()
+    assert [(row['client_name'], row['tls_server_name']) for row in observed] == [('live-h', 'accepted.example')]

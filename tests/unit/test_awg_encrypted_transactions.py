@@ -7,6 +7,7 @@ import subprocess
 import sys
 
 import pytest
+import yaml
 
 from awg_client import enroll, export, config, public_key, revoke, main
 import encrypted_client_document as publisher
@@ -186,19 +187,29 @@ def test_full_cleanup_handles_a_device_with_legitimately_revoked_awg(encrypted):
     assert all('amneziawg_secrets' not in item for item in paths)
 
 
-def test_uri_issuance_publishes_private_templates_and_only_metadata(encrypted):
+def uri_authority(doc):
+    sample = yaml.safe_load((Path(__file__).resolve().parents[1] / 'fixtures/secrets-sample.yml').read_text())
+    doc['xray'].update({k: v for k, v in sample['xray'].items() if k != 'clients'})
+    doc['nginx_xhttp'] = sample['nginx_xhttp']
+    doc['hysteria'] = {**sample['hysteria'], 'clients': []}
+    return doc, {}
+
+
+def test_uri_issuance_publishes_complete_private_links_and_only_metadata(encrypted):
     path, _ = encrypted
-    publisher.operate(path, lambda doc: ({**doc, 'hysteria': {'clients': [], 'masquerade_type': 'proxy', 'masquerade_url': 'https://owned.example'}}, {}))
+    publisher.operate(path, uri_authority)
     directory = path.parent / 'recipient'; directory.mkdir(mode=0o700)
     output = directory / 'uris.txt'
     script = Path(__file__).resolve().parents[2] / 'scripts/new-client.sh'
     result = subprocess.run(['bash', str(script), '--emit-uri', 'uri-device'],
-                            env={**os.environ, 'SOPS_FILE': str(path), 'AWG_INSTANCE': 'awg0', 'OUTPUT': str(output),
+                            env={**os.environ, 'SOPS_FILE': str(path), 'AWG_INSTANCE': 'awg0', 'OUTPUT': str(output), 'SERVER_IPV4': '192.0.2.1', 'COHORT': 'fullstack',
                                  'HOME': str(path.parent), 'PROVIDER': 'upcloud', 'ENV': 'fixture'},
                             capture_output=True, timeout=30)
     assert result.returncode == 0, result.stderr
     doc = decrypt(path)
     password = doc['hysteria']['clients'][0]['password']
+    assert '<' not in output.read_text() and '@192.0.2.1:' in output.read_text()
+    assert doc['xray']['reality_public_key'] in output.read_text()
     assert password in output.read_text() and password.encode() not in result.stdout + result.stderr
     assert output.stat().st_mode & 0o777 == 0o600
     assert json.loads(result.stdout)['output'] == str(output)
@@ -211,7 +222,7 @@ def test_unsafe_uri_destination_refuses_before_enrollment(encrypted):
     before = path.read_bytes()
     script = Path(__file__).resolve().parents[2] / 'scripts/new-client.sh'
     result = subprocess.run(['bash', str(script), '--emit-uri', 'uri-device'],
-                            env={**os.environ, 'SOPS_FILE': str(path), 'AWG_INSTANCE': 'awg0', 'OUTPUT': str(output)},
+                            env={**os.environ, 'SOPS_FILE': str(path), 'AWG_INSTANCE': 'awg0', 'OUTPUT': str(output), 'SERVER_IPV4': '192.0.2.1', 'COHORT': 'fullstack'},
                             capture_output=True, timeout=30)
     assert result.returncode != 0 and result.stdout == b''
     assert path.read_bytes() == before and output.read_text() == 'prior recipient'
@@ -287,7 +298,7 @@ def test_post_commit_failure_retains_enrolled_device_and_recipient(encrypted, mo
 
 def test_cli_recipient_close_failure_reports_committed_state(encrypted, monkeypatch, capsys):
     path, _ = encrypted
-    publisher.operate(path, lambda doc: ({**doc, 'hysteria': {'clients': [], 'masquerade_type': 'proxy', 'masquerade_url': 'https://owned.example'}}, {}))
+    publisher.operate(path, uri_authority)
     directory = path.parent / 'recipient'; directory.mkdir(mode=0o700)
     output = directory / 'uris.txt'
     real_close = os.close
@@ -303,7 +314,7 @@ def test_cli_recipient_close_failure_reports_committed_state(encrypted, monkeypa
 
     monkeypatch.setattr(os, 'close', close)
     monkeypatch.setattr(sys, 'argv', ['awg_client.py', 'enroll', 'uri-device', '--host', 'upcloud:fixture',
-                                     '--instance', 'awg0', '--file', str(path), '--all-profiles', '--emit-uri', '--output', str(output)])
+                                     '--instance', 'awg0', '--file', str(path), '--all-profiles', '--emit-uri', '--endpoint', '192.0.2.1', '--cohort', 'fullstack', '--output', str(output)])
     assert main() == 3
     observed = capsys.readouterr()
     assert json.loads(observed.out)['publication'] == 'committed-durability-uncertain'
@@ -490,3 +501,28 @@ def test_awg_mutations_refuse_unrelated_broken_registry_relationships(encrypted,
         publisher.operate(path, lambda doc: (enroll(doc, {}, 'first', 'upcloud:fixture', 'awg0')
                                             if action == 'enroll' else revoke(doc, {}, 'first', 'upcloud:fixture', 'awg0')))
     assert path.read_bytes() == before
+
+
+def test_all_profile_issuance_requires_explicit_membership_before_publication(encrypted):
+    path, _ = encrypted
+    def prepare(doc):
+        doc, _ = uri_authority(doc)
+        doc['xray']['cohorts'] = [{'name': name, 'port': port, 'flow_mode': 'vision', 'clients': ['keep']}
+                                  for name, port in [('first', 1443), ('second', 2443)]]
+        return doc, {}
+    publisher.operate(path, prepare)
+    before = path.read_bytes()
+    script = Path(__file__).resolve().parents[2] / 'scripts/new-client.sh'
+    env = {**os.environ, 'SOPS_FILE': str(path), 'AWG_INSTANCE': 'awg0', 'ENV': 'fixture',
+           'COHORT': 'fullstack', 'PROVIDER': 'upcloud', 'SERVER_IPV4': '192.0.2.1', 'OUTPUT': str(path.parent / 'links')}
+    for selection in ['', 'absent', 'first,first', 'first,']:
+        result = subprocess.run(['bash', str(script), '--emit-uri', 'tablet'], capture_output=True,
+                                env={**env, 'XRAY_COHORTS': selection}, timeout=30)
+        assert result.returncode != 0 and path.read_bytes() == before and not Path(env['OUTPUT']).exists()
+    result = subprocess.run(['bash', str(script), '--emit-uri', 'tablet'], capture_output=True,
+                            env={**env, 'XRAY_COHORTS': 'second'}, timeout=30)
+    assert result.returncode == 0, result.stderr
+    first, second = decrypt(path)['xray']['cohorts']
+    assert first['clients'] == ['keep'] and second['clients'] == ['keep', 'tablet']
+    links = Path(env['OUTPUT']).read_text()
+    assert '@192.0.2.1:2443?' in links and '@192.0.2.1:1443?' not in links

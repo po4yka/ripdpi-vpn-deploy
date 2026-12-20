@@ -265,11 +265,12 @@ server.serve_forever()
         command(['unzip', '-q', str(self.artifacts / 'xray-v26.10.31.zip'), '-d', str(runtime)])
         key_fields = dict(line.split(': ', 1) for line in command([str(runtime / 'xray'), 'x25519']).splitlines() if ': ' in line)
         self.context['xray']['reality_private_key'] = key_fields['PrivateKey']
+        self.context['xray']['reality_public_key'] = key_fields['Password (PublicKey)']
         self.context['hysteria'].pop('resource_profile', None)
         self.context['hysteria_runtime_release_version'] = 'v2.8.2'
         self.context['hysteria'].update(version='v2.8.2', linux_amd64_sha256=HYSTERIA_PINS['v2.8.2'],
             linux_arm64_sha256=HYSTERIA_PINS['v2.8.2'], cert_pem=self.cert.read_text(), key_pem=self.key.read_text(),
-            masquerade_url=OWNED_ORIGIN, clients=[{'name': 'native-device-h', 'password': secrets.token_hex(24)}])
+            server_name='owned.example', masquerade_url=OWNED_ORIGIN, clients=[{'name': 'native-device-h', 'password': secrets.token_hex(24)}])
         self.context['hysteria_release_urls'] = {'amd64': 'file://' + str(self.artifacts / 'hysteria-v2.8.2'),
                                                'arm64': 'file://' + str(self.artifacts / 'hysteria-v2.8.2')}
         return self
@@ -444,7 +445,7 @@ sys.path.insert(0,sys.argv[1])
 from transport_runtime_probe import child,free_port,hysteria_client,private_file,request
 source=yaml.safe_load(Path(sys.argv[3]).read_bytes())
 port=free_port()
-client=hysteria_client(source,port,source['tls']['cert'],'native-device-h')
+client=hysteria_client(source,port,source['tls']['cert'],'native-device-h',tls_server_name='owned.example')
 client['transport']={'udp':{'hopInterval':'5s'}}
 with tempfile.TemporaryDirectory(prefix='native-hopped-client-') as temporary:
     path=private_file(Path(temporary),'client.yaml',yaml.safe_dump(client))

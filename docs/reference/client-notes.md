@@ -12,6 +12,8 @@ Do not pair these artifacts with a PQE-enabled server inbound. Server-only enabl
 
 ## Strict dual-stack kill-switch bundles
 
+The options `--per-app-bypass` and `--per-app-via-tun` on `scripts/emit-singbox.sh` each take a comma-separated list of Android package names. Omit an unused option. An empty item, whitespace, a duplicate name or a name in both lists stops export. A bypass routes the selected apps directly. A host that also runs the observability collector uses its VPN group. Multiple VPN groups require explicit `COHORTS`.
+
 `make emit-singbox` now emits the supported unified IPv4/IPv6 TUN `address` list and removes the default cleartext local-DNS and private-network routes. It also uses typed DNS servers and route-level `sniff`/`hijack-dns` actions required by sing-box 1.13. The standard artifact contains P0 REALITY and P2 Hysteria2 only. P1 XHTTP is available through `emit-bundle` and the explicit `emit-xray` native format because official sing-box does not implement that transport. See [XHTTP delivery profiles](xhttp-delivery-profiles.md). Regenerate and redistribute existing profiles after upgrading. `--per-app-bypass` still emits an intentional non-lockdown profile, but `make check-killswitch BUNDLE=…` rejects that profile by design.
 
 The checker certifies one full-device TUN only. It refuses address, interface, user, package and MAC inclusion or exclusion policies, including route rule sets. MPTCP bypass and capture inside a separate network namespace also fail. An empty selection list retains the default capture policy. A partial TUN profile can be intentional, but it cannot pass this full-device check. Malformed profile structures and non-boolean route flags also fail.

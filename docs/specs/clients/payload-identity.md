@@ -53,3 +53,19 @@ use a versioned domain-separated keyed identity with encrypted private authority
 
 - **WHEN** authority is lost rotated malformed unavailable or differs from the recorded generation
 - **THEN** inspection returns unknown without creating replacement material comparing incomparable identities or mutating SOPS
+
+### Requirement: REQ-PAYLOAD-ROUTE-SELECTION — Bind routes to unambiguous applications and hosts
+
+The emitter MUST reject empty, malformed, duplicate or overlapping package selections before reading private inputs. Each package rule MUST have a nonempty matcher. Inventory selection MUST ignore the observability control group and child groups. Multiple transport groups for one host MUST stop implicit selection.
+
+#### Scenario: A bypass list contains only separators
+
+- **WHEN** either per-app option contains an empty item or an invalid package name
+- **THEN** the emitter refuses and writes no profile
+- Test: tests/unit/test_emit_singbox_roundtrip.py::test_invalid_per_app_selection_never_emits_a_route
+
+#### Scenario: A node also runs the collector
+
+- **WHEN** the inventory lists the collector group before the VPN profile
+- **THEN** selection uses the unique VPN profile or refuses ambiguity
+- Test: tests/unit/test_emit_singbox_roundtrip.py::test_inventory_cohort_skips_management_groups_and_refuses_ambiguity

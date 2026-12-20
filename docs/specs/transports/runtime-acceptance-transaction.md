@@ -1,6 +1,6 @@
 # transports/runtime-acceptance-transaction Specification
 
-Covers: `ansible/roles/runtime-release/files/transport_runtime_*.py`, `ansible/roles/runtime-release/files/runtime_release_activate.py`
+Covers: `ansible/roles/runtime-release/files/transport_runtime_*.py`, `ansible/roles/runtime-release/files/runtime_release_activate.py`, `ansible/roles/transport-egress/defaults/main.yml`, `ansible/roles/transport-egress/tasks/runtime-*.yml`, `ansible/roles/hysteria/molecule/default/*`
 
 ## Purpose
 Provide observable, testable guarantees for commit transport runtimes only after complete configuration and readiness acceptance across accepted inputs, successful operation, failure and retained authority.
@@ -101,3 +101,13 @@ Operator runtime rollback MUST retarget the frontend and every owned private gat
 
 - **WHEN** a gateway unit fails readiness on the rollback candidate
 - **THEN** all three units return to the previously accepted release and the rollback reports a categorical refusal
+
+### Requirement: REQ-PROTO-RTA-HYSTERIA-SNI — Probe the device TLS name
+
+For supplied PEM, candidate validation and live readiness MUST use the Hysteria device name from protected parameters. Its precedence is server name, ECH inner name, then the primary nginx name. The probe MUST refuse a missing name. The masquerade origin and certificate SAN order MUST NOT select the name. Native ACME retains its own domain.
+
+#### Scenario: A certificate covers several names
+
+- **WHEN** a supplied certificate covers the device name by wildcard and the masquerade uses another site or a file
+- **THEN** the client verifies TLS for the device name with certificate checks enabled
+- Test: tests/unit/test_udp_node_audit.py::test_supplied_tls_probe_uses_device_name_even_for_wildcard_and_unrelated_origin

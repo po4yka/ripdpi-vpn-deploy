@@ -104,7 +104,16 @@ review_dir=$(mktemp -d "$HOME/.vpn-review.XXXXXXXX") || exit 1
 
 The deploy sequence runs in the guarded subshell described in [section 1](#1-single-client-leak): the decrypted file is shredded on every exit the shell can catch, and deploy and verify run only after a successful decrypt.
 
-Every existing client URI is now invalid. Reissue URIs to every device through `OUTPUT=<new private recipient file> scripts/new-client.sh --emit-uri <name>` and redistribute through the approved private channel. Stdout carries metadata only; the output requires a new file in a private `0700` directory.
+Replace every REALITY link after the server key changes. For each existing device, use the read-only export after verification. The following example uses the production fullstack profile. Set the host, profile and private input to match the deployment.
+
+```bash
+install -d -m 0700 secrets/local/clients/phone
+make emit-incy CLIENT=phone HOSTS=upcloud:prod COHORTS=fullstack \
+  SOPS_FILES="$HOME/.config/vpn-provision/prod.secrets.sops.yaml" \
+  OUTPUT=secrets/local/clients/phone/rotated.txt
+```
+
+Use a new file for each export. Deliver it through the approved private channel. If the selected profile requires options that a URI cannot carry, use the [native client export](../reference/client-notes.md). The enrollment command refuses an existing identity.
 
 ## 3. Hysteria server-wide / AmneziaWG server-wide
 

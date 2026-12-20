@@ -140,7 +140,7 @@ def test_ech_probe_resolves_installed_authority_without_repository_python_path(t
                "module.__file__=str(Path(sys.argv[1])/'transport_runtime_probe.py');"
                "exec(Path(module.__file__).read_text(),module.__dict__);hysteria_client=module.hysteria_client;")
     source = ("import json,sys;" + loading +
-              "print(json.dumps(hysteria_client(json.load(sys.stdin),1080,'owned-ca.pem','probe')))")
+              "print(json.dumps(hysteria_client(json.load(sys.stdin),1080,'owned-ca.pem','probe',tls_server_name='vpn.example.com')))")
     result = subprocess.run([sys.executable, "-I", "-c", source, str(library)],
                             input=json.dumps(document), cwd=tmp_path,
                             capture_output=True, text=True, timeout=10)

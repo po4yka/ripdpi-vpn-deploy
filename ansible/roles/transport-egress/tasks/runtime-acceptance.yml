@@ -90,7 +90,7 @@
           'request': ({'paths': transport_runtime_candidates | map(attribute='path') | list}
          if (_transport_runtime_retire_all | default(false) | bool) else
          {'candidates': transport_runtime_candidates,
-          'clients': transport_runtime_probe_clients,
+          'clients': transport_runtime_frontend_clients,
           'probe_url': transport_runtime_probe_url,
           'asset_dir': transport_runtime_geodata_candidate_dir | default(none),
           'expected_status': transport_runtime_probe_expected_status | int,

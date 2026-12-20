@@ -53,6 +53,7 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r public/requirements.txt
+      - uses: ./public/.github/actions/install-sops-age
       - name: Validate requests and classify the pull request
         id: classify
         run: |
@@ -144,6 +145,7 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r public/requirements.txt
+      - uses: ./public/.github/actions/install-sops-age
       - name: Classify again and apply only the validated toggles to the base configuration
         run: |
           python="$RUNNER_TEMP/venv/bin/python"
@@ -166,7 +168,6 @@ jobs:
           tofu_version: "1.13.10"
           tofu_wrapper: false
           checksums: c1f0d6b34d8328f963d3b1ad10896fae30a6c6890596190ffef477dab991090f
-      - uses: ./public/.github/actions/install-sops-age
       - uses: ./public/.github/actions/install-conftest
       - name: Join the Tailnet with the pre-signed key
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c  # v4.4.0
@@ -253,13 +254,13 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/venv"
           "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r public/requirements.txt
+      - uses: ./public/.github/actions/install-sops-age
       - name: Classify again and apply only the validated cohort move to the base inventory
         run: |
           python="$RUNNER_TEMP/venv/bin/python"
           "$python" public/scripts/validate-ops-request.py --root ops --pr "$BASE_SHA" "$HEAD_SHA"
           "$python" public/scripts/validate-ops-environments.py --root ops --pr "$BASE_SHA" "$HEAD_SHA" \
             --write-inventory ops/config/inventories/current.ini > /dev/null
-      - uses: ./public/.github/actions/install-sops-age
       - name: Join the Tailnet with the pre-signed key
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c  # v4.4.0
         with:

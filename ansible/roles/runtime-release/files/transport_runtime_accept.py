@@ -6,6 +6,7 @@ import base64
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import sys
 import tempfile
@@ -28,8 +29,13 @@ def validate_parameters(value):
             or type(value['timeout']) is not int or not 1 <= value['timeout'] <= 60
             or type(value['expected_status']) is not int or not 100 <= value['expected_status'] <= 599):
         raise Refusal('input-invalid')
-    if (not isinstance(value['clients'], dict) or set(value['clients']) != {'xray', 'hysteria'}
-            or any(not isinstance(name, str) or not name or len(name) > 64 for name in value['clients'].values())):
+    clients = value['clients']
+    if (not isinstance(clients, dict) or set(clients) - {'hysteria_sni'} != {'xray', 'hysteria'}
+            or any(not isinstance(clients[key], str) or not 1 <= len(clients[key]) <= 64 for key in ('xray', 'hysteria'))):
+        raise Refusal('probe-client-invalid')
+    sni = clients.get('hysteria_sni')
+    if 'hysteria_sni' in clients and (not isinstance(sni, str) or len(sni) > 253 or any(
+            not re.fullmatch(r'[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?', label) for label in sni.split('.'))):
         raise Refusal('probe-client-invalid')
     if not isinstance(value['probe_url'], str) or any(ord(ch) < 32 for ch in value['probe_url']):
         raise Refusal('canary-invalid')
@@ -210,7 +216,7 @@ class Adapter:
                                   self.candidate(tls['key']) if tls else None,
                                   unit_text, self.timeout, self.clients['hysteria'],
                                   transaction=getattr(self, 'transaction', None),
-                                  ech_key=ech_key,
+                                  ech_key=ech_key, tls_server_name=self.clients.get('hysteria_sni'),
                                   gateway_binary=unit_binary(self.candidate(
                                       '/etc/systemd/system/' + gateway_units()[0]).decode())[0])
 
@@ -328,6 +334,7 @@ class Adapter:
             if not os.path.samefile('/proc/' + current['MainPID'] + '/exe', binary):
                 raise Refusal('frontend-runtime-mismatch')
             probe(binary, config, asset_dir=assets, url=parameters['probe_url'], expected=parameters['expected_status'],
+                  tls_server_name=parameters['clients'].get('hysteria_sni') if unit != 'xray.service' else None,
                   client_name=parameters['clients']['xray' if unit == 'xray.service' else 'hysteria'],
                   timeout=max(.01, deadline - time.monotonic()))
 
