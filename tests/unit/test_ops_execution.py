@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -282,6 +283,15 @@ def test_a_merge_during_its_preview_waits_for_that_preview(ops, tmp_path, monkey
     else:
         assert result.returncode == 0, result.stderr
 
+
+def test_the_route_waits_for_merged_previews_within_its_job_budget():
+    workflow = yaml.safe_load((ROOT / "templates/ops-repo/.github/workflows/merge-execute.yml").read_text())
+    route = workflow["jobs"]["route"]
+    script = next(step["run"] for step in route["steps"] if step.get("id") == "claim")
+    budget = int(re.search(r"preview_deadline = time\.monotonic\(\) \+ (\d+)\n", script).group(1))
+    assert '"--wait", str(max(0, int(preview_deadline - time.monotonic())))' in script
+    assert budget >= 2 * 3600
+    assert budget + 30 * 60 <= route["timeout-minutes"] * 60
 
 def test_a_later_success_of_the_same_mutation_reconciles_earlier_failures(ops):
     ok(ops, "claim", "--request", "deploy-node-a", "--run", "101")
