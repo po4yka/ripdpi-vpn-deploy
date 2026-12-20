@@ -408,8 +408,7 @@ def test_set_recipient_records_the_key_and_changes_no_credential(ops, capsys):
                                "aliases": ["node-a"]}
     after = decrypt(ops, "prod")
     entry = after["client_registry"]["phone"]
-    assert entry.pop("delivery_recipient") == recipient(ops)
-    assert entry == before["prod"]["client_registry"]["phone"]
+    assert entry == {**before["prod"]["client_registry"]["phone"], "delivery_recipient": recipient(ops)}
     assert {key: value for key, value in after.items() if key != "client_registry"} == \
         {key: value for key, value in before["prod"].items() if key != "client_registry"}
     assert decrypt(ops, "standby") == before["standby"]
