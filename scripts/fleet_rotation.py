@@ -259,7 +259,7 @@ def execute_rotation(entry, root, lock, admitted, approval=None):
     script = str(Path(root) / "scripts/blue-green.sh")
     if approval is not None:
         run_child([script, "--fleet-migrate"], child_env, (lock,))
-        return
+        return None
     with tempfile.TemporaryFile() as output:
         run_child([script, "--fleet-review-fd", str(output.fileno())], child_env, (lock, output.fileno()))
         output.seek(0)

@@ -7,10 +7,11 @@ import ops_client_delivery as delivery
 import ops_device_artifacts as artifacts
 import ops_secrets_prepare as prepare
 import pytest
-import test_ops_secrets_prepare
-from test_ops_secrets_prepare import INVALID_RECIPIENT, decrypt, request, rewrite, run
+from test_ops_secrets_prepare import (
+    INVALID_RECIPIENT, decrypt, ops as ops_fixture, request, rewrite, rewrite_one, run, single_host_phone,
+)
 
-ops = test_ops_secrets_prepare.ops
+ops = ops_fixture
 
 
 @pytest.fixture
@@ -193,7 +194,7 @@ def test_naive_profile_delivers_encrypted_per_host_uris(ops, device, tmp_path, c
 
     monkeypatch.setattr(prepare.credentials, "profile", naive_profile)
     for env in ("prod", "standby"):
-        test_ops_secrets_prepare.rewrite_one(ops, env, lambda doc: doc.update(
+        rewrite_one(ops, env, lambda doc: doc.update(
             naive_secrets={"server_name": f"{env}.example.test", "clients": []}))
     (code, stdout, stderr), out = issue_and_deliver(ops, device, tmp_path, capsys)
     assert (code, stderr) == (0, "")
@@ -334,7 +335,7 @@ def test_rotation_delivers_existing_registry_names(ops, device, tmp_path, capsys
 
 
 def test_set_recipient_lets_an_earlier_device_be_delivered(ops, device, tmp_path, capsys):
-    test_ops_secrets_prepare.single_host_phone(ops)
+    single_host_phone(ops)
     identity, recipient = device
     name = request(ops, "set-recipient", {"device": "phone", "recipient": recipient}, targets=("node-a",))
     assert run(ops, name, capsys)[0] == 0

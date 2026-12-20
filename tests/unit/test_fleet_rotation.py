@@ -63,6 +63,7 @@ def run(rotation, plan, tmp_path, monkeypatch, *, answers=(True, True), **kwargs
             calls.append(entry)
             return "a" * 64
         assert approval == "a" * 64
+        return None
 
     monkeypatch.setattr(rotation, "preflight_rotation", lambda *args, **kwargs: {})
     monkeypatch.setattr(rotation, "execute_rotation", execute)
