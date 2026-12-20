@@ -120,14 +120,15 @@ def test_fleet_passes_optional_zone_as_environment_not_command(tmp_path, zone):
     from test_blue_green_lifecycle import migration_inputs
     inputs = migration_inputs(tmp_path, tmp_path, tmp_path / 'source.sops.yaml')
     entry = {'current':'upcloud:prod', 'new_env':'green', 'green_sops_file': inputs['GREEN_SOPS_FILE'],
-             'migration_plan': inputs['DEVICE_MIGRATION_PLAN'], 'migration_approval': inputs['DEVICE_MIGRATION_APPROVAL']}
+             'migration_plan': inputs['DEVICE_MIGRATION_PLAN']}
     if zone:
         entry['new_zone'] = zone
     program = """import json, os, sys
 sys.path.insert(0, sys.argv[1])
-from fleet_rotation import execute_rotation
+from fleet_rotation import execute_rotation, migration_inputs
+entry = json.loads(sys.argv[3])
 with open(sys.argv[2] + '/lock', 'w') as lock:
-    execute_rotation(json.loads(sys.argv[3]), sys.argv[2], lock.fileno())
+    execute_rotation(entry, sys.argv[2], lock.fileno(), migration_inputs(entry, sys.argv[2], 'node-prod'), 'a' * 64)
 """
     import sys
     result = subprocess.run([sys.executable, '-c', program, str(ROOT / 'scripts'),

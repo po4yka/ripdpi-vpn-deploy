@@ -733,3 +733,20 @@ def test_probe_metric_families_are_declared_in_canonical_manifest(tmp_path: Path
         assert family in declared, name
         labels = set(re.findall(r'([a-z_]+)="', line)) - {"le"}
         assert labels == set(declared[family]["labels"]), line
+
+
+@pytest.mark.parametrize("age", [-1, 0, 119, 120, 121])
+def test_every_probe_metric_uses_the_same_observation_window(age):
+    now = 1_800_000_000
+    document = _probe_evidence(now)
+    document["evidence"][0]["observed_at"] = now - age
+    document["expected_probes"] = {"sentinel-a": {"policy": "vpn-path", "profiles": ["p0-reality"]}}
+    metrics = adapter.render(document, now=now, stale_after=120, max_future=30).decode()
+    fresh = 0 <= age < 120
+    assert bool(_samples(metrics, "vpn_protocol_probe_success")) == fresh
+    assert list(_samples(metrics, "vpn_protocol_probe_complete_until_seconds").values()) == [
+        str(now - age + 120 if fresh else 0)
+    ]
+    assert ('node="sentinel-a"' in metrics) == fresh
+    counts = _samples(metrics, "vpn_protocol_probe_duration_seconds_count")
+    assert any(int(n) > 0 for n in counts.values()) == fresh

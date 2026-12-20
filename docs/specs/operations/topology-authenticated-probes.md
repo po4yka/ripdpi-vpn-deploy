@@ -1,13 +1,22 @@
 # operations/topology-authenticated-probes Specification
 
-Covers: `scripts/vpn-protocol-liveness.py`, `scripts/protocol-liveness.py`, `scripts/check-transport-activation.py`, `ansible/playbooks/smoke-test.yml`, `ansible/playbooks/verify.yml`
+Covers: `scripts/vpn-protocol-liveness.py`, `scripts/protocol-liveness.py`, `scripts/check-transport-activation.py`, `ansible/playbooks/smoke-test.yml`, `ansible/playbooks/verify.yml`, `ansible/roles/watchdog/templates/vpn-watchdog.sh.j2`, `ansible/roles/watchdog/templates/vpn-watchdog.service.j2`, `ansible/roles/watchdog/tasks/enable.yml`, `ansible/roles/watchdog/tasks/disable.yml`
 
 ## Purpose
 Provide observable, testable guarantees for deliver topology-aware authenticated transport health and secure smoke probes across accepted inputs, successful operation, failure and retained authority.
 ## Requirements
 ### Requirement: REQ-PROTO-PROBE-TOPOLOGY — Inspect every effective transport surface
 
-The implementation MUST Ordinary verification and watchdog MUST derive complete target sets from effective REALITY cohorts, XHTTP frontend/backend ownership, Hysteria settings and all AWG instance bindings. Valid nondefault layouts MUST pass and failure of any required target MUST be visible without testing an absent legacy base port or interface.
+Ordinary verification and the watchdog MUST derive complete target sets from effective REALITY cohorts, XHTTP frontend/backend ownership, Hysteria settings and all AWG instance bindings. Valid nondefault layouts MUST pass and failure of any required target MUST be visible without testing an absent legacy base port or interface.
+
+With `VPN_SCHEDULED_VERIFY=1`, verification MUST start only `vpn-watchdog-probe.service` for the watchdog checks. It MUST read fresh evidence from that unit after the journal boundary. The role MUST select probe mode from the destination unit name. Only the probe unit may pass `--probe-only`. The unit MUST use the same authenticated checks and private lock as the active watchdog. It MUST exit before changes to recovery state or service restarts. A missing probe unit MUST fail verification. The default operator path MUST retain active recovery.
+
+#### Scenario: Select the bounded probe unit
+
+- **WHEN** the schedule runs verification
+- **THEN** the bounded probe uses transport credentials without notification credentials and the journal query selects the same unit
+- Test: tests/unit/test_watchdog_templates.py::test_verify_uses_loaded_credentials_and_only_new_journal_evidence
+- Test: tests/unit/test_watchdog_templates.py::test_scheduled_verification_uses_a_separate_bounded_probe_service
 
 #### Scenario: Cohort-only and multiple-instance topology
 

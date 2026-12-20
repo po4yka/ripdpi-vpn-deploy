@@ -1,3 +1,8 @@
+output "server_instance_sha256" {
+  value       = ""
+  description = "The inert root owns no server and cannot supply a verification identity."
+}
+
 output "server_ipv4" {
   value       = ""
   description = "Always empty while the candidate root is inert."

@@ -1,6 +1,6 @@
 # ci/github-actions-security Specification
 
-Covers: `.github/workflows/*`, `.github/dependabot.yml`, `.github/actionlint.yaml`, `.pre-commit-config.yaml`
+Covers: `.github/workflows/*`, `.github/actions/install-xray/action.yml`, `.github/dependabot.yml`, `.github/actionlint.yaml`, `.pre-commit-config.yaml`
 
 ## Purpose
 Define a reproducible, fail-closed security baseline for every repository-owned
@@ -177,3 +177,13 @@ unrelated or future jobs in those workflows MUST inherit no write authority.
 
 - **WHEN** Scorecard evaluates the final implementation SHA
 - **THEN** alerts 341 through 344 are absent without dismissal or repository-wide permission expansion
+
+### Requirement: REQ-CI-XRAY-DOWNLOAD — Verify the final response before installation
+
+The Xray installer MUST require a successful transfer, a final HTTP 200 response and the pinned archive digest before extraction. It MUST preserve transfer errors.
+
+#### Scenario: An HTTP error or an incomplete redirect ends the download
+
+- **WHEN** a transfer ends with HTTP 404 or a redirect without a location
+- **THEN** the installer returns status 22 and leaves the runtime unchanged, even if the response contains a valid archive.
+- Test: tests/unit/test_ci_xray_integrity.py::test_installer_never_executes_or_installs_unverified_bytes

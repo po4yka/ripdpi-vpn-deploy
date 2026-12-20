@@ -35,6 +35,13 @@ The ops repository MUST NOT contain an age identity, SSH private key, provider t
 - **WHEN** a file contains `AGE-SECRET-KEY-` or an OpenSSH private key header
 - **THEN** the validator fails and prints the path, never the content
 
+#### Scenario: A device preparation updates the fleet generation
+
+- **WHEN** a pull request adds a prepared request or changes `config/device-generation`
+- **THEN** the validator MUST require the corresponding source operation, its new prepared `none` request, the matching generation pointer and one or more encrypted device documents. It MUST refuse any other change in that batch.
+- Test: tests/unit/test_ops_secrets_prepare.py::test_prepared_branch_requires_generation_and_exact_paths
+- Test: tests/unit/test_ops_secrets_prepare.py::test_prepared_tree_passes_the_ops_pull_request_rule
+
 ### Requirement: REQ-OPSREPO-KIT-MAP — Every kit item has one destination
 
 Each item class of the operator kit layout MUST map to exactly one authority: the ops repository, the B2 recovery prefix, a GitHub environment secret, the operator password manager, or temporary storage only. The catalog MUST record the destination of each entry. Operator break-glass identities MUST NOT be stored in the ops repository or in GitHub.

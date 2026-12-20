@@ -240,3 +240,17 @@ run "stateful_provider_preserves_unconstrained_nat_output" {
     error_message = "Stateful provider filtering must preserve ordinary guest NAT source-port selection."
   }
 }
+
+run "verification_binds_the_provider_instance" {
+  command = plan
+
+  override_resource {
+    target = vultr_instance.vpn
+    values = { id = "123456" }
+  }
+
+  assert {
+    condition     = output.server_instance_sha256 == sha256("123456")
+    error_message = "Verification must identify the provider instance."
+  }
+}

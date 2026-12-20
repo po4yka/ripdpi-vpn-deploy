@@ -952,3 +952,19 @@ def test_schema_rejects_an_unknown_awg_ipv6_mode(tmp_path):
     config = yaml.safe_load(_config(tmp_path, awg_ipv6="ipv6-only").read_text())
     with pytest.raises(module["ConfigError"], match="awg_ipv6"):
         module["validate_config"](config)
+
+
+def test_backward_clock_cannot_advance_or_rebase_candidate_streak(tmp_path: Path) -> None:
+    config = _config(tmp_path)
+    state_dir = tmp_path / "state"
+    blocked = {
+        "sentinel-a": _report("tls-freeze-a", _all("blocked")),
+        "sentinel-b": _report("udp-filtered-b", _all("blocked")),
+    }
+    for now, streak, accepted in [(1000, 1, 1000), (999, 1, 1000), (998, 1, 1000), (1000, 1, 1000),
+                                  (1104, 1, 1000), (1105, 2, 1105), (1346, 1, 1346)]:
+        result = _run(tmp_path, config, blocked, "--state-dir", str(state_dir), evaluated_at=now)
+        assert result.returncode == 0, result.stderr
+        payload = json.loads(result.stdout)
+        assert (payload["candidate_streak"], payload["last_candidate_evaluated_at"]) == (streak, accepted)
+        assert payload["evidence"][0]["awg_target"] == {"provider": "vultr", "environment": "test", "instance": "awg0"}

@@ -1,3 +1,8 @@
+output "server_instance_sha256" {
+  value       = sha256(hcloud_server.vpn.id)
+  description = "Identity of this server generation for per-node verification."
+}
+
 output "server_ipv4" {
   value       = hcloud_server.vpn.ipv4_address
   description = "Public IPv4 address (primary)."

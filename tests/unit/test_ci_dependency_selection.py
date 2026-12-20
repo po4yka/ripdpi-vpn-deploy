@@ -205,18 +205,13 @@ def selected(result):
 NATIVE = {"native-runtime", "transport-runtime-acceptance", "transport-native-acceptance"}
 
 
-def full_for(event):
-    """Every check; a pull request leaves the native lanes to the main push."""
-    return selection.ALL_CHECKS - (NATIVE if event == "pull_request" else set())
-
-
-def test_pull_request_leaves_native_lanes_to_main(repo):
+def test_pull_request_runs_all_affected_native_lanes(repo):
     base = git(repo, "rev-parse", "HEAD")
     (repo / "ansible/input.yml").write_text("changed\n")
     git(repo, "commit", "-qam", "role change")
     assert selection.plan(["ansible/input.yml"])["checks"]["native-runtime"]
     result = selection.plan_from_git(repo, "pull_request", base)
-    assert result["checks"]["molecule"] and not NATIVE & selected(result)
+    assert result["checks"]["molecule"] and NATIVE <= selected(result)
 
 
 def script_repo(repo):
@@ -346,18 +341,18 @@ def test_git_range_covers_all_commits_renames_and_deleted_paths(repo):
     ],
 )
 def test_full_run_when_event_or_history_cannot_authorize_selection(repo, event, base):
-    assert selected(selection.plan_from_git(repo, event, base)) == full_for(event)
+    assert selected(selection.plan_from_git(repo, event, base)) == selection.ALL_CHECKS
 
 
 def test_empty_diff_and_nonancestor_base_force_full_run(repo):
     base = git(repo, "rev-parse", "HEAD")
-    assert selected(selection.plan_from_git(repo, "pull_request", base)) == full_for("pull_request")
+    assert selected(selection.plan_from_git(repo, "pull_request", base)) == selection.ALL_CHECKS
     (repo / "README.md").write_text("other branch\n")
     git(repo, "add", ".")
     git(repo, "commit", "-qm", "other branch")
     unrelated = git(repo, "rev-parse", "HEAD")
     git(repo, "checkout", "--detach", base)
-    assert selected(selection.plan_from_git(repo, "pull_request", unrelated)) == full_for("pull_request")
+    assert selected(selection.plan_from_git(repo, "pull_request", unrelated)) == selection.ALL_CHECKS
 
 
 def test_merge_checkout_compares_with_advanced_base_without_losing_pr_changes(repo):
@@ -632,3 +627,11 @@ def test_main_push_keeps_full_ci_when_reuse_is_uncertain(repo, case):
         event = "workflow_dispatch"
     result = selection.plan_from_git(repo, event, "", sha=sha, api=api)
     assert result["mode"] == "full" and all(result["checks"].values())
+
+
+def test_unknown_pr_path_cannot_suppress_native_checks(repo):
+    base = git(repo, "rev-parse", "HEAD")
+    (repo / "unclassified").write_text("changed\n")
+    git(repo, "add", "unclassified")
+    git(repo, "commit", "-qm", "unknown path")
+    assert selected(selection.plan_from_git(repo, "pull_request", base)) == selection.ALL_CHECKS

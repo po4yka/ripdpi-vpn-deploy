@@ -1,3 +1,8 @@
+output "server_instance_sha256" {
+  value       = sha256(scaleway_instance_server.vpn.id)
+  description = "Identity of this server generation for per-node verification."
+}
+
 output "server_ipv4" {
   value       = scaleway_instance_ip.ipv4[0].address
   description = "Public IPv4 address (primary)."

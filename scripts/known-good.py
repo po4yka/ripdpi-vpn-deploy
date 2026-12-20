@@ -10,6 +10,8 @@ can cover the fleet; the tag is the conjunction of per-node results instead.
 """
 
 import argparse
+import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -22,7 +24,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[1]
 TAG_PREFIX = "vpn-deploy-known-good-"
 ALIAS = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,127}")
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 
 class Refusal(Exception):
@@ -57,10 +59,24 @@ def vpn_hosts(inventory, limit=""):
             pending.extend(entry.get("children", []))
     except (ValueError, AttributeError, TypeError):
         raise Refusal(f"unreadable inventory listing for {inventory}") from None
-    for alias in hosts:
+    identities = {}
+    for alias in sorted(hosts):
         if not ALIAS.fullmatch(alias):
             raise Refusal(f"inventory alias is not a plain name: {alias!r}")
-    return sorted(hosts)
+        try:
+            variables = document["_meta"]["hostvars"][alias]
+            provider, environment = variables["provider"], variables["env"]
+            instance = variables["vpn_instance_sha256"]
+            service = str(ipaddress.IPv4Address(variables["vpn_service_address"]))
+            address = str(ipaddress.IPv4Address(variables["vpn_host_address"]))
+            if (not ALIAS.fullmatch(provider) or not ALIAS.fullmatch(environment)
+                    or not re.fullmatch(r"[0-9a-f]{64}", instance)):
+                raise ValueError
+        except (KeyError, TypeError, ValueError):
+            raise Refusal(f"{alias}: missing or invalid server identity; render the inventory again") from None
+        identity = [provider, environment, instance, service, address]
+        identities[alias] = hashlib.sha256(json.dumps(identity, separators=(",", ":")).encode()).hexdigest()
+    return identities
 
 
 def receipt_path(receipts, revision, alias):
@@ -78,7 +94,7 @@ def record(args):
     now = int(time.time())
     for alias in hosts:
         body = {"schema_version": SCHEMA_VERSION, "alias": alias, "source_revision": revision,
-                "deployable_digest": digest, "verified_at": now}
+                "deployable_digest": digest, "verified_at": now, "node_sha256": hosts[alias]}
         fd, tmp = tempfile.mkstemp(dir=folder, prefix=f".{alias}.")
         try:
             with os.fdopen(fd, "w") as handle:
@@ -93,18 +109,14 @@ def record(args):
 
 def tag(args):
     revision, digest = source_identity()
-    existing = subprocess.run(["git", "-C", str(REPO_ROOT), "tag", "--points-at", revision,
-                               "--list", TAG_PREFIX + "*"],
-                              check=True, capture_output=True, text=True).stdout.split()
-    if existing:
-        print(f"already tagged: {existing[-1]}")
-        return
-    required = set()
+    required = {}
     for inventory in args.inventories:
         hosts = vpn_hosts(inventory)
         if not hosts:
             raise Refusal(f"inventory {inventory} lists no vpn hosts")
-        required.update(hosts)
+        for alias, identity in hosts.items():
+            if required.setdefault(alias, identity) != identity:
+                raise Refusal(f"{alias}: conflicting identities in known-good inventories")
     now = time.time()
     oldest = now - args.max_age_hours * 3600
     problems = []
@@ -115,9 +127,11 @@ def tag(args):
         except (OSError, ValueError):
             problems.append(f"{alias}: no verification receipt at {revision[:12]}")
             continue
-        if (body.get("schema_version") != SCHEMA_VERSION or body.get("alias") != alias
+        if (not isinstance(body, dict) or body.get("schema_version") != SCHEMA_VERSION or body.get("alias") != alias
                 or body.get("source_revision") != revision):
             problems.append(f"{alias}: malformed receipt")
+        elif body.get("node_sha256") != required[alias]:
+            problems.append(f"{alias}: server identity changed; run make verify for it again")
         elif body.get("deployable_digest") != digest:
             problems.append(f"{alias}: receipt digest differs from the checkout")
         elif not isinstance(body.get("verified_at"), int) or body["verified_at"] > now + 300:
@@ -126,7 +140,14 @@ def tag(args):
             problems.append(f"{alias}: receipt older than {args.max_age_hours}h; run make verify for it again")
     if problems:
         raise Refusal("known-good tag refused:\n  " + "\n  ".join(problems))
-    name = TAG_PREFIX + time.strftime("%Y-%m-%d-%H%M", time.gmtime())
+    fleet = hashlib.sha256(json.dumps(required, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    existing = subprocess.run(["git", "-C", str(REPO_ROOT), "tag", "--points-at", revision,
+                               "--list", TAG_PREFIX + "*-" + fleet],
+                              check=True, capture_output=True, text=True).stdout.split()
+    if existing:
+        print(f"already tagged: {existing[-1]}")
+        return
+    name = TAG_PREFIX + time.strftime("%Y-%m-%d-%H%M-", time.gmtime()) + fleet
     nodes = ", ".join(sorted(required))
     created = subprocess.run(["git", "-C", str(REPO_ROOT), "tag", "-a", name, "-m",
                               f"verified nodes: {nodes}", revision],

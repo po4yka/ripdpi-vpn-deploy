@@ -360,6 +360,10 @@ for i in "${!host_pairs[@]}"; do
     echo "cannot read Terraform outputs for ${prov}:${env}; the inventory was not changed" >&2
     exit 1
   fi
+  if ! instance_sha256="$(jq -er '.server_instance_sha256.value | strings | select(test("^[0-9a-f]{64}$"))' <<< "$outputs_json")"; then
+    echo "missing or invalid server instance identity for ${prov}:${env}; apply the provider root to record it" >&2
+    exit 1
+  fi
   ipv6="${optional_addresses%%|*}"
   if ! service_addresses="$(jq -ec --arg primary "$ip" --arg honeypot "${optional_addresses#*|}" '
       def v4: type == "string" and test("^(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(\\.(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])){3}$");
@@ -440,7 +444,7 @@ for i in "${!host_pairs[@]}"; do
     failure_domain="${observability_failure_domain_list[$i]}"
     [[ "$failure_domain" =~ ^[a-z][a-z0-9_-]{0,63}$ ]] || { echo "invalid observability failure domain" >&2; exit 1; }
   fi
-  vpn_line="${hostname} ansible_host=${transport_ip} vpn_service_address=${service_ip} vpn_host_address=${ip} ansible_user=${user} ansible_port=${ssh_port} provider=${prov} env=${env}"
+  vpn_line="${hostname} ansible_host=${transport_ip} vpn_service_address=${service_ip} vpn_host_address=${ip} ansible_user=${user} ansible_port=${ssh_port} provider=${prov} env=${env} vpn_instance_sha256=${instance_sha256}"
   if [[ "$service_addresses" != "[]" ]]; then
     vpn_line+=" vpn_service_addresses='${service_addresses}'"
   fi

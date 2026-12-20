@@ -9,6 +9,8 @@ Schedule every affected CI consumer while preserving fail-closed protected-main 
 
 The planner MUST select transitive consumers of every changed PR path, including
 original rename/deletion paths, embedded documentation and shared dependencies.
+The PR plan MUST retain each selected native group before merge. A change to a
+portable unit test alone MUST NOT select unrelated native groups.
 
 #### Scenario: Complete PR history
 
@@ -22,8 +24,11 @@ original rename/deletion paths, embedded documentation and shared dependencies.
 
 ### Requirement: REQ-CI-FALLBACK — Conservative execution
 
-The planner MUST select all consumer groups for main pushes, manual runs,
-unknown paths, empty diffs and unavailable or invalid Git history. Baseline lint,
+The planner MUST select all consumer groups, including the three native groups,
+for manual runs, unknown paths, empty diffs and unavailable or invalid Git history.
+A main push MUST run the full graph unless the planner verifies a successful PR
+run on the identical tree. In that case it MUST repeat the unconditional checks
+and run any required group without complete successful results. Baseline lint,
 security checks, task contracts, validators and all pytest shards MUST always run.
 
 #### Scenario: Uncertain history

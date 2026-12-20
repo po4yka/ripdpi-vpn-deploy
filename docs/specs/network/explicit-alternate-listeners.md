@@ -1,6 +1,6 @@
 # network/explicit-alternate-listeners Specification
 
-Covers: `ansible/roles/xray/*`, `ansible/playbooks/tasks/public-listener-preflight.yml`, `terraform/providers/upcloud/listeners.tf`
+Covers: `scripts/check-listener-contract.py`, `ansible/roles/xray/*`, `ansible/playbooks/tasks/public-listener-preflight.yml`, `terraform/providers/upcloud/listeners.tf`
 
 ## Purpose
 Keep alternate public REALITY listeners an explicit operator choice across deployment layers.
@@ -27,3 +27,13 @@ than claiming that an alternate port is indistinguishable from ordinary HTTPS.
 
 - **WHEN** provider and runtime listener choices disagree after the default changes
 - **THEN** existing preflight refuses the mismatch before host mutation
+
+
+### Requirement: REQ-ALT-DIAGNOSTIC — Name the missing side
+
+The check MUST reject a difference in either direction and identify the side that lacks the listener.
+
+#### Scenario: Only one side declares a port
+
+- **WHEN** only the provider declares a port or only the runtime enables it
+- **THEN** the first error names the runtime manifest and the second error names the provider contract

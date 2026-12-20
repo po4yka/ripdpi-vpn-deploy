@@ -1,18 +1,23 @@
 {%- set _watchdog_xray = not (vpn_subscription_only | default(false)) and ((vpn.enable_xray_reality | default(true)) or (vpn.enable_nginx_xhttp | default(true))) -%}
 {%- set _watchdog_hysteria = not (vpn_subscription_only | default(false)) and (vpn.enable_hysteria | default(true)) -%}
+{%- set _probe_only = (item | default('vpn-watchdog.service')) == 'vpn-watchdog-probe.service' -%}
 [Unit]
 Description=VPN watchdog probe
 After=network-online.target
+{% if not _probe_only %}
 Wants=network-online.target
+{% endif %}
 
 [Service]
 Type=oneshot
 EnvironmentFile=/etc/vpn-watchdog.env
+{% if not _probe_only %}
 LoadCredential=notifications.json:/etc/vpn-watchdog-notifications.json
+{% endif %}
 {% if (vpn.enable_hysteria | default(true)) and not (vpn_subscription_only | default(false)) %}
 LoadCredential=hysteria.yaml:/etc/vpn-watchdog-hysteria.yaml
 {% endif %}
-ExecStart=/usr/local/sbin/vpn-watchdog.sh
+ExecStart=/usr/local/sbin/vpn-watchdog.sh{{ ' --probe-only' if _probe_only else '' }}
 {% set _p1_count = (1 + (nginx_xhttp.fallback_enabled | default(false) | bool | int)) if (vpn.enable_nginx_xhttp | default(true)) and not (vpn_subscription_only | default(false)) else 0 %}
 {% set _hys_count = 2 if (vpn.enable_hysteria | default(true)) and not (vpn_subscription_only | default(false)) else 0 %}
 TimeoutStartSec={{ 300 + ((watchdog_reality_probes | length) + 1 + _p1_count + _hys_count) * (watchdog.reality_probe_timeout | default(15) | int) * (2 if (watchdog_secrets.reality_probe_bulk_url | default('')) | length > 0 else 1) + ((_watchdog_xray | bool | int) + (_watchdog_hysteria | bool | int)) * (3 * (transport_egress_control_timeout_seconds | default(30) | int) + 5) }}s
@@ -34,4 +39,4 @@ LockPersonality=yes
 RestrictRealtime=yes
 RestrictSUIDSGID=yes
 SystemCallArchitectures=native
-ReadWritePaths={{ watchdog.state_file | dirname }}{% if _watchdog_xray %} {{ xray_log_dir | default('/var/lib/vpn-xray-logs') }}{% endif %}{% if (vpn.enable_nginx_xhttp | default(true)) or (vpn.enable_cdn_front | default(false)) or (vpn.enable_subscription_host | default(false)) %} /var/log/nginx{% endif %}
+ReadWritePaths={{ '/tmp' if _probe_only else (watchdog.state_file | dirname) }}{% if _watchdog_xray %} {{ xray_log_dir | default('/var/lib/vpn-xray-logs') }}{% endif %}{% if (vpn.enable_nginx_xhttp | default(true)) or (vpn.enable_cdn_front | default(false)) or (vpn.enable_subscription_host | default(false)) %} /var/log/nginx{% endif %}

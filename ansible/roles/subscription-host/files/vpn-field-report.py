@@ -201,6 +201,18 @@ class TopN:
             self.counts[key] = self.counts.get(key, 0) + 1
 
 
+def _allocate(counts: list[int], limit: int) -> list[int]:
+    total = sum(counts)
+    if total <= limit:
+        return counts
+    quotas = [divmod(count * limit, total) for count in counts]
+    allocated = [whole for whole, _ in quotas]
+    order = sorted(range(len(counts)), key=lambda i: quotas[i][1], reverse=True)
+    for index in order[:limit - sum(allocated)]:
+        allocated[index] += 1
+    return allocated
+
+
 class Aggregate:
     def __init__(self, config: dict, bounds: list) -> None:
         self.server_refs = frozenset(config["server_refs"])
@@ -237,13 +249,13 @@ class Aggregate:
         network_label = ranking.label(network_key, now) if ranking else UNKNOWN
         country_key = network.get("country")
         country = self.country.label(country_key, now) if country_key else UNKNOWN
-        total = sum(bucket["attempts"] for bucket in report["buckets"])
-        scale = (lambda count: count * self.max_attempts // total) if total > self.max_attempts else (lambda count: count)
-        self.capped_reports += total > self.max_attempts
+        requested = [bucket["attempts"] for bucket in report["buckets"]]
+        allocated = _allocate(requested, self.max_attempts)
+        self.capped_reports += sum(requested) > self.max_attempts
         for protocol in sorted({bucket["protocol"] for bucket in report["buckets"]}):
             self._bump(self.network_reports, (protocol, network_label), (protocol, OTHER), 1)
-        for bucket in report["buckets"]:
-            protocol, attempts = bucket["protocol"], scale(bucket["attempts"])
+        for bucket, attempts in zip(report["buckets"], allocated, strict=True):
+            protocol = bucket["protocol"]
             if not attempts:
                 continue
             server_ref = bucket["server_ref"] if bucket["server_ref"] in self.server_refs else OTHER
@@ -259,8 +271,8 @@ class Aggregate:
                                cap=self.max_series // STALL_SHARE)
                 self._bump(self.endpoint_failures, (protocol, server_ref), (protocol, OTHER), attempts)
             counts = self.latency.setdefault(protocol, [0] * len(self.bounds))
-            for index, count in enumerate(bucket["latency_ms_histogram"]):
-                counts[index] += scale(count)
+            for index, count in enumerate(_allocate(bucket["latency_ms_histogram"], attempts)):
+                counts[index] += count
         if report["buckets"]:
             if ranking:
                 ranking.observe(network_key, now)

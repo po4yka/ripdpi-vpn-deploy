@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 import ops_execution
 
@@ -22,10 +23,10 @@ def git(cwd: Path, *args: str) -> str:
     return subprocess.run(["git", "-C", str(cwd), *args], check=True, capture_output=True, text=True).stdout.strip()
 
 
-def commit_request(clone: Path, request_id: str, operation: str, reason: str = "test") -> None:
+def commit_request(clone: Path, request_id: str, operation: str, reason: str = "test", *, extra: str = "") -> None:
     (clone / "requests").mkdir(exist_ok=True)
     (clone / "requests" / f"{request_id}.yaml").write_text(
-        f"schema_version: 1\nrequest_id: {request_id}\noperation: {operation}\ntargets: [node-a]\nreason: {reason}\n")
+        f"schema_version: 1\nrequest_id: {request_id}\noperation: {operation}\ntargets: [node-a]\nreason: {reason}\n{extra}")
     git(clone, "add", "-A")
     git(clone, "-c", "user.name=t", "-c", "user.email=t@invalid", "commit", "-qm", f"request {request_id}")
 
@@ -285,7 +286,7 @@ def test_a_merge_during_its_preview_waits_for_that_preview(ops, tmp_path, monkey
 def test_a_later_success_of_the_same_mutation_reconciles_earlier_failures(ops):
     ok(ops, "claim", "--request", "deploy-node-a", "--run", "101")
     assert record(ops, "deploy-node-a", "101", "failure").returncode == 0
-    commit_request(ops, "deploy-node-a-again", "deploy")
+    commit_request(ops, "deploy-node-a-again", "deploy", extra="reconciles: deploy-node-a\n")
     commit_request(ops, "deploy-node-b", "deploy")
     (ops / "requests/deploy-node-b.yaml").write_text(
         "schema_version: 1\nrequest_id: deploy-node-b\noperation: deploy\ntargets: [node-b]\nreason: test\n")
@@ -302,13 +303,32 @@ def test_a_later_success_of_the_same_mutation_reconciles_earlier_failures(ops):
     assert "superseded_by" not in listed["dry-run-node-a"]
 
 
+@pytest.mark.parametrize("operation", ["issue-device", "revoke-device", "set-recipient", "rotate-credentials", "deliver-device"])
+@pytest.mark.parametrize("outcome", ["success", "failure"])
+def test_device_receipt_limits_preparation_to_the_offline_stage(ops, operation, outcome):
+    params = "" if operation == "rotate-credentials" else "parameters:\n  device: phone\n"
+    if operation in {"issue-device", "set-recipient"}:
+        params += "  recipient: age1" + "q" * 58 + "\n"
+    commit_request(ops, "device-request", operation, extra=params)
+    ok(ops, "claim", "--request", "device-request", "--run", "110")
+    receipt = ok(ops, "record", "--request", "device-request", "--run", "110", "--outcome", outcome,
+                 "--environment", "ops-secrets", "--run-url", RUN_URL)
+    saved = json.loads(git(ops, "show", "origin/ops-receipts:receipts/device-request/110.json"))
+    assert saved == receipt and receipt["outcome"] == outcome
+    if operation == "deliver-device":
+        assert "stage" not in receipt and "unverified" not in receipt
+    else:
+        assert receipt["stage"] == "preparation"
+        assert receipt["unverified"] == ["merge", "deployment", "activation", "revocation"]
+
+
 def test_a_success_for_another_device_does_not_reconcile_a_failure(ops):
-    for name, device in (("recipient-phone", "phone"), ("recipient-tablet", "tablet"), ("recipient-phone-again", "phone")):
-        (ops / f"requests/{name}.yaml").write_text(
-            f"schema_version: 1\nrequest_id: {name}\noperation: set-recipient\ntargets: [node-a]\n"
-            f"parameters:\n  device: {device}\n")
-    git(ops, "add", "-A")
-    git(ops, "-c", "user.name=t", "-c", "user.email=t@invalid", "commit", "-qm", "recipients")
+    phone = "parameters:\n  device: phone\n  recipient: age1" + "q" * 58 + "\n"
+    tablet = phone.replace("device: phone", "device: tablet")
+    reference = "reconciles: recipient-phone\n"
+    commit_request(ops, "recipient-phone", "set-recipient", extra=phone)
+    commit_request(ops, "recipient-tablet", "set-recipient", extra=tablet)
+    commit_request(ops, "recipient-phone-again", "set-recipient", extra=reference + phone)
     ok(ops, "claim", "--request", "recipient-phone", "--run", "111")
     assert record(ops, "recipient-phone", "111", "failure").returncode == 0
     ok(ops, "claim", "--request", "recipient-tablet", "--run", "112")
@@ -316,13 +336,102 @@ def test_a_success_for_another_device_does_not_reconcile_a_failure(ops):
     listed = {item["request_id"]: item for item in ok(ops, "pending")}
     assert "superseded_by" not in listed["recipient-phone"]
 
+    commit_request(ops, "recipient-wrong-device", "set-recipient", extra=reference + tablet)
+    assert "reconciliation-mismatch" in run(ops, "claim", "--request", "recipient-wrong-device", "--run", "114").stderr
     ok(ops, "claim", "--request", "recipient-phone-again", "--run", "113")
     assert record(ops, "recipient-phone-again", "113", "success").returncode == 0
     listed = {item["request_id"]: item for item in ok(ops, "pending")}
     assert listed["recipient-phone"]["superseded_by"] == "recipient-phone-again"
 
 
+def test_revoke_reconciliation_requires_explicit_reference_same_device_and_generation(ops):
+    params = "parameters: {device: phone-a}\n"
+    reference = "reconciles: revoke-phone-a\n"
+    commit_request(ops, "revoke-phone-a", "revoke-device", extra=params)
+    ok(ops, "claim", "--request", "revoke-phone-a", "--run", "111")
+    assert record(ops, "revoke-phone-a", "111", "failure").returncode == 0
+    for number, device in enumerate(("phone-b", "phone-a"), 112):
+        name = f"other-revoke-{device}"
+        commit_request(ops, name, "revoke-device", extra=params.replace("phone-a", device))
+        ok(ops, "claim", "--request", name, "--run", str(number))
+        assert record(ops, name, str(number)).returncode == 0
+        listed = {item["request_id"]: item for item in ok(ops, "pending")}
+        assert "superseded_by" not in listed["revoke-phone-a"]
+    commit_request(ops, "wrong-device", "revoke-device", extra=reference + params.replace("phone-a", "phone-b"))
+    assert "reconciliation-mismatch" in run(ops, "claim", "--request", "wrong-device", "--run", "114").stderr
+    (ops / "config").mkdir()
+    (ops / "config/device-generation").write_text("new-generation")
+    commit_request(ops, "wrong-generation", "revoke-device", extra=reference + params)
+    assert "reconciliation-mismatch" in run(ops, "claim", "--request", "wrong-generation", "--run", "115").stderr
+
+
+@pytest.mark.parametrize(("labels", "outcome"), [
+    (["node-b", "node-a"], "success"),
+    (["node-a"], "failure"),
+    (["node-a", "node-b", "node-a"], "failure"),
+    (["node-a", "node-b", "node-c"], "failure"),
+    (["node-a", "node-b changed"], "failure"),
+    ([], "failure"),
+])
+def test_merge_receipt_requires_complete_exact_job_matrix(labels, outcome):
+    requests = [{"request": "rollout", "job": "deploy", "targets": ["node-a", "node-b"]}]
+    jobs = [{"name": f"deploy rollout {label}", "conclusion": "success"} for label in labels]
+    assert ops_execution.merge_outcomes(requests, jobs) == {"rollout": outcome}
+
+
+@pytest.mark.parametrize("conclusion", ["success", "cancelled", "skipped", "unknown", None])
+def test_merge_receipt_checks_each_job_and_single_batch_jobs(conclusion):
+    requests = [{"request": "issue", "job": "ops-secrets", "targets": ["node-a", "node-b"]},
+                {"request": "apply", "job": "apply", "targets": ["hetzner/prod"]}]
+    jobs = [{"name": "ops-secrets issue", "conclusion": conclusion},
+            {"name": "apply apply hetzner/prod", "conclusion": "success"}]
+    assert ops_execution.merge_outcomes(requests, jobs) == {
+        "issue": "success" if conclusion == "success" else "failure", "apply": "success"}
+
+
+def scheduled_config(ops):
+    for name in ("deploy/node-a/extra-vars.yml", "tfvars/vultr/p2-vultr.tfvars"):
+        path = ops / "config" / name
+        path.parent.mkdir(parents=True)
+        path.touch()
+    git(ops, "add", "config")
+    git(ops, "-c", "user.name=t", "-c", "user.email=t@invalid", "commit", "-qm", "scheduled targets")
+
+
+@pytest.mark.parametrize(("mutation", "outcome"), [
+    ("complete", "success"), ("missing", "failure"), ("duplicate", "failure"), ("unexpected", "failure"), ("empty", "failure"),
+])
+def test_scheduled_receipt_checks_committed_matrix(ops, tmp_path, mutation, outcome):
+    scheduled_config(ops)
+    checks = [{"check": "verify", "target": "node-a", "outcome": "success"},
+              {"check": "drift", "target": "vultr/p2-vultr", "outcome": "success"}]
+    if mutation == "empty":
+        checks.clear()
+    if mutation == "missing":
+        checks.pop()
+    if mutation == "duplicate":
+        checks.append(checks[0])
+    if mutation == "unexpected":
+        checks.append({**checks[0], "target": "other"})
+    path = tmp_path / "checks.json"
+    path.write_text(json.dumps(checks))
+    receipt = ok(ops, "scheduled", "--run", "73", "--run-url", RUN_URL, "--checks", str(path))
+    assert receipt["outcome"] == outcome
+    assert len(receipt["checks"]) == (3 if mutation == "unexpected" else 2)
+    if outcome == "failure":
+        assert any(item["outcome"] == "failure" for item in receipt["checks"])
+    if mutation == "missing":
+        assert receipt["checks"][0]["outcome"] == "failure"
+
+
+def test_matrix_results_are_scoped_to_the_current_attempt():
+    for name in ("scheduled", "merge-execute"):
+        workflow = (ROOT / "templates/ops-repo/.github/workflows" / f"{name}.yml").read_text()
+        assert 'gh api --paginate "repos/$REPOSITORY/actions/runs/$RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?' in workflow
+
+
 def test_scheduled_run_records_every_check_and_fails_on_any_failure(ops, tmp_path):
+    scheduled_config(ops)
     checks = tmp_path / "checks.json"
     checks.write_text(json.dumps([{"check": "verify", "target": "node-a", "outcome": "success"},
                                   {"check": "drift", "target": "vultr/p2-vultr", "outcome": "failure"}]))
@@ -344,3 +453,35 @@ def test_scheduled_run_refuses_malformed_checks(ops, tmp_path, checks):
     result = run(ops, "scheduled", "--run", "72", "--run-url", RUN_URL, "--checks", str(path))
     assert result.returncode == 1
     assert "invalid-checks" in result.stderr
+
+
+
+@pytest.mark.parametrize("change", ["unrelated-request", "source-request", "generation", "public-revision"])
+def test_preparation_checks_main_and_existing_branch_inputs_before_checkout(ops, change):
+    request_id = "revoke-phone"
+    commit_request(ops, request_id, "revoke-device", extra="parameters: {device: phone-a}\n")
+    claimed = git(ops, "rev-parse", "HEAD")
+    if change == "generation":
+        (ops / "config").mkdir()
+        (ops / "config/device-generation").write_text("changed")
+    if change == "public-revision":
+        (ops / "upstream.lock").write_text(LOCK.replace("a" * 40, "b" * 40))
+    if change == "source-request":
+        commit_request(ops, request_id, "revoke-device", extra="parameters: {device: phone-b}\n")
+    else:
+        commit_request(ops, "another-request", "dry-run")
+    latest = git(ops, "rev-parse", "HEAD")
+    git(ops, "push", "-q", "origin", "main")
+    git(ops, "checkout", "-q", "--detach", claimed)
+    workflow = yaml.safe_load((ROOT / "templates/ops-repo/.github/workflows/merge-execute.yml").read_text())
+    step = next(item for item in workflow["jobs"]["ops-secrets"]["steps"] if item.get("id") == "existing")
+    guard = step["run"].split("gh auth setup-git\n", 1)[1].split('branch="ops-secrets/$REQUEST"', 1)[0]
+    assert 'same_inputs "$parent" HEAD || trusted=false' in step["run"]
+    result = subprocess.run(["bash", "-euo", "pipefail", "-c", guard], cwd=ops.parent,
+                            env={**os.environ, "REQUEST": request_id}, capture_output=True, text=True, check=False)
+    if change == "unrelated-request":
+        assert result.returncode == 0, result.stderr
+        assert git(ops, "rev-parse", "HEAD") == latest
+    else:
+        assert result.returncode == 1 and result.stderr.strip() == "inputs-changed-since-claim"
+        assert git(ops, "rev-parse", "HEAD") == claimed

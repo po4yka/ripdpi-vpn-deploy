@@ -19,6 +19,7 @@ repository errors. Findings name fields and paths, never field values.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import re
 import subprocess
 import sys
@@ -49,7 +50,7 @@ PARAMETERS = {
     "set-recipient": {"device": DEVICE, "recipient": AGE_RECIPIENT},
     "deliver-device": {"device": DEVICE},
 }
-FIELDS = {"schema_version", "request_id", "operation", "targets", "parameters", "reason"}
+FIELDS = {"schema_version", "request_id", "operation", "targets", "parameters", "reason", "reconciles"}
 
 TEMPLATE = re.compile(r"\{\{|\{%|\{#|\$|`|;|\||&|<|>|\\")
 SECRET = re.compile(
@@ -150,6 +151,11 @@ def check_request(path: str, text: str, roots: set[str], hosts: set[str]) -> lis
     operation = request.get("operation")
     if operation not in OPERATIONS:
         return findings + [f"{path}: unknown operation"]
+    if "reconciles" in request:
+        previous = request["reconciles"]
+        if (not isinstance(previous, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{2,62}", previous)
+                or previous == match[1] or operation in {"plan", "dry-run", "verify", "acceptance", "none"}):
+            findings.append(f"{path}: invalid reconciliation request")
     if "reason" in request and (not isinstance(request["reason"], str) or not 0 < len(request["reason"]) <= 500):
         findings.append(f"{path}: reason must be text of at most 500 characters")
 
@@ -206,11 +212,48 @@ def check_request(path: str, text: str, roots: set[str], hosts: set[str]) -> lis
     return findings
 
 
+GENERATION = "config/device-generation"
+PREPARED = re.compile(r"requests/prepared-[0-9a-f]{16}\.yaml")
+DEVICE_DOCUMENT = re.compile(r"config/[a-z0-9][a-z0-9_-]*\.secrets\.sops\.yaml")
+
+
+def check_generation(tree: Tree, changes: list[tuple[str, str]] | None = None) -> list[str]:
+    invalid = [f"{GENERATION}: invalid device preparation"]
+    if changes is not None and not any(path == GENERATION or PREPARED.fullmatch(path) for _, path in changes):
+        return []
+    paths = tree.paths()
+    if GENERATION not in paths:
+        return invalid if changes is not None else []
+    marker = tree.read(GENERATION)
+    if not re.fullmatch(r"prepared-[0-9a-f]{16}\n", marker):
+        return invalid
+    prepared = f"requests/{marker.strip()}.yaml"
+    sources = [path for path in paths if (match := REQUEST_PATH.fullmatch(path))
+               and hashlib.sha256(match[1].encode()).hexdigest()[:16] == marker.strip()[9:]]
+    if prepared not in paths or len(sources) != 1:
+        return invalid
+    try:
+        source = yaml.load(tree.read(sources[0]), Loader=UniqueKeyLoader)
+        record = yaml.load(tree.read(prepared), Loader=UniqueKeyLoader)
+    except yaml.YAMLError:
+        return invalid
+    if (not isinstance(source, dict) or source.get("operation") not in ("issue-device", "rotate-credentials", "revoke-device", "set-recipient")
+            or not isinstance(record, dict) or record.get("operation") != "none" or record.get("request_id") != marker.strip()):
+        return invalid
+    if changes is not None:
+        documents = [(status, path) for status, path in changes if DEVICE_DOCUMENT.fullmatch(path)]
+        if (not documents or len(changes) != len(documents) + 2 or ("A", prepared) not in changes
+                or any(status not in ("A", "M") for status, _ in changes)
+                or not any(path == GENERATION for _, path in changes)):
+            return invalid
+    return []
+
+
 def check_files(root: Path, names: list[str]) -> list[str]:
     tree = Tree(root)
     roots, hosts = known_targets(tree)
     paths = names or [path for path in tree.paths() if path.startswith("requests/") and path.endswith(".yaml")]
-    findings = []
+    findings = check_generation(tree)
     for path in paths:
         relative = str(Path(path).resolve().relative_to(root.resolve())) if Path(path).is_absolute() else path
         findings += check_request(relative, tree.read(relative), roots, hosts)
@@ -228,7 +271,7 @@ def check_pr(root: Path, base: str, head: str) -> list[str]:
     changes = list(zip(fields[0::2], fields[1::2]))
     tree = Tree(root, head)
     roots, hosts = known_targets(tree)
-    findings, added, gated = [], [], []
+    findings, added, gated = check_generation(tree, changes), [], []
     for status, path in changes:
         if path.startswith("requests/") and path.endswith(".yaml"):
             if status == "A":

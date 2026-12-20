@@ -392,6 +392,8 @@ def aggregate(config: dict, reports: dict[str, dict], errors: list[str]) -> dict
                 } for name in required
             },
         }
+        if "p2-amneziawg" in required:
+            item["awg_target"] = sentinel["awg_target"]
         if endpoint_variants:
             item["endpoint_variants"] = endpoint_variants
         durations = {
@@ -458,7 +460,7 @@ def record_state(payload: dict, config: dict, config_path: Path, state_dir: Path
             if same_candidate and isinstance(previous_accepted_at, int)
             else None
         )
-        if elapsed is not None and 0 <= elapsed < minimum_spacing:
+        if elapsed is not None and elapsed < minimum_spacing:
             streak = previous.get("candidate_streak", 0)
             accepted_at = previous_accepted_at
         elif elapsed is not None and elapsed <= interval * 2:

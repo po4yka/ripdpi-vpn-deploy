@@ -42,7 +42,7 @@ def migration_inputs(tmp_path, root, source, provider="upcloud", blue="prod", gr
     return {"GREEN_SOPS_FILE": str(target), "DEVICE_MIGRATION_PLAN": str(plan), "DEVICE_MIGRATION_APPROVAL": "a" * 64}
 
 
-def run_blue_green(tmp_path, failed_phase=None, answers=APPROVE_ALL, provider="upcloud", tfvars=None, extra_environment=None):
+def run_blue_green(tmp_path, failed_phase=None, answers=APPROVE_ALL, provider="upcloud", tfvars=None, extra_environment=None, fleet=False):
     root, binary = tmp_path / "repo", tmp_path / "bin"
     scripts = root / "scripts"
     scripts.mkdir(parents=True)
@@ -121,6 +121,7 @@ with (root / 'calls').open('a') as stream:
     stream.write(json.dumps(['green', 'migration-' + action]) + '\\n')
 if 'migration-' + action == os.environ.get('FAILED_PHASE'):
     sys.exit(23)
+if action == 'plan': print(json.dumps({'approval': 'a'*64}))
 if action == 'prepare':
     if sys.argv[-2:] != ['--approve', 'a' * 64]: sys.exit(25)
     assert (root / 'apply.complete').exists()
@@ -163,7 +164,20 @@ esac
                    "MAKEFLAGS": "-j4", "FAILED_PHASE": failed_phase or ""}
     environment.update(migration_inputs(tmp_path, root, encrypted, provider))
     environment.update(extra_environment or {})
-    result = subprocess.run(["bash", str(scripts / "blue-green.sh")], cwd=root, env=environment,
+    command = ["bash", str(scripts / "blue-green.sh")]
+    if fleet:
+        environment["DEVICE_MIGRATION_APPROVAL"] = ""
+        with (tmp_path / "review").open("w+") as review:
+            first = subprocess.run([*command, "--fleet-review-fd", str(review.fileno())], cwd=root, env=environment,
+                                   input="yes\n\n\n", capture_output=True, text=True, timeout=15, pass_fds=(review.fileno(),))
+            assert first.returncode == 0, first.stdout + first.stderr
+            assert not (root / "migration-prepare.complete").exists()
+            review.seek(0)
+            digest = review.read()
+            assert digest == "a" * 64
+            environment["DEVICE_MIGRATION_APPROVAL"] = digest
+        command.append("--fleet-migrate")
+    result = subprocess.run(command, cwd=root, env=environment,
                             input=answers, capture_output=True, text=True, timeout=15)
     calls = root / "calls"
     return result, [json.loads(line) for line in calls.read_text().splitlines()] if calls.exists() else []
@@ -343,3 +357,11 @@ def test_plan_selection_conflict_refuses_before_provider_mutation(tmp_path):
     result, calls = run_blue_green(tmp_path, extra_environment={'BLUE_COHORT': 'p0-minimal'})
     assert result.returncode != 0 and calls == []
     assert 'migration plan must match' in result.stderr
+
+def test_fleet_uses_existing_green_for_separate_migration_approval(tmp_path):
+    result, calls = run_blue_green(tmp_path, answers="yes\nyes\n", fleet=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert calls.count(["green", "apply"]) == calls.count(["green", "init"]) == 1
+    assert calls.count(["green", "migration-plan"]) == 2
+    assert calls.count(["green", "migration-prepare"]) == 1
+    assert calls[-1] == ["green", "migration-ready"]

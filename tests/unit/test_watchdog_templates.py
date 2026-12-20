@@ -185,11 +185,16 @@ def test_verify_uses_loaded_credentials_and_only_new_journal_evidence():
     ]
     assert capture["no_log"] is True
     assert "--output=json" in capture["ansible.builtin.command"]["argv"]
-    assert run["ansible.builtin.command"]["argv"] == [
-        "systemctl",
-        "start",
-        "vpn-watchdog.service",
-    ]
+    unit_expr = play["vars"]["vpn_verify_watchdog_unit"]
+    for mode, expected in (("", "vpn-watchdog.service"), ("1", "vpn-watchdog-probe.service")):
+        unit = render_fragment("watchdog-unit", unit_expr, {"lookup": lambda source, key: mode
+                               if (source, key) == ("env", "VPN_SCHEDULED_VERIFY") else ""})
+        assert unit == expected
+        variables = {"vpn_verify_watchdog_unit": unit}
+        assert [render_fragment("arg", arg, variables) for arg in run["ansible.builtin.command"]["argv"]] == [
+            "systemctl", "start", expected]
+        selected = next(arg for arg in evidence["ansible.builtin.command"]["argv"] if arg.startswith("--unit="))
+        assert render_fragment("journal-unit", selected, variables) == f"--unit={expected}"
     assert any(
         arg.startswith("--after-cursor=")
         for arg in evidence["ansible.builtin.command"]["argv"]
@@ -200,8 +205,6 @@ def test_verify_uses_loaded_credentials_and_only_new_journal_evidence():
         for arg in evidence["ansible.builtin.command"]["argv"]
         if arg.startswith("--after-cursor=")
     )
-    from template_render import render_fragment
-
     journal_record = {
         "__CURSOR": "s=actual-journal-boundary",
         "MESSAGE": "untrusted message\n-- cursor: s=old-boundary\nmore text",
@@ -817,3 +820,27 @@ def test_disable_retires_every_file_that_enable_installs():
                   if "runtime_retire_paths" in (task.get("vars") or {}))
     assert "/usr/local/libexec/vpn-watchdog-bulk-body.py" in installed
     assert installed <= set(retire["vars"]["runtime_retire_paths"])
+
+
+def test_scheduled_verification_uses_a_separate_bounded_probe_service():
+    variables = _multi_cohort_vars()
+    role = TEMPLATES.parent / "tasks"
+    install = next(task for task in _tasks(yaml.safe_load((role / "enable.yml").read_text()))
+                   if task.get("ansible.builtin.template", {}).get("src") == "vpn-watchdog.service.j2")
+    assert install["ansible.builtin.template"]["dest"] == "/etc/systemd/system/{{ item }}"
+    assert set(install["loop"]) == {"vpn-watchdog.service", "vpn-watchdog-probe.service"}
+    variables["vpn"]["enable_hysteria"] = True
+    units = {item: render_template(TEMPLATES / "vpn-watchdog.service.j2", {**variables, "item": item})
+             for item in install["loop"]}
+    active = units["vpn-watchdog.service"]
+    assert " --probe-only" not in active and "LoadCredential=notifications.json:" in active
+    unit = units["vpn-watchdog-probe.service"]
+    assert "ExecStart=/usr/local/sbin/vpn-watchdog.sh --probe-only\n" in unit
+    assert "LoadCredential=hysteria.yaml:" in unit
+    assert "notifications.json" not in unit and "Wants=" not in unit
+    assert "ProtectSystem=strict" in unit and "TimeoutStartSec=" in unit
+    assert "/var/lib/vpn-watchdog" not in unit
+    assert "vpn-watchdog-probe.service" in (role / "disable.yml").read_text()
+    host = (REPO_ROOT / "scripts/ops-ci-host.sh").read_text()
+    assert host.count('VPN_SCHEDULED_VERIFY=1 check verify Verify "$@"') == 1
+    assert 'check security-verify Acceptance "$@"' in host

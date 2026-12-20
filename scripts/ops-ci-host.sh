@@ -90,7 +90,7 @@ check() {
 if [ "$mode" = verify ]; then
   node_ssh
   status=0
-  check verify Verify "$@" || status=$?
+  VPN_SCHEDULED_VERIFY=1 check verify Verify "$@" || status=$?
   check security-verify Acceptance "$@" || status=$?
   exit "$status"
 fi

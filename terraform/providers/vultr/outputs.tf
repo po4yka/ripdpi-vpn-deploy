@@ -1,3 +1,8 @@
+output "server_instance_sha256" {
+  value       = sha256(vultr_instance.vpn.id)
+  description = "Identity of this server generation for per-node verification."
+}
+
 output "server_ipv4" {
   value       = vultr_instance.vpn.main_ip
   description = "Public IPv4 address (primary)."

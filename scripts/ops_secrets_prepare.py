@@ -18,25 +18,26 @@ from __future__ import annotations
 
 import argparse
 import copy
-import importlib.util
 import hashlib
+import importlib.util
+import ipaddress
 import json
 import re
 import sys
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
-import yaml
-
-import device_lifecycle
 import device_lifecycle_credentials as credentials
+import device_migration_inventory as inventory
 import encrypted_client_document as encrypted
+import yaml
 from awg_device_binding import host_identity
 from fleet_inspection import InspectionError, select_hosts
-from ops_device_artifacts import Refused, artifacts, endpoints
+from ops_device_artifacts import Refused, artifacts, device_hosts, endpoints
+from ops_device_transaction import locked_snapshot, publish, require_reconciled, revision
 
 CATEGORY = re.compile(r"[a-z][a-z0-9-]{2,80}")
-LOCK_SUFFIX = ".new-client.lock"
 
 
 def prepared_id(request_id: str) -> str:
@@ -56,7 +57,11 @@ def validated_request(root: Path, request_id: str) -> dict:
 
 
 def fleet(root: Path, targets: list[str]) -> tuple[dict, dict, dict]:
-    hosts = select_hosts(str(root / "config/inventories/current.ini"), targets, include_variables=True,
+    path = root / "config/inventories/current.ini"
+    names = inventory.names(inventory.sections(inventory.read(path)).get("vpn", []))
+    if not set(targets) <= set(names):
+        raise Refused("device-inventory-identity-mismatch")
+    hosts = select_hosts(str(path), names, include_variables=True,
                          include_cohorts=True, read_key=False)
     nodes, paths, aliases = {}, {}, {}
     for host in hosts:
@@ -66,13 +71,19 @@ def fleet(root: Path, targets: list[str]) -> tuple[dict, dict, dict]:
         if len(cohorts) != 1:
             raise Refused("device-inventory-identity-mismatch")
         path = root / f"config/{key.split(':')[1]}.secrets.sops.yaml"
-        if key in nodes or path in paths.values():
+        if key in paths or path in paths.values():
             raise Refused("device-node-authorities-must-be-distinct")
         if path.is_symlink() or not path.is_file():
             raise Refused("secrets-file-missing")
-        path.chmod(0o600)
-        nodes[key], paths[key], aliases[key] = {"cohort": cohorts[0], "awg_instance": None, "xray_cohorts": []}, path, host["name"]
-    return nodes, paths, aliases
+        paths[key], aliases[key] = path, host["name"]
+        if host["name"] in targets:
+            try:
+                address = str(ipaddress.ip_address(host["service"]))
+            except ValueError:
+                address = None
+            nodes[host["name"]] = {"cohort": cohorts[0], "awg_instance": None, "xray_cohorts": [], "address": address}
+    keys = {alias: key for key, alias in aliases.items()}
+    return {keys[alias]: nodes[alias] for alias in targets}, paths, aliases
 
 
 def decrypt(path: Path) -> dict:
@@ -81,6 +92,24 @@ def decrypt(path: Path) -> dict:
     if not isinstance(document, dict):
         raise Refused("invalid-private-document")
     return document
+
+
+@contextmanager
+def snapshot(root, request_id, operations):
+    require_reconciled(root)
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{2,62}", request_id):
+        raise Refused("invalid-request")
+    inputs = {path: revision(path) for path in (root / "config/inventories/current.ini", root / f"requests/{request_id}.yaml")}
+    request = validated_request(root, request_id)
+    if request["operation"] not in operations:
+        raise Refused("unsupported-operation")
+    nodes, paths, aliases = fleet(root, request["targets"])
+    with locked_snapshot(root, paths, inputs) as versions:
+        documents = {key: decrypt(path) for key, path in paths.items()}
+        if any(record.get("phase") != "complete" for doc in documents.values()
+               for record in doc.get("device_operations", {}).values()):
+            raise Refused("device-operation-in-progress")
+        yield request, nodes, paths, aliases, documents, versions
 
 
 def revoked(documents: dict, device: str) -> dict:
@@ -102,14 +131,17 @@ def revoked(documents: dict, device: str) -> dict:
     return after
 
 
-def with_recipient(documents: dict, device: str, recipient: str) -> dict:
-    carriers = {key for key, doc in documents.items() if isinstance(doc.get("client_registry", {}).get(device), dict)}
+def with_recipient(documents: dict, device: str, recipient: str, fleet_documents: dict) -> dict:
+    carriers = {key for key, doc in fleet_documents.items() if isinstance(doc.get("client_registry", {}).get(device), dict)}
     if not carriers:
         raise Refused("device-not-found-in-fleet")
-    entries = [documents[key]["client_registry"][device] for key in carriers]
+    entries = [fleet_documents[key]["client_registry"][device] for key in carriers]
     if any(entry.get("status") not in credentials.ACTIVE for entry in entries):
         raise Refused("device-not-active")
-    if carriers != set(documents) or any(set(entry.get("hosts", [])) != carriers for entry in entries):
+    authorities = {key for key, doc in fleet_documents.items() if credentials.discover(doc, device)}
+    hosts = entries[0].get("hosts", [])
+    if (carriers != set(documents) or carriers != authorities or set(hosts) != carriers or len(hosts) != len(carriers)
+            or any(entry.get("hosts") != hosts for entry in entries)):
         raise Refused("set-recipient-targets-must-match-device-hosts")
     if any("delivery_recipient" in entry for entry in entries):
         raise Refused("device-recipient-already-set")
@@ -119,22 +151,20 @@ def with_recipient(documents: dict, device: str, recipient: str) -> dict:
     return after
 
 
-def rotated(documents: dict, nodes: dict, issued_at: str) -> dict:
+def rotated(documents: dict, nodes: dict, issued_at: str, fleet_documents: dict) -> dict:
     registered = {name for doc in documents.values() for name, entry in doc.get("client_registry", {}).items()
                   if isinstance(entry, dict) and entry.get("status") in credentials.ACTIVE}
     if not registered:
         raise Refused("no-device-to-rotate")
     for device in sorted(registered):
-        entries = [doc["client_registry"][device] for doc in documents.values() if device in doc.get("client_registry", {})]
-        recipients = {entry.get("delivery_recipient") for entry in entries}
+        rows = [(key, doc["client_registry"][device]) for key, doc in documents.items()
+                if doc.get("client_registry", {}).get(device, {}).get("status") in credentials.ACTIVE]
+        recipients = {entry.get("delivery_recipient") for _, entry in rows}
         if len(recipients) != 1 or None in recipients:
             raise Refused("rotation-device-without-recipient")
         (recipient,) = recipients
-        hosts = list(entries[0]["hosts"])
-        if set(hosts) != {key for key, doc in documents.items() if device in doc.get("client_registry", {})}:
-            raise Refused("rotate-targets-must-cover-device-hosts")
-        if any(set(entry["hosts"]) != set(hosts) or entry["status"] not in credentials.ACTIVE for entry in entries):
-            raise Refused("rotate-targets-must-cover-device-hosts")
+        authorities = {key for key, doc in fleet_documents.items() if credentials.discover(doc, device)}
+        hosts = device_hosts(rows, authorities, "rotate")
         shape = {host: {"cohort": nodes[host]["cohort"],
                         "xray_cohorts": [row["name"] for row in documents[host].get("xray", {}).get("cohorts", [])
                                          if device in row["clients"]],
@@ -151,53 +181,48 @@ def rotated(documents: dict, nodes: dict, issued_at: str) -> dict:
 
 
 def prepare(root: Path, request_id: str) -> dict:
-    request = validated_request(root, request_id)
-    operation = request["operation"]
-    if operation not in ("issue-device", "revoke-device", "set-recipient", "rotate-credentials"):
-        raise Refused("unsupported-operation")
-    device = request.get("parameters", {}).get("device")
-    nodes, paths, aliases = fleet(root, request["targets"])
-    documents = {key: decrypt(path) for key, path in paths.items()}
-    if any(record.get("phase") != "complete" for doc in documents.values()
-           for record in doc.get("device_operations", {}).values()):
-        raise Refused("device-operation-in-progress")
-    prepared = root / f"requests/{prepared_id(request_id)}.yaml"
-    if prepared.exists():
-        raise Refused("prepared-request-exists")
-    if operation == "issue-device":
-        for node in nodes.values():
-            node["xray_cohorts"] = list(request["parameters"].get("xray_cohorts", []))
-            node["awg_instance"] = request["parameters"].get("awg_instance")
-        if any(credentials.discover(doc, device) for doc in documents.values()):
-            raise Refused("device-already-exists-in-fleet")
-        issued_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
-        after = credentials.issue(documents, nodes, device, list(nodes), issued_at)
-        for doc in after.values():
-            doc["client_registry"][device]["delivery_recipient"] = request["parameters"]["recipient"]
-    elif operation == "set-recipient":
-        after = with_recipient(documents, device, request["parameters"]["recipient"])
-    elif operation == "rotate-credentials":
-        after = rotated(documents, nodes, datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
-    else:
-        after = revoked(documents, device)
-        for doc in after.values():
-            doc.get("client_registry", {}).get(device, {}).pop("delivery_recipient", None)
-    if operation in ("issue-device", "rotate-credentials"):
-        addresses = endpoints(root, request["targets"])
-        if not sum(1 for _ in artifacts(nodes, paths, after, addresses, device)):
-            raise Refused("no-delivery-files")
-    after = {key: document for key, document in after.items() if document != documents[key]}
-    try:
-        for key, document in after.items():
-            encrypted.operate(paths[key], lambda current, document=document: device_lifecycle.postimage(current, document))
-    finally:
-        for path in paths.values():
-            Path(str(path) + LOCK_SUFFIX).unlink(missing_ok=True)
-    prepared.write_text(yaml.safe_dump({
-        "schema_version": 1, "request_id": prepared.stem, "operation": "none", "targets": [],
-        "reason": "Offline secrets preparation. The pull request names the source request and its targets."}))
-    changed = sorted(str(paths[key].relative_to(root)) for key in after) + [str(prepared.relative_to(root))]
-    return {"changed": changed, "aliases": sorted(aliases[key] for key in after)}
+    with snapshot(root, request_id, {"issue-device", "revoke-device", "set-recipient", "rotate-credentials"}) as state:
+        request, nodes, paths, aliases, fleet_documents, versions = state
+        documents = {key: fleet_documents[key] for key in nodes}
+        operation = request["operation"]
+        device = request.get("parameters", {}).get("device")
+        prepared = root / f"requests/{prepared_id(request_id)}.yaml"
+        if prepared.exists():
+            raise Refused("prepared-request-exists")
+        if operation == "issue-device":
+            for node in nodes.values():
+                node["xray_cohorts"] = list(request["parameters"].get("xray_cohorts", []))
+                node["awg_instance"] = request["parameters"].get("awg_instance")
+            if any(credentials.discover(doc, device) for doc in fleet_documents.values()):
+                raise Refused("device-already-exists-in-fleet")
+            issued_at = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+            after = credentials.issue(documents, nodes, device, list(nodes), issued_at)
+            for doc in after.values():
+                doc["client_registry"][device]["delivery_recipient"] = request["parameters"]["recipient"]
+        elif operation == "set-recipient":
+            after = with_recipient(documents, device, request["parameters"]["recipient"], fleet_documents)
+        elif operation == "rotate-credentials":
+            after = rotated(documents, nodes, datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), fleet_documents)
+        else:
+            if any(credentials.discover(doc, device) for key, doc in fleet_documents.items() if key not in nodes):
+                raise Refused("revoke-targets-must-cover-device-hosts")
+            after = revoked(documents, device)
+            for doc in after.values():
+                doc.get("client_registry", {}).get(device, {}).pop("delivery_recipient", None)
+        if operation != "revoke-device":
+            candidates = artifacts(nodes, paths, {**fleet_documents, **after}, endpoints(nodes), device)
+            if not sum(1 for _ in candidates):
+                raise Refused("no-delivery-files")
+        changes = {key: document for key, document in after.items() if document != documents[key]}
+        if not changes:
+            raise Refused("no-device-changes")
+        content = yaml.safe_dump({
+            "schema_version": 1, "request_id": prepared.stem, "operation": "none", "targets": [],
+            "reason": "Offline secrets preparation. The pull request names the source request and its targets."})
+        publish(root, paths, documents, changes, prepared, content, versions)
+        changed = sorted(str(paths[key].relative_to(root)) for key in changes)
+        changed.extend(["config/device-generation", str(prepared.relative_to(root))])
+        return {"changed": changed, "aliases": sorted(aliases[key] for key in changes)}
 
 
 def main(argv: list[str] | None = None) -> int:

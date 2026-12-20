@@ -19,6 +19,17 @@ require terminal confirmation after `make plan` and before `make apply`.
 `vpnd reconverge` MUST require terminal confirmation after `make dry-run` and
 before `make deploy`. The global `--yes` flag MUST NOT skip these reviews.
 
+For fleet rotation, blue-green MUST return a review digest to the controller
+after the new host has confirmed ownership. The migration phase MUST
+render the current inventory and revalidate the reviewed digest before
+it changes credentials. It MUST NOT provision a second green server.
+
+#### Scenario: Separate fleet approvals
+
+- **WHEN** the operator has only approved the infrastructure plan
+- **THEN** the script can provision green and produce the migration review,
+  but it cannot prepare credentials or deploy green.
+
 #### Scenario: The operator declines the green plan
 
 - **WHEN** blue-green finishes `make plan` for the green environment

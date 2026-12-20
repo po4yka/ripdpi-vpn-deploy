@@ -5,6 +5,8 @@
   gather_facts: false
 
   vars:
+    vpn_verify_watchdog_unit: >-
+      {{ 'vpn-watchdog-probe.service' if lookup('env', 'VPN_SCHEDULED_VERIFY') == '1' else 'vpn-watchdog.service' }}
     vpn_secrets_file: >-
       {{
         lookup('env', 'VPN_SECRETS_FILE')
@@ -194,7 +196,7 @@
 
     - name: Run authenticated watchdog through its bounded credential-bearing unit
       ansible.builtin.command:
-        argv: [systemctl, start, vpn-watchdog.service]
+        argv: [systemctl, start, "{{ vpn_verify_watchdog_unit }}"]
       changed_when: false
       when:
         - vpn.enable_watchdog | default(true)
@@ -206,7 +208,7 @@
         argv:
           - journalctl
           - "--after-cursor={{ (watchdog_journal_boundary.stdout | from_json)['__CURSOR'] }}"
-          - --unit=vpn-watchdog.service
+          - "--unit={{ vpn_verify_watchdog_unit }}"
           - --no-pager
           - --output=cat
       register: watchdog_reality_verify

@@ -154,13 +154,18 @@ def test_full_migration_preserves_url_exact_expiry_keys_and_requires_new_path(mi
     original_source = instance.io.read(instance.source_path)
     original_target = instance.io.read(instance.target_path)
     old_http = get()
+    generation = {"inventory_alias": "node-a", "public_service_address_sha256": hashlib.sha256(b"192.0.2.20").hexdigest(),
+                  "deployable_digest": "b" * 64, "applied_at": 1_700_000_000}
+    awg_target = {"provider": "upcloud", "environment": "green", "instance": "awg1"}
     evidence = tmp_path / "evidence.json"
     evidence.write_text(json.dumps({"evidence": [
-        {"sentinel": "fixture-a", "policy": "fixture-policy", "observed_at": int(time.time()) - 60,
+        {"sentinel": "fixture-a", "policy": "fixture-policy", "target_identity": generation, "awg_target": awg_target,
+         "observed_at": int(time.time()) - 60,
          "profiles": {"p2-amneziawg": "ok"}},
     ]}))
     settings = tmp_path / "health.json"
-    settings.write_text(json.dumps({"liveness": str(evidence), "policies": {"upcloud:green": "fixture-policy"}}))
+    settings.write_text(json.dumps({"liveness": str(evidence), "policies": {"upcloud:green": "fixture-policy"},
+                                    "awg_targets": {"upcloud:green": generation}}))
     monkeypatch.setenv("BUNDLE_HEALTH_FILE", str(settings))
     prepare(migration)
     assert get() == old_http
@@ -448,3 +453,25 @@ def test_drift_reconstructs_migration_metadata_and_detects_consumed_change(migra
         return document, None
     operate(instance.target_path, change)
     assert drift._verdict('phone')[0] == 'stale'
+
+
+@pytest.mark.parametrize('changed', ['address', 'instance', 'pins'])
+def test_fleet_migration_review_refuses_a_different_green_identity(migration, monkeypatch, changed):
+    instance, _, get = migration
+    instance.io.admission = {'hosts': {'green': {'variables': {'vpn_instance_sha256': 'a' * 64}}},
+                             'pins_sha256': 'b' * 64}
+    approval = instance.inspect()[-1]['approval']
+    before = {path: Path(path).read_bytes() for path in (instance.source_path, instance.target_path)}
+    published = get()
+    if changed == 'address':
+        endpoint = instance.io.endpoint
+        monkeypatch.setattr(instance.io, 'endpoint', lambda host: '192.0.2.21'
+                            if host == instance.plan['target']['host'] else endpoint(host))
+    elif changed == 'instance':
+        instance.io.admission['hosts']['green']['variables']['vpn_instance_sha256'] = 'c' * 64
+    else:
+        instance.io.admission['pins_sha256'] = 'd' * 64
+    with pytest.raises(ValueError, match='migration-review-required'):
+        instance.prepare(approval)
+    assert get() == published
+    assert all(Path(path).read_bytes() == content for path, content in before.items())

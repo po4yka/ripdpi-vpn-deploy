@@ -211,3 +211,17 @@ run "server_rejects_debian12_without_nft_destroy" {
 
   expect_failures = [var.image]
 }
+
+run "verification_binds_the_provider_instance" {
+  command = plan
+
+  override_resource {
+    target = scaleway_instance_server.vpn
+    values = { id = "123456" }
+  }
+
+  assert {
+    condition     = output.server_instance_sha256 == sha256("123456")
+    error_message = "Verification must identify the provider instance."
+  }
+}

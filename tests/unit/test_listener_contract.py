@@ -86,7 +86,7 @@ def test_missing_provider_edge_listener_fails_closed() -> None:
             ],
         }
     )
-    assert "runtime manifest lacks provider contract listener" in findings[0]
+    assert "provider contract lacks runtime listener" in findings[0]
     assert "xray-fallback" in findings[0]
 
 
@@ -971,3 +971,10 @@ def test_alternate_reality_listener_requires_explicit_opt_in_and_provider_parity
     variables["xray_fallback_port"] = 0
     rendered = json.loads(renderer.render_template(template, variables))
     assert not any(inbound.get("port") == 2053 for inbound in rendered["inbounds"])
+
+
+def test_provider_only_listener_names_the_missing_runtime_side() -> None:
+    findings = contract.check({"expected": [_expected("xray", "tcp", 443)], "actual": []})
+    assert len(findings) == 1
+    assert "runtime manifest lacks provider contract listener" in findings[0]
+    assert "xray" in findings[0]

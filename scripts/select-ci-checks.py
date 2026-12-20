@@ -385,14 +385,6 @@ def reused_plan(repo, sha, api):
 
 
 def plan_from_git(repo, event, base, sha="", api=None):
-    result = event_plan(repo, event, base, sha, api)
-    if event == "pull_request":
-        result["checks"].update(dict.fromkeys(CHECKS["native"], False))
-        result["reason"] += "; native lanes run on the main push"
-    return result
-
-
-def event_plan(repo, event, base, sha, api):
     if event == "push" and api is not None:
         try:
             reused = reused_plan(repo, sha, api)

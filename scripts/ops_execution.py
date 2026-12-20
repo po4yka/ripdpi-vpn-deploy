@@ -100,8 +100,21 @@ def request(root: str, request_id: str) -> dict:
             or not isinstance(document.get("operation"), str) or not isinstance(targets, list)
             or not all(isinstance(target, str) and TARGET.fullmatch(target) for target in targets)):
         raise Refusal("invalid-request")
-    return {"request_id": request_id, "request_sha256": hashlib.sha256(raw.stdout).hexdigest(),
-            "operation": document["operation"], "targets": targets}
+    wanted = {"request_id": request_id, "request_sha256": hashlib.sha256(raw.stdout).hexdigest(),
+              "operation": document["operation"], "targets": targets}
+    if "reconciles" in document:
+        previous = document["reconciles"]
+        if (not isinstance(previous, str) or not REQUEST_ID.fullmatch(previous)
+                or previous == request_id or wanted["operation"] in READ_ONLY):
+            raise Refusal("invalid-reconciliation")
+        wanted["reconciles"] = previous
+    if wanted["operation"] not in READ_ONLY:
+        parameters = document.get("parameters", {})
+        generation = [row for row in git(root, "ls-tree", "HEAD").splitlines()
+                      if not row.endswith("\trequests")]
+        inputs = [generation, wanted["operation"], sorted(targets), parameters]
+        wanted["intent_sha256"] = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
+    return wanted
 
 
 def write(root: str, base: str | None, files: dict[str, dict], message: str) -> str:
@@ -130,11 +143,6 @@ def now() -> str:
     return datetime.now(UTC).isoformat(timespec="microseconds")
 
 
-def scope(root: str, wanted: dict) -> tuple:
-    document = yaml.safe_load(git(root, "show", f"HEAD:requests/{wanted['request_id']}.yaml"))
-    return wanted["operation"], tuple(sorted(wanted["targets"])), json.dumps(document.get("parameters") or {}, sort_keys=True)
-
-
 def pending(root: str) -> list[dict]:
     base = tip(root)
     listed = git(root, "ls-tree", "--name-only", "HEAD", "requests/")
@@ -153,16 +161,18 @@ def pending(root: str) -> list[dict]:
             result.append({**wanted, "refused": "request-id-reused"})
             continue
         if state and state.get("outcome") == "success":
-            successes.setdefault(scope(root, wanted), []).append(
-                (state.get("claimed_at", ""), wanted["request_id"]))
+            if wanted.get("reconciles") and state.get("intent_sha256"):
+                successes.setdefault(wanted["reconciles"], []).append(state)
             continue
-        result.append({**wanted, "phase": state.get("phase") if state else "new",
+        result.append({**wanted, "intent_sha256": state.get("intent_sha256") if state else None,
+                       "phase": state.get("phase") if state else "new",
                        "outcome": state.get("outcome") if state else None,
                        "claimed_at": state.get("claimed_at") if state else None})
     for item in result:
         if "refused" in item or item["operation"] in READ_ONLY or not item.get("claimed_at"):
             continue
-        later = [entry for entry in successes.get(scope(root, item), []) if entry[0] > item["claimed_at"]]
+        later = [(entry["claimed_at"], entry["request_id"]) for entry in successes.get(item["request_id"], [])
+                 if entry["claimed_at"] > item["claimed_at"] and entry["intent_sha256"] == item.get("intent_sha256")]
         if later:
             item["superseded_by"] = max(later)[1]
     return result
@@ -181,6 +191,12 @@ def claim(root: str, request_id: str, run: str, preview_run: str | None = None) 
             return {"decision": "skip", **wanted}
         if wanted["operation"] not in READ_ONLY:
             raise Refusal("mutation-needs-reconciliation")
+    if previous := wanted.get("reconciles"):
+        prior = read_state(root, base, previous)
+        if (not prior or prior.get("outcome") == "success"
+                or prior["request_sha256"] != request(root, previous)["request_sha256"]
+                or prior.get("intent_sha256") != wanted["intent_sha256"]):
+            raise Refusal("reconciliation-mismatch")
     if preview_run is not None and not RUN_ID.fullmatch(preview_run):
         raise Refusal("invalid-preview-run")
     claimed = {**wanted, "phase": "running", "outcome": None, "run": run, "claimed_at": now(), "preview_run": preview_run,
@@ -204,8 +220,12 @@ def record(root: str, request_id: str, run: str, outcome: str, environment: str,
         raise Refusal("no-matching-claim")
     if state["request_sha256"] != wanted["request_sha256"]:
         raise Refusal("request-id-reused")
+    if state.get("intent_sha256") != wanted.get("intent_sha256"):
+        raise Refusal("inputs-changed-since-claim")
     receipt = {**wanted, "run": run, "run_url": run_url, "environment": environment, "approver": approver,
                **revisions(root), "preview_run": state.get("preview_run"), "outcome": outcome, "recorded_at": now()}
+    if wanted["operation"] in {"issue-device", "revoke-device", "set-recipient", "rotate-credentials"}:
+        receipt.update(stage="preparation", unverified=["merge", "deployment", "activation", "revocation"])
     finished = {**state, "phase": "done", "outcome": outcome, "finished_at": receipt["recorded_at"]}
     write(root, base, {f"state/{request_id}.json": finished, f"receipts/{request_id}/{run}.json": receipt},
           f"record {outcome} for {request_id} run {run}")
@@ -220,19 +240,55 @@ def revisions(root: str) -> dict:
     return {"ops_commit": git(root, "rev-parse", "HEAD"), "public_sha": public.group(1)}
 
 
+def merge_outcomes(requests: list[dict], jobs: list[dict]) -> dict[str, str]:
+    """Require one successful job for each routed target in the current attempt."""
+    expected = {}
+    for item in requests:
+        prefix = f"{item['job']} {item['request']}"
+        names = ([prefix] if item["job"] in {"ops-secrets", "ops-delivery"}
+                 else [f"{prefix} {target}" for target in item["targets"]])
+        if not item["targets"] or len(set(item["targets"])) != len(item["targets"]):
+            raise Refusal("invalid-route")
+        expected[item["request"]] = names
+    found = {}
+    for job in jobs:
+        found.setdefault(job["name"], []).append(job["conclusion"])
+    unexpected = found.keys() - {name for names in expected.values() for name in names}
+    return {key: "success" if not unexpected and all(found.get(name) == ["success"] for name in names)
+            else "failure" for key, names in expected.items()}
+
+
+def scheduled_targets(root: str) -> set[tuple[str, str]]:
+    expected = set()
+    for path in git(root, "ls-tree", "-r", "--name-only", "HEAD", "--", "config/tfvars", "config/deploy").splitlines():
+        if match := re.fullmatch(r"config/tfvars/([a-z0-9-]+/[A-Za-z0-9][A-Za-z0-9-]*)\.tfvars", path):
+            expected.add(("drift", match[1]))
+        elif match := re.fullmatch(r"config/deploy/([A-Za-z0-9][A-Za-z0-9._-]{0,62})/extra-vars\.yml", path):
+            expected.add(("verify", match[1]))
+    if not expected:
+        raise Refusal("invalid-checks")
+    return expected
+
+
 def scheduled(root: str, run: str, run_url: str, checks: object) -> dict:
     """Record one scheduled drift and verify run; any failed check makes the run a failure."""
     if not RUN_ID.fullmatch(run):
         raise Refusal("invalid-run")
     if not run_url.startswith("https://github.com/") or "@" in run_url or "?" in run_url:
         raise Refusal("invalid-run-url")
-    if (not isinstance(checks, list) or not checks
+    if (not isinstance(checks, list)
             or not all(isinstance(item, dict) and set(item) == {"check", "target", "outcome"}
-                       and item["check"] in CHECKS and item["outcome"] in OUTCOMES
+                       and isinstance(item["check"], str) and item["check"] in CHECKS
+                       and isinstance(item["outcome"], str) and item["outcome"] in OUTCOMES
                        and isinstance(item["target"], str) and TARGET.fullmatch(item["target"]) for item in checks)):
         raise Refusal("invalid-checks")
-    entries = sorted(({**item, "environment": CHECKS[item["check"]]} for item in checks),
-                     key=lambda item: (item["check"], item["target"]))
+    expected = scheduled_targets(root)
+    found = {}
+    for item in checks:
+        found.setdefault((item["check"], item["target"]), []).append(item["outcome"])
+    entries = [{"check": check, "target": target, "environment": CHECKS[check],
+                "outcome": "success" if (check, target) in expected and found.get((check, target)) == ["success"] else "failure"}
+               for check, target in sorted(expected | found.keys())]
     outcome = "success" if all(item["outcome"] == "success" for item in entries) else "failure"
     receipt = {"operation": "scheduled", "run": run, "run_url": run_url, "approver": "schedule", **revisions(root),
                "checks": entries, "outcome": outcome, "recorded_at": now()}

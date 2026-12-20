@@ -227,6 +227,10 @@ def _probe_labels(protocol: str, node: str, vantage: str) -> str:
     return f'node="{node}",protocol="{protocol}",vantage="{vantage}"'
 
 
+def _fresh_observation(item: dict[str, Any], now: int, stale_after: int) -> bool:
+    return 0 <= now - item["observed_at"] < stale_after
+
+
 def _probe_lines(
     evidence: list[dict[str, Any]],
     *,
@@ -245,7 +249,7 @@ def _probe_lines(
     durations: list[str] = []
     current: dict[str, dict[str, Any]] = {}
     for item in sorted(evidence, key=lambda value: (value["policy"], value["sentinel"])):
-        fresh = now - item["observed_at"] <= stale_after
+        fresh = _fresh_observation(item, now, stale_after)
         for profile, verdict in sorted(item["profiles"].items()):
             protocol = PROTOCOLS.get(profile)
             if protocol is None:
@@ -329,7 +333,7 @@ def _probe_completeness(
             if (
                 item is not None
                 and item["policy"] == policy
-                and 0 <= now - item["observed_at"] < stale_after
+                and _fresh_observation(item, now, stale_after)
                 and SUCCESS.get(item["profiles"].get(profile)) == 1
             ):
                 until = item["observed_at"] + stale_after
@@ -430,6 +434,8 @@ def render(
     for item in sorted(
         evidence, key=lambda value: (value["sentinel"], value["policy"])
     ):
+        if not _fresh_observation(item, now, stale_after):
+            continue
         sentinel = item["sentinel"]
         lines.append(
             _metric(sentinel, _role("liveness", "control", item["control"]), "fresh", 1)

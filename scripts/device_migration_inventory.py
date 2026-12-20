@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import shlex
 import sys
 import tempfile
@@ -12,7 +13,7 @@ from pathlib import Path
 from bootstrap_readiness import run_command
 from device_migration_errors import MigrationRefused
 from device_migration_io import load_plan
-from fleet_inspection import LIMIT, _open_local_file, select_hosts
+from fleet_inspection import LIMIT, _open_local_file, bounded_command, select_hosts
 
 
 def read(path):
@@ -64,6 +65,23 @@ def admitted(plan, path):
     if not publishers <= set(aliases):
         raise MigrationRefused('migration-publisher-inventory-unavailable')
     return raw, blocks
+
+
+def check_instances(plan, root, *, include_target=False):
+    admitted(plan, plan['inventory'])
+    for side in ('source', 'target') if include_target else ('source',):
+        node = plan[side]
+        host, = select_hosts(plan['inventory'], [node['host']], selection_kind='provider-env',
+                             include_variables=True, include_cohorts=True)
+        instance = host['variables'].get('vpn_instance_sha256', '')
+        if (host['name'] != node['alias'] or host['cohorts'] != [node['cohort']]
+                or not re.fullmatch(r'[0-9a-f]{64}', instance)):
+            raise MigrationRefused('migration-inventory-identity-mismatch')
+        provider, environment = node['host'].split(':')
+        output = bounded_command([str(Path(root) / 'scripts/terraform-env.sh'), 'output', '-raw', 'server_instance_sha256'],
+                                 environment=dict(os.environ, PROVIDER=provider, ENV=environment), timeout=60, limit=4096)
+        if output.rstrip(b'\n') != instance.encode('ascii'):
+            raise MigrationRefused('migration-provider-instance-mismatch')
 
 
 def merge(plan, original, rendered):
@@ -131,7 +149,10 @@ def main():
     args = parser.parse_args()
     try:
         plan = load_plan(args.plan)
-        admitted(plan, plan['inventory']) if args.action == 'check' else render(plan)
+        if args.action == 'check':
+            check_instances(plan, Path(__file__).resolve().parents[1])
+        else:
+            render(plan)
         return 0
     except Exception:
         print('device-migration: inventory preparation refused; retain the current nodes', file=sys.stderr)
