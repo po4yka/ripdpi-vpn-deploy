@@ -1,6 +1,6 @@
 # transports/runtime-acceptance-transaction Specification
 
-Covers: `ansible/roles/runtime-release/files/transport_runtime_*.py`, `ansible/roles/runtime-release/files/runtime_release_activate.py`, `ansible/roles/transport-egress/defaults/main.yml`, `ansible/roles/transport-egress/tasks/runtime-*.yml`, `ansible/roles/hysteria/molecule/default/*`
+Covers: `tests/integration/transport_runtime_acceptance/hysteria_probe_startup.py`, `ansible/roles/runtime-release/files/transport_runtime_*.py`, `ansible/roles/runtime-release/files/runtime_release_activate.py`, `ansible/roles/transport-egress/defaults/main.yml`, `ansible/roles/transport-egress/tasks/runtime-*.yml`, `ansible/roles/hysteria/molecule/default/*`
 
 ## Purpose
 Provide observable, testable guarantees for commit transport runtimes only after complete configuration and readiness acceptance across accepted inputs, successful operation, failure and retained authority.
@@ -111,3 +111,10 @@ For supplied PEM, candidate validation and live readiness MUST use the Hysteria 
 - **WHEN** a supplied certificate covers the device name by wildcard and the masquerade uses another site or a file
 - **THEN** the client verifies TLS for the device name with certificate checks enabled
 - Test: tests/unit/test_udp_node_audit.py::test_supplied_tls_probe_uses_device_name_even_for_wildcard_and_unrelated_origin
+
+#### Scenario: Delayed native startup with a supplied certificate
+
+- **WHEN** the native startup test probes an owned server with a supplied certificate
+- **THEN** it passes the device TLS name for startup and the CA, authentication and unavailable-server checks. Only the wrong-name check changes the TLS name. All probes keep certificate verification enabled.
+- Test: tests/unit/test_transport_runtime_validation.py::test_native_startup_fixture_does_not_accept_infrastructure_refusals
+- Test: tests/unit/test_transport_runtime_acceptance_native.py::test_complete_native_upgrade_and_unchanged_retry_preserve_distinct_previous
