@@ -200,7 +200,7 @@ def test_stopped_exact_client_times_out_and_watchdog_cleanup_kills_its_owner():
         client = stack.file('stalled-health.yaml', render_template(
             ROOT / 'ansible/roles/watchdog/templates/hysteria-probe.yaml.j2', values))
         source = (ROOT / 'ansible/roles/watchdog/templates/vpn-watchdog.sh.j2').read_text()
-        defaults = source[source.index('# Loaded by systemd EnvironmentFile='):source.index('mkdir -p')]
+        defaults = source[source.index('# Loaded by systemd EnvironmentFile='):source.index('probe_only=0')]
         cleanup = source[source.index('cleanup_reality_client()'):source.index('# A stable private directory')]
         round_trip = source[source.index('socks_listener_ready()'):source.index('probe_reality_listeners()')]
         script = 'set -euo pipefail\n' + defaults + cleanup + round_trip + '''

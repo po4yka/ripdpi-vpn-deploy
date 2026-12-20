@@ -38,7 +38,7 @@ def test_ci_xray_consumers_share_one_reviewed_pin():
 
 
 @pytest.mark.parametrize("case", [
-    "valid", "corrupt", "download-error", "version-drift", "runtime-error",
+    "valid", "corrupt", "download-error", "redirect-without-location", "version-drift", "runtime-error",
     "timeout-recovered", "timeout-exhausted", "timeout-corrupt",
 ])
 def test_installer_never_executes_or_installs_unverified_bytes(tmp_path, case):
@@ -102,7 +102,7 @@ def test_installer_never_executes_or_installs_unverified_bytes(tmp_path, case):
                 self.send_error(404)
                 return
             data = archive.read_bytes()
-            self.send_response(200)
+            self.send_response(302 if case == "redirect-without-location" else 200)
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
@@ -133,7 +133,7 @@ def test_installer_never_executes_or_installs_unverified_bytes(tmp_path, case):
     elif case == "timeout-exhausted":
         assert result.returncode == 28
         assert len(attempts) == 5
-    elif case == "download-error":
+    elif case in {"download-error", "redirect-without-location"}:
         assert result.returncode == 22
         assert len(attempts) == 1
     assert (tmp_path / "executed").exists() == (case in {"valid", "runtime-error", "timeout-recovered"})
@@ -143,7 +143,7 @@ def test_installer_never_executes_or_installs_unverified_bytes(tmp_path, case):
                 assert (install_root / name).read_bytes() == fixture.read(name)
     else:
         assert installed.read_text() == "existing runtime"
-    if case in {"corrupt", "download-error", "timeout-exhausted", "timeout-corrupt"}:
+    if case in {"corrupt", "download-error", "redirect-without-location", "timeout-exhausted", "timeout-corrupt"}:
         assert not list(runner_temp.rglob("xray"))
     if case == "version-drift":
         assert not (tmp_path / "downloaded").exists()

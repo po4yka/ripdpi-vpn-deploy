@@ -7,9 +7,11 @@
     runtime_retire_units:
       - vpn-watchdog.timer
       - vpn-watchdog.service
+      - vpn-watchdog-probe.service
     runtime_retire_paths:
       - /etc/systemd/system/vpn-watchdog.timer
       - /etc/systemd/system/vpn-watchdog.service
+      - /etc/systemd/system/vpn-watchdog-probe.service
       - /etc/vpn-watchdog.env
       - /etc/vpn-watchdog-reality.json
       - /etc/vpn-watchdog-hysteria.yaml

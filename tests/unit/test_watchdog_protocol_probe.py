@@ -52,6 +52,7 @@ def _run_watchdog(
     bulk_url: str = "",
     bulk_moved: str = "200 131072 131072",
     bulk_rc: int = 0,
+    probe_only: bool = False,
 ) -> subprocess.CompletedProcess[str]:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
@@ -201,7 +202,7 @@ def _run_watchdog(
     if credential_directory is not None:
         env["CREDENTIALS_DIRECTORY"] = str(credential_directory)
     return subprocess.run(
-        ["bash", str(SCRIPT)],
+        ["bash", str(SCRIPT), *(["--probe-only"] if probe_only else [])],
         capture_output=True,
         text=True,
         env=env,
@@ -518,3 +519,24 @@ def test_bulk_canary_curl_failure_fails_even_with_full_byte_counts(tmp_path):
     assert result.returncode != 0
     assert "FAIL  xray REALITY TCP/443 round-trip" in result.stdout
     assert "bulk canary rc=92 moved status/down/up 200 131072 131072" in result.stdout
+
+@pytest.mark.parametrize("canary_status", ["204", "503"])
+def test_probe_only_uses_authenticated_round_trip_without_changing_recovery_budget(tmp_path, canary_status):
+    budget = tmp_path / "state"
+    budget.write_text("consecutive_fails=4\nlast_alert_epoch=0\nalerts_this_hour=0\nalerts_hour_started=0\n"
+                      "kicks_this_hour=0\nkicks_hour_started=0\n")
+    budget.chmod(0o640)
+    outage = tmp_path / "state.outage"
+    outage.write_text("1\n")
+    (tmp_path / "state.probe").mkdir(mode=0o700)
+    before = [(item.read_bytes(), item.stat().st_mode, item.stat().st_mtime_ns) for item in (budget, outage)]
+    failed = canary_status != "204"
+    result = _run_watchdog(tmp_path, probe_only=True, canary_status=canary_status,
+                           stats_service_ready=not failed, nginx_xhttp=True, backend_failed=failed)
+    assert result.returncode == int(failed), result.stderr
+    assert (tmp_path / "canary-called").exists()
+    assert ("FAIL  " if failed else "OK    ") + "xray REALITY" in result.stdout
+    assert "xray XHTTP" in result.stdout
+    assert "restart" not in (tmp_path / "systemctl.log").read_text()
+    assert not (tmp_path / "recovery.log").exists()
+    assert before == [(item.read_bytes(), item.stat().st_mode, item.stat().st_mtime_ns) for item in (budget, outage)]

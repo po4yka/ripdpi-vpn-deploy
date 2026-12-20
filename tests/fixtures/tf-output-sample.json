@@ -1,4 +1,9 @@
 {
+  "server_instance_sha256": {
+    "sensitive": false,
+    "type": "string",
+    "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  },
   "server_ipv4": {
     "sensitive": false,
     "type": "string",

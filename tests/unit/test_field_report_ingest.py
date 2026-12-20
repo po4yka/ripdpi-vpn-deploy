@@ -825,3 +825,26 @@ def test_stall_shapes_have_their_own_small_series_cap(tmp_path):
                       shape % ("unknown", "unknown", "unknown"): 10}
     assert samples['vpn_field_report_failures_total{protocol="vless-reality",failure_stage="post_handshake_stall",network="other"}'] == 24
     assert samples['vpn_field_report_attempts_total{protocol="vless-reality",network="other",country="other"}'] == 73
+
+
+@pytest.mark.parametrize("totals", [(1001,), (501, 500), (501, 501, 501), (11, 19)])
+def test_attempts_cap_preserves_histogram_and_failure_totals(tmp_path, totals):
+    aggregate = _module().Aggregate(_config(tmp_path, max_attempts_per_report=1000),
+                                    [50, 100, 250, 500, 1000, 2500, 5000, "+Inf"])
+    report = copy.deepcopy(GOLDEN)
+    report["buckets"] = []
+    for i, count in enumerate(totals):
+        bucket = {"protocol": "xhttp", "server_ref": f"p1-xhttp-node-{i}", "attempts": count,
+                  "latency_ms_histogram": [count // 8] * 7 + [count - 7 * (count // 8)], "outcome": "success"}
+        if i == 0:
+            bucket.update(outcome="failure", failure_stage="tcp_reset")
+        report["buckets"].append(bucket)
+    aggregate.add(report, 0)
+    expected = min(sum(totals), 1000)
+    assert sum(aggregate.attempts.values()) == sum(aggregate.endpoint_attempts.values()) == expected
+    assert sum(aggregate.latency["xhttp"]) == expected
+    assert sum(aggregate.failures.values()) == sum(aggregate.endpoint_failures.values()) <= expected
+    if totals == (1001,):
+        assert aggregate.latency["xhttp"] == [125] * 8
+    if totals == (501, 501, 501):
+        assert sum(aggregate.failures.values()) == 334

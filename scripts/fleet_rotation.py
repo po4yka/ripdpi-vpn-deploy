@@ -17,6 +17,7 @@ from pathlib import Path
 
 import yaml
 from bootstrap_readiness import ReadinessError, run_command
+from fleet_inspection import InspectionError
 from fleet_rotation_liveness import (
     RotationError,
     UniqueLoader,
@@ -71,7 +72,7 @@ def load_plan(path):
             aliases.add(node["inventory_alias"])
         sources, destinations = set(), set()
         for entry in rotations:
-            keys(entry, ("current", "new_env", "green_sops_file", "migration_plan", "migration_approval"), ("new_zone",))
+            keys(entry, ("current", "new_env", "green_sops_file", "migration_plan"), ("new_zone",))
             if (not isinstance(entry["current"], str) or entry["current"] not in pairs
                     or entry["current"] in sources or not matches(NAME, entry["new_env"])
                     or entry["new_env"] == "default"
@@ -81,16 +82,18 @@ def load_plan(path):
                 value = entry[field]
                 if not isinstance(value, str) or not value or len(value) > 4096 or any(ord(c) < 32 for c in value):
                     raise RotationError("invalid-plan")
-                entry[field] = os.path.abspath(os.path.join(path.parent, value))
-            if not matches(re.compile(r"[0-9a-f]{64}\Z"), entry["migration_approval"]):
-                raise RotationError("invalid-plan")
+                candidate = path.parent / value
+                entry[field] = str(candidate.parent.resolve() / candidate.name)
             destination = entry["current"].split(":", 1)[0] + ":" + entry["new_env"]
             if destination in pairs or destination in destinations:
                 raise RotationError("invalid-plan")
             destinations.add(destination)
             sources.add(entry["current"])
+            capacity = len(nodes) - len(sources)
+            if capacity < plan["min_active"]:
+                raise RotationError(f"insufficient-survivor-capacity step={len(sources)} maximum={capacity}")
         return plan
-    except (OSError, UnicodeError, yaml.YAMLError, RecursionError, TypeError, ValueError):
+    except (OSError, UnicodeError, yaml.YAMLError, RuntimeError, TypeError, ValueError):
         raise RotationError("invalid-plan") from None
 
 
@@ -189,15 +192,15 @@ class Journal:
 
 
 def initial_state(plan):
-    return {"schema_version": 1, "id": plan["id"], "plan_sha256": plan_digest(plan),
-            "next_idx": 0, "completed": [], "in_flight": None}
+    return {"schema_version": 2, "id": plan["id"], "plan_sha256": plan_digest(plan),
+            "next_idx": 0, "completed": [], "in_flight": None, "migration_review": None}
 
 
 def validate_state(state, plan):
     expected = initial_state(plan)
     if not isinstance(state, dict) or state.keys() != expected.keys():
         raise RotationError("invalid-journal")
-    if state["schema_version"] != 1 or type(state["schema_version"]) is not int:
+    if state["schema_version"] != 2 or type(state["schema_version"]) is not int:
         raise RotationError("invalid-journal")
     if state["id"] != expected["id"] or state["plan_sha256"] != expected["plan_sha256"]:
         raise RotationError("plan-mismatch")
@@ -208,29 +211,66 @@ def validate_state(state, plan):
                 and (type(state["in_flight"]) is not int or state["in_flight"] != index
                      or index >= len(plan["rotations"])))):
         raise RotationError("invalid-journal")
+    if state["migration_review"] is not None and (
+            index >= len(plan["rotations"]) or state["in_flight"] is not None
+            or not matches(re.compile(r"[0-9a-f]{64}"), state["migration_review"])):
+        raise RotationError("invalid-journal")
     if state["in_flight"] is not None:
         raise RotationError("in-flight-outcome-requires-operator-reconciliation")
 
 
-def execute_rotation(entry, root, lock):
-    provider, environment = entry["current"].split(":", 1)
+def migration_inputs(entry, root, alias):
+    provider = entry["current"].split(":", 1)[0]
     from device_migration_io import load_plan as load_migration_plan
     try:
         migration = load_migration_plan(entry["migration_plan"])
         if (migration["source"]["host"] != entry["current"]
                 or migration["target"]["host"] != provider + ":" + entry["new_env"]
-                or migration["target"]["secrets_file"] != entry["green_sops_file"]):
+                or migration["target"]["secrets_file"] != entry["green_sops_file"]
+                or migration["source"]["alias"] != alias
+                or Path(migration["inventory"]) != (Path(root) / "ansible/inventory").resolve(strict=True) / "generated.ini"):
             raise ValueError
-    except (OSError, ValueError, KeyError, TypeError):
+    except (OSError, ValueError, KeyError, TypeError, RuntimeError):
         raise RotationError("migration-plan-does-not-match-rotation") from None
+    return migration
+
+
+def preflight_rotation(entry, root, alias, *, provisioned):
+    from device_migration_inventory import check_instances
+    migration = migration_inputs(entry, root, alias)
+    try:
+        check_instances(migration, root, include_target=provisioned)
+    except (InspectionError, OSError, ValueError, KeyError, TypeError):
+        raise RotationError("migration-instance-or-inventory-mismatch") from None
+    return migration
+
+
+def execute_rotation(entry, root, lock, admitted, approval=None):
+    provider, environment = entry["current"].split(":", 1)
+    migration = migration_inputs(entry, root, admitted["source"]["alias"])
+    if migration != admitted:
+        raise RotationError("migration-plan-changed")
     child_env = dict(os.environ)
     child_env.update(PROVIDER=provider, ENV=environment, BLUE_ENV=environment,
                      GREEN_ENV=entry["new_env"], GREEN_ZONE=entry.get("new_zone", ""), DRY_RUN="0",
                      SOPS_FILE=migration["source"]["secrets_file"], GREEN_SOPS_FILE=entry["green_sops_file"],
                      BLUE_COHORT=migration["source"]["cohort"], GREEN_COHORT=migration["target"]["cohort"],
-                     DEVICE_MIGRATION_PLAN=entry["migration_plan"], DEVICE_MIGRATION_APPROVAL=entry["migration_approval"])
-    child = subprocess.Popen([str(Path(root) / "scripts/blue-green.sh")], env=child_env,
-                             start_new_session=True, pass_fds=(lock,))
+                     DEVICE_MIGRATION_PLAN=entry["migration_plan"], DEVICE_MIGRATION_APPROVAL=approval or "")
+    script = str(Path(root) / "scripts/blue-green.sh")
+    if approval is not None:
+        run_child([script, "--fleet-migrate"], child_env, (lock,))
+        return
+    with tempfile.TemporaryFile() as output:
+        run_child([script, "--fleet-review-fd", str(output.fileno())], child_env, (lock, output.fileno()))
+        output.seek(0)
+        digest = output.read(65)
+        if not re.fullmatch(rb"[0-9a-f]{64}", digest):
+            raise RotationError("missing-migration-review")
+        return digest.decode("ascii")
+
+
+def run_child(command, environment, descriptors):
+    child = subprocess.Popen(command, env=environment, start_new_session=True, pass_fds=descriptors)
     try:
         if child.wait() != 0:
             raise RotationError("rotation-failed-in-flight-retained")
@@ -262,14 +302,23 @@ def audit(root, action, plan, entry=None):
 
 
 def operator_confirm(prompt):
-    print(prompt + " [yes/NO]: ", end="", flush=True)
+    return read_confirmation(prompt + " [yes/NO]: ", b"yes")
+
+
+def approve_migration(review):
+    return read_confirmation(f"Review the migration for digest {review}. Enter the exact digest to migrate: ",
+                             review.encode("ascii"))
+
+
+def read_confirmation(prompt, expected):
+    print(prompt, end="", flush=True)
     answer = bytearray()
-    while len(answer) <= 32:
+    while len(answer) <= len(expected):
         value = os.read(sys.stdin.fileno(), 1)
         if not value:
             return False
         if value == b"\n":
-            return answer == b"yes"
+            return answer == expected
         answer.extend(value)
     return False
 
@@ -331,14 +380,16 @@ def block_hints(path):
     return lines
 
 
-def run_plan(path, *, root=ROOT, resume=False, dry_run=False, confirm=operator_confirm, hints=None):
+def run_plan(path, *, root=ROOT, resume=False, dry_run=False, confirm=operator_confirm,
+             approve=approve_migration, hints=None):
     plan = load_plan(path)
     print(f"plan id={plan['id']} rotations={len(plan['rotations'])} min_active={plan['min_active']}", flush=True)
     if hints is not None and not dry_run:
         raise RotationError("block-hints-require-dry-run")
     if dry_run:
-        for entry in plan["rotations"]:
-            print(f"  {entry['current']} -> ENV={entry['new_env']} zone={entry.get('new_zone', '(same)')} migration=reviewed separate-target-secrets")
+        for step, entry in enumerate(plan["rotations"], 1):
+            print(f"  {entry['current']} -> ENV={entry['new_env']} zone={entry.get('new_zone', '(same)')} "
+                  f"max_survivors={len(plan['health']['nodes']) - step} migration=review-after-provisioning")
         if hints is not None:
             lines = block_hints(hints)
             print(f"blocked-network hints (advisory; nothing is rotated from them): {len(lines)}")
@@ -361,13 +412,26 @@ def run_plan(path, *, root=ROOT, resume=False, dry_run=False, confirm=operator_c
             nodes = [node for node in plan["health"]["nodes"] if node["current"] not in excluded]
             current_alias = next(node["inventory_alias"] for node in nodes if node["current"] == entry["current"])
             require_health(path, plan, nodes, current_alias)
-            if not confirm(f"Proceed with rotating {entry['current']}?"):
-                print("rotation stopped at completed boundary; use --resume", flush=True)
+            review = state["migration_review"]
+            if review is None:
+                if not confirm(f"Proceed with rotating {entry['current']}?"):
+                    print("rotation stopped at completed boundary; use --resume", flush=True)
+                    return 1
+                admission = preflight_rotation(entry, root, current_alias, provisioned=False)
+                require_health(path, plan, nodes, current_alias)
+                state = {**state, "in_flight": index}
+                journal.write(state)
+                review = execute_rotation(entry, root, journal.lock, admission)
+                state = {**state, "in_flight": None, "migration_review": review}
+                journal.write(state)
+            if not approve(review):
+                print("green provisioned; review migration and use --resume", flush=True)
                 return 1
+            admission = preflight_rotation(entry, root, current_alias, provisioned=True)
             require_health(path, plan, nodes, current_alias)
-            state = {**state, "in_flight": index}
+            state = {**state, "migration_review": None, "in_flight": index}
             journal.write(state)
-            execute_rotation(entry, root, journal.lock)
+            execute_rotation(entry, root, journal.lock, admission, review)
             state = {**state, "next_idx": index + 1,
                      "completed": plan["rotations"][:index + 1], "in_flight": None}
             journal.write(state)

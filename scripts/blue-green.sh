@@ -26,10 +26,14 @@ case "$DRY_RUN" in
   *) echo 'DRY_RUN must be 0 or 1' >&2; exit 1 ;;
 esac
 
+fleet_review_fd=
+fleet_migrate=0
 _remaining_args=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run)        DRY_RUN=1; shift ;;
+    --fleet-review-fd) fleet_review_fd="$2"; shift 2 ;;
+    --fleet-migrate)   fleet_migrate=1; shift ;;
     --blue-env)       BLUE_ENV="$2"; shift 2 ;;
     --green-env)      GREEN_ENV="$2"; shift 2 ;;
     --provider)       PROVIDER="$2"; shift 2 ;;
@@ -89,6 +93,14 @@ fi
 : "${DEVICE_MIGRATION_PLAN:?DEVICE_MIGRATION_PLAN required}"
 if [[ -n "${DEVICE_MIGRATION_APPROVAL:-}" && ! "$DEVICE_MIGRATION_APPROVAL" =~ ^[0-9a-f]{64}$ ]]; then
   echo 'DEVICE_MIGRATION_APPROVAL must be the exact reviewed SHA-256 digest' >&2
+  exit 1
+fi
+if (( fleet_migrate )) && [[ -z "${DEVICE_MIGRATION_APPROVAL:-}" || -n "$fleet_review_fd" ]]; then
+  echo 'fleet migration requires a reviewed digest and a separate provisioning phase' >&2
+  exit 1
+fi
+if [[ -n "$fleet_review_fd" && ! "$fleet_review_fd" =~ ^([3-9]|[1-9][0-9]+)$ ]]; then
+  echo 'invalid fleet review descriptor' >&2
   exit 1
 fi
 if [[ ! -f "$GREEN_SOPS_FILE" || "$SOPS_FILE" -ef "$GREEN_SOPS_FILE" ]]; then
@@ -184,7 +196,6 @@ confirm() {
   [[ "$ans" == "yes" ]]
 }
 
-step "1/8  Verify blue health (BLUE_ENV=${BLUE_ENV})"
 if [[ ! -f "$SOPS_FILE" ]]; then
   echo "missing $SOPS_FILE" >&2
   exit 1
@@ -208,6 +219,8 @@ cleanup_secrets() {
 trap cleanup_secrets EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
+provision_green() {
+  step "1/8  Verify blue health (BLUE_ENV=${BLUE_ENV})"
 sops --decrypt "$SOPS_FILE" > "$SECRETS_FILE"
 
 BLUE_ALIAS="$(PROVIDER="$PROVIDER" ENV="$BLUE_ENV" "$REPO_ROOT/scripts/terraform-env.sh" output -raw server_hostname)"
@@ -317,6 +330,15 @@ Inventory validation refuses unknown or changed keys; never use ssh-keyscan as
 identity proof. The deployment controller performs readiness over pinned SSH.
 EOF
 read -r -p "Press Enter after green SSH ownership is established: " _
+}
+
+if (( fleet_migrate )); then
+  BLUE_ALIAS="$(PROVIDER="$PROVIDER" ENV="$BLUE_ENV" "$REPO_ROOT/scripts/terraform-env.sh" output -raw server_hostname)"
+  GREEN_ALIAS="$(PROVIDER="$PROVIDER" ENV="$GREEN_ENV" "$REPO_ROOT/scripts/terraform-env.sh" output -raw server_hostname)"
+  assert_migration_plan
+else
+  provision_green
+fi
 : "${GREEN_TAILNET_HANDOFF:?GREEN_TAILNET_HANDOFF required}"
 : "${DEPLOY_SSH_CONTEXTS_FILE:?DEPLOY_SSH_CONTEXTS_FILE required}"
 HOSTS="${PROVIDER}:${BLUE_ENV},${PROVIDER}:${GREEN_ENV}" \
@@ -325,6 +347,12 @@ TAILNET_HANDOFFS="${BLUE_TAILNET_HANDOFF:--},${GREEN_TAILNET_HANDOFF}" \
   python3 "$REPO_ROOT/scripts/device_migration_inventory.py" render --plan "$DEVICE_MIGRATION_PLAN"
 require_vpn_alias "$GREEN_ALIAS"
 assert_migration_plan
+if [[ -n "$fleet_review_fd" ]]; then
+  review="$(run_migration plan)"
+  printf '%s\n' "$review"
+  python3 -c 'import json, sys; sys.stdout.write(json.load(sys.stdin)["approval"])' <<< "$review" >&"$fleet_review_fd"
+  exit 0
+fi
 run_migration plan
 if [[ -z "${DEVICE_MIGRATION_APPROVAL:-}" ]]; then
   read -r -p "Review the device migration above; enter its exact approval digest: " DEVICE_MIGRATION_APPROVAL

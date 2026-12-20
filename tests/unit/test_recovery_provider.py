@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import copy
+import re
 
 import pytest
 import recovery_provider as provider
-from recovery_io import RecoveryError
+from recovery_io import ROOT, Journal, RecoveryError, canonical
+from recovery_runtime import Runtime
 from test_recovery_io import manifest as manifest  # noqa: PLC0414
 
 UUID = '11111111-1111-4111-8111-111111111111'
@@ -90,12 +92,16 @@ def test_live_identity_refuses_unowned_or_invalid_server(cloud, fault):
         provider.server_identity(server, manifest)
 
 
-def test_output_only_reconciliation_still_requires_saved_plan_apply(cloud):
+@pytest.mark.parametrize(('name', 'value'), [
+    ('server_ipv4', '192.0.2.10'), ('server_instance_sha256', 'a' * 64),
+    ('service_ipv4', '192.0.2.10'), ('service_ipv4_addresses', []),
+])
+def test_output_only_reconciliation_still_requires_saved_plan_apply(cloud, name, value):
     manifest, _, state, plan = cloud
     plan['resource_changes'] = []
-    plan['output_changes'] = {'server_ipv4': {'actions': ['create'], 'after': '192.0.2.10'}}
+    plan['output_changes'] = {name: {'actions': ['create'], 'after': value}}
     result = provider.review_plan(plan, manifest, existing=provider.server_from_state(state, manifest))
-    assert result['changes'] == [{'output': 'server_ipv4', 'actions': ['create']}]
+    assert result['changes'] == [{'output': name, 'actions': ['create']}]
 
 
 def test_duplicate_live_labels_refuse(cloud):
@@ -125,3 +131,81 @@ def test_provider_observation_checks_account_before_resource_lookup(cloud, monke
     with pytest.raises(RecoveryError, match='account-changed'):
         provider.observe(manifest)
     assert not paths
+
+
+def test_recovery_outputs_match_the_reviewed_upcloud_root():
+    outputs = (ROOT / 'terraform/providers/upcloud/outputs.tf').read_text()
+    declared = set(re.findall(r'^output "([^"]+)"', outputs, flags=re.MULTILINE))
+    assert declared == provider.OUTPUTS
+
+
+@pytest.mark.parametrize('action', ['create', 'no-op', 'update'])
+def test_recovery_admits_primary_service_outputs_without_exposing_values(cloud, action):
+    manifest, _, state, plan = cloud
+    existing = None
+    if action != 'create':
+        existing = provider.server_from_state(state, manifest)
+        plan['resource_changes'][0]['change'].update(actions=['no-op'], before=copy.deepcopy(existing))
+    plan['output_changes'] = {
+        'service_ipv4_addresses': {'actions': ['no-op' if action == 'update' else action], 'after': []},
+        'service_ipv4': {'actions': [action], 'after_unknown': True} if action == 'create' else
+                        {'actions': [action], 'after': '192.0.2.10'},
+    }
+    review = provider.review_plan(plan, manifest, existing=existing)
+    expected = []
+    if action == 'create':
+        expected.extend([{'address': 'upcloud_server.vpn', 'actions': ['create']},
+                         {'output': 'service_ipv4_addresses', 'actions': ['create']}])
+    if action != 'no-op':
+        expected.append({'output': 'service_ipv4', 'actions': [action]})
+    assert review['changes'] == expected
+    assert '192.0.2.10' not in str(review)
+
+
+@pytest.mark.parametrize('fault', ['unreviewed-output', 'floating-ip', 'unknown-action'])
+def test_service_outputs_do_not_authorize_other_changes(cloud, fault):
+    manifest, _, _, plan = cloud
+    plan['output_changes'] = {'service_ipv4': {'actions': ['create'], 'after_unknown': True},
+                              'service_ipv4_addresses': {'actions': ['create'], 'after': []}}
+    if fault == 'unreviewed-output':
+        plan['output_changes']['unreviewed'] = {'actions': ['no-op']}
+    elif fault == 'floating-ip':
+        plan['resource_changes'].append({'mode': 'managed', 'address': 'upcloud_floating_ip_address.service_ipv4["next"]',
+                                         'change': {'actions': ['create']}})
+    else:
+        plan['output_changes']['service_ipv4']['actions'] = ['delete', 'create']
+    with pytest.raises(RecoveryError, match='recovery-saved-plan-outside-scope'):
+        provider.review_plan(plan, manifest)
+
+
+@pytest.mark.parametrize('unexpected', [False, True])
+def test_runtime_rechecks_service_outputs_before_applying_saved_plan(cloud, manifest, monkeypatch, unexpected):
+    value, _, _, plan = cloud
+    _, path = manifest
+    plan['output_changes'] = {'service_ipv4': {'actions': ['create'], 'after_unknown': True},
+                              'service_ipv4_addresses': {'actions': ['create'], 'after': []}}
+    calls = []
+    with Journal(value) as journal:
+        runtime = Runtime(value, path, journal)
+        runtime.tfroot = path.parent
+        saved = path.parent / (value['environment'] + '.tfplan')
+        monkeypatch.setattr(runtime, 'make', lambda goal: saved.write_bytes(b'synthetic replacement'))
+        monkeypatch.setattr(runtime, 'inputs', lambda: {'source': 'fixed'})
+        monkeypatch.setattr(runtime, 'state', lambda: None)
+        monkeypatch.setattr(runtime, 'check_policy', lambda name, raw: calls.append(name))
+
+        def terraform(command, *args, name):
+            calls.append(name)
+            return 0, canonical(plan)
+
+        monkeypatch.setattr(runtime, 'terraform', terraform)
+        retained = runtime.plan(None)
+        assert calls == ['inspect-plan', 'plan-policy']
+        if unexpected:
+            plan['output_changes']['other'] = {'actions': ['create']}
+            with pytest.raises(RecoveryError, match='recovery-saved-plan-outside-scope'):
+                runtime.apply(retained)
+            assert calls[2:] == ['recheck-plan']
+        else:
+            runtime.apply(retained)
+            assert calls[2:] == ['recheck-plan', 'apply-policy', 'apply']

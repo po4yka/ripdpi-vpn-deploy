@@ -41,6 +41,8 @@ rotations:
   - current: upcloud:prod
     new_env: green
     new_zone: zone-a
+    green_sops_file: green.secrets.sops.yaml
+    migration_plan: migration.json
 ```
 
 The health configuration uses the schema and exact target binding documented below. Its relative path resolves from the plan directory. Every rotation source must appear once in the health pool; standby nodes may be included without being rotated. Inventory provider/environment and public service identity must agree with that mapping and the liveness target. Keep the plan and its operational inputs private.
@@ -49,7 +51,13 @@ The health configuration uses the schema and exact target binding documented bel
 
 `make fleet-rotate PLAN=... DRY_RUN=1` (direct script: `--dry-run`) validates and describes the plan without opening its liveness file, contacting hosts or creating progress. `make fleet-rotate PLAN=... RESUME=1` (direct script: `--resume`) accepts only an unchanged complete plan and a valid private journal. Progress remains in `.fleet-state/fleet-rotate-<id>.json` under a per-plan lock. The `.fleet-state` directory must be owner-only (`0700`), and journal/lock files owner-only (`0600`). Review ownership before correcting legacy directory modes; never delete or rewrite a journal to satisfy admission. Successful completed entries are not rerun. Reordered entries, changed health mappings or thresholds, legacy journals, unsafe files and concurrent execution refuse.
 
-The controller persists an in-flight marker before starting blue-green. If that external step fails, is interrupted or cannot durably record its completion, automatic resume refuses because the infrastructure outcome may be uncertain. A retained private `.pending` file likewise fences uncertain journal publication and preserves the prior complete state; it is not permission to replay a step. Inspect the retained journal and reconcile the exact blue/green resources using the existing deployment and recovery runbooks before preparing a new reviewed plan. Do not delete progress, change its index or treat a successful source check as proof that the external step completed. A normal invocation never overwrites an existing journal.
+The controller checks the maximum survivor count for each step before the first rotation. Both plan modes refuse a shortage. The dry-run output shows the maximum for each step.
+
+Before rotation, make sure the source provider exports `server_instance_sha256` and the generated inventory has the matching `vpn_instance_sha256`. Follow the [provider output update procedure](../how-to/deploy.md#known-good-tag) if either value is missing. The controller checks this binding before provisioning and checks both nodes before migration. A failed check leaves the phase available for review and resume.
+
+After you approve provisioning, configure the green SSH and Tailnet identities. Review the migration that the controller displays. It saves the digest in the private journal before it asks you to enter the digest. Use an empty reply to pause. With `RESUME=1`, the controller uses the existing green node and asks for that migration digest again. Use the same private inputs. After approval it checks the survivor floor again, renders the pair and checks the approved migration against the current inputs. It does not run a second apply.
+
+The controller persists an in-flight marker before starting each external phase of blue-green. If that external step fails, is interrupted or cannot durably record its completion, automatic resume refuses because the infrastructure outcome may be uncertain. A retained private `.pending` file likewise fences uncertain journal publication and preserves the prior complete state; it is not permission to replay a step. Inspect the retained journal and reconcile the exact blue/green resources using the existing deployment and recovery runbooks before preparing a new reviewed plan. Do not delete progress, change its index or treat a successful source check as proof that the external step completed. A normal invocation never overwrites an existing journal.
 
 Old unversioned plans require explicit conversion to this contract. Old progress has no trustworthy plan identity and is not migrated automatically. These source changes do not authorize live status collection, sentinel execution or rotation.
 

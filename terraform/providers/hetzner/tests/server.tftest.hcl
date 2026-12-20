@@ -199,3 +199,17 @@ run "server_selects_ubuntu2404_image" {
     error_message = "Ubuntu 24.04 must remain selectable"
   }
 }
+
+run "verification_binds_the_provider_instance" {
+  command = plan
+
+  override_resource {
+    target = hcloud_server.vpn
+    values = { id = "123456" }
+  }
+
+  assert {
+    condition     = output.server_instance_sha256 == sha256("123456")
+    error_message = "Verification must identify the provider instance."
+  }
+}

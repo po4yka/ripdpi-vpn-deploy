@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import importlib.util
 import io
 import json
@@ -339,15 +340,20 @@ def test_endpoint_and_renderer_failure_have_categorical_verdict(lab, monkeypatch
 
 def test_subscription_refresh_publishes_health_without_config_drift(lab, monkeypatch, capsys):
     path, capture, drift = lab
+    generation = {"inventory_alias": "node-a", "public_service_address_sha256": hashlib.sha256(b"192.0.2.10").hexdigest(),
+                  "deployable_digest": "b" * 64, "applied_at": 1_700_000_000}
+    awg_target = {"provider": "upcloud", "environment": "prod", "instance": "awg0"}
     evidence = path.parent / "evidence.json"
     settings = path.parent / "health.json"
-    settings.write_text(json.dumps({"liveness": str(evidence), "policies": {"upcloud:prod": "fixture-policy"}}))
+    settings.write_text(json.dumps({"liveness": str(evidence), "policies": {"upcloud:prod": "fixture-policy"},
+                                    "awg_targets": {"upcloud:prod": generation}}))
     monkeypatch.setenv("BUNDLE_HEALTH_FILE", str(settings))
 
     def publish_observation(verdict):
         observed = int(dt.datetime.now(dt.timezone.utc).timestamp()) - 60
         evidence.write_text(json.dumps({"evidence": [
-            {"sentinel": sentinel, "policy": "fixture-policy", "observed_at": observed,
+            {"sentinel": sentinel, "policy": "fixture-policy", "target_identity": generation, "awg_target": awg_target,
+             "observed_at": observed,
              "control": "ok", "profiles": {"p2-amneziawg": verdict}}
             for sentinel in ("fixture-a", "fixture-b")
         ]}))

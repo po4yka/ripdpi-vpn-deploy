@@ -190,9 +190,13 @@ jobs:
           trap 'rm -rf "$RUNNER_TEMP/ops-receipts-ssh"' EXIT
           public/scripts/ops-receipts-remote.sh
           unset OPS_RECEIPTS_DEPLOY_KEY
-          gh api --paginate "repos/$REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" \
-            --jq '[.jobs[] | select(.name | test("^(drift|verify) ")) | {check: (.name | split(" ")[0]), target: (.name | split(" ")[1]), outcome: (if .conclusion == "success" then "success" else "failure" end)}]' \
+          gh api --paginate "repos/$REPOSITORY/actions/runs/$RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+            --jq '[.jobs[] | select(.name | test("^(drift|verify) ")) |
+              {check: (.name | split(" ")[0]), target: (.name | split(" ")[1:] | join(" ")),
+               outcome: (if .conclusion == "success" then "success" else "failure" end)}]' \
             | jq -s 'add' > "$RUNNER_TEMP/checks.json"
           "$RUNNER_TEMP/venv/bin/python" public/scripts/ops_execution.py scheduled --root ops --run "$RUN_ID" \
-            --run-url "$RUN_URL" --checks "$RUNNER_TEMP/checks.json" \
-            | jq -r '"### Scheduled receipt: \(.outcome)", (.checks[] | "- \(.check) \(.target): \(.outcome)")' >> "$GITHUB_STEP_SUMMARY"
+            --run-url "$RUN_URL" --checks "$RUNNER_TEMP/checks.json" > "$RUNNER_TEMP/receipt.json"
+          jq -r '"### Scheduled receipt: \(.outcome)", (.checks[] | "- \(.check) \(.target): \(.outcome)")' \
+            "$RUNNER_TEMP/receipt.json" >> "$GITHUB_STEP_SUMMARY"
+          jq -e '.outcome == "success"' "$RUNNER_TEMP/receipt.json" > /dev/null

@@ -1,3 +1,8 @@
+output "server_instance_sha256" {
+  value       = sha256(upcloud_server.vpn.id)
+  description = "Identity of this server generation for per-node verification."
+}
+
 output "server_ipv4" {
   value       = [for ni in upcloud_server.vpn.network_interface : ni.ip_address if ni.type == "public" && ni.ip_address_family == "IPv4"][0]
   description = "Public IPv4 address (primary)."

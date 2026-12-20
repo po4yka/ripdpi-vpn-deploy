@@ -13,8 +13,8 @@ from staging_lifecycle import GuardError
 
 UUID = re.compile(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\Z')
 ADDRESSES = {'upcloud_server.vpn', 'upcloud_firewall_rules.vpn', 'terraform_data.ssh_port'}
-OUTPUTS = {'server_ipv4', 'server_ipv6', 'honeypot_ipv4', 'admin_user', 'ssh_port',
-           'server_hostname', 'zone', 'public_listeners', 'nat_source_port_range'}
+OUTPUTS = {'server_instance_sha256', 'server_ipv4', 'server_ipv6', 'honeypot_ipv4', 'admin_user', 'ssh_port',
+           'server_hostname', 'zone', 'public_listeners', 'nat_source_port_range', 'service_ipv4', 'service_ipv4_addresses'}
 
 
 def server_from_state(state, manifest):

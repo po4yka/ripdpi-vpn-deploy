@@ -1,6 +1,6 @@
 # operations/service-ip-rotation Specification
 
-Covers: `ansible/roles/baseline/tasks/service-addresses.yml`, `ansible/roles/baseline/templates/service-address.service.j2`, `terraform/policy/secondary_ip.rego`, `scripts/render-inventory.sh`, `scripts/terraform-plan-policy.py`
+Covers: `terraform/providers/*/outputs.tf`, `ansible/roles/baseline/tasks/service-addresses.yml`, `ansible/roles/baseline/templates/service-address.service.j2`, `terraform/policy/secondary_ip.rego`, `scripts/render-inventory.sh`, `scripts/terraform-plan-policy.py`
 
 ## Purpose
 Change the IPv4 address that clients use on an existing node without replacing the server, its keys or its management identity.
@@ -29,6 +29,13 @@ Every provider root MUST accept an ordered `service_ipv4_generations` list of at
 ### Requirement: REQ-SIP-SPLIT — Client and host addresses stay separate
 
 Inventory MUST publish the client endpoint as `vpn_service_address` and the primary IPv4 as `vpn_host_address`. SSH host-key aliases, Tailnet bindings and inventory limits MUST use the host address. Client payloads, liveness target bindings, device endpoints and reachability checks MUST use the service address.
+
+Every provider root MUST publish the SHA-256 digest of the provider server ID as `server_instance_sha256`. Inventory MUST include it as `vpn_instance_sha256`. The identity MUST remain independent of movable service addresses.
+
+#### Scenario: Missing server identity
+
+- **WHEN** the server instance digest is missing or malformed
+- **THEN** inventory rendering refuses and keeps the previous inventory.
 
 #### Scenario: rotated node
 

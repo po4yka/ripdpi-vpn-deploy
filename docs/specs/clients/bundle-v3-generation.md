@@ -1,6 +1,6 @@
 # clients/bundle-v3-generation Specification
 
-Covers: `scripts/emit-bundle.sh`, `scripts/bundle_health.py`, `scripts/validate-bundle.py`, `contract/ripdpi-bundle.schema.json`, `scripts/ripdpi_cohort_fingerprint.py`
+Covers: `scripts/client_payload.py`, `scripts/protocol-liveness.py`, `scripts/emit-bundle.sh`, `scripts/bundle_health.py`, `scripts/validate-bundle.py`, `contract/ripdpi-bundle.schema.json`, `scripts/ripdpi_cohort_fingerprint.py`
 
 ## Purpose
 Define how the bundle generator derives endpoint health from server-side liveness data and emits the field-report configuration and rotating cohort token in bundle v3.
@@ -24,6 +24,13 @@ For each endpoint the generator MUST set `health.status` from the protocol-liven
 
 - **WHEN** liveness input marks an endpoint down, another healthy, a third has no input
 - **THEN** the bundle has down, healthy and unknown respectively
+
+For AmneziaWG, the evaluator MUST publish the configured provider, environment and instance with the target identity of the validated report. The generator MUST match these three fields to the exported peer binding. It MUST match the inventory alias, public service address hash, deployable digest and apply time to the configured generation. The address hash MUST match the exported service address. Missing, mismatched or pre-apply observations MUST NOT contribute to health.
+
+#### Scenario: Two endpoints share one policy
+
+- **WHEN** one sentinel reports success for one host and instance
+- **THEN** only that binding and deployment can receive the result, and another host, instance or generation without its own observation has unknown health
 
 ### Requirement: REQ-GEN-TTL — Health time-to-live
 

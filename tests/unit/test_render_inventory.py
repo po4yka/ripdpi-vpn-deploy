@@ -1024,3 +1024,11 @@ def test_wrapped_base64_keeps_one_typed_host_line(tmp_path, line_ending, observa
     assert json.loads(variables['vpn_build_environment']) == 'prod'
     assert json.loads(variables['allowed_ssh_cidrs']) == ['203.0.113.0/24']
     assert json.loads(variables['admin_ssh_public_keys']) == ['ssh-ed25519 AAAAOPERATOR op@fixture']
+
+
+@pytest.mark.parametrize("value", [None, "invalid", "a" * 64 + " extra"])
+def test_invalid_server_generation_preserves_inventory(tmp_path, value):
+    result, inventory = _render_with_outputs(tmp_path, lambda outputs: outputs["server_instance_sha256"].update(value=value))
+    assert result.returncode != 0
+    assert "server instance identity" in result.stderr
+    assert inventory == "last-good\n"

@@ -97,7 +97,8 @@ jobs:
                   print(f"::warning::{request_id}: {item['refused']}")
                   continue
               if "superseded_by" in item:
-                  lines.append(f"- {request_id}: reconciled by the later success of {item['superseded_by']}")
+                  stage = "offline preparation" if job_of.get(item["operation"]) == "ops-secrets" else item["operation"]
+                  lines.append(f"- {request_id}: {stage} reconciled by {item['superseded_by']}")
                   continue
               operation = item["operation"]
               if operation not in job_of:
@@ -129,10 +130,10 @@ jobs:
                   lines.append(f"- {request_id}: refused ({refusal})")
                   print(f"::warning::{request_id}: {refusal}")
                   continue
-              requests.append({"request": request_id, "environment": environment_of[job], "job": job})
+              requests.append({"request": request_id, "environment": environment_of[job], "job": job, "targets": item["targets"]})
               if job == "ops-secrets":
                   jobs[job].append({"job": job, "request": request_id, "target": ", ".join(item["targets"]), "operation": operation})
-                  lines.append(f"- {request_id}: {operation} of {', '.join(item['targets'])}; prepared offline in a pull request")
+                  lines.append(f"- {request_id}: {operation} of {', '.join(item['targets'])} queued for offline preparation")
                   continue
               if job == "ops-delivery":
                   jobs[job].append({"job": job, "request": request_id, "target": ", ".join(item["targets"]), "operation": operation})
@@ -449,7 +450,15 @@ jobs:
         run: |
           set -euo pipefail
           gh auth setup-git
+          same_inputs() {
+            git -C ops diff --quiet --no-ext-diff --no-renames --ignore-submodules=none "$1" "$2" -- . ':(exclude)requests/' &&
+              git -C ops diff --quiet --no-ext-diff --no-renames "$1" "$2" -- "requests/$REQUEST.yaml"
+          }
           git -C ops fetch --quiet origin main
+          if ! same_inputs HEAD FETCH_HEAD; then
+            echo "inputs-changed-since-claim" >&2
+            exit 1
+          fi
           git -C ops checkout --quiet --detach FETCH_HEAD
           branch="ops-secrets/$REQUEST"
           prepared="requests/prepared-$(printf '%s' "$REQUEST" | sha256sum | cut -c1-16).yaml"
@@ -464,15 +473,25 @@ jobs:
             test "$(git -C ops log -1 --format=%P "$tip" | wc -w)" = 1 || trusted=false
             parent="$(git -C ops rev-parse "$tip^")"
             git -C ops merge-base --is-ancestor "$parent" HEAD || trusted=false
+            same_inputs "$parent" HEAD || trusted=false
             test "$(git -C ops log -1 --format='%an <%ae>' "$tip")" = "ops-executor <ops-executor@users.noreply.github.com>" || trusted=false
             files=0
+            generation=false
+            record=false
             while IFS=$'\t' read -r meta path; do
               files=$((files + 1))
               read -r _ newmode _ _ status <<< "$meta"
               [ "$newmode" = 100644 ] && [[ "$status" == [AM] ]] || trusted=false
-              [[ "$path" =~ ^config/[a-z0-9][a-z0-9_-]*\.secrets\.sops\.yaml$ || "$path" == "$prepared" ]] || trusted=false
+              if [ "$path" = config/device-generation ]; then
+                generation=true
+              elif [ "$path" = "$prepared" ] && [ "$status" = A ]; then
+                record=true
+              elif ! [[ "$path" =~ ^config/[a-z0-9][a-z0-9_-]*\.secrets\.sops\.yaml$ ]]; then
+                trusted=false
+              fi
             done < <(git -C ops diff --raw --no-renames "$parent" "$tip" | sed 's/^://')
-            [ "$files" -gt 1 ] || trusted=false
+            [ "$files" -gt 2 ] && [ "$generation" = true ] && [ "$record" = true ] || trusted=false
+            git -C ops show "$tip:config/device-generation" | cmp -s - <(basename "$prepared" .yaml) || trusted=false
             if [ "$trusted" != true ]; then
               echo "prepared-branch-untrusted"
               exit 1
@@ -532,9 +551,11 @@ jobs:
         run: |
           set -euo pipefail
           mapfile -t changed < <(jq -r '.changed[]' "$RUNNER_TEMP/prepared.json")
-          test "${#changed[@]}" -gt 1
+          test "${#changed[@]}" -gt 2
+          prepared="prepared-$(printf '%s' "$REQUEST" | sha256sum | cut -c1-16)"
+          cmp -s ops/config/device-generation <(printf '%s\n' "$prepared")
           for path in "${changed[@]}"; do
-            [[ "$path" =~ ^config/[a-z0-9][a-z0-9_-]*\.secrets\.sops\.yaml$ || "$path" =~ ^requests/prepared-[0-9a-f]{16}\.yaml$ ]]
+            [[ "$path" =~ ^config/[a-z0-9][a-z0-9_-]*\.secrets\.sops\.yaml$ || "$path" == "requests/$prepared.yaml" || "$path" == config/device-generation ]]
           done
           "$RUNNER_TEMP/venv/bin/python" public/scripts/validate-ops-request.py --root ops
           git -C ops switch -c "ops-secrets/$REQUEST"
@@ -544,6 +565,7 @@ jobs:
           printf '%s\n' "${changed[@]}" | sort | diff - "$RUNNER_TEMP/staged.txt"
           git -C ops -c user.name=ops-executor -c user.email=ops-executor@users.noreply.github.com \
             commit --quiet -m "chore(secrets): prepare $REQUEST"
+          "$RUNNER_TEMP/venv/bin/python" public/scripts/validate-ops-request.py --root ops --pr HEAD^ HEAD
           jq -r '.aliases | join(", ")' "$RUNNER_TEMP/prepared.json" > "$RUNNER_TEMP/aliases.txt"
       - name: Push the branch
         if: steps.existing.outputs.action == 'generate'
@@ -563,7 +585,7 @@ jobs:
         run: |
           gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "ops-secrets/$REQUEST" \
             --title "chore(secrets): $OPERATION for request $REQUEST" \
-            --body "Offline preparation of request $REQUEST ($OPERATION). The pull request changes only encrypted secrets documents and one request of operation none. A pull request that GITHUB_TOKEN opens starts no pr-preview run, so the owner reviews and merges it. After the merge of an issue, a revocation or a rotation, file a deploy request for the targets of the request: $TARGETS. Its pull request preview dry-runs the merged documents. For an issue or a rotation, file a deliver-device request for the same targets after that deploy succeeds. A set-recipient request changes no credential and needs no deploy: file the rotation or the delivery directly."
+            --body "Offline preparation of request $REQUEST ($OPERATION). The pull request changes the encrypted documents for the selected targets, config/device-generation and one prepared request with operation none. If the generation conflicts, close this pull request and prepare a fresh request. A pull request that GITHUB_TOKEN opens starts no pr-preview run, so the owner reviews and merges it. After the merge of an issue, a revocation or a rotation, file a deploy request for $TARGETS. Its pull request preview dry-runs the merged documents. For an issue or a rotation, file a deliver-device request for the same targets after that deploy succeeds. A set-recipient request changes no credential and needs no deploy. File the rotation or delivery directly."
   ops-delivery:
     name: ${{ matrix.item.job }} ${{ matrix.item.request }}
     needs: route
@@ -663,28 +685,29 @@ jobs:
           trap 'rm -rf "$RUNNER_TEMP/ops-receipts-ssh"' EXIT
           public/scripts/ops-receipts-remote.sh
           unset OPS_RECEIPTS_DEPLOY_KEY
-          gh api --paginate "repos/$REPOSITORY/actions/runs/$RUN_ID/jobs?per_page=100" \
-            --jq '.jobs[] | select(.name | test("^(plan|apply|dry-run|deploy|ops-secrets|ops-delivery) ")) | [.name, (.conclusion // "none")] | @tsv' \
-            > "$RUNNER_TEMP/jobs.tsv"
-          "$RUNNER_TEMP/venv/bin/python" - "$RUNNER_TEMP/jobs.tsv" <<'PY'
+          gh api --paginate "repos/$REPOSITORY/actions/runs/$RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+            --jq '[.jobs[] | select(.name | test("^(plan|apply|dry-run|deploy|ops-secrets|ops-delivery) ")) | {name, conclusion}]' \
+            | jq -s 'add' > "$RUNNER_TEMP/jobs.json"
+          PYTHONPATH=public/scripts "$RUNNER_TEMP/venv/bin/python" - "$RUNNER_TEMP/jobs.json" <<'PY'
           import json, os, subprocess, sys
-          conclusions = {}
-          for line in open(sys.argv[1]):
-              name, conclusion = line.rstrip("\n").split("\t")
-              kind, request_id = name.split()[:2]
-              conclusions.setdefault((kind, request_id), []).append(conclusion)
+          from ops_execution import merge_outcomes
+          requests = json.loads(os.environ["REQUESTS"])
+          with open(sys.argv[1]) as jobs:
+              outcomes = merge_outcomes(requests, json.load(jobs))
           python = os.path.join(os.environ["RUNNER_TEMP"], "venv/bin/python")
           failed = 0
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
-              for item in json.loads(os.environ["REQUESTS"]):
-                  found = conclusions.get((item["job"], item["request"]), [])
-                  outcome = "success" if found and all(c == "success" for c in found) else "failure"
+              for item in requests:
+                  outcome = outcomes[item["request"]]
                   done = subprocess.run([python, "public/scripts/ops_execution.py", "record", "--root", "ops",
                                          "--request", item["request"], "--run", os.environ["RUN_ID"], "--outcome", outcome,
                                          "--environment", item["environment"], "--run-url", os.environ["RUN_URL"],
                                          "--approver", os.environ["APPROVER"]], capture_output=True, text=True)
-                  summary.write(f"- {item['request']}: {outcome}" + ("" if done.returncode == 0 else
+                  scope = ""
+                  if item["job"] == "ops-secrets":
+                      scope = "offline preparation only (merge, deployment and revocation unverified) "
+                  summary.write(f"- {item['request']}: {scope}{outcome}" + ("" if done.returncode == 0 else
                                 f"; not recorded ({done.stderr.strip()})") + "\n")
-                  failed |= done.returncode != 0
+                  failed |= done.returncode != 0 or outcome != "success"
           sys.exit(failed)
           PY

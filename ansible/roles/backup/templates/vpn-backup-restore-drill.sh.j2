@@ -58,11 +58,16 @@ if not snapshots:
     raise SystemExit("no vpn-stack snapshot")
 snapshot = snapshots[-1]
 snapshot_time = dt.datetime.fromisoformat(snapshot["time"].replace("Z", "+00:00"))
-age = dt.datetime.now(dt.timezone.utc) - snapshot_time.astimezone(dt.timezone.utc)
+if snapshot_time.tzinfo is None:
+    raise SystemExit("snapshot time requires a UTC offset")
+snapshot_time = snapshot_time.astimezone(dt.timezone.utc)
+age = dt.datetime.now(dt.timezone.utc) - snapshot_time
+if age < dt.timedelta(0):
+    raise SystemExit("latest vpn-stack snapshot is in the future")
 if age > dt.timedelta(hours={{ backup_snapshot_max_age_hours | int }}):
     raise SystemExit(f"latest vpn-stack snapshot is stale: {age}")
 print(snapshot["id"])
-print(snapshot["time"])
+print(snapshot_time.isoformat().replace("+00:00", "Z"))
 PY
 )
 snapshot_id="${snapshot[0]:?snapshot id missing}"

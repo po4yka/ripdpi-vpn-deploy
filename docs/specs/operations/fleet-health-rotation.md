@@ -1,6 +1,6 @@
 # operations/fleet-health-rotation Specification
 
-Covers: `scripts/fleet_rotation.py`, `scripts/fleet_rotation_liveness.py`, `scripts/fleet_status.py`, `scripts/fleet-rotate.sh`, `scripts/fleet-status.sh`, `scripts/fleet_inspection.py`
+Covers: `scripts/fleet_rotation.py`, `scripts/device_migration_inventory.py`, `scripts/blue-green.sh`, `scripts/fleet_rotation_liveness.py`, `scripts/fleet_status.py`, `scripts/fleet-rotate.sh`, `scripts/fleet-status.sh`, `scripts/fleet_inspection.py`
 
 ## Purpose
 Provide truthful fleet observations and preserve independently authenticated
@@ -53,6 +53,15 @@ Before each external rotation, the controller MUST count distinct surviving
 nodes using current authenticated reports accepted by the canonical liveness
 validator for every required profile.
 
+Before any external step, both dry-run and execution MUST check the maximum
+number of survivors for every step. It is the original pool size minus the
+number of rotations through the current step. Dry-run MUST show this maximum.
+
+#### Scenario: The second rotation would exhaust standby capacity
+
+- **WHEN** the plan has three nodes, two rotations and a minimum of two survivors
+- **THEN** validation refuses at step two before any provisioning or journal write.
+
 #### Scenario: Count only exact authenticated survivors after review
 - **WHEN** the controller binds plan nodes and evaluates the survivor floor
 - **THEN** Plan nodes MUST bind exact inventory
@@ -86,6 +95,40 @@ canonical complete plan, ordered entries, survivor mapping and health-config
 path. Resume MUST reject changed, legacy, malformed or inconsistent progress
 before any external operation. Successful completed boundaries MUST resume
 at exactly the next unfinished entry without repeating completed entries.
+
+A fleet plan MUST NOT include a migration approval. The controller MUST
+record the migration review digest in a private version 2 journal after
+provisioning and SSH admission. It MUST request that exact digest before
+migration and check survivor health again after approval. The digest binds
+the admitted inventory, SSH pins, endpoints, registry and grants.
+
+Before the controller marks each phase in flight, it MUST validate the private
+migration plan against the selected alias, provider, environment, target
+authority and canonical inventory. It MUST resolve parent directory aliases
+without following a symbolic link in the final file name. It MUST compare the
+inventory instance digest with the current provider output for the source
+before provisioning and for both nodes before migration. Direct blue-green
+provisioning MUST also check the source instance before it creates a resource.
+
+#### Scenario: Missing or changed provider identity
+
+- **WHEN** the source output is absent or the selected inventory belongs to a
+  different instance
+- **THEN** the controller refuses before it marks the phase in flight or starts
+  provisioning. A replacement after a pause leaves the saved review intact.
+- Test: tests/unit/test_fleet_rotation.py::test_rotation_identity_refusal_precedes_flight_and_provisioning
+- Test: tests/unit/test_fleet_rotation.py::test_rotation_parent_alias_resolves_but_resumed_target_replacement_is_refused
+
+#### Scenario: The operator pauses before migration
+
+- **WHEN** the operator leaves the digest prompt empty and resumes the same plan
+- **THEN** the controller asks for the saved review digest, checks health and
+  resumes at migration without a second infrastructure apply.
+
+#### Scenario: Migration authority changed
+
+- **WHEN** an address, server instance, SSH pin or registry changed since review
+- **THEN** the old digest cannot authorize preparation or publication.
 
 #### Scenario: Resume an unchanged plan
 

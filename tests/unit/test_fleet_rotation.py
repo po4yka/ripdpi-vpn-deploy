@@ -35,9 +35,9 @@ def plan(tmp_path):
         ]},
         "rotations": [
             {"current": "upcloud:blue", "new_env": "green", "green_sops_file": "target-a.sops.yaml",
-             "migration_plan": "migration-a.json", "migration_approval": "a" * 64},
+             "migration_plan": "migration-a.json"},
             {"current": "vultr:blue", "new_env": "green", "new_zone": "zone-b", "green_sops_file": "target-b.sops.yaml",
-             "migration_plan": "migration-b.json", "migration_approval": "b" * 64},
+             "migration_plan": "migration-b.json"},
         ],
     }
     path = tmp_path / "plan.yaml"
@@ -58,7 +58,15 @@ def run(rotation, plan, tmp_path, monkeypatch, *, answers=(True, True), **kwargs
         return {node["inventory_alias"] for node in nodes} - set(excluded)
 
     monkeypatch.setattr(rotation, "healthy_survivors", collect)
-    monkeypatch.setattr(rotation, "execute_rotation", lambda entry, root, lock: calls.append(entry))
+    def execute(entry, root, lock, admitted, approval=None):
+        if approval is None:
+            calls.append(entry)
+            return "a" * 64
+        assert approval == "a" * 64
+
+    monkeypatch.setattr(rotation, "preflight_rotation", lambda *args, **kwargs: {})
+    monkeypatch.setattr(rotation, "execute_rotation", execute)
+    kwargs.setdefault("approve", lambda digest: digest == "a" * 64)
     result = rotation.run_plan(plan, root=tmp_path, confirm=lambda _: next(replies), **kwargs)
     return result, calls, health
 
@@ -70,7 +78,7 @@ def test_real_success_and_boundary_resume(rotation, plan, tmp_path, monkeypatch)
     saved = json.loads(journal_path(tmp_path).read_text())
     assert saved["next_idx"] == 1 and saved["in_flight"] is None
     assert [[node["inventory_alias"] for node in nodes] for nodes in health] == [
-        ["node-b", "node-c"], ["node-b", "node-c"], ["node-c"],
+        ["node-b", "node-c"], ["node-b", "node-c"], ["node-b", "node-c"], ["node-c"],
     ]
     result, calls, health = run(rotation, plan, tmp_path, monkeypatch, resume=True)
     assert result == 0
@@ -98,6 +106,7 @@ def test_changed_plan_refuses_before_health(rotation, plan, tmp_path, monkeypatc
     if mutation == "order":
         value["rotations"].reverse()
     elif mutation == "floor":
+        value["health"]["nodes"].append({"current": "hetzner:extra", "inventory_alias": "node-d"})
         value["min_active"] = 2
     elif mutation == "mapping":
         value["health"]["nodes"][-1]["inventory_alias"] = "other"
@@ -116,6 +125,7 @@ def test_changed_plan_refuses_before_health(rotation, plan, tmp_path, monkeypatc
 def test_confirmation_rechecks_health(rotation, plan, tmp_path, monkeypatch):
     results = iter(({"node-b", "node-c"}, set()))
     monkeypatch.setattr(rotation, "healthy_survivors", lambda *_, **_kwargs: next(results))
+    monkeypatch.setattr(rotation, "preflight_rotation", lambda *args, **kwargs: {})
     monkeypatch.setattr(rotation, "execute_rotation", lambda *_: pytest.fail("unhealthy execution"))
     with pytest.raises(rotation.RotationError, match="survivor-floor"):
         rotation.run_plan(plan, root=tmp_path, confirm=lambda _: True)
@@ -126,6 +136,7 @@ def test_interrupted_child_never_replays(rotation, plan, tmp_path, monkeypatch):
     monkeypatch.setattr(rotation, "healthy_survivors", lambda _config, nodes, *, excluded=(): {n["inventory_alias"] for n in nodes} - set(excluded))
     def interrupted(*_):
         raise KeyboardInterrupt
+    monkeypatch.setattr(rotation, "preflight_rotation", lambda *args, **kwargs: {})
     monkeypatch.setattr(rotation, "execute_rotation", interrupted)
     with pytest.raises(KeyboardInterrupt):
         rotation.run_plan(plan, root=tmp_path, confirm=lambda _: True)
@@ -264,10 +275,15 @@ def test_completion_write_failure_leaves_inflight(rotation, plan, tmp_path, monk
     monkeypatch.setattr(rotation.Journal, "write", write)
     monkeypatch.setattr(rotation, "healthy_survivors", lambda _config, nodes, *, excluded=(): {n["inventory_alias"] for n in nodes} - set(excluded))
     calls = []
-    monkeypatch.setattr(rotation, "execute_rotation", lambda entry, *_: calls.append(entry))
+    def record(entry, root, lock, admitted, approval=None):
+        calls.append((entry["current"], approval))
+        return "a" * 64
+
+    monkeypatch.setattr(rotation, "preflight_rotation", lambda *args, **kwargs: {})
+    monkeypatch.setattr(rotation, "execute_rotation", record)
     with pytest.raises(OSError):
-        rotation.run_plan(plan, root=tmp_path, confirm=lambda _: True)
-    assert len(calls) == 1
+        rotation.run_plan(plan, root=tmp_path, confirm=lambda _: True, approve=lambda _: True)
+    assert calls == [("upcloud:blue", None), ("upcloud:blue", "a" * 64)]
     assert json.loads(journal_path(tmp_path).read_text())["in_flight"] == 0
 
 
@@ -433,7 +449,8 @@ def test_execute_real_child_forces_real_mode_and_propagates_failure(rotation, tm
     script = tmp_path / "scripts/blue-green.sh"
     script.parent.mkdir()
     output = tmp_path / "execution.json"
-    script.write_text("#!/usr/bin/env python3\nimport json,os\n"
+    script.write_text("#!/usr/bin/env python3\nimport json,os,sys\n"
+                      "if sys.argv[1] == '--fleet-review-fd': os.write(int(sys.argv[2]), b'a'*64)\n"
                       f"open({str(output)!r},'w').write(json.dumps({{k:os.environ[k] for k in "
                       "['PROVIDER','ENV','BLUE_ENV','GREEN_ENV','GREEN_ZONE','DRY_RUN','SOPS_FILE','GREEN_SOPS_FILE','BLUE_COHORT','GREEN_COHORT','DEVICE_MIGRATION_PLAN','DEVICE_MIGRATION_APPROVAL']}))\n")
     script.chmod(0o700)
@@ -441,16 +458,27 @@ def test_execute_real_child_forces_real_mode_and_propagates_failure(rotation, tm
     from test_blue_green_lifecycle import migration_inputs
     inputs = migration_inputs(tmp_path, tmp_path, tmp_path / "source.sops.yaml", blue="blue")
     entry = {"current": "upcloud:blue", "new_env": "green", "green_sops_file": inputs["GREEN_SOPS_FILE"],
-             "migration_plan": inputs["DEVICE_MIGRATION_PLAN"], "migration_approval": inputs["DEVICE_MIGRATION_APPROVAL"]}
+             "migration_plan": inputs["DEVICE_MIGRATION_PLAN"]}
     with rotation.Journal(tmp_path, "rotation-a") as journal:
-        rotation.execute_rotation(entry, tmp_path, journal.lock)
+        monkeypatch.setenv("DEVICE_MIGRATION_APPROVAL", "e" * 64)
+        admitted = rotation.migration_inputs(entry, tmp_path, "node-prod")
+        review = rotation.execute_rotation(entry, tmp_path, journal.lock, admitted)
+        assert review == "a" * 64
+        assert json.loads(output.read_text())["DEVICE_MIGRATION_APPROVAL"] == ""
+        rotation.execute_rotation(entry, tmp_path, journal.lock, admitted, review)
         assert json.loads(output.read_text()) == {"PROVIDER": "upcloud", "ENV": "blue", "BLUE_ENV": "blue",
                                                  "GREEN_ENV": "green", "GREEN_ZONE": "", "DRY_RUN": "0",
                                                  "SOPS_FILE": str(tmp_path / "source.sops.yaml"), "BLUE_COHORT": "fullstack",
                                                  "GREEN_COHORT": "device-full-tailnet", **inputs}
         script.write_text("#!/bin/sh\nexit 9\n")
         with pytest.raises(rotation.RotationError, match="rotation-failed"):
-            rotation.execute_rotation(entry, tmp_path, journal.lock)
+            rotation.execute_rotation(entry, tmp_path, journal.lock, admitted)
+        migration = Path(entry["migration_plan"])
+        revised = json.loads(migration.read_text())
+        revised["publication"]["directory"] = "/var/lib/other"
+        migration.write_text(json.dumps(revised))
+        with pytest.raises(rotation.RotationError, match="migration-plan-changed"):
+            rotation.execute_rotation(entry, tmp_path, journal.lock, admitted)
 
 
 def test_audit_occurs_only_after_durable_success(rotation, plan, tmp_path, monkeypatch):
@@ -486,7 +514,16 @@ def cli_fixture(tmp_path, plan, liveness):
     value["health"]["nodes"] = [value["health"]["nodes"][0], value["health"]["nodes"][2]]
     value["rotations"] = value["rotations"][:1]
     from test_blue_green_lifecycle import migration_inputs
-    inputs = migration_inputs(tmp_path, tmp_path, tmp_path / "source.sops.yaml", blue="blue")
+    inputs = migration_inputs(tmp_path, tmp_path, tmp_path / "source.sops.yaml", blue="blue", blue_alias="node-a")
+    generated = tmp_path / "ansible/inventory/generated.ini"
+    generated.write_text("[vpn]\n"
+                         "node-a provider=upcloud env=blue ansible_host=192.0.2.1 ansible_user=deploy ansible_port=2223 "
+                         f"vpn_instance_sha256={'a' * 64}\n"
+                         "node-green provider=upcloud env=green ansible_host=192.0.2.2 ansible_user=deploy ansible_port=2223 "
+                         f"vpn_instance_sha256={'b' * 64}\n"
+                         "publisher provider=vultr env=publisher ansible_host=192.0.2.3 ansible_user=deploy ansible_port=22\n"
+                         "[vpn-fullstack]\nnode-a\n[vpn-device-full-tailnet]\nnode-green\n"
+                         f"[vpn:vars]\nansible_ssh_private_key_file={tmp_path / 'key'}\nansible_python_interpreter=/usr/bin/python3\n")
     value["rotations"][0].update(green_sops_file=inputs["GREEN_SOPS_FILE"],
                                   migration_plan=inputs["DEVICE_MIGRATION_PLAN"])
     plan.write_text(yaml.safe_dump(value))
@@ -497,6 +534,14 @@ def cli_fixture(tmp_path, plan, liveness):
     ssh.chmod(0o700)
     scripts = tmp_path / "scripts"
     scripts.mkdir()
+    provider = scripts / "terraform-env.sh"
+    provider.write_text("#!/bin/sh\n"
+                        'test "$PROVIDER" = upcloud && test "$*" = "output -raw server_instance_sha256" || exit 1\n'
+                        'case "$ENV" in\n'
+                        f'  blue) echo {"a" * 64} ;;\n'
+                        f'  green) echo {"b" * 64} ;;\n'
+                        '  *) exit 1 ;;\nesac\n')
+    provider.chmod(0o700)
     audit = scripts / "audit-log.sh"
     audit.write_text("#!/bin/sh\nexit 0\n")
     audit.chmod(0o700)
@@ -504,16 +549,20 @@ def cli_fixture(tmp_path, plan, liveness):
     program = (f"import sys; from pathlib import Path; sys.path.insert(0,{str(ROOT / 'scripts')!r}); "
                f"import fleet_rotation as f; f.ROOT=Path({str(tmp_path)!r}); "
                f"sys.exit(f.main(['--plan',{str(plan)!r}]))")
-    environment = {**os.environ, "PATH": str(bindir) + os.pathsep + os.environ["PATH"]}
+    environment = {**os.environ, "PATH": str(bindir) + os.pathsep + os.environ["PATH"],
+                   "ANSIBLE_SSH_PRIVATE_KEY_FILE": str(tmp_path / "key")}
     return child, program, environment
 
 
 def test_cli_positive_execution_preserves_child_prompts_and_journal(plan, liveness, tmp_path):
     child, program, environment = cli_fixture(tmp_path, plan, liveness)
     outcome = tmp_path / "child-answer"
-    child.write_text(f"#!/bin/sh\nread -r answer\nprintf '%s' \"$answer\" > '{outcome}'\n")
+    child.write_text(f"#!{sys.executable}\nimport os,sys\n"
+                     "if sys.argv[1] == '--fleet-review-fd': os.write(int(sys.argv[2]), b'a'*64); sys.exit(0)\n"
+                     "assert os.environ['DEVICE_MIGRATION_APPROVAL'] == 'a'*64\n"
+                     f"open({str(outcome)!r}, 'w').write(input())\n")
     child.chmod(0o700)
-    result = subprocess.run([sys.executable, "-c", program], input="yes\nchild-confirmation\n",
+    result = subprocess.run([sys.executable, "-c", program], input="yes\n" + "a" * 64 + "\nchild-confirmation\n",
                             text=True, capture_output=True, env=environment, timeout=15, check=False)
     assert result.returncode == 0, result.stdout + result.stderr
     assert outcome.read_text() == "child-confirmation"
@@ -553,3 +602,109 @@ def test_canonical_optional_awg_variants_can_be_null(liveness):
     helper, _live, path, _config, report, nodes = liveness
     report["profiles"][0]["variants"] = None
     assert helper.healthy_survivors(path, nodes) == {"node-c"}
+
+@pytest.mark.parametrize(("minimum", "step"), [(3, 1), (2, 2)])
+@pytest.mark.parametrize("dry_run", [False, True])
+def test_survivor_shortfall_refuses_before_health_or_state(rotation, plan, tmp_path, monkeypatch, minimum, step, dry_run):
+    value = yaml.safe_load(plan.read_text())
+    value["min_active"] = minimum
+    plan.write_text(yaml.safe_dump(value))
+    monkeypatch.setattr(rotation, "healthy_survivors", lambda *_: pytest.fail("capacity check must run first"))
+    with pytest.raises(rotation.RotationError, match=f"insufficient-survivor-capacity step={step} maximum={3-step}"):
+        rotation.run_plan(plan, root=tmp_path, dry_run=dry_run)
+    assert not (tmp_path / ".fleet-state").exists()
+
+
+def test_documented_plan_is_accepted_by_dry_run(rotation, plan, tmp_path, capsys):
+    guide = (ROOT / "docs/reference/protocol-liveness.md").read_text()
+    plan.write_text(guide.split("## Fleet status and coordinated rotation")[1].split("```yaml")[1].split("```")[0])
+    assert rotation.run_plan(plan, root=tmp_path, dry_run=True) == 0
+    assert "max_survivors=1" in capsys.readouterr().out
+
+
+def test_plan_cannot_preapprove_a_future_migration(rotation, plan):
+    value = yaml.safe_load(plan.read_text())
+    value["rotations"][0]["migration_approval"] = "f" * 64
+    plan.write_text(yaml.safe_dump(value))
+    with pytest.raises(rotation.RotationError, match="invalid-plan"):
+        rotation.load_plan(plan)
+
+
+def test_review_pause_resumes_only_migration_and_rechecks_health(rotation, plan, tmp_path, monkeypatch):
+    result, calls, _ = run(rotation, plan, tmp_path, monkeypatch, approve=lambda _: False)
+    assert result == 1 and len(calls) == 1
+    path = journal_path(tmp_path)
+    state = json.loads(path.read_text())
+    assert state["in_flight"] is None and state["migration_review"] == "a" * 64 and state["next_idx"] == 0
+    fresh = iter([{"node-c"}, set()])
+    monkeypatch.setattr(rotation, "healthy_survivors", lambda *args, **kwargs: next(fresh))
+    with pytest.raises(rotation.RotationError, match="survivor-floor"):
+        rotation.run_plan(plan, root=tmp_path, resume=True, approve=lambda _: True)
+    assert json.loads(path.read_text()) == state
+    migrations = []
+
+    def migrate(entry, root, lock, admitted, approval):
+        assert json.loads(path.read_text())["in_flight"] == 0
+        migrations.append((entry["current"], approval))
+
+    monkeypatch.setattr(rotation, "execute_rotation", migrate)
+    monkeypatch.setattr(rotation, "healthy_survivors", lambda *args, **kwargs: {"node-c"})
+    assert rotation.run_plan(plan, root=tmp_path, resume=True, approve=lambda _: True, confirm=lambda _: False) == 1
+    assert migrations == [("upcloud:blue", "a" * 64)]
+    assert json.loads(path.read_text())["next_idx"] == 1
+
+
+@pytest.mark.parametrize("fault", ["missing-output", "generation-changed", "missing-inventory-id", "wrong-alias",
+                                   "target-symlink", "plan-symlink", "inventory-symlink"])
+def test_rotation_identity_refusal_precedes_flight_and_provisioning(plan, liveness, tmp_path, fault):
+    child, program, environment = cli_fixture(tmp_path, plan, liveness)
+    marker = tmp_path / "unexpected-child"
+    child.write_text(f"#!/bin/sh\ntouch '{marker}'\n")
+    child.chmod(0o700)
+    inventory = tmp_path / "ansible/inventory/generated.ini"
+    if fault == "missing-output":
+        (tmp_path / "scripts/terraform-env.sh").write_text("#!/bin/sh\nexit 1\n")
+    if fault == "generation-changed":
+        inventory.write_text(inventory.read_text().replace("a" * 64, "c" * 64))
+    if fault == "missing-inventory-id":
+        inventory.write_text(inventory.read_text().replace("vpn_instance_sha256=" + "a" * 64, ""))
+    if fault == "wrong-alias":
+        migration = tmp_path / "migration.json"
+        migration.write_text(migration.read_text().replace("node-a", "old-node"))
+    if fault.endswith("-symlink"):
+        target = {"target-symlink": tmp_path / "target.sops.yaml", "plan-symlink": tmp_path / "migration.json",
+                  "inventory-symlink": inventory}[fault]
+        target.rename(tmp_path / "other")
+        target.symlink_to(tmp_path / "other")
+    result = subprocess.run([sys.executable, "-c", program], input="yes\n", text=True, capture_output=True,
+                            env=environment, timeout=15)
+    assert result.returncode == 1 and "migration-" in result.stderr, result.stderr
+    assert not marker.exists()
+    saved = json.loads(journal_path(tmp_path).read_text())
+    assert saved["in_flight"] is None and saved["next_idx"] == 0 and saved["migration_review"] is None
+
+
+def test_rotation_parent_alias_resolves_but_resumed_target_replacement_is_refused(plan, liveness, tmp_path):
+    child, program, environment = cli_fixture(tmp_path, plan, liveness)
+    alias = tmp_path / "operator"
+    alias.symlink_to(tmp_path, target_is_directory=True)
+    contents = yaml.safe_load(plan.read_text())
+    contents["rotations"][0]["green_sops_file"] = str(alias / "target.sops.yaml")
+    plan.write_text(yaml.safe_dump(contents))
+    marker = tmp_path / "launches"
+    child.write_text(f"#!{sys.executable}\nimport os,sys\n"
+                     f"open({str(marker)!r},'a').write(sys.argv[1]+'\\n')\n"
+                     "if sys.argv[1] == '--fleet-review-fd': os.write(int(sys.argv[2]), b'a'*64)\n")
+    child.chmod(0o700)
+    result = subprocess.run([sys.executable, "-c", program], input="yes\n\n", text=True, capture_output=True,
+                            env=environment, timeout=15)
+    assert result.returncode == 1 and "green provisioned" in result.stdout, result.stderr
+    before = journal_path(tmp_path).read_bytes()
+    provider = tmp_path / "scripts/terraform-env.sh"
+    provider.write_text(provider.read_text().replace("b" * 64, "c" * 64))
+    resumed = program.replace("['--plan'", "['--resume','--plan'")
+    result = subprocess.run([sys.executable, "-c", resumed], input="a" * 64 + "\n", text=True, capture_output=True,
+                            env=environment, timeout=15)
+    assert result.returncode == 1 and "migration-instance-or-inventory-mismatch" in result.stderr
+    assert journal_path(tmp_path).read_bytes() == before
+    assert marker.read_text().splitlines() == ["--fleet-review-fd"]

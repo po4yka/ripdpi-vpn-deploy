@@ -1,13 +1,10 @@
 """Build the same encrypted device artifacts for preflight and delivery."""
-import ipaddress
 import json
-from pathlib import Path
 import re
 import subprocess
 
 import device_lifecycle_credentials as credentials
 from client_payload import materialize, native_delivery, options
-from fleet_inspection import select_hosts
 from ops_recipient import valid_recipient
 
 
@@ -17,28 +14,30 @@ class Refused(Exception):
 
 ARMOR = re.compile(
     r"-----BEGIN AGE ENCRYPTED FILE-----\n(?:[A-Za-z0-9+/]{64}\n)*[A-Za-z0-9+/]{1,64}={0,2}\n-----END AGE ENCRYPTED FILE-----\n")
-NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,31}\.(?:(?:xray\.)?json|[a-z0-9-]+\.[A-Za-z0-9_-]+\.(?:awg\.conf|naive\.txt))\.age")
+NAME = re.compile(r"[A-Za-z0-9_-]{1,64}\.(?:(?:xray\.)?json|[a-z0-9-]+\.[A-Za-z0-9_-]+\.(?:awg\.conf|naive\.txt))\.age")
 MAX_CIPHERTEXT = 2 * 1024 * 1024
 
 
-def endpoints(root: Path, targets: list[str]) -> dict[str, str]:
-    result = {}
-    for host in select_hosts(str(root / "config/inventories/current.ini"), targets, include_variables=True, read_key=False):
-        key = f"{host['variables'].get('provider')}:{host['variables'].get('env')}"
-        try:
-            result[key] = str(ipaddress.ip_address(host["service"]))
-        except ValueError:
-            raise Refused("device-service-address-invalid") from None
-    return result
+def endpoints(nodes):
+    if any(not node["address"] for node in nodes.values()):
+        raise Refused("device-service-address-invalid")
+    return {key: node["address"] for key, node in nodes.items()}
 
 
-def devices(documents: dict, requested: str | None) -> dict[str, tuple[str, list[str]]]:
+def device_hosts(rows, authorities, operation):
+    hosts = rows[0][1]["hosts"]
+    if (not hosts or len(set(hosts)) != len(hosts) or set(hosts) != authorities
+            or {key for key, _ in rows} != authorities or any(row["hosts"] != hosts for _, row in rows)):
+        raise Refused(f"{operation}-targets-must-cover-device-hosts")
+    return list(hosts)
+
+
+def devices(documents, requested, targets):
     found = {}
-    for key, document in documents.items():
-        for name, entry in document.get("client_registry", {}).items():
-            if requested not in (None, name) or not isinstance(entry, dict) or entry.get("status") not in credentials.ACTIVE:
-                continue
-            found.setdefault(name, []).append((key, entry))
+    for key in targets:
+        for name, entry in documents[key].get("client_registry", {}).items():
+            if requested in (None, name) and entry.get("status") in credentials.ACTIVE:
+                found.setdefault(name, []).append((key, entry))
     if requested is not None and requested not in found:
         raise Refused("device-not-active-in-targets")
     result = {}
@@ -46,11 +45,9 @@ def devices(documents: dict, requested: str | None) -> dict[str, tuple[str, list
         recipients = {entry.get("delivery_recipient") for _, entry in rows}
         if len(recipients) != 1 or None in recipients:
             raise Refused("device-without-recipient")
-        hosts = rows[0][1]["hosts"]
-        if (not set(hosts) <= set(documents) or {key for key, _ in rows} != set(hosts)
-                or any(set(entry['hosts']) != set(hosts) or len(entry['hosts']) != len(set(hosts)) for _, entry in rows)):
-            raise Refused("delivery-targets-must-cover-device-hosts")
-        result[name] = (next(iter(recipients)), list(hosts))
+        authorities = {key for key, doc in documents.items() if credentials.discover(doc, name)}
+        hosts = device_hosts(rows, authorities, "delivery")
+        result[name] = (next(iter(recipients)), hosts)
     if not result:
         raise Refused("no-device-to-deliver")
     return result
@@ -66,7 +63,7 @@ def encrypt(recipient: str, plaintext: bytes) -> bytes:
 
 
 def artifacts(nodes, paths, documents, addresses, requested):
-    for name, (recipient, hosts) in devices(documents, requested).items():
+    for name, (recipient, hosts) in devices(documents, requested, nodes).items():
         formats = {"singbox": [], "xray": []}
         for host in hosts:
             profile = credentials.profile(nodes[host]["cohort"])

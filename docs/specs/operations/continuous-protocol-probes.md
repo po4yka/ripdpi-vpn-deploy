@@ -16,6 +16,22 @@ For each of vless-reality, xhttp, hysteria2 and amneziawg the system MUST export
 - **WHEN** a probe for one protocol is stopped for longer than twice the interval
 - **THEN** the metric reports unknown or absent and the staleness alert fires; the other three protocols are unaffected
 
+The adapter MUST use the same observation window for the success gauge, the completeness deadline, the control, profile and variant states, and new histogram samples. An observation is current only when its age is at least zero and less than the stale interval. The adapter MUST keep the observation timestamp for diagnostics. The evaluation time of the document does not extend this window.
+
+#### Scenario: Observation at the expiration boundary
+
+- **WHEN** the stale interval is 120 seconds and a new evaluation includes observations with ages of -1, 0, 119, 120 and 121 seconds
+- **THEN** only the observations at 0 and 119 seconds can contribute current results
+
+### Requirement: REQ-PROBE-SPACING — Count distinct evaluation intervals
+
+The controller MUST keep the last accepted time and candidate count for the same candidate and configuration when the clock moves back or an evaluation arrives before the minimum spacing. A gap longer than twice the interval MUST start a new series.
+
+#### Scenario: Clock moves back
+
+- **WHEN** the interval is 120 seconds and the controller evaluates the same candidate at 1000, 999, 998 and 1105
+- **THEN** the counts are 1, 1, 1 and 2, and the first three evaluations retain 1000 as the accepted time
+
 ### Requirement: REQ-PROBE-AUTH — Probe authenticates as a real client
 
 Each probe MUST complete the protocol handshake with the probe credential and fetch a payload, so a REALITY, XHTTP, QUIC or WireGuard handshake failure counts as failure.

@@ -5,7 +5,7 @@ Usage:
   ops_client_delivery.py deliver --root OPS --request REQUEST_ID --out DIR
   ops_client_delivery.py check DIR
 
-deliver decrypts the targets' encrypted secrets documents in memory, builds the enabled client configurations from the
+deliver decrypts the fleet's encrypted secrets documents in memory, builds the enabled client configurations from the
 shared client payload code, encrypts each with age to the delivery_recipient that issue-device or set-recipient stored in the registry entry, and
 writes only ASCII-armored ciphertext, one file per artifact, into a new owner-only directory. It prints one JSON object
 that lists the device names and the SHA-256 of each file, and no configuration, URL or QR code. check refuses any file in DIR that is
@@ -18,32 +18,40 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import stat
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 from fleet_inspection import InspectionError
-from ops_device_artifacts import ARMOR, MAX_CIPHERTEXT, NAME, artifacts, endpoints
-from ops_secrets_prepare import CATEGORY, Refused, decrypt, fleet, validated_request
+from ops_device_artifacts import ARMOR, MAX_CIPHERTEXT, NAME, Refused, artifacts, endpoints
+from ops_device_transaction import verify
+from ops_secrets_prepare import CATEGORY, snapshot
 from private_client_artifact import new_output
 
 
 def deliver(root: Path, request_id: str, out: Path) -> dict:
-    request = validated_request(root, request_id)
-    if request["operation"] != "deliver-device":
-        raise Refused("unsupported-operation")
-    nodes, paths, _ = fleet(root, request["targets"])
-    documents = {key: decrypt(path) for key, path in paths.items()}
-    if any(record.get("phase") != "complete" for doc in documents.values() for record in doc.get("device_operations", {}).values()):
-        raise Refused("device-operation-in-progress")
-    addresses = endpoints(root, request["targets"])
-    selected = list(artifacts(nodes, paths, documents, addresses, request.get("parameters", {}).get("device")))
-    delivered = []
-    for name, filename, ciphertext in selected:
-        with new_output(out / filename) as (write, _):
-            write(ciphertext.decode("ascii"))
-        delivered.append({"device": name, "file": filename, "sha256": hashlib.sha256(ciphertext).hexdigest()})
+    directory = out.lstat()
+    if (not stat.S_ISDIR(directory.st_mode) or directory.st_uid != os.getuid()
+            or stat.S_IMODE(directory.st_mode) != 0o700 or any(out.iterdir())):
+        raise Refused("unsafe-recipient-output")
+    with snapshot(root, request_id, {"deliver-device"}) as state:
+        request, nodes, paths, _, documents, versions = state
+        requested = request.get("parameters", {}).get("device")
+        delivered = []
+        with tempfile.TemporaryDirectory(dir=out.parent) as staging:
+            for name, filename, ciphertext in artifacts(nodes, paths, documents, endpoints(nodes), requested):
+                with new_output(Path(staging) / filename) as (write, _):
+                    write(ciphertext.decode("ascii"))
+                delivered.append({"device": name, "file": filename,
+                                  "sha256": hashlib.sha256(ciphertext).hexdigest()})
+            check(Path(staging))
+            verify(versions)
+            if not os.path.samestat(out.lstat(), directory):
+                raise Refused("recipient-output-changed")
+            os.replace(staging, out)
     return {"delivered": delivered}
 
 

@@ -80,6 +80,13 @@ Before the remote sync, the backup script MUST compare the remote repository `co
 
 The restore drill MUST run weekly by default. Passive inspection and the health adapter default MUST treat restore evidence as stale after 15 days. Passive inspection MUST treat the restored snapshot as stale only when it is older than that window plus the 36-hour snapshot age that the drill admits.
 
+Before restore, the drill MUST require a time zone and reject a future or expired snapshot. It MUST write the selected instant in UTC with the Z suffix. A refused snapshot MUST leave the previous success marker intact.
+
+#### Scenario: Snapshot with a local offset
+
+- **WHEN** restic returns a current snapshot at 12:00 with offset +04:00
+- **THEN** the success marker records the same instant at 08:00 UTC and both monitoring consumers can read it
+
 #### Scenario: One missed drill
 
 - **WHEN** the last successful drill is 14 days old

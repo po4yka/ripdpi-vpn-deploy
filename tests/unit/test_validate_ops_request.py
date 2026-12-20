@@ -199,6 +199,15 @@ def test_pr_with_only_prose_needs_no_request(ops):
     assert run(ops, "--pr", base, head).returncode == 0
 
 
+def test_only_mutations_can_reference_a_distinct_prior_request(ops):
+    path = write(ops, "deploy-two.yaml", VALID["deploy-two.yaml"] + "reconciles: deploy-first\n")
+    assert run(ops, path).returncode == 0
+    for name, reference in (("deploy-two.yaml", "deploy-two"), ("plan-node-c.yaml", "prior"), ("deploy-two.yaml", "../bad")):
+        path = write(ops, name, VALID[name] + f"reconciles: {reference}\n")
+        result = run(ops, path)
+        assert result.returncode == 1 and "invalid reconciliation request" in result.stdout
+
+
 @pytest.mark.parametrize("recipient", [RECIPIENT, HYBRID_RECIPIENT])
 @pytest.mark.parametrize("operation", ["issue-device", "set-recipient"])
 def test_wrong_checksum_refused_before_issuance(ops, recipient, operation):

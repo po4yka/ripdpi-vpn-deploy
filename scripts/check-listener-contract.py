@@ -53,9 +53,9 @@ def check(payload: dict[str, Any]) -> list[str]:
     )
     findings = []
     if missing:
-        findings.append(f"provider contract lacks runtime listener(s): {missing}")
+        findings.append(f"runtime manifest lacks provider contract listener(s): {missing}")
     if unexpected:
-        findings.append(f"runtime manifest lacks provider contract listener(s): {unexpected}")
+        findings.append(f"provider contract lacks runtime listener(s): {unexpected}")
     for key, contract_family, runtime_family in differing:
         findings.append(
             f"listener {key} family differs: contract {contract_family}, runtime {runtime_family}"

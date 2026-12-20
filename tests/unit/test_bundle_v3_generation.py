@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import json
 import os
 import subprocess
@@ -27,6 +28,14 @@ FRESH = int((NOW - dt.timedelta(minutes=5)).timestamp())
 STALE = int((NOW - dt.timedelta(hours=2)).timestamp())
 
 
+def _generation(ip="192.0.2.10"):
+    return {"inventory_alias": "node-a", "public_service_address_sha256": hashlib.sha256(ip.encode()).hexdigest(),
+            "deployable_digest": "a" * 64, "applied_at": 1_700_000_000}
+
+
+AWG = {"provider": "upcloud", "environment": "prod", "instance": "awg0"}
+
+
 def _liveness(tmp_path: Path, evidence: list[dict]) -> str:
     path = tmp_path / "last-evidence.json"
     path.write_text(json.dumps({"schema_version": 2, "evidence": evidence}))
@@ -36,6 +45,7 @@ def _liveness(tmp_path: Path, evidence: list[dict]) -> str:
 def _evidence(sentinel: str, observed_at: int, **profiles: str) -> dict:
     verdicts = {name.replace("_", "-"): verdict for name, verdict in profiles.items()}
     return {"sentinel": sentinel, "policy": "vpn-p0", "observed_at": observed_at, "control": "ok", "profiles": verdicts,
+            "target_identity": _generation(), "awg_target": AWG,
             "endpoint_variants": {name: [{"variant": 1, "server_ref": name + "-upcloud-prod", "verdict": verdict}]
                                   for name, verdict in verdicts.items() if name != "p2-amneziawg"}}
 
@@ -54,7 +64,8 @@ def test_health_follows_the_liveness_quorum_and_marks_missing_input_unknown(tmp_
         _evidence("sentinel-a", FRESH, p0_reality="ok", p2_hysteria2="blocked", p2_amneziawg="throttled"),
         _evidence("sentinel-b", FRESH - 60, p0_reality="ok", p2_hysteria2="blocked", p2_amneziawg="ok"),
     ]), "policies": {"upcloud:prod": "vpn-p0"}, "ttl_seconds": 600}
-    health = bundle_health.endpoint_health(ENDPOINTS, config, NOW)
+    config["awg_targets"] = {"upcloud:prod": _generation()}
+    health = bundle_health.endpoint_health(ENDPOINTS, config, NOW, awg_endpoints={"p2-awg-phone": (AWG, "192.0.2.10")})
     assert {tag: value["health"]["status"] for tag, value in health.items()} == {
         "p0-reality-upcloud-prod": "healthy",
         "p2-hysteria2-upcloud-prod": "down",
@@ -94,6 +105,8 @@ def test_unproven_cascade_leg_cannot_certify_an_endpoint(tmp_path):
     ({"ttl_seconds": 30}, "invalid-health-config"),
     ({"max_ttl_seconds": 90000}, "invalid-health-config"),
     ({"unexpected": 1}, "invalid-health-config"),
+    ({"awg_targets": {"upcloud:prod": {}}}, "invalid-health-config"),
+    ({"awg_targets": {"upcloud:prod": {**_generation(), "applied_at": True}}}, "invalid-health-config"),
 ])
 def test_health_ttl_above_the_maximum_fails_generation(tmp_path, settings, error):
     path = tmp_path / "health.json"
@@ -150,12 +163,16 @@ def test_generator_emits_v3_with_health_and_field_report_that_validates(tmp_path
     _emit_setup(tmp_path, "upcloud:p0,vultr:p2", "p0,p2", 0)
     observed = int(dt.datetime.now(dt.timezone.utc).timestamp()) - 60
     liveness = tmp_path / "last-evidence.json"
+    generation = _generation("198.51.100.20")
     liveness.write_text(json.dumps({"evidence": [
-        {"sentinel": "sentinel-a", "policy": "vpn-p2", "observed_at": observed, "control": "ok", "profiles": {"p2-amneziawg": "blocked"}},
-        {"sentinel": "sentinel-b", "policy": "vpn-p2", "observed_at": observed, "control": "ok", "profiles": {"p2-amneziawg": "blocked"}},
+        {"sentinel": name, "policy": "vpn-p2", "observed_at": observed, "control": "ok",
+         "profiles": {"p2-amneziawg": "blocked"}, "target_identity": generation,
+         "awg_target": {"provider": "vultr", "environment": "p2", "instance": "awg0"}}
+        for name in ("sentinel-a", "sentinel-b")
     ]}))
     health = tmp_path / "health.json"
-    health.write_text(json.dumps({"liveness": str(liveness), "policies": {"vultr:p2": "vpn-p2"}, "ttl_seconds": 900}))
+    health.write_text(json.dumps({"liveness": str(liveness), "policies": {"vultr:p2": "vpn-p2"},
+                                  "awg_targets": {"vultr:p2": generation}, "ttl_seconds": 900}))
     token = "c" * 43
     result = _rerun_emit(tmp_path, {"BUNDLE_HEALTH_FILE": str(health)}, {
         "enabled": True, "endpoint": "https://sub.example.test:8444/v1/field-report", "max_reports_per_day": 4,
@@ -289,3 +306,37 @@ def test_rotation_refuses_an_overlap_outside_its_bounds(tmp_path):
                             env={**os.environ, "SOPS_FILE": str(secrets), "OVERLAP_DAYS": "31"}, timeout=30)
     assert result.returncode == 2 and "OVERLAP_DAYS" in result.stderr
     assert json.loads(secrets.read_text()) == {}
+
+
+@pytest.mark.parametrize("mismatch", ["host", "instance", "ip", "digest", "alias", "epoch", "missing", "unbound"])
+def test_awg_health_cannot_cross_hosts_instances_or_generations(tmp_path, mismatch):
+    evidence = _evidence("sentinel-a", FRESH, p2_amneziawg="ok")
+    host = "upcloud:other" if mismatch == "host" else "upcloud:prod"
+    binding = {**AWG, "environment": host.split(":")[1]}
+    ip = "192.0.2.10"
+    target = _generation()
+    if mismatch == "instance":
+        binding["instance"] = "awg1"
+    elif mismatch == "ip":
+        ip = "192.0.2.11"
+    elif mismatch == "digest":
+        target["deployable_digest"] = "b" * 64
+    elif mismatch == "alias":
+        target["inventory_alias"] = "node-b"
+    elif mismatch == "epoch":
+        target["applied_at"] += 1
+    elif mismatch == "unbound":
+        del evidence["awg_target"]
+    config = {"liveness": _liveness(tmp_path, [evidence]), "policies": {host: "vpn-p0"},
+              "awg_targets": {} if mismatch == "missing" else {host: target}}
+    endpoints = {"tested": (host, "p2-amneziawg")}
+    served = {"tested": (binding, ip)}
+    if mismatch == "host":
+        config["policies"]["upcloud:prod"] = "vpn-p0"
+        config["awg_targets"]["upcloud:prod"] = _generation()
+        endpoints["original"] = ("upcloud:prod", "p2-amneziawg")
+        served["original"] = (AWG, ip)
+    result = bundle_health.endpoint_health(endpoints, config, NOW, awg_endpoints=served)
+    assert result["tested"]["health"]["status"] == "unknown"
+    if mismatch == "host":
+        assert result["original"]["health"]["status"] == "healthy"

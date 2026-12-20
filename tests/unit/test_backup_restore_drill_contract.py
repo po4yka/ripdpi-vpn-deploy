@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import importlib.util
 import json
 import os
@@ -165,7 +166,8 @@ import sys
 
 args = sys.argv[1:]
 if "snapshots" in args:
-    print(json.dumps([{"id": "a" * 64, "time": dt.datetime.now(dt.timezone.utc).isoformat()}]))
+    stamp = os.environ.get("TEST_SNAPSHOT_TIME", dt.datetime.now(dt.timezone.utc).isoformat())
+    print(json.dumps([{"id": "a" * 64, "time": stamp}]))
 elif "restore" in args:
     target = pathlib.Path(args[args.index("--target") + 1])
     files = {
@@ -406,3 +408,32 @@ def test_rendered_drill_cleans_restore_and_preserves_marker_after_failure(tmp_pa
     assert failed.returncode != 0
     assert marker.read_text() == first_marker
     assert not (runtime_dir / "restore").exists()
+
+
+@pytest.mark.parametrize("suffix", ["Z", "+00:00", "+04:00"])
+def test_drill_normalizes_snapshot_instant_for_health_consumers(tmp_path, suffix):
+    script, env, _, state_dir, _ = _drill_environment(tmp_path)
+    stamp = dt.datetime.now(dt.UTC).replace(microsecond=0) - dt.timedelta(minutes=5)
+    local = stamp + dt.timedelta(hours=4 if suffix == "+04:00" else 0)
+    env["TEST_SNAPSHOT_TIME"] = local.strftime("%Y-%m-%dT%H:%M:%S") + suffix
+    result = subprocess.run([script], env=env, capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stderr
+    saved = json.loads((state_dir / "restore-drill-last-success.json").read_text())
+    assert saved["snapshot_time"] == stamp.strftime("%Y-%m-%dT%H:%M:%SZ")
+    from tests.unit.test_fleet_inspection import module as fleet
+    from tests.unit.test_observability_agent_health_adapter import _adapter_module
+    now = dt.datetime.now(dt.UTC)
+    assert fleet().restore_evidence(saved, now)["snapshot_freshness"] == "observed"
+    assert _adapter_module()._parse_timestamp(saved["snapshot_time"], int(now.timestamp())) == int(stamp.timestamp())
+
+
+@pytest.mark.parametrize("offset", [1, -365])
+def test_drill_rejects_future_and_expired_snapshots_before_restore(tmp_path, offset):
+    script, env, _, state_dir, _ = _drill_environment(tmp_path)
+    env["TEST_SNAPSHOT_TIME"] = (dt.datetime.now(dt.UTC) + dt.timedelta(days=offset)).isoformat()
+    marker = state_dir / "restore-drill-last-success.json"
+    marker.write_text("prior success")
+    result = subprocess.run([script], env=env, capture_output=True, text=True, check=False)
+    assert result.returncode != 0
+    assert "snapshot" in result.stderr
+    assert marker.read_text() == "prior success"

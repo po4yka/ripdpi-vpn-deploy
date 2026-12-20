@@ -196,6 +196,7 @@ def _materialize(client, o, *, documents=None, source_paths=None, private_only=F
     failover_policies = []
     field_reports = []
     owners = []
+    awg_endpoints = {}
     for index, host in enumerate(o['hosts']):
         owners.append((len(outbounds), len(awg), host))
         document, ip, cohort, profile = _host_inputs(
@@ -234,6 +235,7 @@ def _materialize(client, o, *, documents=None, source_paths=None, private_only=F
                 awg_context = host_context(cohort)
                 awg.append(awg_export(document, awg_context, client, host, None, ip))
                 binding = resolve_binding(document, awg_context, client, host)
+                awg_endpoints[awg[-1]['tag']] = (binding.identity, ip)
                 bindings.append({**binding.identity, 'peer_public_key': binding.peer['public_key']})
     owners.append((len(outbounds), len(awg), None))
     if o['format'] == 'native':
@@ -247,7 +249,7 @@ def _materialize(client, o, *, documents=None, source_paths=None, private_only=F
     payload, automatic = _singbox_payload(outbounds, snell_tags, rules)
     if extended:
         payload['ripdpi'] = _ripdpi_section(o, automatic, awg, extras, topology, failover_policies, field_reports,
-                                            health, owners, outbounds)
+                                            health, owners, outbounds, awg_endpoints)
     return payload, bindings
 
 
@@ -486,7 +488,7 @@ def _singbox_payload(outbounds, snell_tags, rules):
     return payload, automatic
 
 
-def _ripdpi_section(o, automatic, awg, extras, topology, failover_policies, field_reports, health, owners, outbounds):
+def _ripdpi_section(o, automatic, awg, extras, topology, failover_policies, field_reports, health, owners, outbounds, awg_endpoints):
     """Return the RIPDPI bundle extension; refuse disagreeing hosts and an ambiguous or missing AWG binding.
 
     `owners` holds each host's start offsets into `outbounds` and `awg`, then a final end marker."""
@@ -510,7 +512,7 @@ def _ripdpi_section(o, automatic, awg, extras, topology, failover_policies, fiel
             served.update({v['tag']: (host, bundle_health.profile_for(v['tag'], False)) for v in outbounds[out_start:out_end]})
             served.update({v['tag']: (host, bundle_health.profile_for(v['tag'], True)) for v in awg[awg_start:awg_end]})
         section['endpoints'] = bundle_health.endpoint_health(
-            served, health, dt.datetime.now(dt.timezone.utc))
+            served, health, dt.datetime.now(dt.timezone.utc), awg_endpoints=awg_endpoints)
     if policy is not None:
         section['payload_failover'] = policy
     if o['expires']:

@@ -9,6 +9,7 @@ probes. Absent, stale or indeterminate input is published as ``unknown``.
 from __future__ import annotations
 
 import datetime as dt
+import hashlib
 import importlib.util
 import json
 import re
@@ -32,7 +33,7 @@ def _instant(value: dt.datetime) -> str:
 def load_config(path: str) -> dict:
     """Read and bound the operator health configuration (BUNDLE_HEALTH_FILE)."""
     config = json.loads(Path(path).read_text())
-    if not isinstance(config, dict) or set(config) - {"liveness", "policies", "cascade_leg_health", "max_age_seconds",
+    if not isinstance(config, dict) or set(config) - {"liveness", "policies", "awg_targets", "cascade_leg_health", "max_age_seconds",
                                                       "ttl_seconds", "max_ttl_seconds", "min_failed_vantages"}:
         raise ValueError("invalid-health-config")
     max_ttl = config.get("max_ttl_seconds", TTL_CEILING)
@@ -46,6 +47,9 @@ def load_config(path: str) -> dict:
     age = config.get("max_age_seconds", DEFAULT_MAX_AGE)
     quorum = config.get("min_failed_vantages", 2)
     policies = config.get("policies", {})
+    awg_targets = config.get("awg_targets", {})
+    if not isinstance(awg_targets, dict) or not all(_valid_target(target) for target in awg_targets.values()):
+        raise ValueError("invalid-health-config")
     legs = config.get("cascade_leg_health", {})
     if (type(age) is not int or age < 60 or type(quorum) is not int or quorum < 1
             or not isinstance(policies, dict) or not isinstance(legs, dict)
@@ -53,6 +57,16 @@ def load_config(path: str) -> dict:
             or ("liveness" in config and not isinstance(config["liveness"], str))):
         raise ValueError("invalid-health-config")
     return config
+
+
+def _valid_target(target: object) -> bool:
+    return (isinstance(target, dict)
+            and set(target) == {"inventory_alias", "public_service_address_sha256", "deployable_digest", "applied_at"}
+            and isinstance(target["inventory_alias"], str)
+            and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", target["inventory_alias"]) is not None
+            and type(target["applied_at"]) is int and target["applied_at"] > 0
+            and all(isinstance(target[key], str) and re.fullmatch(r"[a-f0-9]{64}", target[key])
+                    for key in ("public_service_address_sha256", "deployable_digest")))
 
 
 def _liveness(config: dict) -> dict:
@@ -80,7 +94,8 @@ def _leg_healthy(path: str | None, now: dt.datetime) -> bool | None:
     return True
 
 
-def profile_status(evidence: list, policy: str, profile: str, tag: str, quorum: int, now: dt.datetime, max_age: int):
+def profile_status(evidence: list, policy: str, profile: str, tag: str, quorum: int, now: dt.datetime, max_age: int,
+                   *, generation=None, binding=None):
     """Status and newest observation time for the exact endpoint in the liveness policy."""
     verdicts, newest = {}, None
     for item in evidence if isinstance(evidence, list) else []:
@@ -88,6 +103,12 @@ def profile_status(evidence: list, policy: str, profile: str, tag: str, quorum: 
             continue
         observed = item.get("observed_at")
         if profile == "p2-amneziawg":
+            identity = item.get("target_identity")
+            if (generation is None or binding is None or item.get("awg_target") != binding
+                    or not isinstance(identity, dict) or type(identity.get("applied_at")) is not int
+                    or any(identity.get(key) != value for key, value in generation.items())
+                    or type(observed) is not int or observed < generation["applied_at"]):
+                continue
             profiles = item.get("profiles")
             verdict = profiles.get(profile) if isinstance(profiles, dict) else None
         else:
@@ -129,7 +150,8 @@ def profile_for(tag: str, awg: bool) -> str | None:
     return next((name for prefix, name in PROFILES if tag.startswith(prefix)), None)
 
 
-def endpoint_health(endpoints: dict[str, tuple[str, str | None]], config: dict | None, now: dt.datetime) -> dict:
+def endpoint_health(endpoints: dict[str, tuple[str, str | None]], config: dict | None, now: dt.datetime,
+                    *, awg_endpoints: dict[str, tuple[dict, str]] | None = None) -> dict:
     """Map each server_ref to its health object.
 
     ``endpoints`` maps an outbound or AWG tag to its ``provider:environment``
@@ -144,9 +166,16 @@ def endpoint_health(endpoints: dict[str, tuple[str, str | None]], config: dict |
     for tag, (host, profile) in sorted(endpoints.items()):
         policy = config.get("policies", {}).get(host)
         status, observed = ("unknown", None)
+        binding = generation = None
+        if profile == "p2-amneziawg" and awg_endpoints is not None and tag in awg_endpoints:
+            binding, address = awg_endpoints[tag]
+            target = config.get("awg_targets", {}).get(host)
+            if (_valid_target(target) and target["public_service_address_sha256"] == hashlib.sha256(address.encode()).hexdigest()
+                    and host == f"{binding['provider']}:{binding['environment']}"):
+                generation = target
         if profile is not None and policy is not None:
             status, observed = profile_status(evidence, policy, profile, tag, config.get("min_failed_vantages", 2), now,
-                                              config.get("max_age_seconds", DEFAULT_MAX_AGE))
+                                              config.get("max_age_seconds", DEFAULT_MAX_AGE), generation=generation, binding=binding)
         if legs[host] is False and status != "down":
             status = "unknown"
         result[tag] = {"health": {"status": status, "observed_at": _instant(observed or now), "ttl_seconds": ttl}}

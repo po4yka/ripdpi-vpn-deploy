@@ -89,6 +89,13 @@ The field reports are unauthenticated client input under one shared cohort token
 - **WHEN** one report holds 4000 attempts with a cap of 1000, and one network sends a single report with 100000 attempts while 20 other networks send three or more small reports
 - **THEN** the report adds 1000 attempts in its original proportions and is counted as capped, and only the 20 networks with enough reports receive their own label
 
+The ingest MUST distribute the capped total across buckets and then distribute each bucket allocation across its latency bins. At each step it MUST assign whole shares first and distribute the balance by largest remainder, with ties in input order. The histogram count MUST equal the accepted attempt count for each protocol.
+
+#### Scenario: Fractional bucket and latency quotas
+
+- **WHEN** a report contains 1001 attempts in seven bins of 125 and one bin of 126, with a cap of 1000
+- **THEN** each bin receives 125 attempts and the histogram and attempt counter both record 1000
+
 ### Requirement: REQ-HINT-RESPONSE — Network hint answer
 
 The ingest MUST answer `GET` on the network-hint path, after the same cohort-token check as the report route, with 200 and a body that validates against `contract/client-network-hint.schema.json`, 204 with no body when the address has no routed ASN and country or is a public address of a fleet node (an inventory host's `vpn_service_address`, `honeypot_listen_addr` or `server_ipv6` /64), 401 for a bad token and 404 when the hint is off. The hint MUST NOT change a report counter.
