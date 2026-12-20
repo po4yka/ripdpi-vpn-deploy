@@ -1,6 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const { execFileSync } = require("node:child_process");
 const { createRequire } = require("node:module");
 const net = require("node:net");
 const { once } = require("node:events");
@@ -90,6 +91,9 @@ async function mqttConsumer() {
 const watchdog = setTimeout(() => { console.error("Runtime compatibility deadline exceeded"); process.exit(1); }, 15000);
 (async () => {
     try {
+        const expat = execFileSync("/usr/bin/dpkg-query",
+            ["-W", "-f=${Status} ${Version}", "libexpat1"], { encoding: "utf8" });
+        assert.equal(expat, "install ok installed 2.5.0-1+deb12u6");
         const $ = app("cheerio").load('<main><p data-probe="ready">selector-ok</p></main>');
         assert.equal($('main:has(p[data-probe="ready"]) > p:first').text(), "selector-ok");
         await sqliteAndModels();
