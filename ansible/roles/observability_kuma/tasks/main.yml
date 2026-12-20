@@ -10,8 +10,8 @@
       - observability_kuma.port | int == 9444
       - observability_kuma.version == '2.5.9'
       - observability_kuma.image_repository == 'ghcr.io/po4yka/ripdpi-vpn-deploy/observability-kuma'
-      - observability_kuma.image_digests.x86_64 == 'sha256:1c41736d7d6cfeb7ecfb787f113b36ce1313cc3d7d5f5e1aef636493071a793a'
-      - observability_kuma.image_digests.aarch64 == 'sha256:6b9df9445d7609bd321dc497f5c2dc7807c98e268fad3cfabceb7837845a6115'
+      - observability_kuma.image_digests.x86_64 == 'sha256:104d4b53a962fde6aef3caa75d16db1e2b7cbacb0cbf8ec8e80553c04b6cdd17'
+      - observability_kuma.image_digests.aarch64 == 'sha256:03ddd0244e44f9cf4f317f0a97a3b3929684a65f571b3ccb145efcf6a278d8ea'
       - ansible_facts['architecture'] in ['x86_64', 'aarch64']
       - observability_kuma.previous_image_references.keys() | sort == ['aarch64', 'x86_64']
       - >-

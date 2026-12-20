@@ -465,9 +465,13 @@ def render(name, **overrides):
     return render_template(ROLE / 'templates' / name, values)
 
 
-def test_container_exact_arch_pin_loopback_and_resource_bounds():
-    unit = render('observability-kuma.service.j2')
-    assert 'ghcr.io/po4yka/ripdpi-vpn-deploy/observability-kuma@sha256:6b9df9445d7609bd321dc497f5c2dc7807c98e268fad3cfabceb7837845a6115' in unit
+@pytest.mark.parametrize('architecture,digest', [
+    ('x86_64', 'sha256:104d4b53a962fde6aef3caa75d16db1e2b7cbacb0cbf8ec8e80553c04b6cdd17'),
+    ('aarch64', 'sha256:03ddd0244e44f9cf4f317f0a97a3b3929684a65f571b3ccb145efcf6a278d8ea'),
+])
+def test_container_exact_arch_pin_loopback_and_resource_bounds(architecture, digest):
+    unit = render('observability-kuma.service.j2', ansible_facts={'architecture': architecture})
+    assert f'ghcr.io/po4yka/ripdpi-vpn-deploy/observability-kuma@{digest}' in unit
     for option in ['--publish 127.0.0.1:13001:3001', '--memory 536870912', '--memory-swap 536870912', '--cpus 0.25', '--pids-limit 128', '--user 1000:1000', '--cap-drop ALL', '--read-only', '--log-driver none']:
         assert option in unit
     assert 'docker.sock' not in unit and '--privileged' not in unit and '--network host' not in unit
@@ -743,14 +747,17 @@ def test_restore_accepts_only_explicit_current_and_previous_images(backup_runtim
 
 
 @pytest.mark.parametrize("architecture", ["x86_64", "aarch64"])
-@pytest.mark.parametrize("foreign", [False, True])
-def test_observer_admission_rejects_foreign_previous_image(tmp_path, architecture, foreign):
+@pytest.mark.parametrize("foreign", [None, "previous", "other-architecture"])
+def test_observer_admission_rejects_foreign_image(tmp_path, architecture, foreign):
     import copy
 
     role = ROOT / "ansible/roles/observability_kuma"
     values = yaml.safe_load((role / "defaults/main.yml").read_text())["observability_kuma"]
     values.update(host_alias="localhost", admission_approved=True, backup_directory="/srv/observer-backup")
-    if foreign:
+    if foreign == "other-architecture":
+        other = "aarch64" if architecture == "x86_64" else "x86_64"
+        values["image_digests"][architecture] = values["image_digests"][other]
+    elif foreign == "previous":
         values["previous_image_references"][architecture] = "example.invalid/observer@sha256:" + "f" * 64
     admission = copy.deepcopy(yaml.safe_load((role / "tasks/main.yml").read_text())[0])
     play = [{"hosts": "localhost", "connection": "local", "gather_facts": False,
