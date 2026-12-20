@@ -43,6 +43,13 @@ The `merge-execute` workflow MUST claim each pending request on `ops-receipts` b
 - **THEN** the mutation does not act
 - Test: tests/unit/test_ops_execution.py::test_mutation_acts_only_on_the_inputs_its_preview_dry_ran
 
+#### Scenario: Merge while the preview still runs
+
+- **WHEN** a deploy or apply request merges before its pull-request preview has finished
+- **THEN** the route waits for that preview within a budget that its job time limit covers, and refuses with `preview-still-running` only when the budget ends first
+- Test: tests/unit/test_ops_execution.py::test_a_merge_during_its_preview_waits_for_that_preview
+- Test: tests/unit/test_ops_execution.py::test_the_route_waits_for_merged_previews_within_its_job_budget
+
 ### Requirement: REQ-OPSWF-SECRETS-IN-CI — Device credentials are prepared offline in CI and activated by a separate deploy
 
 The `ops-secrets` job MUST prepare a merged `issue-device`, `revoke-device`, `set-recipient` or `rotate-credentials` request in memory with the CI age key. It MUST edit only the `config/<env>.secrets.sops.yaml` documents of the request targets and make no host connection. Its output MUST contain no secret value, URL, QR code or client delivery material. The job MUST commit the changed secrets documents, one prepared `none` request and its single-line `config/device-generation` pointer, and nothing else, to `ops-secrets/<request-id>`, and open a pull request for operator review. The prepared pull request MUST NOT deploy. Only a separate `deploy` request, previewed and merged after that pull request, activates a credential change on a node. A recipient registration takes effect when the prepared pull request merges and MUST NOT require a deploy.

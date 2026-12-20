@@ -21,7 +21,7 @@ jobs:
   route:
     runs-on: ubuntu-24.04
     environment: ops-receipts
-    timeout-minutes: 60
+    timeout-minutes: 150
     permissions:
       contents: read
       actions: read
@@ -70,7 +70,7 @@ jobs:
           unset OPS_RECEIPTS_DEPLOY_KEY
           "$RUNNER_TEMP/venv/bin/python" public/scripts/validate-ops-request.py --root ops
           "$RUNNER_TEMP/venv/bin/python" - <<'PY'
-          import json, os, subprocess
+          import json, os, subprocess, time
           tool = ["public/scripts/ops_execution.py"]
           python = os.path.join(os.environ["RUNNER_TEMP"], "venv/bin/python")
           class Refused(Exception):
@@ -90,6 +90,7 @@ jobs:
           environment_of = {"plan": "tofu-plan", "apply": "tofu-apply", "dry-run": "deploy-check", "deploy": "deploy",
                             "ops-secrets": "ops-secrets", "ops-delivery": "ops-secrets"}
           requests, lines = [], ["### Merged requests"]
+          preview_deadline = time.monotonic() + 7200
           for item in call("pending"):
               request_id = item["request_id"]
               if "refused" in item:
@@ -110,7 +111,7 @@ jobs:
                   if job in ("deploy", "apply"):
                       try:
                           proof = call("previewed", "--request", request_id, "--repository", os.environ["REPOSITORY"],
-                                       "--wait", "2400")
+                                       "--wait", str(max(0, int(preview_deadline - time.monotonic()))))
                           preview, plans = ["--preview-run", str(proof["preview_run"])], proof.get("plans", {})
                       except Refused as refusal:
                           unpreviewed = str(refusal)
