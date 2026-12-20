@@ -287,8 +287,13 @@ def test_native_startup_fixture_does_not_accept_infrastructure_refusals(tmp_path
         for flag in ('-out', '-keyout'):
             Path(argv[argv.index(flag) + 1]).write_text('external certificate fixture')
     calls = []
-    def native_probe(*_args, **_options):
-        calls.append(True)
+    def native_probe(_binary, path, *, client_name, tls_server_name=None, **_options):
+        import yaml
+        document = yaml.safe_load(path.read_text())
+        client = probe.hysteria_client(document, 1080, document['tls']['cert'], client_name,
+                                       tls_server_name=tls_server_name)
+        assert client['tls']['insecure'] is False
+        calls.append((path.stem, client['tls']['sni']))
         if len(calls) > 1:
             raise probe.ProbeRefused(category)
     monkeypatch.setattr(helper.subprocess, 'Popen', start)
@@ -296,7 +301,8 @@ def test_native_startup_fixture_does_not_accept_infrastructure_refusals(tmp_path
     monkeypatch.setattr(probe, 'probe', native_probe)
     if category in {'authenticated-traffic-refused', 'client-exited'}:
         helper.main()
-        assert len(calls) == 5
+        assert calls == [('server', 'owned.example'), ('ca', 'owned.example'), ('name', 'foreign.example'),
+                         ('auth', 'owned.example'), ('unavailable', 'owned.example')]
     else:
         with pytest.raises(probe.ProbeRefused, match=category):
             helper.main()

@@ -48,13 +48,13 @@ def main():
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 start_new_session=True, **foreground_options())
         try:
-            probe(binary, server, url=url, client_name='probe', timeout=15)
+            probe(binary, server, url=url, client_name='probe', timeout=15, tls_server_name='owned.example')
             refused = {}
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as unavailable:
                 unavailable.bind(('127.0.0.1', 0))
                 for case in ('ca', 'name', 'auth', 'unavailable'):
                     candidate = deepcopy(document)
-                    options = {}
+                    options = {'tls_server_name': 'owned.example'}
                     if case == 'ca':
                         candidate['tls']['cert'] = str(foreign)
                     elif case == 'name':
