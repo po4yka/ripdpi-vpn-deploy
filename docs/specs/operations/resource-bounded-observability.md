@@ -1,6 +1,6 @@
 # operations/resource-bounded-observability Specification
 
-Covers: `ansible/roles/observability_agent/files/*`, `ansible/roles/observability_agent/tasks/*`, `ansible/roles/observability_control_plane/files/observability-disk-guard.py`, `ansible/roles/observability_control_plane/files/observability-authority-snapshot.py`, `scripts/observability-contract.py`
+Covers: `images/observability-kuma/Dockerfile`, `images/observability-kuma/runtime-compatibility.cjs`, `ansible/roles/observability_agent/files/*`, `ansible/roles/observability_agent/tasks/*`, `ansible/roles/observability_control_plane/files/observability-disk-guard.py`, `ansible/roles/observability_control_plane/files/observability-authority-snapshot.py`, `scripts/observability-contract.py`
 
 ## Purpose
 Provide private, bounded small-fleet monitoring as deployable source with positive isolated runtime acceptance, preserving truthful boundaries between that evidence and future live deployment.
@@ -35,6 +35,12 @@ The implementation MUST restrict remote-write ingestion to private-IP mTLS with 
 ### Requirement: REQ-IRBO-OBSERVER — Independent observer runtime
 
 The implementation MUST provide a pinned private Uptime Kuma container with bounded resources, N+2 distinct monitor credentials, direct node/pipeline/delivery producers, restricted verified HTTPS push ingress, private administration, and encrypted quiesced backup with isolated restore. Observer placement MUST be independent of the collector before deployment.
+
+#### Scenario: Check the installed Expat package
+
+- **WHEN** the publisher tests an amd64 or arm64 Bookworm image
+- **THEN** the runtime compatibility check MUST confirm that `libexpat1` is installed at the reviewed version `2.5.0-1+deb12u6` before publication.
+- Test: images/observability-kuma/runtime-compatibility.cjs
 
 #### Scenario: Missing signals and recovery
 

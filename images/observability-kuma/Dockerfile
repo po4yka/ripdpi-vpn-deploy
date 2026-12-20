@@ -22,6 +22,7 @@ RUN cp -a node_modules/@louislam/sqlite3/lib/binding /tmp/sqlite3-binding \
        libbrotli1=1.0.9-2+deb12u1 \
        libc-bin=2.36-9+deb12u15 \
        libc6=2.36-9+deb12u15 \
+       libexpat1=2.5.0-1+deb12u6 \
        libmount1=2.38.1-5+deb12u4 \
        libpam-modules=1.5.2-6+deb12u3 \
        libpam-modules-bin=1.5.2-6+deb12u3 \
