@@ -52,6 +52,12 @@ The implementation MUST run all deployment and check-mode callers through the ex
 - **WHEN** replacement, reconverge, CI, drift or a fresh CLI deployment runs
 - **THEN** the intended positive operation works with required proof inputs and unsafe or unbound inputs refuse before provider mutation.
 
+#### Scenario: AmneziaWG device commands
+
+- **WHEN** an operator runs `make awg-issue` or `make awg-revoke`
+- **THEN** the device CLI receives the literal device name, encrypted document path, target, instance and cohort
+- **AND** the command records a successful operation only after the selected peer and registry binding change together.
+
 #### Scenario: Automated trusted fresh-node CI
 
 - **WHEN** fresh-node CI runs with its configured trust and enrollment inputs
