@@ -1053,7 +1053,7 @@ def test_enabled_fixture_accepts_413_returned_during_streaming_upload(
     tmp_path: Path, _attempt: int
 ) -> None:
     namespace = _fixture_client_namespace()
-    response = b"HTTP/1.1 413 Request Entity Too Large\r\nConnection: close\r\n\r\n"
+    response = b"HTTP/1.1 413 Request Entity Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
 
     def reject_after_headers(server: ssl.SSLSocket) -> None:
         _read_headers(server)
@@ -1079,7 +1079,7 @@ def test_enabled_fixture_accepts_413_returned_after_streaming_body(
 ) -> None:
     namespace = _fixture_client_namespace()
     body_size = 65537
-    response = b"HTTP/1.1 413 Request Entity Too Large\r\nConnection: close\r\n\r\n"
+    response = b"HTTP/1.1 413 Request Entity Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
 
     def reject_after_body(server: ssl.SSLSocket) -> None:
         received = _read_headers(server)
@@ -1103,13 +1103,19 @@ def test_enabled_fixture_accepts_413_returned_after_streaming_body(
 
 
 @pytest.mark.parametrize("_attempt", range(2))
-def test_enabled_fixture_refuses_tls_truncation_after_an_http_413(
-    tmp_path: Path, _attempt: int
+@pytest.mark.parametrize(
+    "response",
+    [b"", b"HTTP/1.1 413 Request Entity Too Large\r\nContent-Length: 2\r\n\r\nx"],
+    ids=["no-response", "partial-413-body"],
+)
+def test_enabled_fixture_refuses_tls_truncation(
+    tmp_path: Path, _attempt: int, response: bytes
 ) -> None:
     namespace = _fixture_client_namespace()
 
     def reject_and_truncate(server: ssl.SSLSocket) -> None:
         _read_headers(server)
+        server.sendall(response)
         server.shutdown(socket.SHUT_WR)
 
     port, certificate, private_key, thread = _tls_fixture_server(
@@ -1128,7 +1134,7 @@ def test_enabled_fixture_refuses_a_non_413_tls_response(tmp_path: Path) -> None:
 
     def respond_ok(server: ssl.SSLSocket) -> None:
         _read_headers(server)
-        server.sendall(b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n")
+        server.sendall(b"HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
         server.close()
 
     port, certificate, private_key, thread = _tls_fixture_server(tmp_path, respond_ok)
