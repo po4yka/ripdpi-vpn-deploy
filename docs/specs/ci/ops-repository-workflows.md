@@ -214,7 +214,13 @@ The `scheduled` workflow MUST run every day without a request. It MUST run a dri
 
 Each run MUST record its request ID, operation, targets, public repository revision, run URL and outcome on the `ops-receipts` branch. Only the executor deploy key MAY write that branch. A receipt MUST NOT contain a secret value or a token-bearing or foreign run URL. A request ID reused with other content MUST be refused, and a concurrent writer MUST NOT replace the first record.
 
-A success MUST require exactly one successful result per planned job in the current attempt across all pages. The merge workflow MUST use the routed targets, with one job per request for offline preparation or delivery. The scheduled workflow MUST use the committed tfvars and deploy inputs. Missing, duplicate, unexpected, skipped or cancelled results MUST prevent success.
+A success MUST require exactly one successful result per planned job in the current attempt across all pages. The merge workflow MUST use the routed targets, with one job per request for offline preparation or delivery. The scheduled workflow MUST use the committed tfvars and deploy inputs. Missing, duplicate, unexpected, skipped or cancelled results MUST prevent success. A skipped job that no routed request planned, such as the placeholder GitHub keeps for an empty matrix, MUST NOT count as unexpected.
+
+#### Scenario: Empty matrices beside a routed request
+
+- **WHEN** every planned job of a deploy succeeded and the workflow's empty plan, apply and dry-run matrices left skipped placeholder jobs
+- **THEN** the workflow records a successful outcome, and an unplanned job that ran still prevents it
+- Test: tests/unit/test_ops_execution.py::test_merge_receipt_ignores_only_skipped_unplanned_jobs
 
 #### Scenario: Incomplete results
 

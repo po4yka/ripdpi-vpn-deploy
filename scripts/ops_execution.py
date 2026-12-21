@@ -250,10 +250,13 @@ def merge_outcomes(requests: list[dict], jobs: list[dict]) -> dict[str, str]:
         if not item["targets"] or len(set(item["targets"])) != len(item["targets"]):
             raise Refusal("invalid-route")
         expected[item["request"]] = names
+    planned = {name for names in expected.values() for name in names}
     found = {}
     for job in jobs:
+        if job["name"] not in planned and job["conclusion"] == "skipped":
+            continue
         found.setdefault(job["name"], []).append(job["conclusion"])
-    unexpected = found.keys() - {name for names in expected.values() for name in names}
+    unexpected = found.keys() - planned
     return {key: "success" if not unexpected and all(found.get(name) == ["success"] for name in names)
             else "failure" for key, names in expected.items()}
 

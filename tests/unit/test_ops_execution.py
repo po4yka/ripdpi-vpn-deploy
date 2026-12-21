@@ -389,6 +389,16 @@ def test_merge_receipt_requires_complete_exact_job_matrix(labels, outcome):
     assert ops_execution.merge_outcomes(requests, jobs) == {"rollout": outcome}
 
 
+@pytest.mark.parametrize(("conclusion", "outcome"), [
+    ("skipped", "success"), ("success", "failure"), ("cancelled", "failure"), ("failure", "failure")])
+def test_merge_receipt_ignores_only_skipped_unplanned_jobs(conclusion, outcome):
+    requests = [{"request": "rollout", "job": "deploy", "targets": ["node-a"]}]
+    jobs = [{"name": "deploy rollout node-a", "conclusion": "success"},
+            {"name": "dry-run ${{ matrix.item.request }} ${{ matrix.item.target }}", "conclusion": conclusion},
+            {"name": "apply ${{ matrix.item.request }} ${{ matrix.item.target }}", "conclusion": "skipped"}]
+    assert ops_execution.merge_outcomes(requests, jobs) == {"rollout": outcome}
+
+
 @pytest.mark.parametrize("conclusion", ["success", "cancelled", "skipped", "unknown", None])
 def test_merge_receipt_checks_each_job_and_single_batch_jobs(conclusion):
     requests = [{"request": "issue", "job": "ops-secrets", "targets": ["node-a", "node-b"]},
