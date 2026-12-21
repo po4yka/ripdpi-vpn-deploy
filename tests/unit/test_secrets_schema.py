@@ -912,6 +912,7 @@ def _validate_cli_with_selector(doc, tmp_path, *, enabled):
     shutil.copyfile(VALIDATOR, root / "scripts" / "validate-secrets.py")
     shutil.copyfile(REPO_ROOT / "scripts" / "transport_semantics.py", root / "scripts" / "transport_semantics.py")
     shutil.copyfile(REPO_ROOT / "scripts" / "awg_device_binding.py", root / "scripts" / "awg_device_binding.py")
+    shutil.copyfile(REPO_ROOT / "scripts" / "secrets_document_schema.py", root / "scripts" / "secrets_document_schema.py")
     shutil.copyfile(SCHEMA, root / "secrets" / "schema.json")
     (root / "ansible" / "group_vars" / "all.yml").write_text(
         yaml.safe_dump(

@@ -14,6 +14,7 @@ import pytest
 import yaml
 import client_payload
 import device_lifecycle_credentials
+import device_lifecycle
 from device_lifecycle import Lifecycle
 from device_lifecycle_io import LocalIO
 from device_migration_io import encoded
@@ -154,6 +155,20 @@ def test_issue_produces_real_encrypted_authority_grant_and_usable_private_output
     private = doc['client_registry']['new-phone']['awg_private_key']
     assert private.encode() not in Path(operation.journal_path).read_bytes()
     assert operation.run() == result
+
+
+def test_full_records_stored_before_the_path_minimum_keep_the_journal_writable(operation):
+    prepare(operation)
+    document = client_payload.read_document(operation.journal_path)
+    record = document['device_operations'][operation.manifest['id']]
+    record['phase'] = 'complete'
+    assert device_lifecycle.checked(document)[0] is document
+    record['after']['upcloud:prod']['xray']['xhttp_path'] = '/app-sync'
+    assert device_lifecycle.postimage(document, device_lifecycle.content(document))[0]['device_operations'] == \
+        document['device_operations']
+    document['xray']['xhttp_path'] = '/app-sync'
+    with pytest.raises(ValueError, match='invalid-device-operation-document'):
+        device_lifecycle.postimage(document, device_lifecycle.content(document))
 
 
 def test_unknown_probe_blocks_completion_without_rolling_credentials_back(operation):

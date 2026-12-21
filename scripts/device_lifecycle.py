@@ -16,6 +16,7 @@ from device_lifecycle_receipt import OUTPUT, RETIRES, complete, counters, retiri
 from device_migration import envelope, parse_snapshot, un64
 from device_migration_io import encoded, sha
 from encrypted_client_document import MAX_BYTES, check_candidate, operate
+from secrets_document_schema import current_errors
 
 
 @cache
@@ -25,7 +26,7 @@ def document_validator():
 
 
 def checked(document):
-    if next(document_validator().iter_errors(document), None) is not None:
+    if current_errors(document_validator(), document):
         raise ValueError('invalid-device-operation-document')
     return document, {}
 

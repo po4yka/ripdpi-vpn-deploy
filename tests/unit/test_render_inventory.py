@@ -604,7 +604,7 @@ def _isolated_inventory_repo(tmp_path):
     root = tmp_path / "repo"
     (root / "scripts").mkdir(parents=True)
     for script in ("render-inventory.sh", "terraform-env.sh", "tofu_backend.py", "validate-secrets.py",
-                   "transport_semantics.py", "awg_device_binding.py"):
+                   "transport_semantics.py", "awg_device_binding.py", "secrets_document_schema.py"):
         shutil.copy(REPO_ROOT / "scripts" / script, root / "scripts" / script)
     for provider in ("upcloud", "hetzner"):
         envdir = root / "terraform" / "providers" / provider / "environments"

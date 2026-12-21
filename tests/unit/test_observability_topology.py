@@ -230,6 +230,7 @@ def _inventory_repo(tmp_path: Path) -> tuple[Path, dict[str, str]]:
         "validate-secrets.py",
         "transport_semantics.py",
         "awg_device_binding.py",
+        "secrets_document_schema.py",
     ):
         shutil.copyfile(ROOT / "scripts" / name, root / "scripts" / name)
         (root / "scripts" / name).chmod(0o700)
