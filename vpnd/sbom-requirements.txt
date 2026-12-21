@@ -69,7 +69,7 @@ chardet==7.6.0 \
 cyclonedx-bom==9.0.2 \
     --hash=sha256:0a5ef63f9e22fd68058fa775666cfd5c77b5764911e56f2094f6d0ffad81973d \
     --hash=sha256:80db0bba11a2dcfdabd7383e374ad3b0aab9d359bb107ff12dd0e8da85bd2398
-    # via -r vpnd/sbom-requirements.in
+    # via -r sbom-requirements.in
 cyclonedx-python-lib[validation]==11.12.0 \
     --hash=sha256:0e807521a921a5c3cb8ce1153f8a61d29eedfe76a46aac2796b7c6b573391a54 \
     --hash=sha256:16767c4039de90c04e9f03348f8f0ed4b8ff842eaa7eefcad3a95685f970dacf
@@ -497,7 +497,7 @@ webcolors==25.10.0 \
     # via jsonschema
 
 # The following packages are considered to be unsafe in a requirements file:
-pip==26.3 \
-    --hash=sha256:6c36ae7da8695be67e3cd9f7d87919667ced53f57ce2ede75d89b5912ed2bc4c \
-    --hash=sha256:f3b60b20ffaadd4415ed7957212a38ac63fa4c5fa375bd0f4a797777940fad13
-    # via -r vpnd/sbom-requirements.in
+pip==26.3.1 \
+    --hash=sha256:5a08f47025d7d2502ca1434017098ba9ad26ab253cbfde8065aa4accc0d22afb \
+    --hash=sha256:ee241985dd691cdaad474d27452e5014a546fb24b174c8b6419f8b77792c6a79
+    # via -r sbom-requirements.in
