@@ -34,6 +34,7 @@ import yaml
 
 from transport_semantics import transport_errors
 from awg_device_binding import registry_errors
+from secrets_document_schema import current_errors
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 SCHEMA = REPO_ROOT / "secrets" / "schema.json"
@@ -494,12 +495,7 @@ def main() -> int:
         print(f"validate-secrets: YAML parse error{location}", file=sys.stderr)
         return 1
 
-    errors = sorted(validator.iter_errors(doc), key=lambda e: list(map(str, e.absolute_path)))
-    errors = [
-        e for e in errors
-        if not (e.validator == "minLength" and list(e.absolute_path)[:1] == ["device_operations"]
-                and list(e.absolute_path)[-2:] == ["xray", "xhttp_path"])
-    ]
+    errors = sorted(current_errors(validator, doc), key=lambda e: list(map(str, e.absolute_path)))
     if errors:
         print(f"validate-secrets: {len(errors)} schema violation(s) in {target}:",
               file=sys.stderr)

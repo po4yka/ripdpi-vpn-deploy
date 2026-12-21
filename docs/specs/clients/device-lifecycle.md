@@ -1,6 +1,6 @@
 # clients/device-lifecycle Specification
 
-Covers: `scripts/device_lifecycle*.py`, `scripts/device-lifecycle.py`
+Covers: `scripts/device_lifecycle*.py`, `scripts/device-lifecycle.py`, `scripts/secrets_document_schema.py`
 
 ## Purpose
 Provide one reviewed, resumable device lifecycle across the complete declared
@@ -104,3 +104,10 @@ Revocation MUST never automatically roll back to accepted old credentials.
 - **WHEN** a different operation changes a required credential, grant or host
 - **THEN** resume refuses reconciliation rather than overwriting it or marking
   the operation complete.
+
+#### Scenario: Records stored before the XHTTP path minimum
+
+- **WHEN** a journal document holds a record whose stored host document has an
+  `xray.xhttp_path` shorter than the current minimum
+- **THEN** a new operation still writes that document, and the document's own
+  `xray.xhttp_path` must still meet the minimum.
