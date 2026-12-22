@@ -158,7 +158,7 @@ Variables (override on command line):
 
 ── TEST / CI ──────────────────────────────────────────────────────────
   test-unit                  Run portable pytest tests; selected skips fail
-  test-unit-shard            Run one balanced pytest group (PYTEST_GROUP=1..4)
+  test-unit-shard            Run one balanced pytest group (PYTEST_GROUP=1..10)
   test-unit-profile          Refresh durations with a complete portable run
   test-native-runtime        Run native integration tests in disposable Linux root environment
   test-four-transport-native Complete four-transport source/client acceptance in isolated Linux

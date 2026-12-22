@@ -990,7 +990,7 @@ help:
 	@echo ""
 	@echo "── TEST / CI ──────────────────────────────────────────────────────────"
 	@echo "  test-unit                  Run portable pytest tests; selected skips fail"
-	@echo "  test-unit-shard            Run one balanced pytest group (PYTEST_GROUP=1..4)"
+	@echo "  test-unit-shard            Run one balanced pytest group (PYTEST_GROUP=1..10)"
 	@echo "  test-unit-profile          Refresh durations with a complete portable run"
 	@echo "  test-native-runtime        Run native integration tests in disposable Linux root environment"
 	@echo "  test-four-transport-native Complete four-transport source/client acceptance in isolated Linux"
@@ -1579,10 +1579,10 @@ test-unit-profile:
 	python3 -c 'import gzip; from pathlib import Path; Path("tests/pytest-durations.json.gz").write_bytes(gzip.compress(Path(".pytest-shards/durations.json").read_bytes(), mtime=0))'
 
 test-unit-shard:
-	@case "$${PYTEST_GROUP:-}" in 1|2|3|4) ;; *) echo "PYTEST_GROUP must be 1, 2, 3 or 4" >&2; exit 2 ;; esac
+	@case "$${PYTEST_GROUP:-}" in [1-9]|10) ;; *) echo "PYTEST_GROUP must be an integer from 1 to 10" >&2; exit 2 ;; esac
 	mkdir -p .pytest-shards
 	python3 -c 'import gzip; from pathlib import Path; Path(".pytest-shards/durations.json").write_bytes(gzip.decompress(Path("tests/pytest-durations.json.gz").read_bytes()))'
-	env -u MAKELEVEL -u MAKEFLAGS -u MFLAGS -u MAKEOVERRIDES python3 -m pytest tests/unit/ -m "not native_runtime" --fail-on-skip -q --splits 4 --group "$$PYTEST_GROUP" --splitting-algorithm least_duration --durations-path .pytest-shards/durations.json --store-durations --clean-durations --shard-report .pytest-shards/report.json -o faulthandler_timeout=120 -n "$(PYTEST_WORKERS)" --dist loadfile
+	env -u MAKELEVEL -u MAKEFLAGS -u MFLAGS -u MAKEOVERRIDES python3 -m pytest tests/unit/ -m "not native_runtime" --fail-on-skip -q --splits 10 --group "$$PYTEST_GROUP" --splitting-algorithm least_duration --durations-path .pytest-shards/durations.json --store-durations --clean-durations --shard-report .pytest-shards/report.json -o faulthandler_timeout=120 -n "$(PYTEST_WORKERS)" --dist loadfile
 
 snapshot-check:
 	python3 scripts/render-snapshots.py

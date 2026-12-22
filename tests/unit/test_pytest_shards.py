@@ -13,6 +13,7 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parents[2]
+GROUPS = 10
 
 
 def verifier():
@@ -45,7 +46,7 @@ def run_group(repo, group, mode="pass", workers=0):
     profile.write_text(json.dumps(durations))
     report = repo / "reports" / f"group-{group}" / "report.json"
     args = [sys.executable, "-m", "pytest", "tests", "--rootdir", str(repo), "-m", "not native_runtime",
-            "--fail-on-skip", "--splits", "4", "--group", str(group),
+            "--fail-on-skip", "--splits", str(GROUPS), "--group", str(group),
             "--splitting-algorithm", "least_duration", "--durations-path", str(profile),
             "--store-durations", "--clean-durations", "--shard-report", str(report), "-q"]
     if workers:
@@ -65,7 +66,7 @@ def run_group(repo, group, mode="pass", workers=0):
 def complete_reports(tmp_path_factory):
     repo = tmp_path_factory.mktemp("pytest-grouping")
     reports = []
-    for group in range(1, 5):
+    for group in range(1, GROUPS + 1):
         result, report = run_group(repo, group)
         assert result.returncode == 0, result.stdout + result.stderr
         reports.append(report)
@@ -75,7 +76,7 @@ def complete_reports(tmp_path_factory):
 @pytest.fixture(scope="module")
 def parallel_reports(tmp_path_factory):
     repo = tmp_path_factory.mktemp("pytest-grouping-xdist")
-    return [run_group(repo, group, workers=2) for group in range(1, 5)]
+    return [run_group(repo, group, workers=2) for group in range(1, GROUPS + 1)]
 
 
 def test_xdist_workers_report_complete_disjoint_groups(parallel_reports):
@@ -86,7 +87,7 @@ def test_xdist_workers_report_complete_disjoint_groups(parallel_reports):
     assert all("test_native" not in node for node in durations)
 
 
-def test_four_groups_execute_every_portable_test_once(complete_reports):
+def test_all_groups_execute_every_portable_test_once(complete_reports):
     durations = verifier().verify(complete_reports)
     assert len(durations) == 12
     assert all("test_native" not in node for node in durations)
@@ -141,16 +142,18 @@ def test_runtime_reports_cannot_hide_skips_failures_or_nonexecution(tmp_path, co
 
 
 def test_full_collection_survives_filtering(tmp_path):
-    reports = [run_group(tmp_path, group, "filter")[1] for group in range(1, 5)]
+    reports = [run_group(tmp_path, group, "filter")[1] for group in range(1, GROUPS + 1)]
     with pytest.raises(ValueError):
         verifier().verify(reports)
 
 
-def test_required_status_waits_for_all_four_groups_and_coverage():
+def test_required_status_waits_for_all_groups_and_coverage():
     jobs = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]
     split = jobs["unit-tests"]
-    assert split["strategy"] == {"fail-fast": False, "max-parallel": 4, "matrix": {"group": [1, 2, 3, 4]}}
-    assert "${{ matrix.group }}" in split["name"]
+    assert split["strategy"] == {"fail-fast": False, "matrix": {"group": list(range(1, GROUPS + 1))}}
+    assert split["name"] == f"pytest group ${{{{ matrix.group }}}}/{GROUPS}"
+    assert verifier().GROUPS == GROUPS
+    assert f'--splits {GROUPS} --group "$$PYTEST_GROUP"' in (ROOT / "Makefile").read_text()
     assert any("make test-unit-shard" in step.get("run", "") for step in split["steps"])
     barrier = jobs["pytest-required"]
     assert barrier["name"] == "pytest unit tests"
@@ -162,12 +165,13 @@ def test_required_status_waits_for_all_four_groups_and_coverage():
     assert "scripts/check-pytest-shards.py" in commands
 
 
-def test_shard_make_target_rejects_an_invalid_group_without_execution(tmp_path):
-    env = dict(os.environ, PYTEST_GROUP="5")
+@pytest.mark.parametrize("group", ["", "0", "11", "1 2"])
+def test_shard_make_target_rejects_an_invalid_group_without_execution(tmp_path, group):
+    env = dict(os.environ, PYTEST_GROUP=group)
     result = subprocess.run(["make", "-f", str(ROOT / "Makefile"), "test-unit-shard"],
                             cwd=tmp_path, env=env, capture_output=True, text=True, timeout=10)
     assert result.returncode != 0
-    assert "PYTEST_GROUP must be 1, 2, 3 or 4" in result.stderr
+    assert "PYTEST_GROUP must be an integer from 1 to 10" in result.stderr
 
 
 def test_full_collection_has_stable_ids_across_runner_clocks():
