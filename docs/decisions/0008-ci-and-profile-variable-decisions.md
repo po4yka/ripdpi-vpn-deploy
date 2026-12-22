@@ -26,6 +26,8 @@ Pull requests must finish their required checks in about five minutes. The longe
 
 The slow matrices have a `max-parallel` limit. Without it one main run takes almost all 40 hosted Linux slots of the account, and new pull requests wait in the queue. The limits make the main run longer.
 
+Together the slow Linux matrices hold at most 14 slots. The native matrices set the length of the main run, at about 45 minutes. The Molecule matrices finish within that time at their limits, so higher Molecule limits take slots from pull requests and do not make the main run faster.
+
 Applies to: `scripts/select-ci-checks.py`, `scripts/check-verified-source.py`, `.github/workflows/ci.yml`.
 
 #### Pull requests can merge behind main

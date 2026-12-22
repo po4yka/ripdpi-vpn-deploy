@@ -769,6 +769,15 @@ def test_slow_checks_are_the_native_molecule_and_macos_lanes():
     assert JOBS["vpnd-macos"]["with"] == {"command": "${{ matrix.command }}", "macos": True}
 
 
+def test_slow_linux_matrices_leave_runner_slots_for_pull_requests():
+    slots = 0
+    for name in selection.AFTER_MERGE - {"vpnd-macos"}:
+        strategy = JOBS[name]["strategy"]
+        (rows,) = strategy["matrix"].values()
+        slots += min(len(rows), int(strategy.get("max-parallel", len(rows))))
+    assert slots <= 14
+
+
 def add_commit(repo, parent, path, content):
     """Commit one file on parent without a branch, as a merge to main does."""
     git(repo, "checkout", "-q", "--detach", parent)
