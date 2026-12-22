@@ -1005,3 +1005,155 @@ def test_foreign_fixed_issuer_unit_is_never_claimed_or_stopped(fixture, monkeypa
     with pytest.raises(tls.Refusal, match='unclaimed-issuer-unit'):
         tls.issue(tx, config)
     assert not (tx.STATE_ROOT / 'nginx.service/public-tls-issuer.json').exists()
+
+
+def active_publisher(fixture, monkeypatch, fail_on=None):
+    tx, context, commands = fixture
+    state = install_accepted(tx, context)
+    prior = {'active': True, 'exists': True, 'unit_file_state': 'enabled'}
+    monkeypatch.setattr(tx, 'service_state', lambda unit: dict(prior))
+    monkeypatch.setattr(tx, 'nginx_master', lambda unit: ('7', '1', 1, 1))
+    monkeypatch.setattr(tx, 'nginx_workers', lambda master: {('8', '1')})
+    monkeypatch.setattr(tx, 'wait_adoption', lambda unit, previous=None: '7')
+    def command(argv):
+        commands.append(argv)
+        if fail_on is not None and argv[:len(fail_on)] == fail_on:
+            raise tx.TransactionError('runtime-command')
+        return '7' if '--property=MainPID' in argv else ''
+    monkeypatch.setattr(tx, 'command', command)
+    return tx, context, commands, state
+
+
+RESTART_ACCEPTED = [['systemctl', 'reset-failed', 'nginx.service'], ['systemctl', 'restart', 'nginx.service'],
+                    ['systemctl', 'is-active', '--quiet', 'nginx.service']]
+
+
+@pytest.mark.parametrize('failure', [['systemctl', 'reload'], ['nsenter']])
+def test_failed_activation_restores_files_receipt_directories_and_restarts_once(fixture, monkeypatch, failure):
+    tx, context, commands, state = active_publisher(fixture, monkeypatch, failure)
+    document = desired(tx, context)
+    path = Path(document['files'][0]['path'])
+    created = path.parent / 'fresh/nested/page.html'
+    document['files'].append({**document['files'][0], 'path': str(created)})
+    before = (tx.capture(path), tx.capture(state / 'nginx-xhttp.activated.json'))
+    with pytest.raises(tx.TransactionError, match='^publication-compensated$'):
+        tx.publish(document)
+    assert (tx.capture(path), tx.capture(state / 'nginx-xhttp.activated.json')) == before
+    assert not (path.parent / 'fresh').exists()
+    assert commands[-3:] == RESTART_ACCEPTED and commands.count(RESTART_ACCEPTED[1]) == 1
+    assert not (state / 'pending.json').exists() and not list(state.glob('candidate-*'))
+
+
+def test_compensation_restores_its_own_writes_and_keeps_a_foreign_edit(fixture, monkeypatch):
+    tx, context, commands, state = active_publisher(fixture, monkeypatch)
+    document = desired(tx, context)
+    first = Path(document['files'][0]['path'])
+    second = first.with_name('second.conf')
+    document['files'].append({**document['files'][0], 'path': str(second)})
+    before = tx.capture(first)
+    apply = tx.apply
+    def concurrent(path, row, created):
+        apply(path, row, created)
+        if path == first and row['kind'] == 'file' and not second.exists():
+            second.write_bytes(b'foreign concurrent file')
+    monkeypatch.setattr(tx, 'apply', concurrent)
+    with pytest.raises(tx.TransactionError, match='^publication-compensated$'):
+        tx.publish(document)
+    assert tx.capture(first) == before and second.read_bytes() == b'foreign concurrent file'
+    assert commands[-3:] == RESTART_ACCEPTED and not (state / 'pending.json').exists()
+
+
+def test_compensation_retains_the_journal_when_its_own_write_was_replaced(fixture, monkeypatch):
+    tx, context, commands, state = active_publisher(fixture, monkeypatch)
+    document = desired(tx, context)
+    path = Path(document['files'][0]['path'])
+    def replaced(unit, previous=None):
+        path.write_bytes(b'foreign replacement')
+        raise tx.TransactionError('runtime-adoption-timeout')
+    monkeypatch.setattr(tx, 'wait_adoption', replaced)
+    with pytest.raises(tx.TransactionError, match='^manual-recovery-required$'):
+        tx.publish(document)
+    assert path.read_bytes() == b'foreign replacement'
+    assert tx.private_json(state / 'pending.json')['phase'] == 'activating'
+    assert ['systemctl', 'restart', 'nginx.service'] not in commands
+
+
+def test_candidate_is_validated_and_removed_before_the_first_live_write(fixture, monkeypatch):
+    tx, context, commands, state = active_publisher(fixture, monkeypatch)
+    document = desired(tx, context)
+    path = Path(document['files'][0]['path'])
+    observed = []
+    apply = tx.apply
+    def live(target, row, created):
+        if target == path:
+            observed.append((commands[-1][0], list(state.glob('candidate-*')), tx.private_json(state / 'pending.json')['phase']))
+        apply(target, row, created)
+    monkeypatch.setattr(tx, 'apply', live)
+    assert tx.publish(document) == {'status': 'committed', 'changed': True}
+    assert observed == [('unshare', [], 'publishing')]
+
+
+def test_rejected_candidate_leaves_live_state_and_no_journal(fixture, monkeypatch):
+    tx, context, commands, state = active_publisher(fixture, monkeypatch, ['unshare'])
+    document = desired(tx, context)
+    path = Path(document['files'][0]['path'])
+    before = (tx.capture(path), path.stat().st_ino)
+    with pytest.raises(tx.TransactionError, match='^candidate-invalid$'):
+        tx.publish(document)
+    assert (tx.capture(path), path.stat().st_ino) == before
+    assert [argv[0] for argv in commands] == ['unshare']
+    assert not (state / 'pending.json').exists() and not list(state.glob('candidate-*'))
+
+
+@pytest.mark.parametrize('load_state,active_state,stopped', [
+    ('not-found', 'inactive', False), ('not-found', 'active', True), ('loaded', 'inactive', True),
+])
+def test_recovery_skips_the_stop_only_for_an_unknown_idle_unit(fixture, monkeypatch, load_state, active_state, stopped):
+    tx, context, commands = fixture
+    state, _, path, _ = interrupted_publication(tx, context, 'publishing')
+    journal = tx.private_json(state / 'pending.json')
+    journal['service'] = {'active': False, 'exists': False, 'unit_file_state': 'not-found'}
+    tx.persist(state / 'pending.json', journal)
+    def command(argv):
+        commands.append(argv)
+        if argv[1] == 'stop' and not stopped:
+            raise tx.TransactionError('runtime-command')
+        return f'LoadState={load_state}\nActiveState={active_state}\n'
+    monkeypatch.setattr(tx, 'command', command)
+    assert tx.recover(state / 'pending.json', 'nginx.service') is True
+    assert (['systemctl', 'stop', 'nginx.service'] in commands) is stopped
+    assert path.read_bytes() == b'accepted' and not (state / 'pending.json').exists()
+
+
+def test_publication_refuses_a_borrowed_descriptor_that_is_not_the_current_lock(fixture):
+    tx, context, commands = fixture
+    state = install_accepted(tx, context)
+    document = desired(tx, context)
+    path = Path(document['files'][0]['path'])
+    with tx.unit_lock(state) as descriptor:
+        (state / 'lock').unlink()
+        (state / 'lock').touch(mode=0o600)
+        with pytest.raises(tx.TransactionError, match='^unsafe-lock$'):
+            tx.publish(document, lock_fd=descriptor)
+        os.fstat(descriptor)
+    assert path.read_bytes() == b'accepted' and not commands
+
+
+@pytest.mark.parametrize('engine', ['publication', 'site'])
+def test_recovery_removes_private_files_left_by_a_killed_write(fixture, engine):
+    tx, context, _ = fixture
+    if engine == 'publication':
+        state, _, path, _ = interrupted_publication(tx, context, 'publishing')
+    else:
+        state = install_accepted(tx, context)
+        tx.site_transaction('begin', context)
+        path = publish_candidate(tx, context)
+    leftover = path.with_name(tx.TEMPORARY + 'killed')
+    leftover.write_bytes(b'unpublished key bytes')
+    unrelated = path.with_name('unrelated')
+    unrelated.write_bytes(b'kept')
+    if engine == 'publication':
+        assert tx.recover(state / 'pending.json', 'nginx.service') is True
+    else:
+        assert tx.site_transaction('restore', context)['status'] == 'restored'
+    assert not leftover.exists() and unrelated.read_bytes() == b'kept' and path.read_bytes() == b'accepted'

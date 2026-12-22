@@ -307,6 +307,7 @@ Applies to: `ansible/roles/nginx-xhttp/files/nginx_transaction.py`.
 - When the restored unit file state is `not-found`, the helper runs `systemctl reset-failed` for that unit only. Reason: removal of the unit after the stop removes the new service graph, but a runtime failed record can remain. Only the newly absent record of this transaction is cleared.
 - Compensation disables a newly published unit while its file still exists, then restores the files. Reason: removal of the unit file first can leave dangling boot `Wants` links that `UnitFileState=not-found` does not show.
 - After the prior authority is restored, compensation of a unit that was active before runs `reset-failed` and exactly one restart. Reason: the start-limit latch of the failed candidate would block recovery, but the `StartLimit` policy itself must never be weakened.
+- Compensation and crash recovery share one restore function. It skips the stop only for a unit that systemd does not know and that does not run. Reason: `systemctl stop` refuses an unknown unit, so a kill before the first write of a new unit would otherwise block every later run.
 
 Applies to: `ansible/roles/nginx-xhttp/files/nginx_transaction.py`.
 
