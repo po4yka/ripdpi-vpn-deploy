@@ -2,6 +2,7 @@
 
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
+const { readFileSync } = require("node:fs");
 const { createRequire } = require("node:module");
 const net = require("node:net");
 const { once } = require("node:events");
@@ -31,6 +32,19 @@ async function sqliteAndModels() {
     } finally {
         await db.close();
     }
+}
+
+async function statusPageHtml() {
+    const StatusPage = app("./server/model/status_page");
+    StatusPage.getStatusPageData = async () => ({ probe: "</script><b>" });
+    const html = await StatusPage.renderHTML(readFileSync("/app/dist/index.html", "utf8"),
+        { title: "Probe <b>&", description: "**ready** text", slug: "probe", icon: "/probe.svg" });
+    assert.match(html, /^<!DOCTYPE html><html/i);
+    assert.match(html, /<title>Probe &lt;b&gt;&amp;<\/title>/);
+    assert.match(html, /<meta property="og:description" content="ready text">/);
+    assert.match(html, /<link rel="manifest" href="\/api\/status-page\/probe\/manifest\.json"/);
+    assert.match(html, /<script id="preload-data"[^>]*>\s*window\.preloadData = \{'probe':'<\\\/script><b>'\};\s*<\/script>/);
+    assert.match(html, /<div id="app"><\/div>/);
 }
 
 async function mqttConsumer() {
@@ -97,8 +111,9 @@ const watchdog = setTimeout(() => { console.error("Runtime compatibility deadlin
         const $ = app("cheerio").load('<main><p data-probe="ready">selector-ok</p></main>');
         assert.equal($('main:has(p[data-probe="ready"]) > p:first').text(), "selector-ok");
         await sqliteAndModels();
+        await statusPageHtml();
         await mqttConsumer();
-        console.log("Kuma HTML selection, SQLite readback, model loading and MQTT consumer passed");
+        console.log("Kuma HTML selection, status page rendering, SQLite readback, model loading and MQTT consumer passed");
     } catch (error) {
         console.error(error);
         process.exitCode = 1;
