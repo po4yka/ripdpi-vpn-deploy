@@ -28,6 +28,12 @@ The slow matrices have a `max-parallel` limit. Without it one main run takes alm
 
 Applies to: `scripts/select-ci-checks.py`, `scripts/check-verified-source.py`, `.github/workflows/ci.yml`.
 
+#### Pull requests can merge behind main
+
+One owner merges many small pull requests in a short time. With the up-to-date rule each merge made every other open pull request stale and restarted its checks, so auto-merge could not work through several of them. The rule is off. The accepted cost is that two pull requests can pass alone and break together. The main run tests every change since the last verified commit together, a red main opens an owner issue, and `make deploy` refuses an unverified commit.
+
+Applies to: `.github/repository-policy.json`, `scripts/select-ci-checks.py`.
+
 #### Runner disk cleanup removes tool trees in parallel
 
 The action removes the unused preinstalled tool trees (dotnet, Android, GHC, Swift, PowerShell, Julia, CodeQL) as parallel background jobs, then waits for each one. The trees are independent. A measured sequential removal took more than one minute per CI job.

@@ -76,7 +76,7 @@ def test_policy_has_separate_integrity_ci_and_tag_rules():
     assert ci['bypass_actors'] == [{'actor_id': 42894392, 'actor_type': 'User', 'bypass_mode': 'pull_request'}]
     assert [r['type'] for r in ci['rules']] == ['required_status_checks']
     checks = ci['rules'][0]['parameters']
-    assert checks['strict_required_status_checks_policy'] is True
+    assert checks['strict_required_status_checks_policy'] is False
     assert checks['required_status_checks'] == [
         {'context': c, 'integration_id': 15368}
         for c in ('required checks', 'codeql (python)', 'codeql (actions)', 'PR title')]
