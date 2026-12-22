@@ -170,6 +170,7 @@ def _run_snell_only_script(
     for module in ("tofu_backend.py", "client_payload.py", "client_delivery_identity.py", "payload_failover_policy.py", "bundle_health.py", "address_admission.py", "fleet_inspection.py", "awg_client.py", "awg_device_binding.py", "encrypted_client_document.py", "ripdpi_cohort_fingerprint.py"):
         shutil.copy2(REPO_ROOT / "scripts" / module, repo / "scripts" / module)
     shutil.copy2(REPO_ROOT / "scripts/transport_semantics.py", repo / "scripts/transport_semantics.py")
+    shutil.copytree(REPO_ROOT / "scripts/opslib", repo / "scripts/opslib")
     shutil.copy2(
         REPO_ROOT / "scripts/terraform-env.sh", repo / "scripts/terraform-env.sh"
     )
@@ -267,6 +268,7 @@ def _run_shape_only_emitter(
     for module in ("tofu_backend.py", "client_payload.py", "client_delivery_identity.py", "payload_failover_policy.py", "bundle_health.py", "address_admission.py", "fleet_inspection.py", "awg_client.py", "awg_device_binding.py", "encrypted_client_document.py", "ripdpi_cohort_fingerprint.py"):
         shutil.copy2(REPO_ROOT / "scripts" / module, repo / "scripts" / module)
     shutil.copy2(REPO_ROOT / "scripts/transport_semantics.py", repo / "scripts/transport_semantics.py")
+    shutil.copytree(REPO_ROOT / "scripts/opslib", repo / "scripts/opslib")
     shutil.copy2(
         REPO_ROOT / "scripts/terraform-env.sh", repo / "scripts/terraform-env.sh"
     )

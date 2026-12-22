@@ -16,6 +16,7 @@ import bootstrap_readiness
 import fleet_inspection
 import tofu_state
 from tofu_tfvars import tfvars_path
+from opslib import deploy_inputs
 from recovery_io import (
     ROOT,
     RecoveryError,
@@ -116,10 +117,9 @@ class Runtime:
         return self.command(name, [str(self.root / 'scripts/terraform-env.sh'), *args], allowed=allowed)
 
     def source(self):
-        deploy = module('deploy-controller')
         try:
-            identity = deploy.source_identity(self.root, self.environment, require_clean=True)
-        except deploy.DeployError:
+            identity = deploy_inputs.source_identity(self.root, self.environment, require_clean=True)
+        except deploy_inputs.DeployError:
             raise RecoveryError('recovery-clean-source-required') from None
         if identity['DEPLOY_SOURCE_REVISION'] != self.manifest['source_revision']:
             raise RecoveryError('recovery-source-revision-changed')
@@ -176,7 +176,7 @@ class Runtime:
         if hashlib.sha256(payload).hexdigest() != retained['plan_sha256'] or self.inputs() != retained['inputs']:
             raise RecoveryError('recovery-approved-plan-changed')
         with tempfile.TemporaryDirectory(prefix='apply-', dir=self.journal.directory) as owned:
-            frozen = module('deploy-controller').private_file(Path(owned) / 'plan.tfplan', payload)
+            frozen = deploy_inputs.private_file(Path(owned) / 'plan.tfplan', payload)
             _, raw = self.terraform('show', '-json', str(frozen), name='recheck-plan')
             review_plan(json.loads(raw), self.manifest, existing=self.state())
             self.check_policy('apply-policy', raw)

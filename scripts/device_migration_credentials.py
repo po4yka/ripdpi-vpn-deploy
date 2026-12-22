@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import copy
-import importlib.util
 import re
 from pathlib import Path
 
@@ -14,7 +13,8 @@ from awg_device_binding import (
     resolve_binding,
 )
 from client_delivery_identity import validate_options
-from client_payload import ROOT, context
+from client_payload import context
+from opslib import naive_client
 from transport_semantics import transport_errors
 
 BASELINE = {'enable_xray_reality': True, 'enable_nginx_xhttp': True,
@@ -223,12 +223,9 @@ def _prepare_credentials(source, target, clients, source_node, target_node):
         if enabled['enable_snell']:
             _snell(source, result, name, source_context, target_context)
         if enabled['enable_naive']:
-            spec = importlib.util.spec_from_file_location('migration_naive', ROOT / 'scripts/naive-client.py')
-            naive = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(naive)
-            naive.validate_clients(source['naive_secrets']['clients'])
+            naive_client.validate_clients(source['naive_secrets']['clients'])
             _copy_client(source['naive_secrets'], result['naive_secrets'], name, unique=('name', 'username', 'password'))
-            naive.validate_clients(result['naive_secrets']['clients'])
+            naive_client.validate_clients(result['naive_secrets']['clients'])
         if enabled['enable_amneziawg']:
             _awg(source, result, name, source_node, target_node, source_awg, target_awg, entry)
         elif existing is None:

@@ -20,7 +20,6 @@ prints only the written paths. Findings name the path and the rule, never a valu
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 import re
 import sys
@@ -30,13 +29,10 @@ from pathlib import Path
 import yaml
 
 import fleet_inspection
-from opslib import safe_io
+from opslib import ansible_extra_vars as extra_vars, safe_io
 from sshd_contexts import ContextError, bind_contexts, validate_contexts
 
 SCRIPTS = Path(__file__).resolve().parent
-_spec = importlib.util.spec_from_file_location("validate_ansible_extra_vars", SCRIPTS / "validate-ansible-extra-vars.py")
-extra_vars = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(extra_vars)
 
 SITE_KEYS = ("nginx_xhttp_public_site_dir", "reality_self_steal_public_site_dir", "hysteria_public_site_dir")
 SITE_VALUE = re.compile(r"sites/[a-z0-9][a-z0-9._-]{0,62}")

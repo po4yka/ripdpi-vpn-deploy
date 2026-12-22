@@ -1,6 +1,6 @@
 # transport/input-semantics Specification
 
-Covers: `scripts/transport_semantics.py`, `scripts/validate-secrets.py`, `scripts/validate-ansible-extra-vars.py`, `ansible/playbooks/tasks/transport-input-preflight.yml`, `ansible/roles/xray/molecule/default/converge.yml`, `scripts/check-singbox-client-compatibility.py`
+Covers: `scripts/transport_semantics.py`, `scripts/validate-secrets.py`, `scripts/validate-ansible-extra-vars.py`, `scripts/opslib/ansible_extra_vars.py`, `ansible/playbooks/tasks/transport-input-preflight.yml`, `ansible/roles/xray/molecule/default/converge.yml`, `scripts/check-singbox-client-compatibility.py`
 
 ## Purpose
 Provide observable, testable guarantees for reject incoherent transport inputs before runtime mutation across accepted inputs, successful operation, failure and retained authority.

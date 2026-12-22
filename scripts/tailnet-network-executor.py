@@ -24,6 +24,8 @@ import subprocess
 import sys
 import time
 
+from opslib import safe_io
+
 ROOT = Path(__file__).resolve().parents[1]
 PROMOTION = ROOT / "scripts" / "tailnet-network-promotion.py"
 MAX = 65536
@@ -90,10 +92,7 @@ class ExecutorError(RuntimeError):
     pass
 
 
-def canonical(value):
-    return (
-        json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False) + "\n"
-    ).encode()
+canonical = safe_io.canonical_line
 
 
 def private_fd(path: Path, *, executable=False):

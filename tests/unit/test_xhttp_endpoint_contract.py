@@ -17,7 +17,7 @@ from transport_semantics import origin_valid, transport_errors
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location(
-    "xhttp_extra_vars_validator", ROOT / "scripts/validate-ansible-extra-vars.py")
+    "xhttp_extra_vars_validator", ROOT / "scripts/opslib/ansible_extra_vars.py")
 extra_vars = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(extra_vars)
 

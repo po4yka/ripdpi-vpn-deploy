@@ -6,7 +6,6 @@ from __future__ import annotations
 import argparse
 import base64
 import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -19,6 +18,8 @@ import tempfile
 import uuid
 
 import staging_lifecycle as lifecycle
+from opslib import staging_cleanup_guard as guard
+from opslib.safe_io import create_private
 
 ROOT = Path(__file__).resolve().parents[1]
 IMAGE_BYTES = 16 * 1024 * 1024
@@ -76,11 +77,7 @@ def _image_hash(path: Path) -> str:
 
 
 def _write(path: Path, data: bytes) -> None:
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(fd, "wb") as handle:
-        handle.write(data)
-        handle.flush()
-        os.fsync(handle.fileno())
+    create_private(path, data)
 
 
 def _manifest(path: Path) -> dict:
@@ -181,9 +178,6 @@ def cleanup_seed(path: Path, environment: str, request=None) -> dict:
     data = _manifest(path)
     if data["environment"] != environment:
         raise Refusal("seed-cleanup-environment-mismatch")
-    spec = importlib.util.spec_from_file_location("seed_cleanup_guard", ROOT / "scripts/staging-cleanup-guard.py")
-    guard = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(guard)
     import tofu_state
     try:
         raw = tofu_state.pull("upcloud", environment)

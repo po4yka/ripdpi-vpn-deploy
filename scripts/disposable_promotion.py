@@ -18,6 +18,7 @@ import re
 import jsonschema
 
 from ci_deployment import CI_PROFILES
+from opslib import staging_cleanup_guard as guard
 
 ROOT = Path(__file__).resolve().parents[1]
 KIND = "disposable-staging-intent"
@@ -218,7 +219,6 @@ def _decrypt(sops, age, output, environment):
 def _cleanup_target(intent, host):
     import hashlib
 
-    guard = _module("staging-cleanup-guard")
     manifest = guard.load_manifest(
         Path(intent["inputs"]["cleanup_manifest"]),
         expected_provider="upcloud",
@@ -247,7 +247,6 @@ def prepare_intent(intent, host, memberships, directory, deployed_secrets, envir
     import yaml
 
     value = _validate_intent(intent, INPUTS)
-    guard = _module("staging-cleanup-guard")
     plaintext = directory / "onboarding-secrets.yaml"
     try:
         if (
@@ -361,7 +360,6 @@ def finalize(intent, environment, *, clock=None):
     import install_liveness_sentinel as installer
     import disposable_liveness_executor as executor
 
-    guard = _module("staging-cleanup-guard")
     project_locks = ExitStack()
     try:
         value = _validate_prepared_intent(intent)

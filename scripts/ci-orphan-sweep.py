@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import argparse
 import http.client
-import importlib.util
 import json
 import re
 import ssl
@@ -30,12 +29,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from opslib import staging_cleanup_guard as guard
 from opslib.authenticated_http import NoRedirect
 
 ROOT = Path(__file__).resolve().parents[1]
-_SPEC = importlib.util.spec_from_file_location("staging_cleanup_guard", ROOT / "scripts/staging-cleanup-guard.py")
-guard = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(guard)
 GuardError = guard.GuardError
 
 MIN_AGE = timedelta(hours=4)

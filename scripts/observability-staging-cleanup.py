@@ -40,6 +40,7 @@ from typing import Any
 
 import staging_lifecycle as lifecycle
 import tofu_state
+from opslib import safe_io
 from opslib.authenticated_http import NoRedirect
 from tofu_tfvars import tfvars_path
 
@@ -171,8 +172,7 @@ class CleanupError(ValueError):
     """Categorical refusal safe to print without private values."""
 
 
-def canonical_json(value: Any) -> bytes:
-    return (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode()
+canonical_json = safe_io.canonical_line
 
 
 def _utc(value: Any, label: str) -> datetime:
@@ -1258,14 +1258,8 @@ def _write_override(provider: str) -> Path:
         f'resource "{kind}" "{name}" {{\n'
         "  lifecycle {\n    prevent_destroy = false\n  }\n}\n"
     ).encode()
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
     try:
-        descriptor = os.open(path, flags, 0o600)
-        try:
-            os.write(descriptor, raw)
-            os.fsync(descriptor)
-        finally:
-            os.close(descriptor)
+        safe_io.create_private(path, raw)
     except OSError as exc:
         raise CleanupError("destroy lifecycle override unavailable") from exc
     return path

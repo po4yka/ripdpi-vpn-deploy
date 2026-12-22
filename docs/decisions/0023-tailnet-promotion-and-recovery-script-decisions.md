@@ -91,7 +91,7 @@ Applies to: `scripts/tailnet-network-controller.py`, `scripts/sshd-baseline-cont
 
 In the `reserving` phase, the guard releases the evidence file only when it is a prefix of the journaled initial reservation, or that reservation partly overwritten in place by its identity-binding rewrite (a prefix of the rewrite followed by the rest of the initial bytes). A torn later apply or absence receipt is never read as pre-apply state.
 
-Applies to: `scripts/staging-cleanup-guard.py`.
+Applies to: `scripts/opslib/staging_cleanup_guard.py`.
 
 #### The pending child reports only categorical exit codes
 

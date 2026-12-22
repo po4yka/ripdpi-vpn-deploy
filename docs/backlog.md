@@ -500,13 +500,19 @@ Done when:
 
 ### Package operator scripts and share safe file and HTTP primitives
 
-New operator library code in `scripts/` is imported by name from one package, and operator code has one shared implementation of private atomic writes, JSON duplicate-key refusal and redirect refusal. Every entry-point path, Make target, option, output and exit code stays the same.
+Operator code in `scripts/` imports shared code by name from `scripts/opslib/`, and a private write goes through `write_private` or `create_private`. `tests/unit/test_script_package_ratchet.py` refuses a new dynamic import or private-write copy; `tests/script-package-baseline.json` holds the remaining count for each file. Every entry-point path, Make target, option, output and exit code stays the same.
+
+What is left:
+
+- `bootstrap-tailnet.py` still loads `deploy-controller.py` for its SSH and Ansible environment functions, and `staging-tailnet-recovery.py`, `inspect-tailnet-bootstrap.py` and `render-console-bootstrap.py` load `bootstrap-tailnet.py`.
+- `protocol-liveness.py`, `observability-contract.py`, `validate-secrets.py`, `tailnet-network-promotion.py` and `vultr-staging-cleanup-guard.py` are loaded by path from other scripts.
+- These writers keep their own code, because a check or a marker sits inside the write: `fleet_rotation.py` (pending marker), `recovery_io.py`, `operator_maintenance_io.py`, `retire-unbound-staging-client.py`, `setup_yubikey_age.py`, `private_client_artifact.py`, `opslib/naive_client.py` and `tailnet-network-executor.py` (cleans its own temporary names).
 
 Done when:
 
-- Every operator copy of a write helper, duplicate-key guard or redirect handler that the plan selects uses the shared module, and its tests observe the published file or the refusal.
-- No entry-point path in the change's `inventory.md` changes, and no node-copied file imports the package.
-- Each step passes its named checks and `make check` before handoff.
+- Each script in the first two groups has its functions in `opslib` and a thin entry point at the same path.
+- The baseline holds only files that load a script outside the checkout, or a writer from the third group.
+- No file that runs outside the checkout imports the package.
 
 <sub>was `SCR-1796032247444463` · chore · priority medium · risk standard · history: `openspec/changes/scr-1796032247444463-package-operator-scripts-safe-io/` at `1b55dc26b65c`</sub>
 

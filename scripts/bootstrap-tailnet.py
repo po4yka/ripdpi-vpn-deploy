@@ -21,6 +21,8 @@ import yaml
 import fleet_inspection as inspection
 import tailnet_management as tailnet
 import tofu_state
+from opslib import staging_cleanup_guard
+from opslib.safe_io import write_private
 
 ROOT = Path(__file__).resolve().parents[1]
 _VPN_PROVIDERS = frozenset({"upcloud", "vultr", "scaleway"})
@@ -136,7 +138,7 @@ def _cleanup_fences(config, host):
         raise BootstrapError("cleanup-manifest-required")
     if config["provider"] == "scaleway":
         raise BootstrapError("disposable-provider-unsupported")
-    guard = module("staging-cleanup-guard" if config["provider"] == "upcloud" else "vultr-staging-cleanup-guard")
+    guard = staging_cleanup_guard if config["provider"] == "upcloud" else module("vultr-staging-cleanup-guard")
     try:
         manifest = guard.load_manifest(
             Path(path), expected_provider=config["provider"],
@@ -499,34 +501,16 @@ def _proofs(inputs, capability):
 
 
 def _publish(inputs, capability, contexts, parent_identity):
-    import secrets
     path = Path(inputs.config["output"])
     fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    temporary = ".bootstrap-" + secrets.token_hex(16)
-    created = False
     try:
         info = os.fstat(fd)
         if (info.st_dev, info.st_ino) != parent_identity or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o700:
             raise BootstrapError("bootstrap-output-parent-changed")
         output = {"schema_version": 1, "status": "configured", "binding": _binding(inputs),
                   "confirmation": capability, "contexts": contexts}
-        payload = tailnet._canonical_bytes(output)
-        handle = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=fd)
-        created = True
-        try:
-            os.fchmod(handle, 0o600)
-            tailnet._write_all(handle, payload)
-            os.fsync(handle)
-        finally:
-            os.close(handle)
-        os.link(temporary, path.name, src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
-        os.unlink(temporary, dir_fd=fd)
-        created = False
-        os.fsync(fd)
+        write_private(path.name, tailnet._canonical_bytes(output), publish="no-replace", dir_fd=fd)
     finally:
-        if created:
-            os.unlink(temporary, dir_fd=fd)
-            os.fsync(fd)
         os.close(fd)
 
 
