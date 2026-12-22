@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Require four successful pytest groups covering the full portable suite once."""
+"""Require ten successful pytest groups covering the full portable suite once."""
 
 import argparse
 import json
 import math
 from pathlib import Path
 import re
+
+
+GROUPS = 10
 
 
 def unique_nodes(value):
@@ -17,11 +20,11 @@ def unique_nodes(value):
 
 
 def verify(reports):
-    if len(reports) != 4 or any(not isinstance(report, dict) for report in reports):
-        raise ValueError("exactly four group reports are required")
+    if len(reports) != GROUPS or any(not isinstance(report, dict) for report in reports):
+        raise ValueError(f"exactly {GROUPS} group reports are required")
     if any(type(report.get("group")) is not int for report in reports):
         raise ValueError("invalid group identity")
-    if {report["group"] for report in reports} != {1, 2, 3, 4}:
+    if {report["group"] for report in reports} != set(range(1, GROUPS + 1)):
         raise ValueError("missing or duplicate group")
     expected = unique_nodes(reports[0].get("expected"))
     profile = reports[0].get("profile_sha256")
@@ -29,7 +32,7 @@ def verify(reports):
         raise ValueError("missing collection or profile identity")
     merged = {}
     for report in reports:
-        if type(report.get("exitstatus")) is not int or report["exitstatus"] != 0 or report.get("groups") != 4:
+        if type(report.get("exitstatus")) is not int or report["exitstatus"] != 0 or report.get("groups") != GROUPS:
             raise ValueError("a group did not succeed")
         if report.get("profile_sha256") != profile or unique_nodes(report.get("expected")) != expected:
             raise ValueError("groups used different collections or duration profiles")
@@ -62,7 +65,7 @@ def main():
         parser.exit(1, f"pytest group coverage failed: {error}\n")
     args.write_durations.parent.mkdir(parents=True, exist_ok=True)
     args.write_durations.write_text(json.dumps(durations, sort_keys=True, indent=2) + "\n")
-    print(f"pytest group coverage: PASS ({len(durations)} tests, four disjoint groups)")
+    print(f"pytest group coverage: PASS ({len(durations)} tests, {GROUPS} disjoint groups)")
     for report in sorted(reports, key=lambda report: report["group"]):
         print(f"group {report['group']}: {len(report['selected'])} tests, "
               f"{sum(report['durations'].values()):.2f}s measured test time")

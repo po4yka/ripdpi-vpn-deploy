@@ -136,8 +136,8 @@ class ShardReport:
 
     def __init__(self, config):
         self.config = config
-        if config.getoption("splits", default=None) != 4:
-            raise pytest.UsageError("shard reports require exactly four groups")
+        if config.getoption("splits", default=None) != 10:
+            raise pytest.UsageError("shard reports require exactly ten groups")
         if not config.getoption("store_durations") or not config.getoption("clean_durations"):
             raise pytest.UsageError("shard reports require fresh selected-test durations")
         self.profile = Path(config.getoption("durations_path"))
@@ -188,7 +188,7 @@ class ShardReport:
         yield
         report = {
             "group": self.config.getoption("group"),
-            "groups": 4,
+            "groups": self.config.getoption("splits"),
             "profile_sha256": self.profile_sha256,
             "expected": self.expected,
             "selected": self.selected,
