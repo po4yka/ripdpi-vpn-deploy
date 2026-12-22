@@ -1,0 +1,60 @@
+---
+name: vpnd-macos
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - vpnd/**
+      - scripts/install-vpnd.sh
+      - scripts/check-vpnd-install.sh
+      - scripts/vpnd-cli.py
+      - scripts/notify-main-ci.cjs
+      - .github/actions/setup-ci-python/**
+      - .github/workflows/_python-vpnd.yml
+      - .github/workflows/vpnd-macos.yml
+  schedule:
+    - cron: "41 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vpnd-macos-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  vpnd:
+    name: vpnd-macos
+    strategy:
+      fail-fast: false
+      matrix:
+        command: [test, install]
+    uses: ./.github/workflows/_python-vpnd.yml
+    with:
+      command: ${{ matrix.command }}
+      macos: true
+
+  alert:
+    timeout-minutes: 5
+    name: macOS verification alert
+    if: ${{ always() && github.ref == 'refs/heads/main' }}
+    needs: [vpnd]
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open or close the owner issue for a red macOS lane
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
+        env:
+          VPND_RESULT: ${{ needs.vpnd.result }}
+        with:
+          script: |
+            const notify = require('./scripts/notify-main-ci.cjs');
+            await notify({github, context, core, result: process.env.VPND_RESULT, lane: 'vpnd-macos'});

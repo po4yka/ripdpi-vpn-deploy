@@ -1,6 +1,6 @@
 # ci-dependency-selection Specification
 
-Covers: `scripts/select-ci-checks.py`, `scripts/notify-main-ci.cjs`, `.github/workflows/ci.yml`
+Covers: `scripts/select-ci-checks.py`, `scripts/notify-main-ci.cjs`, `.github/workflows/ci.yml`, `.github/workflows/vpnd-macos.yml`
 
 ## Purpose
 Schedule every affected CI consumer while preserving fail-closed protected-main admission.
@@ -67,7 +67,7 @@ MUST stay blocking and MUST cover the complete inventory.
 
 ### Requirement: REQ-CI-AFTER-MERGE — Slow checks run on main
 
-A PR MUST NOT wait for the native, Molecule and macOS checks. The main run after
+A PR MUST NOT wait for the native and Molecule checks. The main run after
 the merge MUST run each of them that the changes select. A failed, cancelled or
 replaced main run MUST NOT lose them: the next push repeats them until a complete
 main run succeeds, also when only an earlier full run selected the check. A
@@ -85,6 +85,20 @@ A pending run that a newer one replaces opens no issue: the newer run reports.
 
 - **WHEN** no earlier main commit has a successful complete run
 - **THEN** the main push runs the full graph.
+
+### Requirement: REQ-CI-MACOS — macOS checks run in their own workflow
+
+The macOS vpnd checks MUST run daily and after a merge that changes vpnd or its
+installer. They MUST NOT delay the main run or a deployment. A started run on
+main that does not succeed MUST open one owner-assigned issue of its own, also
+while a newer run waits, and a later successful run closes it. A repeated old
+run MUST NOT change the issue after a newer run finished.
+
+#### Scenario: Unrelated merge during a macOS run
+
+- **WHEN** a macOS run fails after an unrelated merge moved main
+- **THEN** the run still opens its issue, because no newer macOS run has finished
+- Test: `tests/unit/test_verified_source.py::test_macos_lane_keeps_its_own_issue_and_follows_its_newest_run`
 
 ### Requirement: REQ-CI-GATE — Strict admission
 

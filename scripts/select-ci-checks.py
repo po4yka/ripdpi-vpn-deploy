@@ -20,7 +20,7 @@ ALWAYS = {
 CHECKS = {
     "ansible": {"ansible", "molecule", "molecule-full-stack", "molecule-failure-scenarios"},
     "terraform": {"terraform", "tf-test", "tf-policy", "cloud-init"},
-    "python-vpnd": {"vpnd-test", "vpnd-lint", "vpnd-install", "vpnd-dependency", "vpnd-macos"},
+    "python-vpnd": {"vpnd-test", "vpnd-lint", "vpnd-install", "vpnd-dependency"},
     "native": {"native-runtime", "transport-runtime-acceptance", "transport-native-acceptance"},
     "go": {"go-helper"},
     "shell": {"bats-test"},
@@ -62,14 +62,14 @@ COMMON_ONLY = {"README.md", "CHANGELOG.md", "CONTRIBUTING.md", "LICENSE", "AGENT
 NATIVE_TEST_INPUTS = {"tests/conftest.py", "tests/pytest-durations.json.gz"}
 INSTRUCTION_NAMES = {"AGENTS.md", "CLAUDE.md"}
 ALL_CHECKS = ALWAYS | set().union(*CHECKS.values())
-AFTER_MERGE = CHECKS["native"] | {"molecule", "molecule-full-stack", "molecule-failure-scenarios", "vpnd-macos"}
+AFTER_MERGE = CHECKS["native"] | {"molecule", "molecule-full-stack", "molecule-failure-scenarios"}
 JOB_NAMES = {
     "ansible": "ansible-lint + syntax-check", "molecule": "molecule (",
     "molecule-full-stack": "molecule full-stack (", "molecule-failure-scenarios": "molecule failure (",
     "terraform": "tofu fmt + validate (",
     "tf-test": "tofu test (", "tf-policy": "tf-policy / ", "cloud-init": "cloud-init schema",
     "vpnd-test": "vpnd-test / ", "vpnd-lint": "vpnd-lint / ", "vpnd-install": "vpnd-install / ",
-    "vpnd-dependency": "vpnd-dependency / ", "vpnd-macos": "vpnd-macos / ",
+    "vpnd-dependency": "vpnd-dependency / ",
     "native-runtime": "native runtime integration (",
     "transport-runtime-acceptance": "native transport runtime acceptance (",
     "transport-native-acceptance": "native four-transport acceptance (",

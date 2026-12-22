@@ -22,11 +22,13 @@ for (const method of ['create', 'createComment', 'update']) {
   issues[method] = async args => {calls.push({method, ...args});};
 }
 const repos = {getBranch: async () => ({data: {commit: {sha: input.tip}}})};
-const github = {rest: {issues, repos}, paginate: async () => input.issues};
+const actions = {listWorkflowRuns: async args => ({data: {workflow_runs:
+  args.workflow_id === 'vpnd-macos.yml' && args.branch === 'main' && args.status === 'completed' ? input.finished : []}})};
+const github = {rest: {actions, issues, repos}, paginate: async () => input.issues};
 const context = {repo: {owner: 'maintainer', repo: 'example'}, sha: 'abc', runId: 7,
                  serverUrl: 'https://example.test'};
 const core = {info: () => {}, warning: () => {}};
-require(process.argv[1])({github, context, core, result: input.result})
+require(process.argv[1])({github, context, core, result: input.result, lane: input.lane})
   .then(() => console.log(JSON.stringify(calls)))
   .catch(error => {console.error(error.message); process.exitCode = 1;});
 """
@@ -112,9 +114,9 @@ def test_monitoring_deploy_and_fleet_rotation_check_the_source():
     assert "require_verified_source(entry, root)" in preflight
 
 
-def notify(result, issues=(), tip="abc"):
+def notify(result, issues=(), tip="abc", **lane):
     done = subprocess.run(["node", "-e", HARNESS, str(NOTIFIER)], text=True, capture_output=True, timeout=15,
-                          input=json.dumps({"result": result, "issues": list(issues), "tip": tip}))
+                          input=json.dumps({"result": result, "issues": list(issues), "tip": tip, **lane}))
     assert done.returncode == 0, done.stderr
     return json.loads(done.stdout)
 
@@ -138,6 +140,21 @@ def test_green_main_closes_only_its_own_issue():
 
 def test_run_of_an_old_commit_leaves_the_alert_alone():
     assert notify("success", [ISSUE], tip="newer") == notify("failure", tip="newer") == []
+
+
+def test_macos_lane_keeps_its_own_issue_and_follows_its_newest_run():
+    lane = {"lane": "vpnd-macos", "finished": [], "tip": "newer"}
+    created, = notify("failure", [ISSUE], **lane)
+    assert created["method"] == "create" and created["title"] != ISSUE["title"]
+    own = {"number": 6, "title": created["title"], "body": created["body"]}
+    updated, = notify("cancelled", [ISSUE, own], **lane)
+    assert updated["issue_number"] == 6 and "state" not in updated
+    assert [call["issue_number"] for call in notify("success", [ISSUE, own], **lane)] == [6, 6]
+    assert notify("success", [own]) == []
+    lane["finished"] = [{"id": 8, "conclusion": "cancelled"}, {"id": 6, "conclusion": "success"}]
+    assert len(notify("failure", [own], **lane)) == 1
+    lane["finished"] = [{"id": 8, "conclusion": "success"}]
+    assert notify("failure", [own], **lane) == []
 
 
 def test_ops_repository_deploy_can_read_the_evidence():

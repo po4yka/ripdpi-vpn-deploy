@@ -899,19 +899,6 @@ jobs:
       command: dependency
       cross-platform: false
 
-  vpnd-macos:
-    needs: selection
-    if: ${{ fromJSON(needs.selection.outputs.checks)['vpnd-macos'] }}
-    name: vpnd-macos
-    strategy:
-      fail-fast: false
-      matrix:
-        command: [test, install]
-    uses: ./.github/workflows/_python-vpnd.yml
-    with:
-      command: ${{ matrix.command }}
-      macos: true
-
   molecule-failure-scenarios:
     timeout-minutes: ${{ matrix.role == 'observability_control_plane' && 30 || 20 }}
     needs: selection
@@ -1047,7 +1034,6 @@ jobs:
       - vpnd-lint
       - vpnd-install
       - vpnd-dependency
-      - vpnd-macos
       - molecule-failure-scenarios
       - tf-policy
       - image-scan
