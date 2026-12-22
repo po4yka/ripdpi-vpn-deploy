@@ -5,6 +5,102 @@ Do not edit by hand — write [Conventional Commits](https://www.conventionalcom
 on `main` and the next merge of the auto-generated release PR will populate
 this file.
 
+## [6.0.0](https://github.com/po4yka/ripdpi-vpn-deploy/compare/vpnd-v5.0.0...vpnd-v6.0.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* **awg:** the awg-evidence-provision target, the AWG_EVIDENCE_MODES inventory input and the real_vps_awg_nat_mode host variable no longer exist.
+* ./taskctl, make task-*, workspace-status --task and qualified cross-repository task IDs (federation with the client repository) no longer exist; the client repository keeps references that this repository no longer resolves.
+* **operations:** Saved plans require a new preview with the operation and target in the encrypted file. A null recipient_artifact reports unconfirmed publication or cleanup.
+* **operations:** Deployment requires a reviewed runtime digest or a matching recovery approval. Reissue subscription grants that have no publisher origin.
+* **operations:** apply requires the reviewed plan identity. Refresh tokens enter through stdin. Recipient files now live under the current generation. Finish pending device operations before upgrade.
+
+### Features
+
+* **ci:** warn when code changes without its living spec ([87e9cc6](https://github.com/po4yka/ripdpi-vpn-deploy/commit/87e9cc6d83cf2f1d8c52d44f9194be8e19246d2f))
+* **operations:** bind fleet changes to reviews and verify device handoffs ([51227f2](https://github.com/po4yka/ripdpi-vpn-deploy/commit/51227f2c32bc3f5f99194d36cca7ec0b0fc79042))
+* **ops:** add set-recipient to give earlier devices a delivery key ([b95d55c](https://github.com/po4yka/ripdpi-vpn-deploy/commit/b95d55cec4721142304f423bfdcd38c5e08f4be0))
+* **ops:** check drift, verify and acceptance on a daily schedule ([8a6cfb4](https://github.com/po4yka/ripdpi-vpn-deploy/commit/8a6cfb4e55cf1d12a2b0895b1bc98bfb12e14777))
+* **ops:** deliver client configurations as age ciphertext and prepare rotation offline ([8e58e61](https://github.com/po4yka/ripdpi-vpn-deploy/commit/8e58e61a1a73317a1c892b34d3553c5aeb7adb58))
+* **ops:** dry-run a cohort move in the pull request preview ([df0e02e](https://github.com/po4yka/ripdpi-vpn-deploy/commit/df0e02e33bcded1bc623d2e3a49915f5d9f4819d))
+* **ops:** prepare device issuance and revocation offline in ops-secrets ([62b8562](https://github.com/po4yka/ripdpi-vpn-deploy/commit/62b85629d7628274820cbcb39662c01385f7ae37))
+
+
+### Bug Fixes
+
+* **awg:** separate command handling from shared profile operations ([c5d7503](https://github.com/po4yka/ripdpi-vpn-deploy/commit/c5d75038460c5df8402fef0b3c7b8acf87189e69))
+* **ci:** probe Vultr with an endpoint the CI identities may read ([462ea3a](https://github.com/po4yka/ripdpi-vpn-deploy/commit/462ea3a671bed7d0ea59b97ad46160a595dd64f9))
+* **ci:** quote the Dependabot schedule times ([fa395c2](https://github.com/po4yka/ripdpi-vpn-deploy/commit/fa395c2fcf721bd2b4e621b06cf78cd74c9afea6))
+* **ci:** restore evidence from the weekly live deploy lane ([a1ac31f](https://github.com/po4yka/ripdpi-vpn-deploy/commit/a1ac31fbed4f357f79ef78fa37eace444e6056f2))
+* **ci:** select the blocking image scan only for image inputs ([ac37f96](https://github.com/po4yka/ripdpi-vpn-deploy/commit/ac37f96e2632d4b1a68dbc43397776649ff3802d))
+* **deploy:** align transport policy and reclaim device and UDP capacity ([2761c70](https://github.com/po4yka/ripdpi-vpn-deploy/commit/2761c7010daa803e01ad1d953f647f780e4b1944))
+* **deploy:** enforce grant, network and backup checks ([dc88c15](https://github.com/po4yka/ripdpi-vpn-deploy/commit/dc88c151635fb604fc552caacacc1f407cd4112d))
+* **deps:** pin patched tedious in observability-kuma ([c4e6fe2](https://github.com/po4yka/ripdpi-vpn-deploy/commit/c4e6fe2989e5f46997f6bb3f7d57740591ed4b68))
+* **deps:** raise Kuma semver to 7.8.6 for the ReDoS advisory ([af0dffb](https://github.com/po4yka/ripdpi-vpn-deploy/commit/af0dffb93b3afdbbcc026c2ef59331428eb8d8e7))
+* **deps:** resolve tedious 20.4.4 for Kuma ([b18db66](https://github.com/po4yka/ripdpi-vpn-deploy/commit/b18db661b99c00bd689ed8d022f7a0a64ebeaacb))
+* **fleet:** keep rotation state in a dedicated .fleet-state directory ([b84a93e](https://github.com/po4yka/ripdpi-vpn-deploy/commit/b84a93e0e8356deec6d0da174148575ddaf6a0eb))
+* **fleet:** make rotation returns and recipient checks explicit ([9975dab](https://github.com/po4yka/ripdpi-vpn-deploy/commit/9975dab7e7fc2b865deef63b71618fff5d74d8f0))
+* **fleet:** preserve device authority and verify node recovery ([61772e5](https://github.com/po4yka/ripdpi-vpn-deploy/commit/61772e534b4c84d4d0e51bac5c792b20777d1792))
+* **images:** pin the rebuilt Kuma and Molecule images ([a1ed343](https://github.com/po4yka/ripdpi-vpn-deploy/commit/a1ed34301e620a028ef3d60de17c6ff6ec4539bc))
+* **images:** pin the rebuilt Molecule and Kuma images ([27bbe4d](https://github.com/po4yka/ripdpi-vpn-deploy/commit/27bbe4d491ea9c6811e9a2e782d229c9ae2d7a17))
+* **images:** pin the rebuilt Ubuntu 24.04 Molecule image ([f3efd86](https://github.com/po4yka/ripdpi-vpn-deploy/commit/f3efd8638353803c3605123b4134e5f485b8e824))
+* **images:** rebuild the Debian 13 Molecule image with the sudo fix ([823858b](https://github.com/po4yka/ripdpi-vpn-deploy/commit/823858bf1daefe5a6a0da491923fffac7fed6d9d))
+* **kuma:** install the Bookworm Expat security update ([0b7c1b0](https://github.com/po4yka/ripdpi-vpn-deploy/commit/0b7c1b0efca0d25447c6b726701dd7f35455464b))
+* **kuma:** pin the scanned Expat update for both architectures ([bb4af68](https://github.com/po4yka/ripdpi-vpn-deploy/commit/bb4af6850aa9cc104c255766627c68fd52e90c68))
+* **kuma:** update mysql2 and parse5 for the fixed HIGH findings ([a6dbfef](https://github.com/po4yka/ripdpi-vpn-deploy/commit/a6dbfef68283e8c1d322edc43d1f8bd321d31319))
+* **nginx-xhttp:** pin the Certbot security update ([8379af0](https://github.com/po4yka/ripdpi-vpn-deploy/commit/8379af03dee78d353d020ac94f9fa5b2879872ff))
+* **nginx-xhttp:** share one rollback path and recover two wedged states ([363ba1c](https://github.com/po4yka/ripdpi-vpn-deploy/commit/363ba1ce0429fd67245bf7a90a6ca81744af8e87))
+* **operations:** bind reviewed targets and recover private handoffs ([478477d](https://github.com/po4yka/ripdpi-vpn-deploy/commit/478477de3f2c6ca91a691853d8569c764ceff63b))
+* **operations:** enforce reviewed deployments and recover device handoffs ([0ab7918](https://github.com/po4yka/ripdpi-vpn-deploy/commit/0ab7918928fd0791da7729fd3130f07f16198076))
+* **ops:** harden offline secret preparation ([16a1485](https://github.com/po4yka/ripdpi-vpn-deploy/commit/16a148535ae1c714b766dae7f024d4829dc453f5))
+* **ops:** ignore skipped placeholder jobs in merge receipts ([e8a6819](https://github.com/po4yka/ripdpi-vpn-deploy/commit/e8a6819c372c3bcb3a072bfc39139a4c86d1a09a))
+* **ops:** let the route wait for a three-node preview ([7c6f5ef](https://github.com/po4yka/ripdpi-vpn-deploy/commit/7c6f5ef0f58ce056672308d54d10605f8b31b36c))
+* **ops:** name the prepared request by digest and check every reused branch ([f0c0f1e](https://github.com/po4yka/ripdpi-vpn-deploy/commit/f0c0f1e18e8448acace0483ac432e9eab505e2c0))
+* **ops:** open a prepared pull request only from a branch on the current main ([75890ae](https://github.com/po4yka/ripdpi-vpn-deploy/commit/75890ae725e3b3d704757e65b63d2e9f67b5d821))
+* **ops:** read the CI age identity from SOPS_AGE_KEY_PQ ([bf929f5](https://github.com/po4yka/ripdpi-vpn-deploy/commit/bf929f5f1e53de9177375ed703d7e4f36a95297c))
+* **ops:** rebuild the previewed inventory from the base ([bc7eac2](https://github.com/po4yka/ripdpi-vpn-deploy/commit/bc7eac2b5b90156d74e4e9120d2c4c6bb34e1948))
+* **ops:** set the plan context kind in drift mode ([647d981](https://github.com/po4yka/ripdpi-vpn-deploy/commit/647d981398c997283bd1b58b16831a9c7d6bf5d9))
+* **probe-matrix:** align the MTProto helper version with gotd v0.179.0 ([820014e](https://github.com/po4yka/ripdpi-vpn-deploy/commit/820014ef4f3dbe6f78386e2d6adf05b6a26a616c))
+* **secrets:** spare stored journal records in device operation writes ([aee0672](https://github.com/po4yka/ripdpi-vpn-deploy/commit/aee06724eaa30817276412be0960a8c00aae8a44))
+* **security:** rebuild the Debian 13 Molecule image with kernel headers fix ([9c7539e](https://github.com/po4yka/ripdpi-vpn-deploy/commit/9c7539eab0243a197076c20c8a39ccbdc5e1fdee))
+* **security:** rebuild the Kuma image with Go 1.27.5 and fixed shadow ([9276c59](https://github.com/po4yka/ripdpi-vpn-deploy/commit/9276c59518e3e28189b840d426ae39a3edd3537b))
+* **security:** rebuild the Ubuntu 24.04 Molecule image with fixed shadow ([4b321e6](https://github.com/po4yka/ripdpi-vpn-deploy/commit/4b321e6f871120c5f20440dc3ac325804f413ec9))
+* **security:** require patched Go for the MTProto helper ([3c31321](https://github.com/po4yka/ripdpi-vpn-deploy/commit/3c31321345577dc82e7ac41a5693d1c6dcb02c1c))
+* **transport:** displace only after frontend authentication ([aaf4035](https://github.com/po4yka/ripdpi-vpn-deploy/commit/aaf4035ef4be86fe83254b0b3395bb526e5b828d))
+* **transport:** guard own-address egress and displace idle streams ([f03d549](https://github.com/po4yka/ripdpi-vpn-deploy/commit/f03d5499cd59917c2fa63dee927d3f4cd906c43d))
+* **vpn:** validate routes and deliver complete device profiles ([7aacd28](https://github.com/po4yka/ripdpi-vpn-deploy/commit/7aacd28ed83271c3aad9e7d85c566f071e81899d))
+
+
+### Tests
+
+* **hysteria:** pass the explicit TLS name to native startup probes ([7fdc7d8](https://github.com/po4yka/ripdpi-vpn-deploy/commit/7fdc7d886aba36133bd7d7d1c0e6ebf9dbf948b5))
+* **hysteria:** verify revocation with the protected TLS name ([6b1b720](https://github.com/po4yka/ripdpi-vpn-deploy/commit/6b1b720c343f9a58966d30df25d67c98727f82a9))
+* **observability:** frame complete TLS responses and reject partial bodies ([10a2474](https://github.com/po4yka/ripdpi-vpn-deploy/commit/10a24744f626871d8591dce066a678a712b8ec6d))
+* **ops:** move the recipient pop out of the assert ([d8b66c9](https://github.com/po4yka/ripdpi-vpn-deploy/commit/d8b66c912915c8e6191462b1dbf3192293966ed2))
+* **policy:** ignore opaque hashes in Terraform lock files ([91d1e17](https://github.com/po4yka/ripdpi-vpn-deploy/commit/91d1e172b14e8f718fd5331a508353c07096d7bd))
+* **subscription:** keep nginx test ports distinct ([653c324](https://github.com/po4yka/ripdpi-vpn-deploy/commit/653c32453bf3b328a3b192e8ea4fff29831fa61d))
+
+
+### Documentation
+
+* **agents:** tighten the Claude-specific instructions ([852c147](https://github.com/po4yka/ripdpi-vpn-deploy/commit/852c1478c83599b3e200b6bcf3f78b535ee585aa))
+* **awg:** specify device command inputs and audit conditions ([35c840e](https://github.com/po4yka/ripdpi-vpn-deploy/commit/35c840ed29e8866fe346606fcfc28b6a2da513e9))
+* **backlog:** rank items by effect on the live fleet ([e226ba0](https://github.com/po4yka/ripdpi-vpn-deploy/commit/e226ba053e14b602e7125b8abe2e9ae2348c3bad))
+* **backlog:** record the hybrid age progress and remaining gaps ([b902bd5](https://github.com/po4yka/ripdpi-vpn-deploy/commit/b902bd5b6e5f691efbe75ba528f760d34e918bca))
+* **specs:** add the ops repository workflows spec ([7500cb5](https://github.com/po4yka/ripdpi-vpn-deploy/commit/7500cb5cce2816cabad55451549fc991fd79ac37))
+* **tasks:** record the cohort-move PR preview evidence ([ac2a84f](https://github.com/po4yka/ripdpi-vpn-deploy/commit/ac2a84fc149576a89c357ae2ffceb0c95230acc5))
+
+
+### Refactoring
+
+* **awg:** remove the unused real-VPS AWG/NAT evidence lane ([3218e48](https://github.com/po4yka/ripdpi-vpn-deploy/commit/3218e48babd5a91a5009b345ec94d21839212ca1))
+* **operations:** make lock cleanup and file identity explicit ([1b55dc2](https://github.com/po4yka/ripdpi-vpn-deploy/commit/1b55dc26b65c41d3071d46ff114a96682e34226a))
+* **operations:** remove the delivery identity import cycle ([0a97988](https://github.com/po4yka/ripdpi-vpn-deploy/commit/0a9798812b542cbcd8aaeef983e0c84a3770caa9))
+* replace OpenSpec and the task board with living specs ([de51bf2](https://github.com/po4yka/ripdpi-vpn-deploy/commit/de51bf217ebadb62359cfaab76ff2aa7bbb82fa2))
+* **scripts:** make validation returns and test imports explicit ([5f70f09](https://github.com/po4yka/ripdpi-vpn-deploy/commit/5f70f09848cc87a43191e39cc06bb74f513e39c3))
+* **tasks:** drop RIPDPI task federation ([58ebf09](https://github.com/po4yka/ripdpi-vpn-deploy/commit/58ebf091dc040a3490cf725432f7c98b9a0cc047))
+
 ## [5.0.0](https://github.com/po4yka/ripdpi-vpn-deploy/compare/vpnd-v4.0.0...vpnd-v5.0.0) (2026-12-12)
 
 
