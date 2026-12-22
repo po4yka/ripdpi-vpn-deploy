@@ -22,7 +22,7 @@ HARNESS = REPO_ROOT / "scripts" / "cloud-init-restart-acceptance.py"
 BASE_IMAGES = {
     "debian13.Dockerfile": (
         "ghcr.io/po4yka/ripdpi-vpn-deploy/molecule-debian13",
-        "c11f5ab29b6a3d40960b285d29d3646ce62ddb6f4539bfe2520aaabfe6574c92",
+        "26a177fb2ef2635cfaf2676d6a9c4ffa0b2f767b632c891833fa4fbda9ed1e56",
     ),
     "ubuntu2404.Dockerfile": (
         "ghcr.io/po4yka/ripdpi-vpn-deploy/molecule-ubuntu2404",
