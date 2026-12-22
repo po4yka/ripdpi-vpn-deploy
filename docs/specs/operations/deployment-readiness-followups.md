@@ -115,7 +115,7 @@ block MUST keep the failing step's status.
 The AmneziaWG role MUST build amneziawg-go with one pinned Go release whose
 archive digest it verifies before extraction, and with `GOTOOLCHAIN=local`. It
 MUST refuse an architecture without a pinned digest before the download. The
-real-VPS AWG sentinel MUST NOT install `resolvconf`.
+liveness sentinel MUST NOT install `resolvconf`.
 
 #### Scenario: An Ubuntu 24.04 host
 

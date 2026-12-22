@@ -301,11 +301,9 @@ def test_files_that_run_outside_the_checkout_do_not_import_opslib() -> None:
         "scripts/tailnet_management.py",
         "scripts/transport_socks.py",
         "scripts/payload_probe_content.py",
-        "scripts/real-vps-awg-nat.py",
         "scripts/device_lifecycle_probe_worker.py",
         "scripts/fleet_inspection.py",
     } <= shipped
-    assert "scripts/real-vps-awg-nat-rotation.py" not in shipped
     importer = re.compile(r"^\s*(?:from\s+opslib\b|import\s+(?:[\w.]+\s*,\s*)*opslib\b)", re.MULTILINE)
     offenders = sorted(
         name for name in shipped

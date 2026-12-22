@@ -14,7 +14,7 @@ def contexts():
             "laddr": address,
             "lport": 22,
         }
-        for user in ("deploy", "ripdpi-awg-evidence")
+        for user in ("deploy", "restricted-extra")
         for address in ("192.0.2.10", "100.64.0.10")
     ]
 
@@ -22,11 +22,11 @@ def contexts():
 def test_explicit_extra_account_requires_both_transport_proofs():
     value = contexts()
     assert (
-        validate_restricted_user_contexts(value, ["ripdpi-awg-evidence"], "deploy")
+        validate_restricted_user_contexts(value, ["restricted-extra"], "deploy")
         == value
     )
     with pytest.raises(ContextError, match="missing-restricted-user-contexts"):
-        validate_restricted_user_contexts(value[:-1], ["ripdpi-awg-evidence"], "deploy")
+        validate_restricted_user_contexts(value[:-1], ["restricted-extra"], "deploy")
     assert validate_restricted_user_contexts(value, [], "deploy") == value
 
 
@@ -35,7 +35,7 @@ def test_explicit_extra_account_requires_both_transport_proofs():
     [
         ["root"],
         ["deploy"],
-        ["ripdpi-awg-evidence"] * 2,
+        ["restricted-extra"] * 2,
         [["nested"]],
         {"nested": "user"},
         ["user\nMatch all"],

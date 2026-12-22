@@ -27,9 +27,8 @@ liveness_sentinel_awg_build_packages:
   - openssl
   - pkg-config
   - util-linux
-liveness_sentinel_awg_pins: "{{ lookup('ansible.builtin.file', role_path ~ '/../real-vps-awg-nat/defaults/main.yml') | from_yaml }}"
-liveness_sentinel_awg_go_commit: "{{ liveness_sentinel_awg_pins.real_vps_awg_nat_awg_go_commit }}"
-liveness_sentinel_awg_tools_commit: "{{ liveness_sentinel_awg_pins.real_vps_awg_nat_awg_tools_commit }}"
+liveness_sentinel_awg_go_commit: "{{ liveness_sentinel_pins.awg_commits.go }}"
+liveness_sentinel_awg_tools_commit: "{{ liveness_sentinel_pins.awg_commits.tools }}"
 # Private controller-side inputs; supply them as extra vars, never commit them.
 liveness_sentinel_awg_go_source_bundle: ""
 liveness_sentinel_awg_go_source_bundle_sha256: ""

@@ -30,7 +30,7 @@
 
 - name: Install the offline AWG installer inside the role prefix
   ansible.builtin.copy:
-    src: "{{ role_path }}/../../../scripts/install-real-vps-awg-client-tools.py"
+    src: "{{ role_path }}/../../../scripts/install-awg-client-tools.py"
     dest: "{{ liveness_sentinel_prefix }}/install-real-vps-awg-client-tools"
     owner: root
     group: root

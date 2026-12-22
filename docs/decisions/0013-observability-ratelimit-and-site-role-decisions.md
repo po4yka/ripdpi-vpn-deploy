@@ -6,9 +6,9 @@ Status: Accepted — 2026-12-04
 
 ## Context
 
-This record covers eight Ansible roles: `observability_deadman`, `observability_kuma`, `payload_origin`, `policy-ratelimit`, `probe-matrix-target`, `public-site`, `real-vps-awg-nat` and `reality-self-steal`. [The tiering decision](0002-role-and-doc-tiering.md) and [`ansible/role-tiers.yml`](../../ansible/role-tiers.yml) classify six of them as TACTICAL and `probe-matrix-target` and `real-vps-awg-nat` as RESEARCH. Most decisions below belong to TACTICAL roles, so this record uses the TACTICAL tier. The tier of each role does not change.
+This record covers seven Ansible roles: `observability_deadman`, `observability_kuma`, `payload_origin`, `policy-ratelimit`, `probe-matrix-target`, `public-site` and `reality-self-steal`. [The tiering decision](0002-role-and-doc-tiering.md) and [`ansible/role-tiers.yml`](../../ansible/role-tiers.yml) classify six of them as TACTICAL and `probe-matrix-target` as RESEARCH. Most decisions below belong to TACTICAL roles, so this record uses the TACTICAL tier. The tier of each role does not change.
 
-Before this record, the decisions below existed only as source comments. The repository comment ban removed those comments. The code that they explained remains. Decisions that a how-to page already records are not repeated here. An example is the digest-keyed AWG toolchain directory in [the real-vps-awg-nat how-to](../how-to/real-vps-awg-nat.md).
+Before this record, the decisions below existed only as source comments. The repository comment ban removed those comments. The code that they explained remains. Decisions that a how-to page already records are not repeated here.
 
 ## Decision
 
@@ -268,16 +268,6 @@ The live refresh runs first 5 minutes after activation (`OnActiveSec=5min`), the
 Reason: without jitter, a fleet polls its sources in step, which is a traffic pattern that correlates the nodes.
 
 Applies to: `ansible/roles/public-site/templates/public-site-live@.timer.j2`.
-
-### Real-VPS AWG NAT sentinel
-
-#### sshd -T keywords are lowercased
-
-`policy()` lowercases every keyword from `sshd -T` output before lookup.
-
-Reason: OpenSSH 10 prints keywords in their documented mixed case, and earlier releases print them in lower case. A comparison without normalization breaks admission on one of the two.
-
-Applies to: `ansible/roles/real-vps-awg-nat/files/verify_ssh_admission.py` (`policy`).
 
 ### REALITY self-steal target
 

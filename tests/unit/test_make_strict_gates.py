@@ -856,7 +856,7 @@ def test_live_ansible_targets_forward_limit_and_extra_vars():
     for target_name, following in (
         ("verify", "security-verify:"),
         ("security-verify", "security-audit:"),
-        ("xray-diagnostics", "awg-evidence-provision:"),
+        ("xray-diagnostics", "clean: export"),
     ):
         target = makefile.split(f"{target_name}:", 1)[1].split(f"\n\n{following}", 1)[0]
         assert "ANSIBLE_LIMIT" in target
@@ -973,3 +973,26 @@ def test_canary_scope_guard_precedes_recursive_deploy(tmp_path, secrets_file, so
         assert result.returncode == 2, result.stderr
         assert 'refusing deploy-canary' in result.stderr
         assert not marker.exists()
+
+
+def test_makefile_deploy_supports_safe_limit_and_extra_vars():
+    root = Path(__file__).resolve().parents[2]
+    makefile = (root / "Makefile").read_text()
+    target = makefile.split("\ndeploy:\n", 1)[1].split("\n\n", 1)[0]
+    controller = (root / "scripts/deploy-controller.py").read_text()
+    extra_vars_preflight = makefile.split("validate-ansible-extra-vars:", 1)[1].split(
+        "\n\n", 1
+    )[0]
+
+    assert "scripts/deploy-controller.py deploy" in target
+    assert "deploy dry-run: export DEPLOY_LIMIT = $(ANSIBLE_LIMIT)" in makefile
+    assert (
+        "deploy dry-run: export DEPLOY_EXTRA_VARS_FILE = $(ANSIBLE_EXTRA_VARS_FILE)"
+        in makefile
+    )
+    assert 'environment["VPN_SECRETS_FILE"] = str(secrets)' in controller
+    assert '"--extra-vars", "@" + str(overrides)' in controller
+    assert "stat.S_IMODE(s.st_mode) == 0o600" in extra_vars_preflight
+    assert "not os.path.islink(p)" in extra_vars_preflight
+    assert "ANSIBLE_EXTRA_VARS_FILE requires ANSIBLE_LIMIT" in extra_vars_preflight
+    assert "validate-ansible-extra-vars.py" in extra_vars_preflight

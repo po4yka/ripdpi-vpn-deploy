@@ -772,8 +772,6 @@ endif
 HOSTS   ?=
 COHORTS ?=
 SOPS_FILES ?=
-AWG_EVIDENCE_INVENTORY ?=
-AWG_EVIDENCE_VARS ?=
 ANSIBLE_LIMIT ?=
 ANSIBLE_EXTRA_VARS_FILE ?=
 DEPLOY_SSH_CONTEXTS_FILE ?=
@@ -839,7 +837,6 @@ export INSPECT_HOSTS INSPECT_INVENTORY INSPECT_KNOWN_HOSTS
         observability-drill observability-deploy observability-rotate observability-rollback \
         observability-remove observability-silence-create observability-silence-delete observability-staging-prepare observability-staging-materialize observability-staging-acceptance \
         observability-staging-cleanup-preflight observability-staging-cleanup-snapshot observability-staging-cleanup-seal observability-staging-cleanup-validate observability-staging-cleanup \
-        awg-evidence-provision \
         native-naive-build test-native-runtime test-probe-matrix-mtproto test-unit test-unit-profile test-unit-shard snapshot-check snapshot-update public-site-new public-site-build public-site-check public-site-status validate-secrets \
         actionlint-check zizmor-check zizmor-test cloud-init-schema tf-test yamllint-check shellcheck \
         ci-fast bats-test vpnd-test vpnd-lint python-lint vpnd-dependency-check vpnd-package-check vpnd-mutants tf-policy-verify \
@@ -909,7 +906,6 @@ help:
 	@echo "  staging-cleanup-manifest   Bind one provider-owned ci-staging state to a private cleanup manifest"
 	@echo "  staging-cleanup-reissue    Refresh a registered idle node from its previous manifest"
 	@echo "  staging-destroy            Destroy only the exact manifest-bound staging resources"
-	@echo "  awg-evidence-provision     Provision the three-host AWG evidence lane (after decrypt)"
 	@echo "  smoke-test                 Test active REALITY, XHTTP, Hysteria2 and Snell paths on the host"
 	@echo "  clean                      shred $(SECRETS_FILE)"
 	@echo ""
@@ -1280,19 +1276,6 @@ xray-diagnostics: require-inventory validate-ansible-extra-vars
 	ansible-playbook $(ANSIBLE_DIR)/playbooks/xray-diagnostics.yml \
 	  $(if $(strip $(ANSIBLE_LIMIT)),--limit "$(ANSIBLE_LIMIT)") \
 	  $(if $(strip $(ANSIBLE_EXTRA_VARS_FILE)),--extra-vars "@$(ANSIBLE_EXTRA_VARS_FILE)")
-
-awg-evidence-provision: pre-deploy-check
-	@test -f "$(ANSIBLE_DIR)/inventory/generated.ini" || { echo "missing generated inventory — run 'make inventory'"; exit 1; }
-	@test -n "$(AWG_EVIDENCE_INVENTORY)" || { echo "AWG_EVIDENCE_INVENTORY=<file> required"; exit 1; }
-	@test -f "$(AWG_EVIDENCE_INVENTORY)" || { echo "missing $(AWG_EVIDENCE_INVENTORY)"; exit 1; }
-	@test -n "$(AWG_EVIDENCE_VARS)" || { echo "AWG_EVIDENCE_VARS=<mode-0600-file> required"; exit 1; }
-	@test -f "$(AWG_EVIDENCE_VARS)" || { echo "missing $(AWG_EVIDENCE_VARS)"; exit 1; }
-	@AWG_EVIDENCE_VARS="$(AWG_EVIDENCE_VARS)" python3 -c 'import os, stat; p = os.environ["AWG_EVIDENCE_VARS"]; s = os.stat(p, follow_symlinks=False); ok = stat.S_ISREG(s.st_mode) and not os.path.islink(p) and s.st_uid == os.geteuid() and stat.S_IMODE(s.st_mode) == 0o600; raise SystemExit(0 if ok else 1)' || { echo "AWG_EVIDENCE_VARS must be a same-owner regular non-symlink file with mode 0600"; exit 1; }
-	VPN_SECRETS_FILE="$(SECRETS_FILE)" \
-	ansible-playbook $(ANSIBLE_DIR)/playbooks/provision-real-vps-awg-nat.yml \
-	  -i "$(ANSIBLE_DIR)/inventory/generated.ini" \
-	  -i "$(AWG_EVIDENCE_INVENTORY)" \
-	  --extra-vars "@$(AWG_EVIDENCE_VARS)"
 
 clean: export CLEAN_SECRETS_FILE = $(SECRETS_FILE)
 clean:

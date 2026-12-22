@@ -125,7 +125,7 @@ def test_external_tfvars_root_and_inventory_output_stay_in_the_ops_checkout(tmp_
     env = {**os.environ, "PATH": f"{stub_bin}:{os.environ['PATH']}", "PROVIDER": "upcloud", "ENV": "prod",
            "ANSIBLE_SSH_PRIVATE_KEY_FILE": "/tmp/test-ssh-key", "STUB_LOG": str(tmp_path / "stub.log"),
            "TFVARS_ROOT": str(ops / "config/tfvars"), "INVENTORY_OUTPUT": str(output)}
-    for name in ("HOSTS", "COHORTS", "AWG_EVIDENCE_MODES"):
+    for name in ("HOSTS", "COHORTS"):
         env.pop(name, None)
 
     result = subprocess.run(["bash", str(SCRIPT)], capture_output=True, text=True, env=env, cwd=str(REPO_ROOT))
@@ -205,7 +205,6 @@ def test_render_inventory_matches_fixture(tmp_path, provider_firewall, nat_range
     env["ENV"] = "prod"
     env.pop("HOSTS", None)
     env.pop("COHORTS", None)
-    env.pop("AWG_EVIDENCE_MODES", None)
     env["STUB_LOG"] = str(tmp_path / "stub.log")
     env["STUB_PROVIDER_FIREWALL"] = str(provider_firewall).lower()
 
@@ -303,7 +302,6 @@ def test_vultr_inventory_waits_for_secondary_ipv4_guest_convergence(tmp_path):
     )
     env.pop("HOSTS", None)
     env.pop("COHORTS", None)
-    env.pop("AWG_EVIDENCE_MODES", None)
 
     try:
         not_converged = subprocess.run(
@@ -630,7 +628,6 @@ def _isolated_inventory_repo(tmp_path):
         "ENV": "test",
         "HOSTS": "upcloud:test",
         "COHORTS": "",
-        "AWG_EVIDENCE_MODES": "",
         "STUB_LOG": str(tmp_path / "terraform.log"),
     }
     for key in (

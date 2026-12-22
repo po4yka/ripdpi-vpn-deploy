@@ -239,19 +239,13 @@ Applies to: `scripts/install_liveness_sentinel.py` (`_wait_receipt` caller), `sc
 
 When `COMMAND_DIR` already exists, the installer does not change or repair it; it must pass `validate_secure_directory` as found. A repair would silently accept and normalize a directory that the installer does not own. When the installer creates the directory, it sets mode `0755` with `fchmod` through an `O_NOFOLLOW` descriptor, because `mkdir` applies the process umask and does not guarantee the requested mode.
 
-Applies to: `scripts/install-real-vps-awg-client-tools.py`
+Applies to: `scripts/install-awg-client-tools.py`
 
 #### Build workspace leaves before the tree gate
 
 After the offline build of amneziawg-go, the installer removes the owned `vendor` directory before the source correction check and the shared whole-tree admission. `extract_vendor` and the archive's own pinned digest already protect the vendor archive. After the binaries are copied out, the amneziawg-go and amneziawg-tools checkouts are removed before `freeze_tree` and `tree_digest`. Checkouts are build workspace, not immutable runtime payload, and upstream source symlinks must never weaken the final tree gate.
 
-Applies to: `scripts/install-real-vps-awg-client-tools.py`
-
-#### The AWG/NAT timer stays disabled until retained state is prepared
-
-The installer disables `ripdpi-real-vps-awg-nat.timer`, archives the legacy latest record and runs `prepare-retained-state` before the periodic executor can be enabled again. Only a completely installed generation can version an incompatible earlier manifest. Retained v4 evidence must pass the canonical executable semantics before the periodic executor runs.
-
-Applies to: `scripts/install-real-vps-awg-nat-local.sh`
+Applies to: `scripts/install-awg-client-tools.py`
 
 #### Each replacement is journaled before `os.replace`
 

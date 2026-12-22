@@ -69,19 +69,10 @@ def test_explicit_account_authenticates_only_the_forced_key_command():
         host = base / "host_key"
         for key in (private, host):
             run("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", str(key))
-        source = (
-            ROOT / "ansible/roles/real-vps-awg-nat/templates/server-authorized-key.j2"
-        ).read_text()
-        assert (
-            'command="/usr/bin/sudo -n /usr/local/libexec/ripdpi-real-vps-awg-nat-server --forced"'
-            in source
-        )
-        authorized = source.replace(
-            "{{ real_vps_awg_nat_secrets.sentinel_ssh_public_key }}",
-            private.with_suffix(".pub").read_text().strip(),
-        ).replace(
-            "/usr/bin/sudo -n /usr/local/libexec/ripdpi-real-vps-awg-nat-server --forced",
-            "/usr/bin/printf authorized",
+        authorized = (
+            "restrict,no-agent-forwarding,no-port-forwarding,no-pty,no-user-rc,no-X11-forwarding,"
+            'command="/usr/bin/printf authorized" '
+            + private.with_suffix(".pub").read_text().strip() + "\n"
         )
         path = sshdir / "authorized_keys"
         path.write_text(authorized)

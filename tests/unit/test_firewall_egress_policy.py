@@ -3,13 +3,11 @@
 from __future__ import annotations
 
 import ast
-import base64
 import importlib.util
 import json
 import os
 from pathlib import Path
 import subprocess
-import sys
 
 import pytest
 import yaml
@@ -22,8 +20,6 @@ AWG_TEMPLATE = (
     REPO_ROOT / "ansible" / "roles" / "amneziawg" / "templates" / "awg0.conf.j2"
 )
 CTR = REPO_ROOT / "scripts" / "check-templates-render.py"
-EVIDENCE_ROLE = REPO_ROOT / "ansible" / "roles" / "real-vps-awg-nat"
-PUBLIC_ADDRESS_VALIDATOR = EVIDENCE_ROLE / "files" / "validate-public-addresses.py"
 
 _spec = importlib.util.spec_from_file_location("check_templates_render", CTR)
 ctr = importlib.util.module_from_spec(_spec)
@@ -326,8 +322,8 @@ def test_additive_forward_contract_stays_inside_canonical_drop_chain():
     vars_ = ctr.merge_render_vars()
     vars_["firewall_forward_interface_contract"] = [
         {
-            "name": "real-vps-awg-evidence",
-            "input_interface": "awg-evidence0",
+            "name": "extra-tunnel",
+            "input_interface": "tunnel0",
             "output_interface": "eth1",
         }
     ]
@@ -337,8 +333,8 @@ def test_additive_forward_contract_stays_inside_canonical_drop_chain():
     ]
 
     assert "policy drop;" in forward
-    assert 'ct state new iifname "awg-evidence0" oifname "eth1" accept' in forward
-    assert 'iifname "awg-evidence0" accept' not in forward
+    assert 'ct state new iifname "tunnel0" oifname "eth1" accept' in forward
+    assert 'iifname "tunnel0" accept' not in forward
 
 
 def test_firewall_exclusively_owns_awg_masquerade_rule():
@@ -354,124 +350,6 @@ def test_firewall_exclusively_owns_awg_masquerade_rule():
     awg_config = AWG_TEMPLATE.read_text()
     assert "PostUp" not in awg_config
     assert "PostDown" not in awg_config
-
-
-def test_evidence_server_requires_preinstalled_canonical_firewall():
-    tasks = (EVIDENCE_ROLE / "tasks/server.yml").read_text()
-    nft = (EVIDENCE_ROLE / "templates/server.nft.j2").read_text()
-    private_vars = (EVIDENCE_ROLE / "templates/server-private-vars.yml.j2").read_text()
-
-    assert "public_listener_contract" in tasks
-    assert "firewall_forward_interface_contract" in tasks
-    assert "nft, list, chain, inet, filter, input" in tasks
-    assert "nft, list, chain, inet, filter, forward" in tasks
-    assert "standard\n      firewall deployment" in tasks
-    assert "_real_vps_awg_nat_public_listener_matches | length == 1" in tasks
-    assert "_real_vps_awg_nat_forward_contract_matches | length == 1" in tasks
-    assert "_real_vps_awg_nat_live_input.rc == 0" in tasks
-    assert "_real_vps_awg_nat_live_forward.rc == 0" in tasks
-    assert "udp dport " in tasks and "ct state new iifname" in tasks
-    assert tasks.index(
-        "Require canonical input and forwarding source contracts"
-    ) < tasks.index("Install exact-source server apply prerequisites")
-    assert tasks.index(
-        "Require live canonical input and forwarding rules"
-    ) < tasks.index("Enable dedicated evidence interface")
-    assert "include_role" not in tasks
-    assert "name: firewall" not in tasks
-    assert "enable_amneziawg" not in tasks
-    assert "firewall_forward_interface_contract:" in private_vars
-    assert "chain input" not in nft
-    assert "chain forward" not in nft
-    assert "chain postrouting" in nft
-    assert 'oifname "{{ real_vps_awg_nat_server_uplink_interface }}"' in nft
-    assert 'oifname != "{{ real_vps_awg_nat_interface }}"' not in nft
-
-
-def test_evidence_firewall_loader_validates_atomic_replacement_batch():
-    loader = (EVIDENCE_ROLE / "templates/firewall-loader.j2").read_text()
-
-    assert "destroy table inet {{ _evidence_firewall_table }}" in loader
-    assert "nft delete table" not in loader
-    assert loader.index('nft -c -f "$batch"') < loader.index('nft -f "$batch"')
-
-
-def test_echo_policy_rate_limits_both_sources_and_protocols():
-    nft = (EVIDENCE_ROLE / "templates/echo.nft.j2").read_text()
-    service = (EVIDENCE_ROLE / "templates/echo.service.j2").read_text()
-
-    for source in (
-        "real_vps_awg_nat_sentinel_public_ipv4",
-        "real_vps_awg_nat_server_egress_ipv4",
-    ):
-        assert (
-            f"ip saddr {{{{ {source} }}}} tcp dport "
-            "{{ real_vps_awg_nat_tcp_echo_port }} limit rate 50/second"
-        ) in nft
-        assert (
-            f"ip saddr {{{{ {source} }}}} udp dport "
-            "{{ real_vps_awg_nat_udp_echo_port }} limit rate 50/second"
-        ) in nft
-        assert f"--allow-address {{{{ {source} }}}}" in service
-
-
-def test_echo_requires_preinstalled_canonical_tcp_and_udp_listeners():
-    tasks = (EVIDENCE_ROLE / "tasks/echo.yml").read_text()
-
-    assert "public_listener_contract" in tasks
-    assert "_real_vps_awg_nat_tcp_echo_listener_matches | length == 1" in tasks
-    assert "_real_vps_awg_nat_udp_echo_listener_matches | length == 1" in tasks
-    assert "nft, list, chain, inet, filter, input" in tasks
-    assert "_real_vps_awg_nat_live_echo_input.rc == 0" in tasks
-    assert "tcp dport " in tasks and "udp dport " in tasks
-    assert tasks.index(
-        "Require canonical TCP and UDP echo listener contracts"
-    ) < tasks.index("Install dual-protocol echo producer")
-    assert tasks.index(
-        "Require live canonical TCP and UDP echo accept rules"
-    ) < tasks.index("Enable persistent echo firewall")
-    assert tasks.index(
-        "Require live canonical TCP and UDP echo accept rules"
-    ) < tasks.index("Enable dual-protocol echo")
-    assert "include_role" not in tasks
-    assert "name: firewall" not in tasks
-
-
-def _validate_public_addresses(
-    payload: dict[str, list[str]],
-) -> subprocess.CompletedProcess:
-    encoded = base64.b64encode(json.dumps(payload).encode()).decode()
-    return subprocess.run(
-        [sys.executable, str(PUBLIC_ADDRESS_VALIDATOR), encoded],
-        text=True,
-        capture_output=True,
-        check=False,
-    )
-
-
-def test_echo_public_address_validator_accepts_public_v4_and_v6():
-    result = _validate_public_addresses(
-        {
-            "required_ipv4": ["8.8.8.8", "1.1.1.1"],
-            "optional_ipv6": ["2606:4700:4700::1111", "2001:4860:4860::8888"],
-        }
-    )
-
-    assert result.returncode == 0, result.stderr
-
-
-def test_echo_public_address_validator_fails_closed():
-    invalid_payloads = (
-        {"required_ipv4": ["10.0.0.1", "1.1.1.1"], "optional_ipv6": []},
-        {"required_ipv4": ["8.8.8.8", "1.1.1.1"], "optional_ipv6": ["fd00::1"]},
-        {"required_ipv4": ["not-an-ip", "1.1.1.1"], "optional_ipv6": []},
-        {"required_ipv4": ["", "1.1.1.1"], "optional_ipv6": []},
-    )
-
-    for payload in invalid_payloads:
-        result = _validate_public_addresses(payload)
-        assert result.returncode != 0
-        assert "public address contract:" in result.stderr
 
 
 def test_strict_preserves_xhttp_only_and_snell_only_proxy_egress():

@@ -45,7 +45,7 @@ The role MUST publish a root-owned `/opt/ripdpi-liveness-sentinel/expected-runti
 
 ### Requirement: REQ-LSR-AWG — AWG uses the shared offline installer
 
-When AWG is enabled the role MUST build the toolchain with `scripts/install-real-vps-awg-client-tools.py` from controller-side bundles under `/opt/ripdpi-real-vps-awg-nat/toolchains/<digest>`, with staging in a root-private directory.
+When AWG is enabled the role MUST build the toolchain with `scripts/install-awg-client-tools.py` from controller-side bundles under `/opt/ripdpi-real-vps-awg-nat/toolchains/<digest>`, with staging in a root-private directory.
 
 #### Scenario: Inputs missing
 

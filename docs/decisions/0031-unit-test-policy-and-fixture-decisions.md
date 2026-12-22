@@ -52,12 +52,6 @@ When a caller passes a complete `hysteria_realm` dictionary, the role uses its e
 
 Applies to: `ansible/roles/hysteria-realm/defaults/main.yml`, `ansible/roles/hysteria-realm/tasks/enable.yml`, `tests/unit/test_runtime_audit_regressions.py`.
 
-#### The node-side AWG rotation script may import `opslib`
-
-`scripts/real-vps-awg-nat-rotation.py` is not in the set of single-file shipped scripts, and it imports `opslib`. The sentinel hook runs it on the node from the deployed tree (`/opt/ripdpi-real-vps-awg-nat/current/scripts/`), where the full tree, `opslib` included, is present.
-
-Applies to: `scripts/real-vps-awg-nat-rotation.py`, `ansible/roles/real-vps-awg-nat/templates/sentinel-hook.j2`, `tests/unit/test_safe_io.py`.
-
 #### The coverage checker refuses indirect `hostvars` reads
 
 `scripts/check-secrets-coverage.py` accepts a `hostvars[h][...]` read only with a literal key from `HOSTVARS_NON_SECRET_KEYS`. It flags any other key, a computed key and attribute access. Each of these can read another host's secret and bypass the example-file coverage check.

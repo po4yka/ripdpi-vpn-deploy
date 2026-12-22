@@ -205,7 +205,7 @@ class LocalIO:
                        'vpn_build_environment', 'allowed_ssh_cidrs', 'terraform_public_listeners_b64',
                        'terraform_nat_source_port_range', 'server_ipv6', 'honeypot_listen_addr',
                        'observability_node_id', 'observability_capabilities', 'observability_failure_domain',
-                       'observability_topology_b64', 'real_vps_awg_nat_mode', 'vpn_subscription_only'}
+                       'observability_topology_b64', 'vpn_subscription_only'}
             if set(host['variables']) - allowed:
                 raise ValueError('unsupported-device-inventory-context-override')
             if host['variables'].get('vpn_subscription_only', 'false') not in ('true', 'false', 'True', 'False', '1', '0'):

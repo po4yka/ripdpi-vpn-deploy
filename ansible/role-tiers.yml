@@ -41,7 +41,6 @@ tiers:
   probe-matrix-target: research
   split-hop-ingress: research
   snell: research
-  real-vps-awg-nat: research
   liveness-sentinel: research
 
   cascade-ingress: exception

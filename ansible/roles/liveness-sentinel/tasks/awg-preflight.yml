@@ -12,7 +12,7 @@
       - liveness_sentinel_awg_tools_commit is match('^[0-9a-f]{40}$')
     fail_msg: >-
       Supply the AWG source bundles, vendor archive and their sha256 values as private
-      extra vars (see scripts/build-real-vps-awg-nat-source-bundle.sh), or set liveness_sentinel_install_awg=false.
+      extra vars (see scripts/build-awg-source-bundle.sh), or set liveness_sentinel_install_awg=false.
 
 - name: Resolve the reviewed AWG source correction before mutation
   ansible.builtin.command:

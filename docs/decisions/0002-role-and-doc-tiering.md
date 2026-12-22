@@ -80,11 +80,10 @@ Final tier with each angle's vote. "Contested" = the three did not agree.
 | probe-matrix-target | RESEARCH | RESEARCH | RESEARCH | **RESEARCH** | Five-listener owner-controlled measurement target, intentionally outside the family data plane. |
 | split-hop-ingress | RESEARCH | RESEARCH | RESEARCH | **RESEARCH** | Node A responder and nftables policy-routing half of the split-hop measurement topology. |
 | snell | RESEARCH | RESEARCH | RESEARCH | **RESEARCH** | sing-box 1.14 prerelease, no independent field evidence, and a measurement matrix that must remain outside automatic selection and rotation. |
-| real-vps-awg-nat | RESEARCH | RESEARCH | RESEARCH | **RESEARCH** | Three-host physical evidence lane for AWG/NAT behavior; never a family deployment role. |
 | cascade-ingress | EXCEPTION | EXCEPTION | EXCEPTION | **EXCEPTION** | Jurisdiction-scoped client termination scaffold; inert without governance, exact allowlist, and fresh attestation. |
 | cascade-egress | EXCEPTION | EXCEPTION | EXCEPTION | **EXCEPTION** | Private tunnel termination and forwarding half of the isolated exception topology. |
 
-**Tally:** CORE 15 · TACTICAL 12 · RESEARCH 7 · EXCEPTION 2. The canonical machine-readable source is `ansible/role-tiers.yml`; this table explains that manifest and must change with it. Gated roles remain absent from family profiles, while host-hardening CORE roles may retain their own opt-in policy.
+**Tally:** CORE 15 · TACTICAL 12 · RESEARCH 6 · EXCEPTION 2. The canonical machine-readable source is `ansible/role-tiers.yml`; this table explains that manifest and must change with it. Gated roles remain absent from family profiles, while host-hardening CORE roles may retain their own opt-in policy.
 
 ## Per-doc classification (major docs)
 

@@ -1468,6 +1468,15 @@ The relay and SOCKS fixtures in `tests/unit/test_transport_destination_failover.
 
 <sub>was `TST-1796397657998406` · chore · priority low · risk standard · history: `docs/tasks/issues/failover-fixture-expected-errors.md`, `docs/tasks/work/TST-1796397657998406.md` at `1b55dc26b65c`</sub>
 
+### Retire the unused AWG evidence secrets block
+
+[Decision 0036](decisions/0036-remove-real-vps-awg-nat-lane.md) removed the only consumer of `real_vps_awg_nat_secrets`. The block stays in the secrets schema and the example, because an operator document can still contain it.
+
+Done when:
+
+- No operator secrets document contains `real_vps_awg_nat_secrets`.
+- The schema, the example, `scripts/check-secrets-coverage.py`, `docs/reference/secrets.md` and `tests/unit/test_secrets_schema.py` no longer name the block.
+
 ## Research
 
 Questions to answer before any change is planned.

@@ -6,7 +6,7 @@ Status: Accepted — 2026-12-04
 
 ## Context
 
-The operator scripts under `scripts/` build public site bundles, run the real-VPS AWG/NAT evidence lane, validate and monitor REALITY targets, run executable recovery, render the Ansible inventory, renew the self-steal certificate, restore Terraform state, rotate SOPS documents, select CI checks and serve the payload probe. Some of their non-obvious choices were recorded only as source comments. The comment ban removed those comments. This record keeps the decisions that no other document holds. Subsystem notes that already exist stay in [the public site how-to](../how-to/public-site.md), [REALITY target monitoring](../reference/reality-target-monitoring.md), [the real-VPS AWG/NAT lane](../how-to/ci-real-vps-awg-nat.md) and [executable recovery](../how-to/executable-recovery.md), and are not repeated here.
+The operator scripts under `scripts/` build public site bundles, validate and monitor REALITY targets, run executable recovery, render the Ansible inventory, renew the self-steal certificate, restore Terraform state, rotate SOPS documents, select CI checks and serve the payload probe. Some of their non-obvious choices were recorded only as source comments. The comment ban removed those comments. This record keeps the decisions that no other document holds. Subsystem notes that already exist stay in [the public site how-to](../how-to/public-site.md), [REALITY target monitoring](../reference/reality-target-monitoring.md) and [executable recovery](../how-to/executable-recovery.md), and are not repeated here.
 
 ## Decision
 
@@ -41,62 +41,6 @@ Applies to: `scripts/public_site.py` (`build`).
 A directory argument that is empty or only whitespace is refused. An unset Make variable arrives as an empty string, and `Path('')` resolves to the current directory, so the command would otherwise operate on the checkout.
 
 Applies to: `scripts/public_site.py` (`named_path`).
-
-### Real-VPS AWG/NAT evidence lane
-
-#### Local rotation state survives an unconfirmed rollback
-
-When `prepare` or `commit` fails and the following `rotation rollback` call also fails, the runner raises the error and does not clear the local rotation state. The failed call may have reached the server, so remote state is uncertain. The kept backups let the next invocation reconcile instead of guessing.
-
-Applies to: `scripts/real-vps-awg-nat-rotation.py` (`prepare`, `finalize`).
-
-#### The outcome record is the durable commit point
-
-On `acknowledge`, the server atomically writes the committed outcome record before it removes the pending, previous and transaction files. Reconciliation can then prove the commit even when the SSH response or the cleanup is lost.
-
-Applies to: `scripts/real-vps-awg-nat-server.py` (`rotation`).
-
-#### Rollback writes an intent record before it acts
-
-The server writes a rollback intent record before it restores the previous configuration. Without the intent, an interrupted rollback looks the same as an ordinary prepared transaction, because the live configuration is the previous generation in both cases.
-
-Applies to: `scripts/real-vps-awg-nat-server.py` (`rotation`, `finish_server_rollback`).
-
-#### An unreadable state temporary is discarded
-
-A state temporary file with safe metadata that fails to read, parse or validate is unlinked and treated as absent. A temporary with unsafe metadata still fails closed. The fixed private temporary name is owned only under the lane lock, so a truncated write from before the rename is not evidence.
-
-Applies to: `scripts/real-vps-awg-nat.py` (`_recover_state_temporary`).
-
-#### Retained manifests are read without an age cutoff before archiving
-
-The upgrade pass and the recurring state record first read the retained `pending-initial.json` and `latest.json` with `max_age_seconds = 2**63 - 1`. A manifest from an older source generation is then archived. Only a manifest from the current source must pass the recurring pair age limit. Unsafe, malformed, non-PASS and future-dated state still fails closed. A valid older generation must not block a newly installed source forever because it aged past the freshness window.
-
-Applies to: `scripts/real-vps-awg-nat.py` (`prepare_retained_state`, `record_recurring_state`).
-
-#### The upgrade pass recovers temporaries together with their anchors
-
-The upgrade pass recovers or archives `.pending-initial.json.tmp` and `.latest.json.tmp` together with their anchor file. Current-generation temporaries stay in place, and the canonical record path recovers them. A crash between the fsync of a temporary and its rename leaves the temporary beside its anchor. If the pass archived the anchor alone, the next lane run would raise an ambiguous-recovery error against an anchor that no longer exists.
-
-Applies to: `scripts/real-vps-awg-nat.py` (`prepare_retained_state`).
-
-#### Preflight failure evidence holds fixed categories only
-
-The local runner writes a preflight failure record that holds only the reason category, the start time and a process-derived invocation ID. Every other field is a fixed value or a zero placeholder. It writes that record before the installed Python runner and its source checkout are trusted.
-
-Applies to: `scripts/run-real-vps-awg-nat-local.sh` (`emit_preflight_failure`).
-
-#### The handoff wait gets only the remaining unit deadline
-
-The handoff wait budget is the `TimeoutStartSec` of the repository unit file (default 1800 seconds) minus the deploy, recovery and probe timeouts from the configuration, a fixed 300-second reserve and the elapsed time, capped at 300 seconds. When the configuration cannot be read, the budget is 300 seconds. A budget of zero or less fails closed as `PREREQUISITE_MISSING`. The systemd unit owns the whole invocation deadline, and the installed unit is byte-verified against the repository copy. The handoff wait is the only pre-lane phase that the script controls, so it must not spend the full request validity window on top of the lane budgets and risk a `SIGKILL` during a durable write. The reserve covers source archiving and hashing, handoff consumption, manifest validation, recurring-state recording and hook-call overhead outside the phase budgets.
-
-Applies to: `scripts/run-real-vps-awg-nat-local.sh`, `scripts/systemd/ripdpi-real-vps-awg-nat.service`.
-
-#### The validated client binary directory leads `PATH`
-
-The runner prepends the validated client binary directory to `PATH`. Command lookup and exec in the runner then resolve the same immutable directory that was validated earlier. The lane lock serializes authorized toolchain swaps.
-
-Applies to: `scripts/run-real-vps-awg-nat-local.sh`.
 
 ### REALITY target validation and monitoring
 

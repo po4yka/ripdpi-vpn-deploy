@@ -33,8 +33,8 @@ def test_accepts_management_path_and_forwarding_overrides(tmp_path: Path) -> Non
             "ansible_port": 22,
             "firewall_forward_interface_contract": [
                 {
-                    "name": "real-vps-awg-evidence",
-                    "input_interface": "awg-evidence0",
+                    "name": "extra-tunnel",
+                    "input_interface": "tunnel0",
                     "output_interface": "eth0",
                 }
             ],
@@ -237,21 +237,21 @@ def test_rejects_empty_or_non_mapping_documents(
     "entry",
     [
         {
-            "name": "real-vps-awg-evidence",
+            "name": "extra-tunnel",
             "input_interface": 'awg0"; flush ruleset #',
             "output_interface": "eth0",
         },
         {
-            "name": "real-vps-awg-evidence\nflush ruleset",
+            "name": "extra-tunnel\nflush ruleset",
             "input_interface": "awg0",
             "output_interface": "eth0",
         },
         {
-            "name": "real-vps-awg-evidence",
+            "name": "extra-tunnel",
             "input_interface": "awg0",
         },
         {
-            "name": "real-vps-awg-evidence",
+            "name": "extra-tunnel",
             "input_interface": "awg0",
             "output_interface": "eth0",
             "unexpected": "value",
