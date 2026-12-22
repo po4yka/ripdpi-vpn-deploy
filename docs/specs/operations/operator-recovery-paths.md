@@ -1,6 +1,6 @@
 # operations/operator-recovery-paths Specification
 
-Covers: `ansible/playbooks/rollback-config.yml`, `ansible/playbooks/rollback-xray.yml`, `ansible/playbooks/rotate-credentials.yml`, `ansible/playbooks/tasks/transport-ingress-recover-commit.yml`, `ansible/playbooks/tasks/transport-ingress-restore.yml`, `ansible/roles/runtime-release/files/transport_runtime_*.py`
+Covers: `ansible/playbooks/rollback-config.yml`, `ansible/playbooks/rollback-xray.yml`, `ansible/playbooks/rotate-credentials.yml`, `ansible/playbooks/tasks/transport-ingress-recover-commit.yml`, `ansible/playbooks/tasks/transport-ingress-restore.yml`, `ansible/roles/runtime-release/files/transport_runtime_*.py`, `ansible/roles/nginx-xhttp/files/nginx_transaction.py`
 
 ## Purpose
 Guarantee that operator incident paths cannot wedge or widen: an interrupted protected ingress deploy is compensated by the next deploy through the existing single compensation owner, the credential rotation and rollback verbs act on exactly one named inventory node, and operator runtime rollback states and proves what it moves.
@@ -58,6 +58,16 @@ When a non-check site capture finds an ordinary publication journal for the shar
 
 - **WHEN** an ordinary nginx publication was interrupted and only its pending journal remains
 - **THEN** the next site capture restores the prior files and receipt, removes the pending journal and captures normally
+
+#### Scenario: Interrupted publication of a unit that was never written
+
+- **WHEN** the publication of a new unit was killed after its journal was written and before systemd knew the unit
+- **THEN** the next run recovers without a stop request for the unknown unit, removes the journal and publishes normally
+
+#### Scenario: Publication killed inside a file write
+
+- **WHEN** a publication or a site restore was killed while it wrote a temporary file beside its target
+- **THEN** the recovery removes that temporary file, which can hold key bytes, and leaves unrelated files unchanged
 
 #### Scenario: Dry-run sees a pending-only journal
 

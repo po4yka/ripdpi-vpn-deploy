@@ -24,8 +24,19 @@ import time
 import uuid
 
 LIMIT = 8 * 1024 * 1024
+TEMPORARY = ".nginx-publish-"
 STATE_ROOT = Path("/var/lib/vpn-nginx-publication")
 SITE_OWNERS = {"nginx-xhttp", "reality-self-steal", "public-tls"}
+UNIT_FILE_STATES = {
+    "enabled",
+    "enabled-runtime",
+    "disabled",
+    "static",
+    "indirect",
+    "not-found",
+    "masked",
+    "masked-runtime",
+}
 DEFAULT_ENABLED = Path("/etc/nginx/sites-enabled/default")
 DEFAULT_AVAILABLE = Path("/etc/nginx/sites-available/default")
 
@@ -63,16 +74,7 @@ def service_state(unit):
         "failed",
     }:
         raise TransactionError("service-state")
-    if enabled not in {
-        "enabled",
-        "enabled-runtime",
-        "disabled",
-        "static",
-        "indirect",
-        "not-found",
-        "masked",
-        "masked-runtime",
-    }:
+    if enabled not in UNIT_FILE_STATES:
         raise TransactionError("service-state")
     return {
         "active": active == "active",
@@ -92,10 +94,15 @@ def process_stat(process):
     return fields
 
 
-def nginx_master(unit):
+def main_pid(unit):
     pid = command(["systemctl", "show", unit, "--property=MainPID", "--value"]).strip()
     if not pid.isascii() or not pid.isdigit() or int(pid) <= 0:
         raise TransactionError("runtime-not-ready")
+    return pid
+
+
+def nginx_master(unit):
+    pid = main_pid(unit)
     process = Path("/proc") / pid
     fields = process_stat(process)
     executable = (process / "exe").stat()
@@ -170,6 +177,13 @@ def wait_adoption(unit, previous=None):
         if now >= deadline:
             raise TransactionError("runtime-adoption-timeout")
         time.sleep(0.05)
+
+
+def restart_accepted(unit):
+    command(["systemctl", "reset-failed", unit])
+    command(["systemctl", "restart", unit])
+    command(["systemctl", "is-active", "--quiet", unit])
+    wait_adoption(unit)
 
 
 def boot_clock():
@@ -253,11 +267,29 @@ def restore_enabled(unit, previous):
         command(["systemctl", "disable", unit])
     elif state == "not-found":
         command(["systemctl", "reset-failed", unit])
-    elif service_state(unit)["unit_file_state"] != state:
+    elif observed["unit_file_state"] != state:
         raise TransactionError("masked-unit")
     actual = service_state(unit)
     if actual["unit_file_state"] != state or actual["exists"] != previous["exists"]:
         raise TransactionError("enablement-restore-failed")
+
+
+def valid_service(row):
+    return (
+        isinstance(row, dict)
+        and set(row) == {"active", "unit_file_state", "exists"}
+        and type(row["active"]) is bool
+        and type(row["exists"]) is bool
+        and row["unit_file_state"] in UNIT_FILE_STATES
+    )
+
+
+def fsync_directory(path):
+    descriptor = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
 
 
 def safe(path, *, missing=False):
@@ -345,7 +377,7 @@ def apply(path, row, created):
         if os.path.lexists(path):
             clear(path)
         return
-    fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=".nginx-publish-")
+    fd, temporary = tempfile.mkstemp(dir=path.parent, prefix=TEMPORARY)
     try:
         if row["kind"] == "link":
             os.close(fd)
@@ -366,16 +398,28 @@ def apply(path, row, created):
             os.close(fd)
             fd = -1
         os.replace(temporary, path)
-        parent_fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-        try:
-            os.fsync(parent_fd)
-        finally:
-            os.close(parent_fd)
+        fsync_directory(path.parent)
     finally:
         if fd >= 0:
             os.close(fd)
         if os.path.lexists(temporary):
             os.unlink(temporary)
+
+
+def sweep_temporaries(paths):
+    """Remove the unpublished files that a killed apply left beside its targets."""
+    for parent in sorted({Path(path).parent for path in paths}):
+        safe(parent, missing=True)
+        if not parent.is_dir():
+            continue
+        for path in sorted(parent.glob(TEMPORARY + "*")):
+            info = path.lstat()
+            if info.st_uid == os.geteuid() and not stat.S_ISDIR(info.st_mode):
+                clear(path)
+
+
+def content(row):
+    return {key: value for key, value in row.items() if key != "path"}
 
 
 def request(document):
@@ -525,6 +569,14 @@ def validate_previous(document, previous):
     request(prior)
 
 
+def capture_previous(document):
+    previous = {row["path"]: capture(Path(row["path"])) for row in document["files"]}
+    if sum(len(json.dumps(row)) for row in previous.values()) > LIMIT:
+        raise TransactionError("snapshot-size")
+    validate_previous(document, previous)
+    return previous
+
+
 def validate(manifest):
     for binding in manifest["bindings"]:
         command(["mount", "--bind", binding["source"], binding["target"]])
@@ -551,6 +603,16 @@ def expand_release_prune(document, owned_files=()):
     root = Path(prune["root"])
     safe(root, missing=True)
     explicit = {row["path"]: row for row in result["files"]}
+
+    def retire(name):
+        row = {"path": name, "kind": "absent"}
+        if explicit.setdefault(name, row) != row:
+            raise TransactionError("release-prune-conflict")
+        if explicit[name] is row:
+            if len(result["files"]) >= 128:
+                raise TransactionError("release-capacity")
+            result["files"].append(row)
+
     for name in owned_files:
         path = Path(name)
         if not path.is_relative_to(root):
@@ -560,14 +622,7 @@ def expand_release_prune(document, owned_files=()):
                 or parts[1] not in {"fullchain.pem", "privkey.pem"}
                 or parts[0] == prune["keep"]):
             continue
-        row = {"path": name, "kind": "absent"}
-        if name in explicit and explicit[name] != row:
-            raise TransactionError("release-prune-conflict")
-        if name not in explicit:
-            if len(result["files"]) >= 128:
-                raise TransactionError("release-capacity")
-            result["files"].append(row)
-            explicit[name] = row
+        retire(name)
     if not root.exists():
         return result
     releases = []
@@ -603,13 +658,7 @@ def expand_release_prune(document, owned_files=()):
             if observed["kind"] != "file" or observed["mode"] & 0o022:
                 raise TransactionError("foreign-release")
             if release.name != prune["keep"]:
-                row = {"path": str(path), "kind": "absent"}
-                if str(path) in explicit and explicit[str(path)] != row:
-                    raise TransactionError("release-prune-conflict")
-                if str(path) not in explicit:
-                    if len(result["files"]) >= 128:
-                        raise TransactionError("release-capacity")
-                    result["files"].append(row)
+                retire(str(path))
     return result
 
 
@@ -628,11 +677,7 @@ def compact_empty_releases(document):
     for path in empty:
         safe(path)
         path.rmdir()
-    descriptor = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    try:
-        os.fsync(descriptor)
-    finally:
-        os.close(descriptor)
+    fsync_directory(root)
 
 
 def candidate_authority(path):
@@ -667,11 +712,7 @@ def remove_candidate(path):
     candidate_authority(path)
     if os.path.lexists(path):
         shutil.rmtree(path)
-        descriptor = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-        try:
-            os.fsync(descriptor)
-        finally:
-            os.close(descriptor)
+        fsync_directory(path.parent)
 
 
 @contextmanager
@@ -681,6 +722,49 @@ def candidate_workspace(path):
         yield path
     finally:
         remove_candidate(path)
+
+
+def validate_candidate(path, document, roots):
+    """Run the validator on a staged copy; the live roots stay untouched."""
+    with candidate_workspace(path) as candidate:
+        bindings = []
+        staged = {}
+        credential = document["credential_root"]
+        for index, root in enumerate(roots):
+            if not os.path.lexists(root):
+                if any(
+                    row["kind"] != "absent" and Path(row["path"]).is_relative_to(root)
+                    for row in document["files"]
+                ) or (credential and Path(credential).is_relative_to(root)):
+                    raise TransactionError("missing-root")
+                continue
+            safe(root)
+            staged[root] = candidate / str(index)
+            shutil.copytree(root, staged[root], symlinks=True)
+            bindings.append({"source": str(staged[root]), "target": str(root)})
+        for row in document["files"]:
+            target = Path(row["path"])
+            root = next((root for root in staged if target.is_relative_to(root)), None)
+            if root is not None:
+                apply(staged[root] / target.relative_to(root), content(row), [])
+        credential_source = ""
+        if credential:
+            root = next(root for root in staged if Path(credential).is_relative_to(root))
+            credential_source = str(staged[root] / Path(credential).relative_to(root))
+        manifest = candidate / "validation.json"
+        manifest.write_text(json.dumps({
+            "bindings": bindings,
+            "credential_source": credential_source,
+            "unit": document["unit"],
+            "runtime_directories": document["runtime_directories"],
+            "validate_argv": document["validate_argv"],
+        }))
+        manifest.chmod(0o600)
+        try:
+            command(["unshare", "--mount", "--propagation", "private",
+                     sys.executable, __file__, "--validate", str(manifest)])
+        except TransactionError:
+            raise TransactionError("candidate-invalid") from None
 
 
 def private_json(path):
@@ -720,11 +804,7 @@ def persist(path, document):
 
 def clear(path):
     path.unlink(missing_ok=True)
-    descriptor = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    try:
-        os.fsync(descriptor)
-    finally:
-        os.close(descriptor)
+    fsync_directory(path.parent)
 
 
 def fingerprint(document):
@@ -819,7 +899,7 @@ def owned_receipt(document, files=None, roots=None):
         "schema": 2, "owner": document["owner"], "unit": document["unit"],
         "roots": roots or document["roots"],
         "files": files if files is not None else {
-            row["path"]: witness({k: v for k, v in row.items() if k != "path"})
+            row["path"]: witness(content(row))
             for row in document["files"]},
         "fingerprint": fingerprint(document), "active": True,
     }
@@ -832,24 +912,30 @@ def merged_roots(roots):
 
 
 @contextmanager
-def unit_lock(state, *, allow_issuer=False):
+def unit_lock(state, *, allow_issuer=False, lock_fd=None):
+    """Hold the unit lock; a borrowed descriptor stays open for its owner."""
     safe(state.parent, missing=True)
     state.mkdir(mode=0o700, parents=True, exist_ok=True)
     safe(state)
     if stat.S_IMODE(state.stat().st_mode) != 0o700:
         raise TransactionError("unsafe-state")
-    descriptor = os.open(state / "lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    path = state / "lock"
+    descriptor = lock_fd
+    if lock_fd is None:
+        descriptor = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     try:
-        info = os.fstat(descriptor)
+        info, current = os.fstat(descriptor), path.lstat()
         if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
-                or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o600):
+                or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o600
+                or (info.st_dev, info.st_ino) != (current.st_dev, current.st_ino)):
             raise TransactionError("unsafe-lock")
         fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if not allow_issuer:
             require_issuer_closed(state)
         yield descriptor
     finally:
-        os.close(descriptor)
+        if lock_fd is None:
+            os.close(descriptor)
 
 
 def require_issuer_closed(state):
@@ -897,7 +983,7 @@ def read_site(state):
             "schema", "requests", "files", "receipts", "allowed", "allowed_receipts", "service", "phase"}
             | ({"finish_egress", "finish_firewall", "revocation"} if journal.get("phase") == "committing" else set())
             or type(journal["schema"]) is not int or journal["schema"] != 2 or journal["phase"] not in {"open", "restoring", "committing"}
-            or (journal["phase"] == "committing" and (type(journal["finish_egress"]) is not bool or type(journal.get("finish_firewall", False)) is not bool))
+            or (journal["phase"] == "committing" and (type(journal["finish_egress"]) is not bool or type(journal["finish_firewall"]) is not bool))
             or not isinstance(journal["requests"], list) or len(journal["requests"]) != len(SITE_OWNERS)
             or {value.get("owner") for value in journal["requests"]} != SITE_OWNERS):
         raise TransactionError("unsafe-site-journal")
@@ -927,11 +1013,7 @@ def read_site(state):
             raise TransactionError("unsafe-site-journal")
         for row in rows:
             validate_receipt_row(row, owner, "nginx.service")
-    prior = journal["service"]
-    if (not isinstance(prior, dict) or set(prior) != {"active", "unit_file_state", "exists"}
-            or type(prior["active"]) is not bool or type(prior["exists"]) is not bool
-            or prior["unit_file_state"] not in {
-                "enabled", "enabled-runtime", "disabled", "static", "indirect", "not-found", "masked", "masked-runtime"}):
+    if not valid_service(journal["service"]):
         raise TransactionError("unsafe-site-journal")
     return journal
 
@@ -993,7 +1075,7 @@ def site_authorize(state, document, expected_receipt):
     verify_site(state, journal)
     for row in document["files"]:
         choices = journal["allowed"][row["path"]]
-        desired = witness({key: value for key, value in row.items() if key != "path"})
+        desired = witness(content(row))
         if desired not in choices:
             choices.append(desired)
             if len(choices) > 4:
@@ -1020,21 +1102,13 @@ def site_transaction(action, document, *, finish_egress=False, finish_firewall=F
                 validate_receipt(receipt, value["owner"], "nginx.service")
                 verify_witnesses(receipt["files"])
         return {"status": "validated", "changed": False}
-    if action == "begin" and not os.path.lexists(state / "site.json") and os.path.lexists(state / "pending.json"):
-        with unit_lock(state):
-            recover(state / "pending.json", "nginx.service")
-    if action == "begin":
-        for value in requests:
-            prior = private_json(state / (value["owner"] + ".activated.json"))
-            if prior is not None:
-                validate_receipt(prior, value["owner"], "nginx.service")
-                verify_witnesses(prior["files"])
     with unit_lock(state):
         if action == "begin":
-            if os.path.lexists(state / "site.json") or os.path.lexists(state / "pending.json"):
+            if os.path.lexists(state / "site.json"):
                 raise TransactionError("recovery-required")
+            recover(state / "pending.json", "nginx.service")
             files, receipts = {}, {}
-            for value in requests:
+            for index, value in enumerate(requests):
                 path = state / (value["owner"] + ".activated.json")
                 prior = private_json(path)
                 if prior is not None:
@@ -1046,7 +1120,7 @@ def site_transaction(action, document, *, finish_egress=False, finish_firewall=F
                     value["files"] = list(by_path.values())
                 value = expand_release_prune(value)
                 request(value)
-                requests[requests.index(next(item for item in requests if item["owner"] == value["owner"]))] = value
+                requests[index] = value
                 observed = {row["path"]: capture(Path(row["path"])) for row in value["files"]}
                 validate_previous(value, observed)
                 if prior is None:
@@ -1112,7 +1186,7 @@ def site_transaction(action, document, *, finish_egress=False, finish_firewall=F
                     command(argv)
                 else:
                     command([*argv, '--revocation-stdin'], data=json.dumps(journal['revocation']).encode())
-            if journal.get("finish_firewall", False):
+            if journal["finish_firewall"]:
                 command(["/usr/bin/python3", "-Es",
                          "/usr/local/libexec/ripdpi-consumer/firewall_consumer.py", "finish", "--owner", "site"])
             clear(state / "site.json")
@@ -1146,12 +1220,43 @@ def site_transaction(action, document, *, finish_egress=False, finish_firewall=F
                 raise TransactionError("enablement-restore-failed")
         if prior["active"]:
             command(["/usr/sbin/nginx", "-t"])
-            command(["systemctl", "reset-failed", "nginx.service"])
-            command(["systemctl", "restart", "nginx.service"])
-            command(["systemctl", "is-active", "--quiet", "nginx.service"])
-            wait_adoption("nginx.service")
+            restart_accepted("nginx.service")
+        sweep_temporaries(journal["files"])
         clear(state / "site.json")
         return {"status": "restored", "changed": changed}
+
+
+def unknown_unit(unit):
+    raw = command(["systemctl", "show", unit, "--property=LoadState,ActiveState"])
+    values = dict(line.split("=", 1) for line in raw.splitlines() if "=" in line)
+    return values.get("LoadState") == "not-found" and values.get("ActiveState") in {
+        "inactive",
+        "failed",
+    }
+
+
+def roll_back(unit, prior, previous, desired):
+    """Return the named files, unit enablement and runtime to the accepted state."""
+    unit_path = "/etc/systemd/system/" + unit
+    if not prior["active"] and not unknown_unit(unit):
+        command(["systemctl", "stop", unit])
+    if (
+        not prior["exists"]
+        and unit_path in desired
+        and capture(Path(unit_path))["kind"] != "absent"
+    ):
+        command(["systemctl", "disable", unit])
+    for path, row in desired.items():
+        observed = capture(Path(path))
+        if observed != previous[path] and observed != row:
+            raise TransactionError("foreign-publication")
+        if observed != previous[path]:
+            apply(Path(path), previous[path], [])
+    if unit_path in desired:
+        command(["systemctl", "daemon-reload"])
+    restore_enabled(unit, prior)
+    if prior["active"]:
+        restart_accepted(unit)
 
 
 def recover(pending, unit):
@@ -1208,29 +1313,12 @@ def recover(pending, unit):
     if (
         not isinstance(previous, dict)
         or set(previous) != {row["path"] for row in original["files"]}
-        or not isinstance(prior, dict)
-        or set(prior) != {"active", "unit_file_state", "exists"}
-        or type(prior["active"]) is not bool
-        or type(prior["exists"]) is not bool
+        or not valid_service(prior)
         or journal["active"] != prior["active"]
-        or prior["unit_file_state"]
-        not in {
-            "enabled",
-            "enabled-runtime",
-            "disabled",
-            "static",
-            "indirect",
-            "not-found",
-            "masked",
-            "masked-runtime",
-        }
     ):
         raise TransactionError("manual-recovery-required")
     validate_previous(original, previous)
-    desired = {
-        row["path"]: {k: v for k, v in row.items() if k != "path"}
-        for row in original["files"]
-    }
+    desired = {row["path"]: content(row) for row in original["files"]}
     for path, row in previous.items():
         if row["kind"] != "absent" and row["uid"] != os.geteuid():
             raise TransactionError("foreign-journal")
@@ -1240,26 +1328,8 @@ def recover(pending, unit):
     if journal["phase"] != "prepared":
         journal["phase"] = "recovering"
         persist(pending, journal)
-        if not prior["active"]:
-            command(["systemctl", "stop", unit])
-        unit_path = "/etc/systemd/system/" + unit
-        if (
-            not prior["exists"]
-            and unit_path in desired
-            and capture(Path(unit_path))["kind"] != "absent"
-        ):
-            command(["systemctl", "disable", unit])
-        for path, row in previous.items():
-            if capture(Path(path)) != row:
-                apply(Path(path), row, [])
-        if unit_path in desired:
-            command(["systemctl", "daemon-reload"])
-        restore_enabled(unit, prior)
-        if prior["active"]:
-            command(["systemctl", "reset-failed", unit])
-            command(["systemctl", "restart", unit])
-            command(["systemctl", "is-active", "--quiet", unit])
-            wait_adoption(unit)
+        roll_back(unit, prior, previous, desired)
+        sweep_temporaries(previous)
     apply(pending.parent / (original["owner"] + ".activated.json"), prior_receipt, [])
     remove_candidate(candidate)
     clear(pending)
@@ -1268,62 +1338,29 @@ def recover(pending, unit):
 
 def publish(document, *, outside_site=False, lock_fd=None):
     document, roots = request(document)
-    logical_document = copy.deepcopy(document)
-    admission_receipt = private_json(STATE_ROOT / document["unit"] / (document["owner"] + ".activated.json"))
-    if admission_receipt is not None:
-        validate_receipt(admission_receipt, document["owner"], document["unit"])
-        if document["check"]:
-            verify_witnesses(admission_receipt["files"])
-    previous = {row["path"]: capture(Path(row["path"])) for row in document["files"]}
-    total = sum(len(json.dumps(row)) for row in previous.values())
-    if total > LIMIT:
-        raise TransactionError("snapshot-size")
-    validate_previous(document, previous)
     state = STATE_ROOT / document["unit"]
-    require_issuer_closed(state)
-    safe(state.parent, missing=True)
     pending = state / "pending.json"
+    receipt = state / (document["owner"] + ".activated.json")
+    require_issuer_closed(state)
     if document["check"]:
+        receipt_data = private_json(receipt)
+        if receipt_data is not None:
+            validate_receipt(receipt_data, document["owner"], document["unit"])
+            verify_witnesses(receipt_data["files"])
         document = expand_release_prune(document)
-        previous = {
-            row["path"]: capture(Path(row["path"])) for row in document["files"]
-        }
-        changed = any(
-            {key: value for key, value in row.items() if key != "path"}
-            != previous[row["path"]]
-            for row in document["files"]
-        )
+        previous = capture_previous(document)
+        changed = any(content(row) != previous[row["path"]] for row in document["files"])
         if os.path.lexists(pending):
             raise TransactionError("recovery-required")
         return {
             "status": "would-change" if changed else "unchanged",
             "changed": changed,
         }
-    state.mkdir(mode=0o700, parents=True, exist_ok=True)
-    safe(state)
-    if stat.S_IMODE(state.stat().st_mode) != 0o700:
-        raise TransactionError("unsafe-state")
-    prepared_owned = False
-    publication_may_have_occurred = False
-    owns_lock = lock_fd is None
-    if owns_lock:
-        lock_fd = os.open(state / "lock", os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
-    try:
-        info = os.fstat(lock_fd)
-        if (
-            not stat.S_ISREG(info.st_mode)
-            or info.st_nlink != 1
-            or info.st_uid != os.geteuid()
-            or stat.S_IMODE(info.st_mode) != 0o600
-            or (info.st_dev, info.st_ino) != (state.joinpath('lock').lstat().st_dev, state.joinpath('lock').lstat().st_ino)
-        ):
-            raise TransactionError("unsafe-lock")
-        fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        require_issuer_closed(state)
+    logical_document = copy.deepcopy(document)
+    with unit_lock(state, lock_fd=lock_fd):
         if outside_site and os.path.lexists(state / "site.json"):
             raise TransactionError("site-transaction-busy")
         recovered = recover(pending, document["unit"])
-        receipt = state / (document["owner"] + ".activated.json")
         receipt_data = private_json(receipt)
         if receipt_data is not None:
             validate_receipt(receipt_data, document["owner"], document["unit"])
@@ -1337,23 +1374,13 @@ def publish(document, *, outside_site=False, lock_fd=None):
             if row["kind"] != "absent" and path not in removed}
         expected_receipt = owned_receipt(logical_document, {
             **retained,
-            **{row["path"]: witness({k: v for k, v in row.items() if k != "path"})
+            **{row["path"]: witness(content(row))
                for row in logical_document["files"]},
         }, merged_roots(document["roots"] + ([] if receipt_data is None else receipt_data["roots"])))
         validate_receipt(expected_receipt, document["owner"], document["unit"])
         activation_due = retired or receipt_data != expected_receipt
-        previous = {
-            row["path"]: capture(Path(row["path"])) for row in document["files"]
-        }
-        total = sum(len(json.dumps(row)) for row in previous.values())
-        if total > LIMIT:
-            raise TransactionError("snapshot-size")
-        validate_previous(document, previous)
-        changed = any(
-            {key: value for key, value in row.items() if key != "path"}
-            != previous[row["path"]]
-            for row in document["files"]
-        )
+        previous = capture_previous(document)
+        changed = any(content(row) != previous[row["path"]] for row in document["files"])
         previous_service = service_state(document["unit"])
         inactive_adoption = None
         if (
@@ -1407,202 +1434,73 @@ def publish(document, *, outside_site=False, lock_fd=None):
             "next_receipt": receipt_row(expected_receipt),
         }
         site_authorize(state, document, expected_receipt)
-        prepared_owned = True
+        candidate = state / snapshot["candidate"]
+        try:
+            persist(pending, snapshot)
+            validate_candidate(candidate, document, roots)
+        except BaseException:
+            remove_candidate(candidate)
+            clear(pending)
+            raise
+        created = []
+        attempted = []
+        unit_path = "/etc/systemd/system/" + document["unit"]
+        snapshot["phase"] = "publishing"
         persist(pending, snapshot)
-        with candidate_workspace(state / snapshot["candidate"]) as candidate:
-            bindings = []
-            staged_roots = set()
-            for index, root in enumerate(roots):
-                if not os.path.lexists(root):
-                    if any(
-                        row["kind"] != "absent"
-                        and Path(row["path"]).is_relative_to(root)
-                        for row in document["files"]
-                    ) or (
-                        document["credential_root"]
-                        and Path(document["credential_root"]).is_relative_to(root)
-                    ):
-                        raise TransactionError("missing-root")
-                    continue
-                safe(root)
-                target = candidate / str(index)
-                shutil.copytree(root, target, symlinks=True)
-                bindings.append({"source": str(target), "target": str(root)})
-                staged_roots.add(root)
+        try:
             for row in document["files"]:
                 path = Path(row["path"])
-                root = next((root for root in roots if path.is_relative_to(root)), None)
-                if root in staged_roots:
-                    stage = candidate / str(roots.index(root)) / path.relative_to(root)
-                    apply(
-                        stage,
-                        {key: value for key, value in row.items() if key != "path"},
-                        [],
-                    )
-            credential = document["credential_root"]
-            credential_source = ""
-            if credential:
-                root = next(
-                    root for root in roots if Path(credential).is_relative_to(root)
-                )
-                credential_source = str(
-                    candidate
-                    / str(roots.index(root))
-                    / Path(credential).relative_to(root)
-                )
-            manifest = {
-                "bindings": bindings,
-                "credential_source": credential_source,
-                "unit": document["unit"],
-                "runtime_directories": document["runtime_directories"],
-                "validate_argv": document["validate_argv"],
-            }
-            manifest_path = candidate / "validation.json"
-            manifest_path.write_text(json.dumps(manifest))
-            manifest_path.chmod(0o600)
-            try:
+                if capture(path) != previous[row["path"]]:
+                    raise TransactionError("file-changed")
+                if content(row) != previous[row["path"]]:
+                    attempted.append(row)
+                    apply(path, content(row), created)
+            if any(row["path"] == unit_path for row in attempted):
+                command(["systemctl", "daemon-reload"])
+            enablement_changed = set_enabled(document["unit"], document["desired_enabled"])
+            snapshot["phase"] = "activating"
+            persist(pending, snapshot)
+            if (
+                (changed or activation_due)
+                and snapshot["active"]
+                or not snapshot["active"]
+                and document["activate_inactive"]
+            ):
+                reload_previous = None
+                if snapshot["active"] and document["activation"] == "reload":
+                    master = nginx_master(document["unit"])
+                    reload_previous = (master, nginx_workers(master))
+                    if not reload_previous[1]:
+                        raise TransactionError("runtime-not-ready")
                 command(
                     [
-                        "unshare",
-                        "--mount",
-                        "--propagation",
-                        "private",
-                        sys.executable,
-                        __file__,
-                        "--validate",
-                        str(manifest_path),
+                        "systemctl",
+                        document["activation"] if snapshot["active"] else "start",
+                        document["unit"],
                     ]
                 )
-            except TransactionError:
-                raise TransactionError("candidate-invalid") from None
-            created = []
-            attempted = []
-            unit_changed = any(
-                row["path"] == "/etc/systemd/system/" + document["unit"]
-                and {key: value for key, value in row.items() if key != "path"}
-                != previous[row["path"]]
-                for row in document["files"]
-            )
-            publication_may_have_occurred = True
-            snapshot["phase"] = "publishing"
-            persist(pending, snapshot)
+                wait_adoption(document["unit"], reload_previous)
+            if snapshot["active"] or document["activate_inactive"]:
+                command(["nsenter", "--mount", "--target", main_pid(document["unit"]),
+                         *document["validate_argv"]])
+                command(["systemctl", "is-active", "--quiet", document["unit"]])
+                if inactive_adoption is not None:
+                    stable_generation(document["unit"], inactive_adoption)
+        except Exception:
             try:
-                for row in document["files"]:
-                    path = Path(row["path"])
-                    if capture(path) != previous[row["path"]]:
-                        raise TransactionError("file-changed")
-                    expected = {
-                        key: value for key, value in row.items() if key != "path"
-                    }
-                    if expected != previous[row["path"]]:
-                        attempted.append(row)
-                        apply(path, expected, created)
-                if unit_changed:
-                    command(["systemctl", "daemon-reload"])
-                enablement_changed = set_enabled(
-                    document["unit"], document["desired_enabled"]
-                )
-                snapshot["phase"] = "activating"
-                persist(pending, snapshot)
-                if (
-                    (changed or activation_due)
-                    and snapshot["active"]
-                    or not snapshot["active"]
-                    and document["activate_inactive"]
-                ):
-                    reload_previous = None
-                    if snapshot["active"] and document["activation"] == "reload":
-                        master = nginx_master(document["unit"])
-                        reload_previous = (master, nginx_workers(master))
-                        if not reload_previous[1]:
-                            raise TransactionError("runtime-not-ready")
-                    command(
-                        [
-                            "systemctl",
-                            document["activation"] if snapshot["active"] else "start",
-                            document["unit"],
-                        ]
-                    )
-                    wait_adoption(document["unit"], reload_previous)
-                if snapshot["active"] or document["activate_inactive"]:
-                    command(["systemctl", "is-active", "--quiet", document["unit"]])
-                    if inactive_adoption is not None:
-                        stable_generation(document["unit"], inactive_adoption)
-                    main_pid = command(
-                        [
-                            "systemctl",
-                            "show",
-                            document["unit"],
-                            "--property=MainPID",
-                            "--value",
-                        ]
-                    ).strip()
-                    if (
-                        not main_pid.isascii()
-                        or not main_pid.isdigit()
-                        or int(main_pid) <= 0
-                    ):
-                        raise TransactionError("runtime-not-ready")
-                    command(
-                        [
-                            "nsenter",
-                            "--mount",
-                            "--target",
-                            main_pid,
-                            *document["validate_argv"],
-                        ]
-                    )
-                    command(["systemctl", "is-active", "--quiet", document["unit"]])
-                    if inactive_adoption is not None:
-                        stable_generation(document["unit"], inactive_adoption)
+                roll_back(document["unit"], snapshot["service"], previous,
+                          {row["path"]: content(row) for row in reversed(attempted)})
+                for directory in reversed(created):
+                    Path(directory).rmdir()
             except Exception:
-                try:
-                    if not snapshot["active"]:
-                        command(["systemctl", "stop", document["unit"]])
-                    if not snapshot["service"]["exists"] and any(
-                        row["path"] == "/etc/systemd/system/" + document["unit"]
-                        for row in attempted
-                    ):
-                        command(["systemctl", "disable", document["unit"]])
-                    for row in reversed(attempted):
-                        path = row["path"]
-                        observed = capture(Path(path))
-                        expected = {
-                            key: value for key, value in row.items() if key != "path"
-                        }
-                        if observed != previous[path] and observed != expected:
-                            raise TransactionError("foreign-publication")
-                        apply(Path(path), previous[path], [])
-                    if unit_changed:
-                        command(["systemctl", "daemon-reload"])
-                    restore_enabled(document["unit"], snapshot["service"])
-                    if snapshot["active"]:
-                        command(["systemctl", "reset-failed", document["unit"]])
-                        command(["systemctl", "restart", document["unit"]])
-                        command(["systemctl", "is-active", "--quiet", document["unit"]])
-                        wait_adoption(document["unit"])
-                    for directory in reversed(created):
-                        Path(directory).rmdir()
-                except Exception:
-                    raise TransactionError("manual-recovery-required") from None
-                remove_candidate(candidate)
-                clear(pending)
-                raise TransactionError("publication-compensated") from None
+                raise TransactionError("manual-recovery-required") from None
+            clear(pending)
+            raise TransactionError("publication-compensated") from None
         snapshot["phase"] = "activated"
         persist(pending, snapshot)
         compact_empty_releases(logical_document)
         if snapshot["active"] or document["activate_inactive"]:
-            if inactive_adoption is not None:
-                stable_generation(document["unit"], inactive_adoption)
             persist(receipt, expected_receipt)
-            if inactive_adoption is not None:
-                try:
-                    stable_generation(document["unit"], inactive_adoption)
-                except (OSError, TransactionError):
-                    if private_json(receipt) != expected_receipt:
-                        raise TransactionError("foreign-receipt") from None
-                    apply(receipt, prior_receipt, [])
-                    raise TransactionError("runtime-identity") from None
         else:
             clear(receipt)
         clear(pending)
@@ -1619,12 +1517,6 @@ def publish(document, *, outside_site=False, lock_fd=None):
             "status": "committed" if actual_changed else "unchanged",
             "changed": actual_changed,
         }
-    finally:
-        if prepared_owned and not publication_may_have_occurred:
-            remove_candidate(state / snapshot["candidate"])
-            clear(pending)
-        if owns_lock:
-            os.close(lock_fd)
 
 
 def main():
@@ -1633,11 +1525,8 @@ def main():
     parser.add_argument("--site", choices=("begin", "restore", "commit", "recover-commit"))
     parser.add_argument("--finish-egress", action="store_true")
     parser.add_argument("--finish-firewall", action="store_true")
-    parser.add_argument("--outside-site", action="store_true")
     args = parser.parse_args()
     try:
-        if args.outside_site and (args.site or args.validate):
-            raise TransactionError("request")
         if args.validate:
             validate(json.loads(Path(args.validate).read_text()))
             return 0
@@ -1645,7 +1534,7 @@ def main():
         if len(data) > LIMIT:
             raise TransactionError("request-size")
         document = json.loads(data)
-        print(json.dumps(site_transaction(args.site, document, finish_egress=args.finish_egress, finish_firewall=args.finish_firewall) if args.site else publish(document, outside_site=args.outside_site)))
+        print(json.dumps(site_transaction(args.site, document, finish_egress=args.finish_egress, finish_firewall=args.finish_firewall) if args.site else publish(document)))
     except (TransactionError, OSError, ValueError, KeyError, TypeError):
         print("nginx publication failed", file=sys.stderr)
         return 1
