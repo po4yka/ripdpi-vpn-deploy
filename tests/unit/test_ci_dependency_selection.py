@@ -599,18 +599,17 @@ def main_run(commit, **changes):
 
 def fake_api(sha, head, pulls=None, pages=None, conclusion="success", verified=None):
     """Answer the GitHub REST reads with one merged PR and one full run by default."""
-    default = {"total_count": 2, "jobs": [{"name": "a", "conclusion": "success"},
-                                          {"name": "b", "conclusion": "success"}]}
+    merged = {"number": 5, "merged_at": "2026-10-24T00:00:00Z", "merge_commit_sha": sha,
+              "base": {"ref": "main"}, "head": {"sha": head}}
     responses = {
-        f"commits/{sha}/pulls": pulls if pulls is not None else [
-            {"merged_at": "2026-10-24T00:00:00Z", "merge_commit_sha": sha,
-             "base": {"ref": "main"}, "head": {"sha": head}}],
+        f"commits/{head}/pulls": [merged], "issues/5/events?per_page=100": [{"event": "merged"}],
+        f"commits/{sha}/pulls": pulls if pulls is not None else [merged],
         f"actions/workflows/ci.yml/runs?event=pull_request&head_sha={head}&status=success&per_page=20":
             {"workflow_runs": [{"id": 7, "head_sha": head, "conclusion": conclusion}]},
         "actions/workflows/ci.yml/runs?branch=main&per_page=100":
             {"workflow_runs": [main_run(verified or MAIN_TIP)]},
     }
-    for page, body in (pages or {1: default}).items():
+    for page, body in (pages or {1: selective_jobs(*selection.JOB_NAMES)}).items():
         responses[f"actions/runs/7/jobs?filter=latest&per_page=100&page={page}"] = body
     def answer(path):
         body = json.loads(json.dumps(responses[path]))
@@ -625,8 +624,11 @@ def full_page(count, total):
     return {"total_count": total, "jobs": [{"name": f"job-{n}", "conclusion": "success"} for n in range(count)]}
 
 
-@pytest.mark.parametrize("pages", [None, {1: full_page(100, 150), 2: full_page(50, 150)}])
+@pytest.mark.parametrize("pages", ["one", "two"])
 def test_main_push_reuses_a_full_successful_run_of_the_identical_tree(repo, pages):
+    jobs = selective_jobs(*selection.JOB_NAMES)["jobs"]
+    total = 100 + len(jobs)
+    pages = None if pages == "one" else {1: full_page(100, total), 2: {"total_count": total, "jobs": jobs}}
     sha, head = merged_history(repo)
     result = selection.plan_from_git(repo, "push", "", sha=sha, api=fake_api(sha, head, pages=pages))
     assert result["mode"] == "reused"
@@ -674,15 +676,18 @@ def test_reuse_job_names_match_the_workflow():
     assert set(selection.JOB_NAMES) == selection.ALL_CHECKS - selection.ALWAYS
 
 
+AFFECTED_BY_ROLE = {name for name, on in selection.plan(["ansible/role.yml"])["checks"].items() if on}
+
+
 @pytest.mark.parametrize("case", ["tree", "stale", "no-pr", "two-prs", "unmerged", "other-base",
-                                  "skipped-job", "failed-job", "partial-jobs", "no-run", "api-error",
+                                  "skipped-job", "failed-job", "partial-jobs", "no-run", "api-error", "retargeted", "other-base-run",
                                   "http-error", "unknown-head", "bad-sha", "dispatch"])
-def test_main_push_keeps_full_ci_when_reuse_is_uncertain(repo, case):
+def test_main_push_repeats_every_affected_check_when_reuse_is_uncertain(repo, case):
     import http.client
     shape = case if case in {"tree", "stale"} else "same"
-    sha, head = merged_history(repo, shape)
-    merged = {"merged_at": "2026-10-24T00:00:00Z", "merge_commit_sha": sha, "base": {"ref": "main"},
-              "head": {"sha": head}}
+    sha, head = merged_history(repo, shape, "ansible/role.yml")
+    merged = {"number": 5, "merged_at": "2026-10-24T00:00:00Z", "merge_commit_sha": sha,
+              "base": {"ref": "main"}, "head": {"sha": head}}
     event, api = "push", fake_api(sha, head)
     if case == "no-pr":
         api = fake_api(sha, head, pulls=[])
@@ -698,6 +703,13 @@ def test_main_push_keeps_full_ci_when_reuse_is_uncertain(repo, case):
             {"name": "a", "conclusion": "success"}, {"name": "b", "conclusion": outcome}]}})
     elif case == "partial-jobs":
         api = fake_api(sha, head, pages={1: full_page(1, 120), 2: full_page(0, 120)})
+    elif case in {"retargeted", "other-base-run"}:
+        answer = api
+        changed = {"issues/5/events?per_page=100": [{"event": "base_ref_changed"}]} if case == "retargeted" else {
+            f"commits/{head}/pulls": [merged, {**merged, "base": {"ref": "topic"}}]}
+
+        def api(path):
+            return changed.get(path) or answer(path)
     elif case == "no-run":
         api = fake_api(sha, head, conclusion="failure")
     elif case in {"api-error", "http-error"}:
@@ -712,7 +724,29 @@ def test_main_push_keeps_full_ci_when_reuse_is_uncertain(repo, case):
     elif case == "dispatch":
         event = "workflow_dispatch"
     result = selection.plan_from_git(repo, event, "", sha=sha, api=api)
-    assert result["mode"] == "full" and selected(result) == FULL
+    if case in {"api-error", "http-error", "bad-sha", "dispatch", "tree", "stale"}:
+        assert selected(result) == FULL
+        assert result["mode"] == ("unverified" if case in {"tree", "stale"} else "full")
+    elif case == "skipped-job":
+        assert result["mode"] == "reused" and selected(result) == AFFECTED_BY_ROLE
+    else:
+        assert result["mode"] == "unverified" and selected(result) == AFFECTED_BY_ROLE
+
+
+def test_changes_that_pass_alone_are_tested_together_on_main(repo):
+    base = git(repo, "rev-parse", "HEAD")
+    first = add_commit(repo, base, "ansible/role.yml", "first PR\n")
+    git(repo, "checkout", "-q", "-B", "base")
+    sha, head = merged_history(repo, "stale", "docs/page.md")
+    result = selection.plan_from_git(repo, "push", "", sha=sha, api=fake_api(sha, head, verified=base))
+    assert first != sha and result["mode"] == "unverified"
+    assert AFFECTED_BY_ROLE | set(VPND) <= selected(result)
+
+
+def test_main_push_without_a_reusable_run_leaves_the_image_scan_to_its_pull_request(repo):
+    sha, head = merged_history(repo, path="images/x/Dockerfile")
+    result = selection.plan_from_git(repo, "push", "", sha=sha, api=fake_api(sha, head, conclusion="failure"))
+    assert result["mode"] == "unverified" and "image-scan" not in selected(result)
 
 
 def test_unknown_pr_path_cannot_suppress_native_checks(repo):
@@ -795,6 +829,31 @@ def test_a_check_that_failed_outside_the_diff_repeats_until_it_passes(repo, outc
     assert planned_with([failed, verified]) == selection.ALWAYS | {"vpnd-macos", "molecule"}
     assert planned_with([verified, failed]) == selection.ALWAYS | {"vpnd-macos"}
     assert planned_with([failed, verified], total=3) == FULL
+    jobs[0]["name"] = "contract-sync"
+    assert "contract-sync" in planned_with([failed, verified])
+
+
+def test_failed_main_runs_are_read_with_all_their_attempts():
+    requested = []
+
+    def api(path):
+        requested.append(path)
+        return {"workflow_runs": [main_run("e" * 40, id=9, conclusion="failure")], "total_count": 0, "jobs": []}
+
+    selection.last_verified_main(ROOT, "f" * 40, api)
+    assert "filter=all" in requested[1]
+
+
+@pytest.mark.parametrize("attempt,reads", [("1", True), ("2", False)])
+def test_a_repeated_main_run_gets_full_ci(monkeypatch, attempt, reads):
+    seen = []
+    monkeypatch.setattr(selection, "plan_from_git", lambda *args: seen.append(args[-1]) or selection.full_plan("x"))
+    for name, value in {"GITHUB_TOKEN": "t", "GITHUB_REPOSITORY": "o/r", "GITHUB_RUN_ATTEMPT": attempt}.items():
+        monkeypatch.setenv(name, value)
+    for name in ("GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"):
+        monkeypatch.delenv(name, raising=False)
+    selection.main()
+    assert (seen[0] is not None) is reads
 
 
 def test_summary_names_the_checks_that_run_after_merge(repo, tmp_path):

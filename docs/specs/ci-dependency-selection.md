@@ -26,10 +26,12 @@ portable unit test alone MUST NOT select unrelated native groups.
 
 The planner MUST select all consumer groups, including the three native groups,
 for manual runs, unknown paths, empty diffs and unavailable or invalid Git history.
-A main push MUST run the full graph unless the planner verifies a successful PR
-run on the identical tree. In that case it MUST repeat the unconditional checks
-and run any group that the changes since the last successful main run select and
-that has no complete successful results. The image scan
+A main push MUST run the unconditional checks and every group that the changes
+since the last successful main run select. It MUST run the full graph when no such
+run is known. It can omit a group only when a successful PR run on the identical
+tree, tested against `main`, has complete successful results for that group. A
+repeated main run MUST run the full graph. A PR can merge behind `main`;
+its tree then differs, so main repeats every affected group. The image scan
 follows REQ-CI-IMAGE-SCAN instead of these rules. Baseline lint,
 security checks, task contracts, validators and all pytest shards MUST always run.
 
@@ -37,6 +39,12 @@ security checks, task contracts, validators and all pytest shards MUST always ru
 
 - **WHEN** the base cannot be resolved as an ancestor of the tested merge
 - **THEN** all checks are selected without guessing a smaller range.
+
+#### Scenario: Changes that pass alone and break together
+
+- **WHEN** a PR merges behind `main` after another PR
+- **THEN** the main run executes every group that either change selects
+- Test: `tests/unit/test_ci_dependency_selection.py::test_changes_that_pass_alone_are_tested_together_on_main`
 
 ### Requirement: REQ-CI-IMAGE-SCAN — Image scans follow image inputs
 
@@ -97,8 +105,8 @@ malformed or partial plans/results, cancelled checks and unexpected skips.
 ### Requirement: REQ-CI-PROTECTION — Verified protection migration
 
 Required contexts MUST become the planner, aggregate gate and unconditional
-checks only after a full hosted run succeeds. Strict mode, existing app bindings
-and unrelated protection settings MUST remain intact. Delivery MUST include
+checks only after a full hosted run succeeds. Existing app bindings and unrelated
+protection settings MUST remain intact. A branch can be behind `main` when it merges. Delivery MUST include
 observed selective CI and full CI on the exact main revision.
 
 #### Scenario: Context migration

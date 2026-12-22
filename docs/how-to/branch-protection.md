@@ -9,7 +9,7 @@ The source of truth is [repository-policy.json](../../.github/repository-policy.
 | Ruleset | Target | Requirements | Bypass |
 |---|---|---|---|
 | `main-integrity` | `main` | PR, rebase only, linear history, resolved conversations, no force push or deletion | None |
-| `main-ci` | `main` | Four required contexts and an up-to-date branch | Repository owner, PR only |
+| `main-ci` | `main` | Four required contexts; the branch can be behind `main` | Repository owner, PR only |
 | `release-tags` | `vpnd-v*` tags (historical releases) | No updates or deletion | None |
 
 The owner can explicitly bypass pending or failed CI from a PR. This exception does not bypass integrity rules or permit direct pushes. Other users have no CI bypass. Required approvals remain zero for this single-maintainer repository. Code Owner approval and approval of the last push remain disabled. If another maintainer joins, update the review policy before relying on independent review.
