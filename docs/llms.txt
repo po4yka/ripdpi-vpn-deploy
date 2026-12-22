@@ -155,6 +155,7 @@
 
 ## specs/ansible
 
+- [ansible/client-routing-lists Specification](/md/specs/ansible/client-routing-lists.md)
 - [ansible/deploy-profile-overrides Specification](/md/specs/ansible/deploy-profile-overrides.md)
 - [ansible/deployment-readiness-runtime Specification](/md/specs/ansible/deployment-readiness-runtime.md)
 - [ansible/liveness-sentinel-role Specification](/md/specs/ansible/liveness-sentinel-role.md)

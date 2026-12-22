@@ -252,6 +252,14 @@ Applies to: `ansible/roles/nginx-xhttp/tasks/model-news-absent.yml`, `ansible/ro
 
 Applies to: `ansible/roles/nginx-xhttp/files/routing_lists_refresh.py`.
 
+#### Only literal local direct rules are exempt from the size limits
+
+`LOCAL_NAMES` and `LOCAL_RANGES` apply to rules that the operator writes in `DirectSites` and `DirectIp`. An entry from a feed tag gets no exemption, and every rule still goes through the canary checks.
+
+Reason: an operator profile must keep loopback, link-local, multicast, shared-address and private destinations out of the tunnel, and those rules are wider than the limits for public destinations. A first version exempted only RFC 1918 and `fc00::/7`; it refused a working profile, and the served lists stopped refreshing.
+
+Applies to: `ansible/roles/nginx-xhttp/files/routing_lists_refresh.py`.
+
 #### The deny-file cap equals the destination filter limit
 
 The refresher downloads destination filter deny files with a 32 MiB cap (`BLOCK_MAX_BYTES`).
