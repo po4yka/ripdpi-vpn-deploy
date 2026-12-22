@@ -28,13 +28,33 @@ The planner MUST select all consumer groups, including the three native groups,
 for manual runs, unknown paths, empty diffs and unavailable or invalid Git history.
 A main push MUST run the full graph unless the planner verifies a successful PR
 run on the identical tree. In that case it MUST repeat the unconditional checks
-and run any required group without complete successful results. Baseline lint,
+and run any required group without complete successful results. The image scan
+follows REQ-CI-IMAGE-SCAN instead of these rules. Baseline lint,
 security checks, task contracts, validators and all pytest shards MUST always run.
 
 #### Scenario: Uncertain history
 
 - **WHEN** the base cannot be resolved as an ancestor of the tested merge
 - **THEN** all checks are selected without guessing a smaller range.
+
+### Requirement: REQ-CI-IMAGE-SCAN — Image scans follow image inputs
+
+The planner MUST select the image scan when a PR changes an image input: a path
+under `images/`, a file that the image inventory reads, the scan workflow, the
+inventory script or the Trivy ignore file. It MUST also select the scan when the
+changed paths of a PR cannot be determined. No other change, full-CI fallback,
+manual run or main push without a reusable PR run may select it. A selected scan
+MUST stay blocking and MUST cover the complete inventory.
+
+#### Scenario: Image input changes
+
+- **WHEN** a PR changes an image input, alone or together with an unknown path
+- **THEN** the image scan is selected and a finding fails the aggregate gate.
+
+#### Scenario: New advisory for an unchanged image
+
+- **WHEN** a PR without an image input, or a main push in full CI, runs after a new advisory
+- **THEN** the image scan is skipped as planned, and the daily security scan reports the finding.
 
 ### Requirement: REQ-CI-GATE — Strict admission
 

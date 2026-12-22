@@ -33,4 +33,4 @@ The refresh MUST NOT add a Trivy ignore entry, lower the severity threshold, dis
 
 - **GIVEN** the rebuilt image contains a fixable HIGH or CRITICAL vulnerability
 - **WHEN** the publication or image-scan workflow runs
-- **THEN** the workflow MUST fail and block merge until the image is remediated
+- **THEN** the workflow MUST fail, and a PR that changes an image input MUST NOT merge until the image is remediated

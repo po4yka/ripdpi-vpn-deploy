@@ -24,4 +24,5 @@ digest has a fixed HIGH or CRITICAL vulnerability.
 
 - **WHEN** a scan finds a fixed HIGH or CRITICAL vulnerability in the pinned
   Debian 13 Molecule image
-- **THEN** the image-security job fails and does not silently allow the image
+- **THEN** the image-security job fails: it blocks a PR that changes an image input,
+  and the daily scan reports the finding for an unchanged image

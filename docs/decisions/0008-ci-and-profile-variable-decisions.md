@@ -127,6 +127,12 @@ Every gating Trivy image scan sets `limit-severities-for-sarif: true` together w
 
 Applies to: `.github/workflows/image-scan.yml`, `.github/workflows/publish-molecule-debian13.yml`, `.github/workflows/publish-molecule-ubuntu2404.yml`, `.github/workflows/publish-observability-kuma.yml`.
 
+#### Only image inputs select the blocking image scan
+
+The scan result depends on the advisory database as well as on the repository. When every Ansible change, full-CI fallback and main push selected the scan, one new advisory for an unchanged digest failed unrelated runs: 21 of the 40 failed `ci.yml` runs from 2026-12-05 to 2026-12-22 failed only on image scans. A blocked unrelated change does not remove the finding. The scan therefore blocks only a PR that changes an image input, or whose changed paths are unknown. The daily scan keeps the same inventory and policy and reports new findings to the owner. The accepted cost is that an unrelated PR can merge while a pinned image has a known fixable finding, and that such a finding can wait up to one daily interval for its report.
+
+Applies to: `scripts/select-ci-checks.py`, `.github/workflows/ci.yml`, `.github/workflows/daily-security.yml`.
+
 #### Molecule image publication reuses the scanned build
 
 The publish build step runs without `no-cache`, so it reuses the layers of the build that Trivy scanned. A later step requires the image configuration of the pushed digest to equal the scanned image. A `no-cache` publish build would push a rebuilt image that no scan saw, and the equality check would fail.
