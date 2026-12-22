@@ -1,5 +1,8 @@
 *
+!.npmrc
 !Dockerfile
 !package.json
 !package-lock.json
 !healthcheck.go
+!unavailable-client/
+!unavailable-client/**
