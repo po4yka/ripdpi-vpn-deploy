@@ -10,37 +10,31 @@ pages. Design decisions live in [`docs/decisions/`](../docs/decisions/README.md)
 
 ## Install
 
-**Installation contract break:** releases now ship Python wheels and offline
-wheel bundles instead of native executable binaries. Python 3.12 is required
-on the operator machine. Linux and macOS x86_64/arm64 remain supported.
-
-Download and inspect the repository installer, then run it with a writable
-prefix:
+`vpnd` runs from a checkout of this repository. There is no published package.
+Python 3.12 is required. Linux and macOS on x86_64/arm64 are supported.
 
 ```bash
-PREFIX="$HOME/.local" bash scripts/install-vpnd.sh
+mise exec -- bash scripts/install-vpnd.sh
 "$HOME/.local/bin/vpnd" --version
 ```
 
-The installer checks the bundle checksum and retains the existing optional
-GitHub provenance policy: `gh attestation verify` is required when `gh` is
-available and `VPND_SKIP_ATTESTATION` is unset; absent `gh` produces a warning.
-Root installation requires explicit `ALLOW_ROOT=1`.
+The installer creates a private environment under `PREFIX/lib/vpnd` from the
+hash-locked `vpnd/requirements.txt`, then writes the launcher `PREFIX/bin/vpnd`
+and the man pages. `PREFIX` defaults to `$HOME/.local`. Root installation
+requires explicit `ALLOW_ROOT=1`. The launcher runs the source of the checkout
+that installed it, so `git pull` updates `vpnd`. Run the installer again after
+`vpnd/requirements.txt` changes or the checkout moves. A failed installation
+keeps the previous launcher and its environment.
 
-Each `vpnd-<target>.tar.gz` contains the application wheel, exact hash-locked
-runtime wheels, `requirements.txt`, `MANIFEST.json` and the verified installer.
-Installation creates an isolated environment under `PREFIX/lib/vpnd/releases`,
-uses offline pip installation, checks dependency closure and resources, and
-then publishes the launcher and man pages. Failed or interrupted publication
-restores the previous command and pages. Prior verified environments remain
-available for whole-release recovery.
+macOS has its own `/usr/sbin/vpnd`. Put `PREFIX/bin` before `/usr/sbin` in `PATH`.
 
-The release also supplies `vpnd-X.Y.Z-py3-none-any.whl` and
-`vpnd-X.Y.Z.tar.gz`. Templates, reviewed tracked documentation and generated
-manuals are package resources. The five runtime packages are PyYAML, Jinja2,
-MarkupSafe, qrcode and tomli-w; their pins/hashes live in `requirements.txt`
-inside this directory. Source, reviewed license-file hashes and allowed SPDX
-licenses are checked by `dependency-policy.json` and the dependency gate.
+To replace an installation from a release archive (5.0.0 or earlier), use the
+same `PREFIX`; the archive installer defaulted to `/usr/local`. Then delete
+`PREFIX/lib/vpnd/releases` and `PREFIX/share/man/man1/vpnd-update.1` by hand.
+
+The five runtime packages are PyYAML, Jinja2, MarkupSafe, qrcode and tomli-w.
+`dependency-policy.json` and the dependency gate check their source, reviewed
+license-file hashes and allowed SPDX licenses.
 
 ## Develop
 
@@ -51,13 +45,12 @@ mise install
 mise exec -- python3 -m pip install --require-hashes --no-deps -r requirements.txt
 mise exec -- python3 scripts/vpnd-cli.py --help
 make vpnd-test vpnd-lint
-make vpnd-package-check vpnd-dependency-check
+make vpnd-install-check vpnd-dependency-check
 ```
 
 `vpnd-test` runs the complete pytest suite and fails when a case is skipped.
-The package gate builds
-reproducible wheel/source artifacts and exercises a real isolated installation
-outside the checkout.
+The install gate installs the checkout into a scratch prefix, compares the
+installed packages with the lock and runs the command outside the checkout.
 
 For mutation checks, stage new inputs and run `make vpnd-mutants`. The wrapper
 uses a disposable tracked working-tree copy with sibling docs, fixtures and
@@ -86,7 +79,6 @@ Use the command that owns the change.
 | `fleet` | `plan`, `apply`, `status`, `rotate` and `drift` |
 | `host` | Local TOML registry `list`, `show`, `add` and `remove` |
 | `ai-docs` | `llms.txt`, `llms-full.txt` and per-document Markdown |
-| `update` | Bounded advisory release check with a 24-hour cache |
 | `completions` | Bash, Zsh, Fish and PowerShell; `pwsh` is an alias |
 
 `deploy` stops for review after both `make plan` and `make dry-run`.
@@ -116,7 +108,6 @@ vpnd preflight --skip-certs
 vpnd fleet status
 vpnd host list --json
 vpnd ai-docs --out ./ai-docs/
-vpnd update --explain
 vpnd completions bash
 ```
 
@@ -195,10 +186,8 @@ explicitly unresolved.
 
 ## Man pages
 
-Release packaging generates pages for the root, commands and subcommands
-from the same parser definition. The
-installer places all pages in `PREFIX/share/man/man1` and checks them against
-the installed parser before publication.
+The installer generates pages for the root, commands and subcommands from the
+same parser definition and places them in `PREFIX/share/man/man1`.
 
 ```bash
 MANPATH="$HOME/.local/share/man" man vpnd
@@ -208,6 +197,6 @@ MANPATH="$HOME/.local/share/man" man vpnd-probe-matrix
 ## Working directory
 
 Infrastructure commands discover `Makefile`, `ansible/` and `terraform/` above
-the current directory, or accept `--root` / `VPN_DEPLOY_ROOT`. Completions and
-`update --explain` do not require a checkout. An installed `ai-docs` command can
-use packaged documentation when the selected checkout has no `docs/` directory.
+the current directory, or accept `--root` / `VPN_DEPLOY_ROOT`. Completions do not
+need either. `ai-docs` uses the documentation of the installed checkout when the
+selected one has no `docs/` directory.

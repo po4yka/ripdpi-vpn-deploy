@@ -4,7 +4,7 @@ on:
   workflow_call:
     inputs:
       command:
-        description: Fixed vpnd check (test, lint, package, dependency)
+        description: Fixed vpnd check (test, lint, install, dependency)
         required: true
         type: string
       cross-platform:
@@ -43,7 +43,7 @@ jobs:
           case "$VPND_CHECK" in
             test) make vpnd-test ;;
             lint) make vpnd-lint ;;
-            package) make vpnd-package-check ;;
+            install) make vpnd-install-check ;;
             dependency) make vpnd-dependency-check ;;
             *) echo "unknown vpnd check" >&2; exit 1 ;;
           esac

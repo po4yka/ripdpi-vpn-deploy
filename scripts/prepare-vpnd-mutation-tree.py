@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Preserve repository-relative paths in mutmut's generated execution tree."""
 
-import shutil
 import sys
 import tomllib
 from pathlib import Path
@@ -23,10 +22,6 @@ def prepare(root):
         if not source.exists():
             raise ValueError("mutation source input is missing")
         patterns.append(path.as_posix() + ("/*" if source.is_dir() else ""))
-    ignored = []
-    for name in ("test_delivery_installer.py", "test_delivery_builder.py"):
-        if (root / "vpnd/tests" / name).exists():
-            ignored.append(f"--ignore=vpnd/tests/{name}")
     copied = [
         "vpnd/tests",
         "vpnd/config",
@@ -39,10 +34,6 @@ def prepare(root):
     ]
     if any(not (root / path).exists() for path in copied):
         raise ValueError("required mutation input is missing")
-    data = root / "vpnd/src/vpnd/data"
-    data.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(root / "vpnd/templates/recipient.html", data / "recipient.html")
-    shutil.copytree(root / "docs", data / "docs", dirs_exist_ok=True)
     target = root / "pyproject.toml"
     if target.exists():
         raise ValueError("scratch root already has a project configuration")
@@ -54,6 +45,7 @@ def prepare(root):
     generated_package = root / "mutants/vpnd"
     generated_package.mkdir(parents=True, exist_ok=True)
     (generated_package / "src").symlink_to("../src", target_is_directory=True)
+    (root / "mutants/templates").symlink_to("vpnd/templates", target_is_directory=True)
     target.write_text(
         tomli_w.dumps(
             {
@@ -68,7 +60,6 @@ def prepare(root):
                             "-q",
                             "-c",
                             "pyproject.toml",
-                            *ignored,
                         ],
                         "pytest_add_cli_args_test_selection": ["vpnd/tests/"],
                         "timeout_multiplier": configuration.get(

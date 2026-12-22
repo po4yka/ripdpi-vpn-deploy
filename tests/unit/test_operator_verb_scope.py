@@ -226,7 +226,7 @@ def test_vpnd_rotation_builder_alias_grammar_matches_the_play_guard(alias):
 
     context = Context(root=ROOT, ansible_dir=ROOT / "ansible", tf_root=ROOT / "terraform/providers/upcloud", env="prod",
                       provider="upcloud", sops_file=Path("/config/prod.secrets.sops.yaml"),
-                      secrets_file=Path("/tmp/vpn-prod.secrets.yaml"), config_dir=Path("/config"), explain=True, yes=True)
+                      secrets_file=Path("/tmp/vpn-prod.secrets.yaml"), explain=True, yes=True)
     try:
         vpnd_ansible.rotate(context, alias)
         builder_accepts = True
@@ -244,7 +244,7 @@ def test_vpnd_deploy_prerequisite_step_is_accepted_by_the_makefile():
 
     context = Context(root=ROOT, ansible_dir=ROOT / "ansible", tf_root=ROOT / "terraform/providers/upcloud", env="prod",
                       provider="upcloud", sops_file=Path("/config/prod.secrets.sops.yaml"),
-                      secrets_file=Path("/tmp/vpn-prod.secrets.yaml"), config_dir=Path("/config"), explain=True, yes=True)
+                      secrets_file=Path("/tmp/vpn-prod.secrets.yaml"), explain=True, yes=True)
     (prerequisites, *_) = deploy.plan_steps(context, Namespace(skip_precheck=False, tag_on_success=False))
     result = make("-n", *prerequisites.argv)
     assert result.returncode == 0, result.stdout + result.stderr

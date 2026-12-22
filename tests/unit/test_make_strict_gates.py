@@ -309,7 +309,7 @@ def test_validate_checks_every_provider_and_ci_fast_has_no_tool_skips():
         "vpnd-dependency-check",
         "vpnd-lint",
         "python-lint",
-        "vpnd-package-check",
+        "vpnd-install-check",
     ):
         assert target in prerequisites
     for target in ("test-unit", "bats-test", "vpnd-test", "ansible-syntax-check", "promtool-check", "ci-fast-scripts"):

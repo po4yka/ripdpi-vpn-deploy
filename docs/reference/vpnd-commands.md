@@ -46,7 +46,6 @@ Accepted only before the command name:
 | `vpnd node` | Provision, replace or retire one provider environment. |
 | `vpnd host` | Local host registry. |
 | `vpnd ai-docs` | Machine-readable docs endpoints. |
-| `vpnd update` | Check for a newer vpnd release (cached 24 h). |
 | `vpnd completions` | Emit shell completions to stdout. |
 
 ### `vpnd deploy`
@@ -377,10 +376,6 @@ Machine-readable docs endpoints.
 | Argument | Required | Purpose |
 |---|---|---|
 | `--out` | no | Output directory (default: ./ai-docs/). |
-
-### `vpnd update`
-
-Check for a newer vpnd release (cached 24 h).
 
 ### `vpnd completions`
 

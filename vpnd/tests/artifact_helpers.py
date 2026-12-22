@@ -82,7 +82,6 @@ def context(root, explain=False):
         "upcloud",
         root / "encrypted",
         root / "runtime/vpn-test.secrets.yaml",
-        root / "config",
         explain,
         True,
     )

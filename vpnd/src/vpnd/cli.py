@@ -20,7 +20,6 @@ COMMANDS = {
     "node": "Provision, replace or retire one provider environment.",
     "host": "Local host registry.",
     "ai-docs": "Machine-readable docs endpoints.",
-    "update": "Check for a newer vpnd release (cached 24 h).",
     "completions": "Emit shell completions to stdout.",
 }
 
@@ -255,9 +254,6 @@ def build_parser():
         },
         "preflight": {"skip_certs": "Skip the certificate-validity check (faster smoke)."},
         "ai-docs": {"out": "Output directory (default: ./ai-docs/)."},
-        "update": {
-            "explain": "Print the GitHub API URL that would be queried and exit without fetching."
-        },
         "completions": {
             "shell": "Shell to generate completions for: bash, zsh, fish, powershell (pwsh alias)."
         },

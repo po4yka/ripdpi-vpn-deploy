@@ -27,11 +27,10 @@ def test_man_pages_cover_every_subcommand_and_visible_flag():
         "vpnd-host-add",
         "vpnd-host-remove",
         "vpnd-ai-docs",
-        "vpnd-update",
         "vpnd-completions",
     ]:
         assert name in result
-    for command in ["deploy", "share", "doctor", "probe-matrix", "host", "update"]:
+    for command in ["deploy", "share", "doctor", "probe-matrix", "host"]:
         assert command in result["vpnd"]
     for path, parser in command_tree():
         page = result["-".join(("vpnd",) + path)]

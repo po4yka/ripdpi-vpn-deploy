@@ -1,6 +1,5 @@
-"""Reviewed package docs with a checkout fallback anchored to this module."""
+"""Runbook excerpts from the docs of the checkout that holds this module."""
 
-from importlib.resources import files
 from pathlib import Path
 from vpnd.text import lf_lines
 
@@ -12,9 +11,6 @@ KEYWORD_MAP = [
 
 
 def docs_path():
-    packaged = files("vpnd").joinpath("data/docs")
-    if packaged.is_dir():
-        return packaged
     return Path(__file__).resolve().parents[3] / "docs"
 
 

@@ -25,7 +25,6 @@ def fake_ctx(root=Path("/repo"), explain=False):
         "upcloud",
         Path("/config/prod.secrets.sops.yaml"),
         Path("/tmp/vpn-prod.secrets.yaml"),
-        Path("/config"),
         explain,
         True,
     )

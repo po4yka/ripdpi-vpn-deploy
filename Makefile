@@ -839,7 +839,7 @@ export INSPECT_HOSTS INSPECT_INVENTORY INSPECT_KNOWN_HOSTS
         observability-staging-cleanup-preflight observability-staging-cleanup-snapshot observability-staging-cleanup-seal observability-staging-cleanup-validate observability-staging-cleanup \
         native-naive-build test-native-runtime test-probe-matrix-mtproto test-unit test-unit-profile test-unit-shard snapshot-check snapshot-update public-site-new public-site-build public-site-check public-site-status validate-secrets \
         actionlint-check zizmor-check zizmor-test cloud-init-schema tf-test yamllint-check shellcheck \
-        ci-fast bats-test vpnd-test vpnd-lint python-lint vpnd-dependency-check vpnd-package-check vpnd-mutants tf-policy-verify \
+        ci-fast bats-test vpnd-test vpnd-lint python-lint vpnd-dependency-check vpnd-install-check vpnd-mutants tf-policy-verify \
         docs-reference docs-check check
 
 help:
@@ -1023,7 +1023,7 @@ help:
 	@echo "  vpnd-lint                  Python lint and type checks"
 	@echo "  python-lint                Lint Python outside vpnd for error classes (scripts, roles, tools)"
 	@echo "  vpnd-dependency-check      audit hash-locked Python runtime dependencies"
-	@echo "  vpnd-package-check         verify installed Python release artifacts"
+	@echo "  vpnd-install-check         install the checkout's vpnd into a scratch prefix and run it"
 	@echo "  tf-policy-verify           Run pinned Conftest policy tests without provider credentials"
 	@echo "  network-exposure-review    Validate signed policy without changing managed hosts"
 	@echo "  molecule-test ROLE=<name>  Run one role's molecule scenario"
@@ -1681,11 +1681,11 @@ vpnd-dependency-check:
 	python3 -m pip_audit --require-hashes --no-deps --disable-pip -r vpnd/requirements.txt
 	python3 scripts/check-vpnd-dependencies.py
 
-vpnd-package-check:
-	python3 scripts/check-vpnd-package.py
+vpnd-install-check:
+	bash scripts/check-vpnd-install.sh
 
 vpnd-lint:
-	python3 -m ruff check vpnd/src/vpnd vpnd/tests scripts/vpnd-cli.py scripts/build-vpnd-package.py scripts/check-vpnd-package.py scripts/install-vpnd.py scripts/vpnd-sbom.py scripts/check-vpnd-dependencies.py scripts/check-vpnd-mutation-results.py scripts/prepare-vpnd-mutation-tree.py
+	python3 -m ruff check vpnd/src/vpnd vpnd/tests scripts/vpnd-cli.py scripts/check-vpnd-dependencies.py scripts/check-vpnd-mutation-results.py scripts/prepare-vpnd-mutation-tree.py
 	python3 -m mypy --config-file vpnd/pyproject.toml vpnd/src/vpnd
 
 python-lint:
@@ -1698,7 +1698,7 @@ liveness-profile-check:
 	python3 scripts/check-liveness-profile-compatibility.py --sing-box-version 1.14.3 --xray-version 26.10.31
 
 ci-fast: test-probe-matrix-mtproto actionlint-check zizmor-check zizmor-test cloud-init-schema \
-  tf-test tf-policy-verify yamllint-check shellcheck vpnd-dependency-check vpnd-package-check \
+  tf-test tf-policy-verify yamllint-check shellcheck vpnd-dependency-check vpnd-install-check \
   ci-fast-scripts ansible-syntax-check liveness-profile-check promtool-check test-unit bats-test \
   vpnd-lint python-lint vpnd-test
 	@echo "ci-fast: OK"

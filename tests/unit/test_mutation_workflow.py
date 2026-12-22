@@ -135,8 +135,7 @@ for key, name in [('HOME', 'home'), ('XDG_CONFIG_HOME', 'config'), ('XDG_CACHE_H
     assert Path(os.environ[key]).is_dir()
 assert not {'UPCLOUD_PASSWORD', 'AWS_SECRET_ACCESS_KEY', 'SOPS_AGE_KEY', 'SOPS_AGE_KEY_FILE', 'ORIGINAL_ROOT', 'SCRATCH_MARKER'} & os.environ.keys()
 assert (root / 'docs/runbook.md').read_text() == 'working tree docs\\n'
-assert (root / 'vpnd/src/vpnd/data/docs/runbook.md').read_text() == 'working tree docs\\n'
-assert (root / 'vpnd/src/vpnd/data/recipient.html').read_text() == (root / 'vpnd/templates/recipient.html').read_text()
+assert (root / 'mutants/templates').readlink() == Path('vpnd/templates')
 assert (root / 'tests/fixtures/sample.yml').read_text() == 'fixture\\n'
 assert (root / 'scripts/helper.sh').read_text() == 'helper\\n'
 assert not (root / 'untracked-private-file').exists()

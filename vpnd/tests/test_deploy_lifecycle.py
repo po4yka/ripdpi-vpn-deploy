@@ -41,7 +41,6 @@ def fake_ctx(root, explain=False):
         "upcloud",
         root / "source.yaml",
         root / "vpn-prod.secrets.yaml",
-        root,
         explain,
         True,
     )

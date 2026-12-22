@@ -15,8 +15,8 @@ readers or replacing the primary failure.
 Explain mode MUST describe intended operations without spawning operational
 commands, fetching HTTP, prompting, decrypting, modifying registry/cache state
 or producing output artifacts. Inventory-dependent limits MUST remain visibly
-unresolved rather than widened. Completions and update --explain MUST work
-outside a checkout as they do at baseline.
+unresolved rather than widened. Completions MUST work outside a
+checkout as they do at baseline.
 
 #### Scenario: Explain a local mutation
 

@@ -1,7 +1,6 @@
 """Render the recipient page with mandatory HTML autoescaping."""
 
 from dataclasses import asdict, dataclass, field
-from importlib.resources import files
 from pathlib import Path
 from jinja2 import Environment, StrictUndefined
 
@@ -33,11 +32,9 @@ class RecipientCtx:
 
 
 def render(ctx: RecipientCtx) -> str:
-    packaged = files("vpnd").joinpath("data/recipient.html")
-    if packaged.is_file():
-        template = packaged.read_text(encoding="utf-8")
-    else:
-        template = (Path(__file__).resolve().parents[3] / "templates/recipient.html").read_text()
+    template = (Path(__file__).resolve().parents[3] / "templates/recipient.html").read_text(
+        encoding="utf-8"
+    )
     return (
         Environment(autoescape=True, undefined=StrictUndefined)
         .from_string(template)

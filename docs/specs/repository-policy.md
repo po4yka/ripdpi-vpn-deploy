@@ -1,6 +1,6 @@
 # repository-policy Specification
 
-Covers: `.github/repository-policy.json`, `scripts/configure-repository.py`, `.github/release-please-config.json`, `scripts/check-pr-title.py`, `.github/dependabot.yml`
+Covers: `.github/repository-policy.json`, `scripts/configure-repository.py`, `scripts/check-pr-title.py`, `.github/dependabot.yml`
 
 ## Purpose
 Keep repository changes reviewable while permitting the owner to bypass CI through a pull request and preserving release identities.
@@ -42,12 +42,12 @@ Configuration MUST default to a read-only plan, refuse a foreign repository or o
 
 ### Requirement: REQ-RPOL-RELEASE — Stable release identities
 
-Release tags matching `vpnd-v*` MUST reject updates and deletion without bypass actors. Future published releases MUST be immutable. Draft assets MUST remain replaceable until publication. Recovery after publication MUST use a new version, not replace published assets.
+The project publishes no new `vpnd-v*` releases. Existing release tags matching `vpnd-v*` MUST reject updates and deletion without bypass actors. Published releases, including `runtime-*`, MUST be immutable. Draft assets MUST remain replaceable until publication. Recovery after publication MUST use a new version, not replace published assets.
 
 #### Scenario: Draft becomes published
 
 - **WHEN** all draft assets are uploaded and the release is published
-- **THEN** its assets and tag become immutable; tag creation remains available to release automation.
+- **THEN** its assets and tag become immutable.
 
 ### Requirement: REQ-RPOL-MERGE — Rebase-only merges with validated commit subjects
 

@@ -1,6 +1,5 @@
 {
  ".fleet.mk.example": 2,
- ".github/workflows/release-please.yml": 1,
  "ansible/group_vars/all.yml": 133,
  "ansible/group_vars/vpn-p1-web.yml": 3,
  "ansible/group_vars/vpn-p2-udp.yml": 5,
@@ -77,6 +76,5 @@
  "terraform/providers/vultr/environments/prod.tfvars.example": 6,
  "terraform/providers/vultr/environments/staging.tfvars.example": 3,
  "terraform/shared/cloud-init.yaml.tftpl": 1,
- "vpnd/config/probe-matrix.example.yaml": 3,
- "vpnd/pyproject.toml": 1
+ "vpnd/config/probe-matrix.example.yaml": 3
 }

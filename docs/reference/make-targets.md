@@ -190,7 +190,7 @@ Variables (override on command line):
   vpnd-lint                  Python lint and type checks
   python-lint                Lint Python outside vpnd for error classes (scripts, roles, tools)
   vpnd-dependency-check      audit hash-locked Python runtime dependencies
-  vpnd-package-check         verify installed Python release artifacts
+  vpnd-install-check         install the checkout's vpnd into a scratch prefix and run it
   tf-policy-verify           Run pinned Conftest policy tests without provider credentials
   network-exposure-review    Validate signed policy without changing managed hosts
   molecule-test ROLE=<name>  Run one role's molecule scenario

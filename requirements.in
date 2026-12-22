@@ -33,11 +33,8 @@ pytest-xdist==3.8.0
 # hash-pinned requirements.txt lock.
 pre-commit==4.7.0
 
-# vpnd Python CLI and its verification/build tools.
+# vpnd Python CLI and its verification tools.
 -r vpnd/requirements.in
-build==1.6.1
-setuptools==84.2.1
-wheel==0.48.0
 ruff==0.17.6
 mypy==2.4.1
 hypothesis==6.170.32

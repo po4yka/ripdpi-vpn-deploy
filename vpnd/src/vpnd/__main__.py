@@ -18,11 +18,6 @@ async def execute(args):
         if hasattr(result, "__await__"):
             return await result
         return None
-    if args.command == "update" and args.explain:
-        print(
-            "# vpnd update would query:\n  GET https://api.github.com/repos/po4yka/ripdpi-vpn-deploy/releases/latest"
-        )
-        return None
     ctx = Context.discover(args)
     await module.run(ctx, args)
     return None

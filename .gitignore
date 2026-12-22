@@ -113,10 +113,6 @@ sbom/*.json
 
 # Python CLI build outputs.
 .venv/
-/vpnd/dist/
-/vpnd/build/
-/vpnd/src/*.egg-info/
-/vpnd/src/vpnd/data/
 /vpnd/mutants/
 
 # Recipient setup guide kept outside the repository.
