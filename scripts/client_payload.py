@@ -23,6 +23,7 @@ from transport_semantics import (
     hysteria_client_policy, hysteria_port_hopping, transport_errors, xhttp_bundle_tag, xhttp_endpoints, xhttp_tuning,
 )
 from fleet_inspection import bounded_command, InspectionError
+from opslib.vpn_profile import ProfileRefused, refuse_retired, require_toggles
 from payload_failover_policy import validate_policy
 import address_admission
 import bundle_health
@@ -102,9 +103,14 @@ def context(cohort):
     for name in ('all', 'vpn', *(['vpn-' + cohort] if cohort else [])):
         path = ROOT / 'ansible/group_vars' / (name + '.yml')
         if path.exists():
-            merge(merged, yaml.safe_load(path.read_text()) or {})
+            document = yaml.safe_load(path.read_text()) or {}
+            if 'vpn' in document:
+                merged.pop('vpn', None)
+            merge(merged, document)
         elif cohort:
+            refuse_retired(cohort)
             raise ValueError('missing-profile-cohort')
+    require_toggles(merged.get('vpn') or {})
     merged.pop('public_site_canonical_url', None)
     return merged
 
@@ -121,7 +127,7 @@ def hysteria_defaults(mapping):
     result = {}
     for host, cohort in mapping.items():
         profile = context(cohort)
-        if profile.get('vpn', {}).get('enable_hysteria'):
+        if profile['vpn']['enable_hysteria']:
             result['p2-hysteria2-' + host.replace(':', '-')] = hysteria_resource_default(profile)
     return result
 
@@ -159,8 +165,8 @@ def native_delivery(document, resolved, client, host, endpoint):
     from awg_device_binding import public_key
     result = {'amneziawg_configs': {}, 'naive_uris': {}}
     bindings = []
-    vpn = resolved.get('vpn', {})
-    if vpn.get('enable_amneziawg', False):
+    vpn = resolved['vpn']
+    if vpn['enable_amneziawg']:
         binding = resolve_binding(document, resolved, client, host)
         private = document['client_registry'][client]['awg_private_key']
         if public_key(private) != binding.peer['public_key']:
@@ -168,7 +174,7 @@ def native_delivery(document, resolved, client, host, endpoint):
         block = awg_export(document, resolved, client, host, binding.identity['instance'], endpoint)
         result['amneziawg_configs'][host] = awg_config(block).replace('<CLIENT_PRIVATE_KEY>', private)
         bindings.append({**binding.identity, 'peer_public_key': binding.peer['public_key']})
-    if vpn.get('enable_naive', False):
+    if vpn['enable_naive']:
         users = [row for row in document['naive_secrets']['clients'] if row['name'] == client]
         if len(users) != 1:
             raise ValueError('missing-native-naive-device')
@@ -207,10 +213,10 @@ def _materialize(client, o, *, documents=None, source_paths=None, private_only=F
             field_reports.append(bundle_health.field_report_block(document))
         if transport_errors(document, profile):
             raise ValueError('invalid-transport-input')
-        vpn = profile.get('vpn', {})
+        vpn = profile['vpn']
         if o['format'] == 'native':
             if (not private_only or o['expires'] or per_app_bypass or per_app_via_tun
-                    or any(vpn.get(key, key == 'enable_xray_reality') for key in
+                    or any(vpn[key] for key in
                            ('enable_xray_reality', 'enable_nginx_xhttp', 'enable_hysteria', 'enable_snell'))):
                 raise ValueError('native-delivery-requires-only-official-client-transports')
             resolved = dict(profile)
@@ -301,17 +307,17 @@ def _host_inputs(host, source, loaded, cohort, *, private_only, endpoints, admit
     return loaded[source], ip, cohort, context(cohort)
 
 
-def _enabled(vpn, xhttp_transport_only, key, default=False):
+def _enabled(vpn, xhttp_transport_only, key):
     """Return the profile toggle `key`; with `xhttp_transport_only`, every transport other than XHTTP is off."""
-    return vpn.get(key, default) and (not xhttp_transport_only or key == 'enable_nginx_xhttp')
+    return vpn[key] and (not xhttp_transport_only or key == 'enable_nginx_xhttp')
 
 
 def _proxy_outbounds(client, o, document, profile, vpn, ip, host_tag, *, extended, xhttp_transport_only):
     """Return one host's proxy outbounds (REALITY, XHTTP, Hysteria2, Snell order), its Snell tags and Hysteria2 extras."""
     fingerprint = o['utls'] or profile.get('xray_utls_fingerprint', 'chrome')
     xray = document.get('xray', {})
-    reality = _enabled(vpn, xhttp_transport_only, 'enable_xray_reality', True)
-    xhttp = o['format'] in ('ripdpi', 'xray') and _enabled(vpn, xhttp_transport_only, 'enable_nginx_xhttp', True)
+    reality = _enabled(vpn, xhttp_transport_only, 'enable_xray_reality')
+    xhttp = o['format'] in ('ripdpi', 'xray') and _enabled(vpn, xhttp_transport_only, 'enable_nginx_xhttp')
     credential = _xray_credential(xray, client, required=reality or xhttp)
     outbounds, snell_tags, extras = [], [], {}
     if reality:
@@ -699,7 +705,7 @@ def main():
         return 0
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, StopIteration, subprocess.SubprocessError, yaml.YAMLError) as error:
         safe = {'invalid-per-app-routing', 'ambiguous-vpn-cohort', '--xhttp-only requires --profile-format ripdpi', 'ECH requires the verified official sing-box engine; RIPDPI export is unsupported', 'BBR resource profiles require the verified official sing-box engine; RIPDPI export is unsupported', 'invalid-hysteria-hopping', 'P0 REALITY finalmask requires an Xray client', 'P0 REALITY Mux.Cool requires an Xray client; sing-mux is incompatible', 'conflicting vpn.hysteria_realm values across HOSTS', 'ambiguous-device-binding', 'missing-device-binding', 'plaintext secrets cannot be combined with SOPS_FILES', 'missing-snell-variant', 'share URI requires sing-box format', 'share URI requires exactly one REALITY endpoint; select it with HOSTS and COHORTS', 'INCY links take no other output option', 'unsupported-incy-field', 'unsupported-incy-xhttp-mode', 'unsupported-incy-outbound', 'unsafe-recipient-output', 'incy-output-exists', 'recipient-output-changed', 'invalid-health-config', 'health-ttl-exceeds-maximum', 'invalid-field-report-config', 'conflicting-field-report-config', 'payload-input-unavailable', 'payload-deadline-exceeded'}
-        detail = str(error) if isinstance(error, address_admission.AdmissionRefused) or isinstance(error, ValueError) and str(error) in safe else ('plaintext secrets unavailable' if 'VPN_SECRETS_FILE' in os.environ else 'materialization refused')
+        detail = str(error) if isinstance(error, (address_admission.AdmissionRefused, ProfileRefused)) or isinstance(error, ValueError) and str(error) in safe else ('plaintext secrets unavailable' if 'VPN_SECRETS_FILE' in os.environ else 'materialization refused')
         print('client-payload: ' + detail, file=__import__('sys').stderr)
         return 2
 

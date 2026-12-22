@@ -15,6 +15,7 @@ import yaml
 
 from awg_device_binding import BindingError, public_key, registry_errors, resolve_binding
 from opslib import naive_client
+from opslib.vpn_profile import refuse_retired
 from ripdpi_cohort_fingerprint import cohort_fingerprint
 from transport_semantics import transport_errors, selected_context
 
@@ -36,8 +37,12 @@ def host_context(cohort=''):
     for name in ('all', 'vpn', *([f'vpn-{cohort}'] if cohort else [])):
         path = ROOT / 'ansible/group_vars' / (name + '.yml')
         if path.exists():
-            merge(context, yaml.safe_load(path.read_text()) or {})
+            document = yaml.safe_load(path.read_text()) or {}
+            if 'vpn' in document:
+                context.pop('vpn', None)
+            merge(context, document)
         elif cohort:
+            refuse_retired(cohort)
             raise BindingError('missing-profile-cohort')
     context.pop("public_site_canonical_url", None)
     return selected_context(context, ['awg'])

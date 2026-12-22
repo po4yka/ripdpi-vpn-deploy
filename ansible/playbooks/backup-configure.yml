@@ -29,10 +29,14 @@
       loop: "{{ (lookup('env', 'BACKUP_CONFIGURATION_VARS_FILES') | from_json) + [vpn_secrets_file] }}"
       no_log: true
 
+    - name: Require explicit transport toggles
+      ansible.builtin.import_tasks: tasks/vpn-toggle-preflight.yml
+      tags: [always]
+
     - name: Require the canonical backup configuration
       ansible.builtin.assert:
         that:
-          - vpn.enable_backup | default(false) | bool
+          - vpn.enable_backup | bool
           - restic_repo_dir == '/var/backups/vpn-restic'
       no_log: true
 

@@ -9,6 +9,8 @@ import pytest
 import client_payload
 from test_liveness_profiles import inputs, load
 
+from vpn_maps import complete_vpn
+
 
 def emit(monkeypatch, *, rates=("100 mbps", "200 mbps"), profile="bandwidth-capped", format="singbox",
          hopping=False, salamander_password="fixture-obfs-password"):
@@ -19,8 +21,8 @@ def emit(monkeypatch, *, rates=("100 mbps", "200 mbps"), profile="bandwidth-capp
         "salamander_enabled": True, "salamander_password": salamander_password,
         "clients": [{"name": "phone", "password": "fixture-client-password"}],
     }}
-    context = {"vpn": {"enable_xray_reality": False, "enable_nginx_xhttp": False,
-                       "enable_hysteria": True},
+    context = {"vpn": complete_vpn(**{"enable_xray_reality": False, "enable_nginx_xhttp": False,
+                       "enable_hysteria": True}),
                "hysteria_port_range": "46000-46015" if hopping else "", "hysteria_hop_interval": "30s"}
     monkeypatch.setattr(client_payload, "command", lambda *args, **kwargs: b"192.0.2.1")
     monkeypatch.setattr(client_payload, "context", lambda cohort: deepcopy(context))
@@ -107,7 +109,7 @@ def test_liveness_binds_each_hysteria_outbound_to_its_cohort_and_hashes_bbr():
     module = load()
     arguments = inputs()
     arguments["hysteria_defaults_by_tag"] = client_payload.hysteria_defaults(
-        {"vultr:probe": "p2-udp", "upcloud:other-host": "fullstack"})
+        {"vultr:probe": "p2-udp", "upcloud:other-host": "device-full"})
     outbound = arguments["standard_doc"]["outbounds"][1]
     other = dict(outbound, tag="p2-hysteria2-upcloud-other-host", server="192.0.2.4")
     arguments["standard_doc"]["outbounds"].append(other)

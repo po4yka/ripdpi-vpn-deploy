@@ -33,7 +33,7 @@ def migration_inputs(tmp_path, root, source, provider="upcloud", blue="prod", gr
     plan.write_text(json.dumps({
         "schema_version": 1, "id": "11111111-2222-4333-8444-555555555555",
         "inventory": str(root / "ansible/inventory/generated.ini"), "known_hosts": str(tmp_path / "known_hosts"),
-        "source": {"host": provider + ":" + blue, "alias": blue_alias, "cohort": "fullstack", "secrets_file": str(source)},
+        "source": {"host": provider + ":" + blue, "alias": blue_alias, "cohort": "device-full", "secrets_file": str(source)},
         "target": {"host": provider + ":" + green, "alias": green_alias, "cohort": "device-full-tailnet",
                    "secrets_file": str(target), "awg_instances": {}},
         "publication": {"source_alias": "publisher", "target_alias": "publisher", "directory": "/var/lib/vpn-subscription",

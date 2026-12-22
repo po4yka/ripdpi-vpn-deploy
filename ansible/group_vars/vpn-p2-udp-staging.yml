@@ -20,6 +20,11 @@ vpn:
   enable_hysteria_realm: false
   enable_split_hop_egress: false
   enable_snell: false
+  enable_transport_egress: true
+  enable_reality_self_steal: false
+  enable_probe_matrix_target: false
+  enable_split_hop_ingress: false
+  enable_liveness_sentinel: false
 
 hysteria_masquerade_tcp: true
 hysteria_resource_profile_default: bbr-conservative

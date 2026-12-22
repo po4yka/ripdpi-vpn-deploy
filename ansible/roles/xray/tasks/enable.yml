@@ -24,7 +24,7 @@
   ansible.builtin.set_fact:
     p0_reality_effective_flow_mode: >-
       {{ vpn.xray_flow_mode | default(p0_reality_flow_mode) }}
-  when: vpn.enable_xray_reality | default(true) | bool
+  when: vpn.enable_xray_reality | bool
 
 - name: Pre-flight — default P0 REALITY shape must be declared
   ansible.builtin.assert:
@@ -33,7 +33,7 @@
     fail_msg: >-
       The effective P0 REALITY flow_mode must name a declared
       p0_reality_shapes entry; unknown shapes are not rendered.
-  when: vpn.enable_xray_reality | default(true) | bool
+  when: vpn.enable_xray_reality | bool
 
 - name: Pre-flight — cohort P0 REALITY shapes must be declared
   ansible.builtin.assert:
@@ -43,7 +43,7 @@
       Every P0 REALITY cohort flow_mode must name a declared p0_reality_shapes
       entry; unknown shapes are not rendered.
   loop: "{{ xray.cohorts | default([]) }}"
-  when: vpn.enable_xray_reality | default(true) | bool
+  when: vpn.enable_xray_reality | bool
 
 - name: Pre-flight — REALITY replay window must be bounded
   ansible.builtin.assert:
@@ -53,7 +53,7 @@
     fail_msg: >-
       xray_reality_max_time_diff_ms must be a positive integer number of
       milliseconds; 0 disables the REALITY client time check.
-  when: vpn.enable_xray_reality | default(true) | bool
+  when: vpn.enable_xray_reality | bool
 
 - name: Pre-flight — Xray StatsService must remain loopback-only
   ansible.builtin.assert:
@@ -62,7 +62,7 @@
       - (xray_api_listen | split(':') | last | int) > 0
       - (xray_api_listen | split(':') | last | int) < 65536
       - >-
-        not (vpn.enable_nginx_xhttp | default(false) | bool) or
+        not (vpn.enable_nginx_xhttp | bool) or
         (xray_api_listen | split(':') | last | int) != (nginx_xhttp_port | int)
     fail_msg: >-
       xray_api_listen must be a valid 127.0.0.1 TCP endpoint and must not
@@ -74,14 +74,14 @@
   vars:
     xray_runtime_stage_only: true
     xray_runtime_publish_geoip: >-
-      {{ not (vpn.enable_geodata | default(false) | bool) }}
+      {{ not (vpn.enable_geodata | bool) }}
     xray_runtime_asset_public_dir: "{{ xray_install_dir }}/bundled-assets"
 
 - name: Stage the selected geodata pair for standalone complete candidate admission
   ansible.builtin.include_role:
     name: geodata
   when:
-    - vpn.enable_geodata | default(false) | bool
+    - vpn.enable_geodata | bool
     - transport_runtime_geodata_candidate_dir is not defined
 
 - name: Require staged geodata authority before ordinary Xray admission
@@ -90,21 +90,21 @@
     fail_msg: Ordinary Xray admission requires the complete staged geodata pair.
   when:
     - not ansible_check_mode
-    - vpn.enable_geodata | default(false) | bool
+    - vpn.enable_geodata | bool
 
 - name: Report unverified future geodata bytes during predictive Xray convergence
   ansible.builtin.debug:
     msg: Staged geodata bytes and native candidate readiness remain unverified until ordinary convergence.
   when:
     - ansible_check_mode
-    - vpn.enable_geodata | default(false) | bool
+    - vpn.enable_geodata | bool
     - transport_runtime_geodata_candidate_dir is not defined
 
 - name: Select staged Xray validation asset authority
   ansible.builtin.set_fact:
     _xray_candidate_asset_dir: >-
       {{ (transport_runtime_geodata_candidate_dir | default(xray_asset_dir))
-         if (vpn.enable_geodata | default(false) | bool) else xray_runtime_bundled_asset_dir }}
+         if (vpn.enable_geodata | bool) else xray_runtime_bundled_asset_dir }}
 
 - name: Pre-flight — REALITY target and serverNames must be set
   ansible.builtin.assert:
@@ -116,7 +116,7 @@
       Validate the target with scripts/validate-reality-target.sh and
       probe SNI survivability from a filtered vantage with
       scripts/probe-sni-survival.sh before converging a new target.
-  when: vpn.enable_xray_reality | default(true) | bool
+  when: vpn.enable_xray_reality | bool
 
 - name: Create xray system user
   ansible.builtin.user:

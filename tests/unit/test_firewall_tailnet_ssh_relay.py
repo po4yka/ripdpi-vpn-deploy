@@ -11,6 +11,8 @@ import yaml
 
 from template_render import merge_render_vars, render_template
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 ROLE = ROOT / 'ansible/roles/firewall'
 SCRIPT = ROOT / 'scripts/firewall_tailnet_ssh_relay.py'
@@ -64,7 +66,7 @@ def test_admission_task_refuses_before_mutation(tmp_path, destinations, port, ac
             'role_path': str(ROLE),
             'ansible_python_interpreter': sys.executable,
             'ansible_facts': {'default_ipv4': {'interface': 'eth0'}},
-            'vpn': {'enable_tailnet_management': True},
+            'vpn': complete_vpn(enable_tailnet_management=True),
             'firewall_tailnet_ssh_relay': egress_vars['firewall_tailnet_ssh_relay'],
             'egress_ssh_relay_destinations': destinations,
             'egress_ssh_relay_port': port,
@@ -92,6 +94,7 @@ def test_admission_uses_the_pinned_ipv4_uplink_of_the_molecule_scenario(tmp_path
     assert scenario['firewall_dhcpv4_uplink_interface'] == 'eth0'
     play = [{
         'hosts': 'localhost', 'connection': 'local', 'gather_facts': False, 'become': False,
+        'vars_files': [str(ROOT / 'ansible/molecule/vars/vpn-toggles.yml')],
         'vars': {**{key: scenario[key] for key in ('vpn', 'firewall_tailnet_ssh_relay')},
                  'firewall_dhcpv4_uplink_interface': override,
                  'role_path': str(ROLE), 'ansible_python_interpreter': sys.executable,

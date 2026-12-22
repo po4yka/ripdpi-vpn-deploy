@@ -377,10 +377,16 @@ def prepare_inventory(inventory, alias, directory):
 
 
 def canonical_variables(root, cohorts):
+    import yaml
+
+    retired = yaml.safe_load((root / "ansible/role-tiers.yml").read_text(encoding="utf-8"))["retired_profiles"]
     result = [str(root / "ansible/roles/amneziawg/defaults/main.yml")]
     for name in ("all", "vpn", *sorted(cohorts)):
         if not re.fullmatch(r"all|vpn|vpn-[a-z0-9][a-z0-9-]*", name):
             raise ConfigError("unsupported-cohort")
+        cohort = name.removeprefix("vpn-")
+        if cohort in retired:
+            raise ConfigError(f"cohort {cohort} was removed; use {retired[cohort]}")
         candidate = root / "ansible/group_vars" / (name + ".yml")
         if not candidate.is_file() or candidate.is_symlink():
             raise ConfigError("unsupported-cohort")

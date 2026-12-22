@@ -29,6 +29,14 @@ ROUTE_REPLY = ("for _ in range({lines}):\n"
                "sys.exit(0)")
 
 
+TOGGLES = yaml.safe_load((ROOT / "ansible/role-tiers.yml").read_text())["toggle_role_map"]
+
+
+def vpn_map(**enabled):
+    """A complete `vpn` map as a profile file; toggles that are not named are off."""
+    return yaml.safe_dump({"vpn": {**dict.fromkeys(TOGGLES, False), **enabled}})
+
+
 def write(path, content, mode=0o600):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(content)
@@ -65,11 +73,12 @@ def workspace(tmp_path):
         target = root / "ansible/roles/baseline/templates" / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, target)
+    write(root / "ansible/role-tiers.yml", (ROOT / "ansible/role-tiers.yml").read_text())
     write(root / "ansible/ansible.cfg", "[defaults]\ninventory=inventory/generated.ini\n")
-    write(root / "ansible/group_vars/all.yml", "vpn: {enable_xray_reality: true}\n")
+    write(root / "ansible/group_vars/all.yml", vpn_map(enable_xray_reality=True))
     write(root / "ansible/group_vars/vpn.yml", "{}\n")
-    write(root / "ansible/group_vars/vpn-p0.yml", "vpn: {enable_xray_reality: true}\n")
-    write(root / "ansible/group_vars/vpn-p1p2.yml", "vpn: {enable_xray_reality: false}\n")
+    write(root / "ansible/group_vars/vpn-p0.yml", vpn_map(enable_xray_reality=True))
+    write(root / "ansible/group_vars/vpn-p1p2.yml", vpn_map())
     for name in ("site", "source-drift"):
         write(root / f"ansible/playbooks/{name}.yml",
               "- hosts: vpn\n  gather_facts: false\n  tasks: []\n")
@@ -890,7 +899,7 @@ def test_make_refuses_command_line_tailnet_credential_before_expansion(
 @pytest.mark.parametrize("target", ["deploy", "dry-run"])
 def test_ordinary_deployment_refuses_enrollment_before_guest_commands(workspace, target):
     write(workspace["root"] / "ansible/group_vars/vpn-p0.yml",
-          "vpn: {enable_tailnet_management: true}\n")
+          vpn_map(enable_tailnet_management=True))
     commit_fixture(workspace)
     workspace["env"]["TAILSCALE_AUTH_KEY"] = "tskey-auth-fixture_12345678"
     result = invoke(workspace, target=target, limit="node-one")
@@ -922,7 +931,7 @@ def test_tailnet_credential_refuses_invalid_or_multi_node_use_before_ssh(
 def test_tailnet_enabled_multi_node_refuses_without_credential_before_ssh(workspace, target):
     for cohort in ("vpn-p0", "vpn-p1p2"):
         write(workspace["root"] / f"ansible/group_vars/{cohort}.yml",
-              "vpn: {enable_tailnet_management: true}\n")
+              vpn_map(enable_tailnet_management=True))
     commit_fixture(workspace)
 
     result = invoke(workspace, target=target, limit="")
@@ -934,14 +943,10 @@ def test_tailnet_enabled_multi_node_refuses_without_credential_before_ssh(worksp
 
 @pytest.mark.parametrize("target", ["deploy", "dry-run"])
 def test_tailnet_host_metadata_multi_node_refuses_before_ssh(workspace, target):
+    vpn = yaml.safe_load(vpn_map(enable_tailnet_management=True))["vpn"]
     source = workspace["inventory"].read_text()
-    source = source.replace(
-        "provider=upcloud",
-        "provider=upcloud vpn='{\"enable_tailnet_management\": True}'",
-    ).replace(
-        "provider=vultr",
-        "provider=vultr vpn='{\"enable_tailnet_management\": True}'",
-    )
+    source = source.replace("provider=upcloud", f'provider=upcloud vpn="{vpn}"').replace(
+        "provider=vultr", f'provider=vultr vpn="{vpn}"')
     workspace["inventory"].write_text(source)
 
     result = invoke(workspace, target=target, limit="")
@@ -950,6 +955,36 @@ def test_tailnet_host_metadata_multi_node_refuses_before_ssh(workspace, target):
     assert "Tailnet management requires one exact inventory node" in result.stderr
     assert not any(entry["program"] in ("ssh", "ansible-playbook")
                    for entry in calls(workspace))
+
+
+@pytest.mark.parametrize("target", ["deploy", "dry-run"])
+@pytest.mark.parametrize("source", ["profile", "host"])
+def test_incomplete_vpn_map_refuses_before_any_host_command(workspace, target, source):
+    partial = "vpn: {enable_xray_reality: true}\n"
+    if source == "profile":
+        write(workspace["root"] / "ansible/group_vars/vpn-p0.yml", partial)
+        commit_fixture(workspace)
+    else:
+        text = workspace["inventory"].read_text()
+        workspace["inventory"].write_text(
+            text.replace("provider=upcloud", "provider=upcloud vpn=\"{'enable_xray_reality': True}\""))
+
+    result = invoke(workspace, target=target, limit="node-one")
+
+    assert result.returncode != 0
+    assert "vpn map does not set enable_transport_egress, enable_destination_filter, " in result.stderr
+    assert not any(entry["program"] in ("ssh", "ansible-playbook") for entry in calls(workspace))
+
+
+def test_removed_cohort_refuses_with_its_replacement_before_any_host_command(workspace):
+    source = workspace["inventory"].read_text()
+    workspace["inventory"].write_text(source.replace("[vpn-p0]", "[vpn-fullstack]"))
+
+    result = invoke(workspace, target="deploy", limit="node-one")
+
+    assert result.returncode != 0
+    assert "cohort fullstack was removed; use device-full" in result.stderr
+    assert not any(entry["program"] in ("ssh", "ansible-playbook") for entry in calls(workspace))
 
 
 @pytest.mark.parametrize("field", ["ENV", "PROVIDER"])
@@ -1312,27 +1347,26 @@ def test_swapped_valid_promotion_configs_refuse_before_validation_or_ssh(workspa
     assert calls(workspace) == []
 
 
-EGRESS_ONLY = ("vpn: {enable_split_hop_egress: true, enable_xray_reality: false, enable_nginx_xhttp: false, "
-               "enable_hysteria: false, enable_amneziawg: false}\n")
+EGRESS_ONLY = vpn_map(enable_split_hop_egress=True)
 EMPTY = "W10="
 ONE_TCP = "W3sibmFtZSI6InhyYXkiLCJwb3J0Ijo0NDMsInByb3RvY29sIjoidGNwIn1d"
 
 
 @pytest.mark.parametrize("case", [
     "admitted", "shipped-staging-profile", "listener-published", "contract-absent", "contract-group-wide",
-    "contract-in-secrets", "hysteria-default-on", "egress-role-off",
+    "contract-in-secrets", "hysteria-omitted", "egress-role-off",
 ])
 def test_no_listener_promotion_needs_an_explicit_egress_only_listener_free_host(workspace, case):
     root = workspace["root"]
     group_vars = EGRESS_ONLY
-    if case == "hysteria-default-on":
-        group_vars = EGRESS_ONLY.replace("enable_hysteria: false, ", "")
+    if case == "hysteria-omitted":
+        group_vars = EGRESS_ONLY.replace("  enable_hysteria: false\n", "")
     if case == "egress-role-off":
         group_vars = EGRESS_ONLY.replace("enable_split_hop_egress: true", "enable_split_hop_egress: false")
     if case == "shipped-staging-profile":
         group_vars = (ROOT / "ansible/group_vars/vpn-split-hop-egress-staging.yml").read_text()
     (root / "ansible/group_vars/vpn-p1p2.yml").write_text(group_vars)
-    subprocess.run(["git", "-c", "commit.gpgsign=false", "commit", "-qam", "test: egress-only cohort"],
+    subprocess.run(["git", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-qam", "test: egress-only cohort"],
                    cwd=root, env=workspace["env"], check=True, capture_output=True)
     workspace["source_digest"] = subprocess.run(
         [str(root / "scripts/deploy-source-identity.sh"), "--digest"],
@@ -1365,7 +1399,9 @@ def test_no_listener_promotion_needs_an_explicit_egress_only_listener_free_host(
         assert "ssh" in programs, result.stdout + result.stderr
     else:
         assert result.returncode != 0
-        assert "no-listener promotion requires an empty provider listener contract" in result.stdout + result.stderr
+        refusal = ("vpn map does not set enable_hysteria; " if case == "hysteria-omitted"
+                   else "no-listener promotion requires an empty provider listener contract")
+        assert refusal in result.stdout + result.stderr
         assert "ssh" not in programs
 
 
@@ -1589,6 +1625,8 @@ def test_cert_precheck_temporary_keys_are_reclaimed_on_interruption(workspace, f
     workspace["secrets"].write_text(yaml.safe_dump({"nginx_xhttp": {
         "server_name": "fixture.example.invalid", "cert_pem": "STUB_CERT_PUBLIC",
         "key_pem": "STUB_CERT_PRIVATE"}}))
+    write(root / "ansible/group_vars/vpn-p0.yml", vpn_map(enable_nginx_xhttp=True))
+    commit_fixture(workspace)
     binary = Path(workspace["env"]["PATH"].split(os.pathsep)[0])
     record = root.parent / "cert-precheck.json"
     stop = root.parent / "cert-precheck.stop"
@@ -1958,7 +1996,7 @@ runpy.run_module('ansible.cli.playbook', run_name='__main__')
 """, 0o700)
 
 
-@pytest.mark.parametrize("cohort", ["vpn-p0", "vpn-p1p2", "vpn-fullstack"])
+@pytest.mark.parametrize("cohort", ["vpn-p0", "vpn-p1p2", "vpn-device-full"])
 @pytest.mark.parametrize("override", [False, True])
 def test_real_ansible_preserves_profiles_types_secrets_and_local_delegation(workspace, cohort, override):
     root = workspace["root"]
@@ -2106,7 +2144,7 @@ def test_ci_handoff_is_bound_before_transport_and_supplies_only_approved_sources
     from uuid import uuid4
     root = workspace['root']
     profile = root / 'ansible/group_vars/vpn-ci-p0.yml'
-    profile.write_text('vpn: {enable_xray_reality: true, enable_tailnet_management: true}\n')
+    profile.write_text(vpn_map(enable_xray_reality=True, enable_tailnet_management=True))
     subprocess.run(['git', 'add', str(profile)], cwd=root, env=workspace['env'], capture_output=True, check=True)
     subprocess.run(['git', '-c', 'commit.gpgsign=false', 'commit', '-qm', 'test: CI profile'],
                    cwd=root, env=workspace['env'], capture_output=True, check=True)

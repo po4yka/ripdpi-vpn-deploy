@@ -11,6 +11,7 @@ import subprocess
 
 import pytest
 import yaml
+from vpn_maps import complete_vpn
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TEMPLATE = (
@@ -137,14 +138,14 @@ def test_strict_drops_by_default_and_allows_baseline_infra():
     chain = _output_chain(
         _render(
             "strict",
-            vpn={
+            vpn=complete_vpn(**{
                 "enable_xray_reality": False,
                 "enable_nginx_xhttp": False,
                 "enable_snell": False,
                 "enable_hysteria": False,
                 "enable_naive": False,
                 "enable_warp_outbound": False,
-            },
+            }),
         )
     )
     assert "policy drop;" in chain
@@ -160,14 +161,14 @@ def test_strict_drops_by_default_and_allows_baseline_infra():
 
 
 def test_strict_keeps_transport_egress_when_proxy_profiles_are_enabled():
-    chain = _output_chain(_render("strict", vpn={"enable_xray_reality": True}))
+    chain = _output_chain(_render("strict", vpn=complete_vpn(enable_xray_reality=True)))
     assert "policy drop;" in chain
     assert "\n    meta l4proto tcp accept\n" in chain
     assert "\n    meta l4proto udp accept\n" in chain
 
 
 def test_strict_allows_warp_control_ports_when_warp_is_enabled():
-    chain = _output_chain(_render("strict", vpn={"enable_warp_outbound": True}))
+    chain = _output_chain(_render("strict", vpn=complete_vpn(enable_warp_outbound=True)))
     assert "udp dport { 2408, 500, 4500 } accept" in chain
 
 
@@ -354,14 +355,14 @@ def test_firewall_exclusively_owns_awg_masquerade_rule():
 
 def test_strict_preserves_xhttp_only_and_snell_only_proxy_egress():
     for transport in ("enable_nginx_xhttp", "enable_snell"):
-        vpn = {
+        vpn = complete_vpn(**{
             "enable_xray_reality": False,
             "enable_nginx_xhttp": False,
             "enable_snell": False,
             "enable_hysteria": False,
             "enable_naive": False,
             transport: True,
-        }
+        })
         chain = _output_chain(_render("strict", vpn=vpn))
         assert "\n    meta l4proto tcp accept\n" in chain
         assert "\n    meta l4proto udp accept\n" in chain
@@ -451,7 +452,7 @@ def test_retained_awg_listener_keeps_a_contract_written_before_families(tmp_path
     task = {**task, "no_log": False}
     play = [{"hosts": "localhost", "gather_facts": False, "become": False, "vars": {
         "firewall_site_transaction": True,
-        "vpn": {},
+        "vpn": complete_vpn(),
         "public_listener_contract": [{"name": "xray", "protocol": "tcp", "port": 443, "port_range": None}, claim],
         "_firewall_accepted_awg": {"stdout": json.dumps([{"listen_port": 51820}])},
     }, "tasks": [task, {"ansible.builtin.copy": {

@@ -78,7 +78,7 @@
     src: /etc/resolv.conf
   register: baseline_resolver_content
   no_log: true
-  when: baseline_dns_morph_active | default(vpn.enable_dns_morph_bridge | default(false)) | bool
+  when: baseline_dns_morph_active | default(vpn.enable_dns_morph_bridge) | bool
 
 - name: Refuse an unmanaged resolver that still needs the DNS stub
   ansible.builtin.assert:
@@ -91,11 +91,11 @@
              is search('(?m)^\s*nameserver\s+127\.0\.0\.(53|54)(?:\s|$)'))
     fail_msg: DNS-Morph requires a working non-stub resolver; custom stub resolver files must be migrated explicitly.
   no_log: true
-  when: baseline_dns_morph_active | default(vpn.enable_dns_morph_bridge | default(false)) | bool
+  when: baseline_dns_morph_active | default(vpn.enable_dns_morph_bridge) | bool
 
 - name: Validate the upstream resolver before migrating its stub symlink
   when:
-    - baseline_dns_morph_active | default(vpn.enable_dns_morph_bridge | default(false)) | bool
+    - baseline_dns_morph_active | default(vpn.enable_dns_morph_bridge) | bool
     - baseline_resolver.stat.islnk | default(false)
     - baseline_resolver.stat.lnk_source in ['/run/systemd/resolve/stub-resolv.conf', '/usr/lib/systemd/resolv.conf']
   block:
@@ -142,7 +142,7 @@
       DNSStubListener=no
   check_mode: true
   register: baseline_stub_disable_plan
-  when: baseline_dns_morph_active | default(vpn.enable_dns_morph_bridge | default(false)) | bool
+  when: baseline_dns_morph_active | default(vpn.enable_dns_morph_bridge) | bool
 
 - name: Retain pending DNS stub application before changing the configuration
   ansible.builtin.copy:
@@ -153,7 +153,7 @@
     content: "pending\n"
   register: baseline_stub_pending_created
   when:
-    - baseline_dns_morph_active | default(vpn.enable_dns_morph_bridge | default(false)) | bool
+    - baseline_dns_morph_active | default(vpn.enable_dns_morph_bridge) | bool
     - baseline_stub_disable_plan.changed
 
 - name: Release the DNS stub port only for DNS-Morph
@@ -166,7 +166,7 @@
       [Resolve]
       DNSStubListener=no
   register: baseline_stub_disabled
-  when: baseline_dns_morph_active | default(vpn.enable_dns_morph_bridge | default(false)) | bool
+  when: baseline_dns_morph_active | default(vpn.enable_dns_morph_bridge) | bool
 
 - name: Refuse replacement resolver authority before restoring the managed stub
   ansible.builtin.assert:
@@ -175,7 +175,7 @@
       - baseline_resolver.stat.lnk_source in ['/run/systemd/resolve/resolv.conf', baseline_stub_original_target]
     fail_msg: DNS resolver changed after migration; preserve it for explicit reconciliation.
   when:
-    - not (baseline_dns_morph_active | default(vpn.enable_dns_morph_bridge | default(false)) | bool)
+    - not (baseline_dns_morph_active | default(vpn.enable_dns_morph_bridge) | bool)
     - not (baseline_defer_resolver_restore | default(false) | bool)
     - baseline_stub_original_target | length > 0
 
@@ -185,7 +185,7 @@
     state: absent
   register: baseline_stub_restored
   when:
-    - not (baseline_dns_morph_active | default(vpn.enable_dns_morph_bridge | default(false)) | bool)
+    - not (baseline_dns_morph_active | default(vpn.enable_dns_morph_bridge) | bool)
     - not (baseline_defer_resolver_restore | default(false) | bool)
 
 - name: Encrypt host upstream resolution with explicit DNS over TLS servers
@@ -214,8 +214,8 @@
       ((baseline_stub_disabled.changed or baseline_stub_restored.changed or
         baseline_stub_pending.stat.exists or baseline_stub_pending_created.changed or
         (baseline_stub_original_target | length > 0 and
-         not (baseline_dns_morph_active | default(vpn.enable_dns_morph_bridge | default(false)) | bool))) and
-       ((baseline_dns_morph_active | default(vpn.enable_dns_morph_bridge | default(false)) | bool) or
+         not (baseline_dns_morph_active | default(vpn.enable_dns_morph_bridge) | bool))) and
+       ((baseline_dns_morph_active | default(vpn.enable_dns_morph_bridge) | bool) or
         not (baseline_defer_resolver_restore | default(false) | bool)))
 
 - name: Prove encrypted upstream resolution before dependent roles run
@@ -247,7 +247,7 @@
     state: link
     force: true
   when:
-    - not (baseline_dns_morph_active | default(vpn.enable_dns_morph_bridge | default(false)) | bool)
+    - not (baseline_dns_morph_active | default(vpn.enable_dns_morph_bridge) | bool)
     - not (baseline_defer_resolver_restore | default(false) | bool)
     - baseline_stub_original_target | length > 0
 
@@ -256,7 +256,7 @@
     path: /etc/systemd/resolved.conf.d/vpn-dns-morph-stub.path
     state: absent
   when:
-    - not (baseline_dns_morph_active | default(vpn.enable_dns_morph_bridge | default(false)) | bool)
+    - not (baseline_dns_morph_active | default(vpn.enable_dns_morph_bridge) | bool)
     - not (baseline_defer_resolver_restore | default(false) | bool)
     - baseline_stub_original_target | length > 0
 
@@ -265,5 +265,5 @@
     path: /etc/systemd/resolved.conf.d/vpn-dns-morph-apply.pending
     state: absent
   when: >-
-    (baseline_dns_morph_active | default(vpn.enable_dns_morph_bridge | default(false)) | bool) or
+    (baseline_dns_morph_active | default(vpn.enable_dns_morph_bridge) | bool) or
     not (baseline_defer_resolver_restore | default(false) | bool)

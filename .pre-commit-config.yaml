@@ -123,7 +123,7 @@ repos:
         entry: python3 scripts/check-deploy-profile.py
         language: system
         pass_filenames: false
-        files: ^ansible/(role-tiers\.yml|group_vars/.*\.yml|host_vars/.*\.yml|roles/.*)$
+        files: ^(ansible/.*|scripts/check-deploy-profile\.py|scripts/opslib/vpn_profile\.py)$
 
       - id: vpnd-python-lint
         name: vpnd Python lint

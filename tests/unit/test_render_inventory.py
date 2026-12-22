@@ -602,14 +602,17 @@ def _isolated_inventory_repo(tmp_path):
     root = tmp_path / "repo"
     (root / "scripts").mkdir(parents=True)
     for script in ("render-inventory.sh", "terraform-env.sh", "tofu_backend.py", "validate-secrets.py",
-                   "transport_semantics.py", "awg_device_binding.py", "secrets_document_schema.py"):
+                   "transport_semantics.py", "awg_device_binding.py", "secrets_document_schema.py",
+                   "check-deploy-profile.py"):
         shutil.copy(REPO_ROOT / "scripts" / script, root / "scripts" / script)
+    shutil.copytree(REPO_ROOT / "scripts/opslib", root / "scripts/opslib")
     for provider in ("upcloud", "hetzner"):
         envdir = root / "terraform" / "providers" / provider / "environments"
         envdir.mkdir(parents=True)
         (envdir / "test.tfvars").write_text("")
     (root / "ansible" / "inventory").mkdir(parents=True)
     (root / "ansible" / "inventory" / "generated.ini").write_text("last-good\n")
+    shutil.copy(REPO_ROOT / "ansible/role-tiers.yml", root / "ansible/role-tiers.yml")
     (root / "ansible" / "group_vars").mkdir()
     (root / "ansible" / "group_vars" / "vpn-p0.yml").write_text("---\n")
     (root / "ansible" / "group_vars" / "all.yml").write_text(
@@ -747,8 +750,11 @@ def _tailnet_handoff(tmp_path, *, alias="vpn-test.example.com",
     return path
 
 
-@pytest.mark.parametrize("cohort", ["missing", "../p0", "p0]"])
-def test_unknown_cohort_fails_before_terraform_and_preserves_inventory(tmp_path, cohort):
+@pytest.mark.parametrize("cohort, refusal", [
+    ("missing", "unknown or invalid cohort"), ("../p0", "unknown or invalid cohort"),
+    ("p0]", "unknown or invalid cohort"), ("fullstack", "cohort fullstack was removed; use device-full"),
+])
+def test_unknown_cohort_fails_before_terraform_and_preserves_inventory(tmp_path, cohort, refusal):
     root, env = _isolated_inventory_repo(tmp_path)
     env["COHORTS"] = cohort
     result = subprocess.run(
@@ -756,7 +762,7 @@ def test_unknown_cohort_fails_before_terraform_and_preserves_inventory(tmp_path,
         env=env, capture_output=True, text=True, timeout=10,
     )
     assert result.returncode != 0
-    assert "unknown or invalid cohort" in result.stderr
+    assert refusal in result.stderr
     assert not Path(env["STUB_LOG"]).exists()
     assert (root / "ansible/inventory/generated.ini").read_text() == "last-good\n"
 

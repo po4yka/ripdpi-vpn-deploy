@@ -236,7 +236,7 @@ def test_xray_publishes_required_geoip_as_a_pinned_read_only_runtime_asset() -> 
 
     caller = _task("xray", "Install shared pinned Xray runtime")
     assert caller["vars"]["xray_runtime_publish_geoip"] == (
-        "{{ not (vpn.enable_geodata | default(false) | bool) }}"
+        "{{ not (vpn.enable_geodata | bool) }}"
     )
     assert caller["vars"]["xray_runtime_asset_public_dir"] == ("{{ xray_install_dir }}/bundled-assets")
 

@@ -32,7 +32,7 @@ with pathlib.Path({str(record)!r}).open('a') as stream:
         cohort = "vpn-p0" if index == 0 else "vpn-p1p2"
         assert scope["files"] == [f"{index}-all.yml", f"{index}-vpn.yml", f"{index}-{cohort}.yml",
                                   f"{index}-metadata.json", "secrets.yaml"]
-        assert scope["vpn"][2] == {"enable_xray_reality": index == 0}
+        assert scope["vpn"][2]["enable_xray_reality"] is (index == 0)
         assert scope["provider"][3] == ("upcloud" if index == 0 else "vultr")
 
 

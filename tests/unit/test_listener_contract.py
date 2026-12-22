@@ -15,6 +15,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from vpn_maps import complete_vpn
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "check-listener-contract.py"
 MANIFEST_TEMPLATE = REPO_ROOT / "ansible" / "templates" / "listener-manifest.json.j2"
@@ -290,7 +292,7 @@ def test_installed_ansible_uses_canonical_optional_listener_ports(
                         "split_hop_ingress_listen_port": 551821,
                         **subscription_defaults,
                         "nginx_xhttp": {"server_name": "sub.example.test"},
-                        "vpn": {},
+                        "vpn": complete_vpn(),
                         **ingress_defaults,
                         "split_hop_ingress_secrets": {
                             "node_a_private_key": "fixture-private",
@@ -440,7 +442,7 @@ def test_tagged_convergence_executes_source_preflight_guards(
     shutil.copyfile(
         REPO_ROOT / "ansible/role-tiers.yml", playbooks.parent / "role-tiers.yml"
     )
-    variables = {"vpn": {}, "allowed_ssh_cidrs": ["203.0.113.1/32"]}
+    variables = {"vpn": complete_vpn(), "allowed_ssh_cidrs": ["203.0.113.1/32"]}
     if case == "empty-allowlist":
         variables["allowed_ssh_cidrs"] = []
     if case == "world-allowlist":
@@ -573,7 +575,7 @@ def test_verify_hysteria_uses_configured_udp_port(tmp_path, observed_port, succe
     result, inspected = _run_listener_task(
         tmp_path,
         "ss -lnu",
-        {"vpn": {"enable_hysteria": True}, "hysteria_port": 7443},
+        {"vpn": complete_vpn(enable_hysteria=True), "hysteria_port": 7443},
         "udp",
         observed_port,
     )
@@ -594,7 +596,7 @@ def test_verify_requires_enabled_fallback_listener(
     tmp_path, fallback, configured_port, observed_port, success
 ):
     variables = {
-        "vpn": {"enable_xray_reality": True, "enable_nginx_xhttp": True},
+        "vpn": complete_vpn(enable_xray_reality=True, enable_nginx_xhttp=True),
         "xray": {},
         "nginx_xhttp": {"fallback_enabled": True},
         fallback + "_fallback_port": configured_port,
@@ -612,11 +614,11 @@ def test_verify_requires_enabled_fallback_listener(
 def test_verify_listener_tasks_skip_subscription_only_hosts(tmp_path, match):
     variables = {
         "vpn_subscription_only": True,
-        "vpn": {
+        "vpn": complete_vpn(**{
             "enable_hysteria": True,
             "enable_xray_reality": True,
             "enable_nginx_xhttp": True,
-        },
+        }),
         "xray": {},
         "xray_fallback_port": 2443,
         "nginx_xhttp": {"fallback_enabled": True},
@@ -629,49 +631,49 @@ def test_verify_listener_tasks_skip_subscription_only_hosts(tmp_path, match):
 @pytest.mark.parametrize(
     "match, variables",
     [
-        ("ss -lnu", {"vpn": {"enable_hysteria": False}}),
+        ("ss -lnu", {"vpn": complete_vpn(enable_hysteria=False)}),
         (
             "xray_fallback_port",
-            {"vpn": {"enable_xray_reality": False}, "xray_fallback_port": 2443},
+            {"vpn": complete_vpn(enable_xray_reality=False), "xray_fallback_port": 2443},
         ),
         (
             "xray_fallback_port",
             {
-                "vpn": {"enable_xray_reality": False},
+                "vpn": complete_vpn(enable_xray_reality=False),
                 "xray": {"cohorts": [{"name": "explicit", "port": 443}]},
                 "xray_fallback_port": 2443,
             },
         ),
         (
             "xray_fallback_port",
-            {"vpn": {"enable_xray_reality": False}, "xray_fallback_port": 0},
+            {"vpn": complete_vpn(enable_xray_reality=False), "xray_fallback_port": 0},
         ),
         (
             "xray_fallback_port",
             {
-                "vpn": {"enable_xray_reality": False},
+                "vpn": complete_vpn(enable_xray_reality=False),
                 "xray_fallback_port": 2443,
                 "xray_port": 2443,
             },
         ),
-        ("xray_fallback_port", {"vpn": {"enable_xray_reality": False}}),
+        ("xray_fallback_port", {"vpn": complete_vpn(enable_xray_reality=False)}),
         (
             "nginx_xhttp_fallback_port",
             {
-                "vpn": {"enable_nginx_xhttp": False},
+                "vpn": complete_vpn(enable_nginx_xhttp=False),
                 "nginx_xhttp": {"fallback_enabled": True},
             },
         ),
         (
             "nginx_xhttp_fallback_port",
             {
-                "vpn": {"enable_nginx_xhttp": False},
+                "vpn": complete_vpn(enable_nginx_xhttp=False),
                 "nginx_xhttp": {"fallback_enabled": False},
             },
         ),
         (
             "nginx_xhttp_fallback_port",
-            {"vpn": {"enable_nginx_xhttp": False}, "nginx_xhttp": {}},
+            {"vpn": complete_vpn(enable_nginx_xhttp=False), "nginx_xhttp": {}},
         ),
     ],
 )
@@ -684,11 +686,11 @@ def test_verify_does_not_require_undeployed_listener(tmp_path, match, variables)
 @pytest.mark.parametrize(
     "match, variables, protocol, port",
     [
-        ("ss -lnu", {"vpn": {"enable_hysteria": True}}, "udp", 443),
+        ("ss -lnu", {"vpn": complete_vpn(enable_hysteria=True)}, "udp", 443),
         (
             "nginx_xhttp_fallback_port",
             {
-                "vpn": {"enable_nginx_xhttp": True},
+                "vpn": complete_vpn(enable_nginx_xhttp=True),
                 "nginx_xhttp": {"fallback_enabled": True},
             },
             "tcp",
@@ -777,7 +779,7 @@ elif name not in ('nginx', 'python3', 'sing-box-snell', 'awg', 'nft'):
             task["ansible.builtin.stat"]["path"] = str(marker)
     variables = {
         "vpn_subscription_only": subscription_only,
-        "vpn": {
+        "vpn": complete_vpn(**{
             key: enabled
             for key in (
                 "enable_xray_reality",
@@ -786,7 +788,7 @@ elif name not in ('nginx', 'python3', 'sing-box-snell', 'awg', 'nft'):
                 "enable_snell",
                 "enable_amneziawg",
             )
-        },
+        }),
         "nginx_xhttp": {"server_name": "fixture.invalid"},
         "vpn_service_address": "192.0.2.7",
         "server_ipv6": "2001:db8::7",

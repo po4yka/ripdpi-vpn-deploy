@@ -29,7 +29,7 @@
     file: "{{ role_path }}/../split-hop-ingress/defaults/main.yml"
     name: _firewall_split_hop_defaults
   when:
-    - vpn.enable_split_hop_ingress | default(false) | bool
+    - vpn.enable_split_hop_ingress | bool
     - split_hop_ingress_role_enabled | default(true) | bool
     - split_hop_ingress is not defined
 
@@ -37,7 +37,7 @@
   ansible.builtin.set_fact:
     split_hop_ingress: "{{ _firewall_split_hop_defaults.split_hop_ingress }}"
   when:
-    - vpn.enable_split_hop_ingress | default(false) | bool
+    - vpn.enable_split_hop_ingress | bool
     - split_hop_ingress_role_enabled | default(true) | bool
     - split_hop_ingress is not defined
 
@@ -47,7 +47,7 @@
 - name: Select the split-hop family scope for this firewall generation
   ansible.builtin.set_fact:
     _firewall_split_hop_family: >-
-      {{ (vpn.enable_split_hop_ingress | default(false) | bool)
+      {{ (vpn.enable_split_hop_ingress | bool)
          and (split_hop_ingress_role_enabled | default(true) | bool)
          and (vpn.split_hop_family_egress | default(false) | bool) }}
 
@@ -85,7 +85,7 @@
       {{
         (
           tailnet_management.approved_sources | default([])
-          if vpn.enable_tailnet_management | default(false) | bool
+          if vpn.enable_tailnet_management | bool
           else []
         ) | to_json
       }}
@@ -95,14 +95,14 @@
   changed_when: false
   check_mode: false
   no_log: true
-  when: vpn.enable_tailnet_management | default(false) | bool
+  when: vpn.enable_tailnet_management | bool
 
 - name: Record approved Tailnet SSH sets fragment
   ansible.builtin.set_fact:
     _firewall_tailnet_initial_fragment: "{{ (_firewall_tailnet_sources_validation.stdout | from_json).fragment }}"
   changed_when: false
   no_log: true
-  when: vpn.enable_tailnet_management | default(false) | bool
+  when: vpn.enable_tailnet_management | bool
 
 - name: Record inert Tailnet SSH sets fragment when management is disabled
   ansible.builtin.set_fact:
@@ -111,7 +111,7 @@
                 role_path ~ '/files/vpn-tailnet-ssh-sets.empty.nft',
                 rstrip=False) }}
   changed_when: false
-  when: not (vpn.enable_tailnet_management | default(false) | bool)
+  when: not (vpn.enable_tailnet_management | bool)
 
 - name: Validate firewall egress policy mode
   ansible.builtin.assert:
@@ -582,7 +582,7 @@
 - name: Retain firewall generation before AWG publication
   ansible.builtin.import_tasks: awg-retain.yml
   when:
-    - vpn.enable_amneziawg | default(false) | bool
+    - vpn.enable_amneziawg | bool
     - not (firewall_site_transaction | default(false) | bool)
     - not (firewall_stage_candidate | default(false) | bool)
 

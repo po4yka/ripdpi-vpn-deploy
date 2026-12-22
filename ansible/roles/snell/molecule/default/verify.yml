@@ -2,8 +2,13 @@
 - name: Verify Snell candidate
   hosts: all
   become: true
+  vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
   vars:
-    vpn: {enable_snell: true, enable_nginx_xhttp: true}
+    vpn: >-
+      {{ vpn_fixture_toggles | combine({
+           'enable_snell': true,
+           'enable_nginx_xhttp': true}) }}
     snell_secrets:
       linux_amd64_sha256: "0000000000000000000000000000000000000000000000000000000000000000"
       linux_arm64_sha256: "0000000000000000000000000000000000000000000000000000000000000000"

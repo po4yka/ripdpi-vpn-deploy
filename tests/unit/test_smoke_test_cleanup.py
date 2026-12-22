@@ -26,6 +26,8 @@ import yaml
 
 import bootstrap_readiness
 
+from vpn_maps import complete_vpn
+
 
 ROOT = Path(__file__).resolve().parents[2]
 PROTOCOLS = ("xray", "hysteria", "snell")
@@ -259,7 +261,8 @@ def smoke_run(tmp_path):
     config.write_text('[defaults]\nfact_caching=memory\n\n[connection]\npipelining=true\n')
     for path in ('ansible/roles/snell/templates/smoke-client.json.j2', 'ansible/roles/snell/defaults/main.yml',
                  'ansible/roles/watchdog/templates/reality-probe.json.j2',
-                 'ansible/playbooks/tasks/device-runtime-context.yml', 'scripts/device_runtime_context.py'):
+                 'ansible/playbooks/tasks/device-runtime-context.yml', 'scripts/device_runtime_context.py',
+                 'ansible/playbooks/tasks/vpn-toggle-preflight.yml', 'ansible/role-tiers.yml'):
         (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(ROOT / path, tmp_path / path)
     playbook_dir = tmp_path / 'ansible/playbooks'
@@ -291,10 +294,10 @@ def smoke_run(tmp_path):
         source['vars']['p0_reality_shape_template'] = str(
             ROOT / 'ansible/templates/p0-reality-shape.json.j2'
         )
-        source['vars']['vpn'] = {
+        source['vars']['vpn'] = complete_vpn(**{
             toggle: subscription_only or (not disabled and name == protocol)
             for name, toggle in TOGGLES.items()
-        }
+        })
         source['vars']['vpn_subscription_only'] = subscription_only
         if external:
             source['vars']['vpn']['enable_amneziawg'] = True

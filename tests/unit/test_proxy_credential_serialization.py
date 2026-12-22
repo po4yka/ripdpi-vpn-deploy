@@ -13,6 +13,8 @@ import yaml
 import client_payload
 from template_render import render_template
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 CREDENTIALS = [
     'synthetic-quoted-"-credential',
@@ -38,10 +40,10 @@ def test_snell_server_smoke_and_recipient_preserve_exact_credentials(tmp_path, m
     server = json.loads(render_template(ROOT / "ansible/roles/snell/templates/config.json.j2", values))
     smoke = json.loads(render_template(ROOT / "ansible/roles/snell/templates/smoke-client.json.j2", values))
 
-    context = {"snell": snell, "vpn": {
+    context = {"snell": snell, "vpn": complete_vpn(**{
         "enable_xray_reality": False, "enable_nginx_xhttp": False,
         "enable_hysteria": False, "enable_amneziawg": False, "enable_snell": True,
-    }}
+    })}
     monkeypatch.setattr(client_payload, "context", lambda _: deepcopy(context))
     def metadata(argv, **_):
         assert argv[-3:] == ["output", "-raw", "service_ipv4"]

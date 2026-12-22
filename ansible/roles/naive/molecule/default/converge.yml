@@ -2,11 +2,11 @@
 - name: Converge naive with the exact composite and disposable TLS identity
   hosts: all
   become: true
+  vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
   vars:
     naive_bind_port: 443
-    vpn:
-      enable_naive: true
-      enable_nginx_xhttp: false
+    vpn: "{{ vpn_fixture_toggles | combine({'enable_naive': true}) }}"
     naive_secrets:
       server_name: vpn.example.com
       clients:

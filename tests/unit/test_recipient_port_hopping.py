@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[2]
 @pytest.fixture
 def materialize(monkeypatch):
     document = yaml.safe_load((ROOT / 'tests/fixtures/secrets-sample.yml').read_text())
-    context = client_payload.context('fullstack')
+    context = client_payload.context('device-full')
     context['vpn'].update(enable_xray_reality=False, enable_nginx_xhttp=False,
                           enable_hysteria=True, enable_amneziawg=False, enable_snell=False)
     context.update(hysteria_port_range='46000-46015', hysteria_hop_interval='30s')
@@ -27,7 +27,7 @@ def materialize(monkeypatch):
     render = client_payload.materialize
 
     def emit(format, **kwargs):
-        options = client_payload.options(format, hosts=['upcloud:fixture'], cohorts=['fullstack'])
+        options = client_payload.options(format, hosts=['upcloud:fixture'], cohorts=['device-full'])
         return render('phone', options, documents={source: document},
                                           source_paths=[source], **kwargs)
     return context, emit

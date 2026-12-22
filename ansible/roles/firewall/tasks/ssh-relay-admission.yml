@@ -6,7 +6,7 @@
       - "{{ role_path }}/../../../scripts/firewall_tailnet_ssh_relay.py"
     stdin: >-
       {{ {'policy': firewall_tailnet_ssh_relay | default({}),
-          'enabled': vpn.enable_tailnet_management | default(false) | bool,
+          'enabled': vpn.enable_tailnet_management | bool,
           'uplink': firewall_dhcpv4_uplink_interface | default('', true)
                     or ansible_facts.get('default_ipv4', {}).get('interface', '')} | to_json }}
     stdin_add_newline: false

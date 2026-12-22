@@ -24,7 +24,7 @@ RestrictRealtime=true
 RestrictSUIDSGID=true
 StateDirectory=vpn-backup
 StateDirectoryMode=0700
-{% if not (vpn_subscription_only | default(false)) and vpn.enable_hysteria | default(true) and hysteria.acme is defined %}
+{% if not (vpn_subscription_only | default(false)) and vpn.enable_hysteria and hysteria.acme is defined %}
 RuntimeDirectory=vpn-backup-cache-check
 RuntimeDirectoryMode=0700
 UMask=0077

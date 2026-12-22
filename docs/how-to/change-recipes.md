@@ -7,7 +7,7 @@ Each recipe lists every place that must change together. The checks named in eac
 ## New Ansible role
 
 1. Scaffold `ansible/roles/<name>/` (tasks, defaults, meta and handlers as needed).
-2. Add its `vpn.enable_<name>` toggle to `ansible/group_vars/all.yml` and every profile.
+2. Add its `vpn.enable_<name>` toggle to `ansible/group_vars/all.yml`, every profile, the `vpn` map of each non-VPN playbook and `ansible/molecule/vars/vpn-toggles.yml`. Read the toggle without `default(...)`.
 3. Classify it in `ansible/role-tiers.yml` (tier and `toggle_role_map`). `scripts/check-deploy-profile.py` checks this.
 4. Add any secret keys to `secrets/prod.secrets.example.yaml` and `secrets/schema.json`. The coverage validator fails a PR that misses this.
 5. Add a Molecule scenario and its CI matrix entry, or a justified skip in [the testing reference](../reference/testing.md).

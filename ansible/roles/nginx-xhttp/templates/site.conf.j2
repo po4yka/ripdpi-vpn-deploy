@@ -57,7 +57,7 @@
         proxy_read_timeout 3600s;
         proxy_send_timeout 3600s;
 {% endmacro %}
-{% if (vpn.enable_snell | default(false)) and (snell | default({})).evaluation_enabled | default(false) %}
+{% if vpn.enable_snell and (snell | default({})).evaluation_enabled | default(false) %}
 limit_req_zone $binary_remote_addr zone=snell_evaluation:1m rate=10r/s;
 {% endif %}
 log_format vpn_public '- - - [$time_local] "$request_method - $server_protocol" $status $body_bytes_sent "-" "-"';
@@ -65,7 +65,7 @@ log_format vpn_public '- - - [$time_local] "$request_method - $server_protocol" 
 map $request_uri $vpn_public_loggable {
     ~^/routing/ 0;
     ~^{{ xray.xhttp_path }}(?:/|\?|$) 0;
-{% if (vpn.enable_snell | default(false)) and (snell | default({})).evaluation_enabled | default(false) %}
+{% if vpn.enable_snell and (snell | default({})).evaluation_enabled | default(false) %}
     ~^/{{ snell_secrets.evaluation_path_token }}(?:/|\?|$) 0;
 {% endif %}
     default 1;
@@ -91,7 +91,7 @@ server {
     add_header Referrer-Policy "no-referrer" always;
     add_header X-Content-Type-Options "nosniff" always;
 
-{% if (vpn.enable_snell | default(false)) and (snell | default({})).evaluation_enabled | default(false) %}
+{% if vpn.enable_snell and (snell | default({})).evaluation_enabled | default(false) %}
     location ~ ^/{{ snell_secrets.evaluation_path_token }}/([0-9]+)\.bin$ {
         access_log off;
         error_log /dev/null crit;

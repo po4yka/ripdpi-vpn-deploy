@@ -18,7 +18,7 @@ For monitoring changes or historical `MON-`/fleet-observation task lookups, star
 | Node address check contract (v2) | `contract/node-address-check.schema.json` + `contract/node-address-check.golden.json` | `scripts/address_admission.py`, vendored copy in the RIPDPI client repo |
 | AWG cohort fingerprint algorithm | `scripts/ripdpi_cohort_fingerprint.py` + `contract/cohort-fingerprint.golden.json` | `scripts/emit-bundle.sh`, client `AmneziaWgParameters.cohortFingerprint()` |
 | AWG arm64 S3/S4 version floor | `contract/amneziawg-arm64-version-floor.json` | role/schema guard, client vendored policy |
-| Protocol toggles | `ansible/group_vars/all.yml` + profile files `ansible/group_vars/vpn-*.yml` | `ansible/roles/*/`, vpnd config templates |
+| Protocol toggles | names: `toggle_role_map` in `ansible/role-tiers.yml`; values: the complete `vpn` map of the profile in `ansible/group_vars/vpn-*.yml`, or of `ansible/group_vars/all.yml` for a host without a profile | `ansible/roles/*/`, vpnd config templates |
 | Recipient page | `vpnd/templates/recipient.html` | `ansible/roles/subscription-host/`, `docs/demo/` |
 | AWG cohort profiles | `ansible/roles/amneziawg/vars/cohorts/` | [awg-cohorts](awg-cohorts.md) |
 | Xray version pin | SOPS secret `xray.version` (see `secrets/prod.secrets.example.yaml`) | `ansible/roles/xray/defaults/main.yml` (sentinel only), [xray-release-line](xray-release-line.md) |

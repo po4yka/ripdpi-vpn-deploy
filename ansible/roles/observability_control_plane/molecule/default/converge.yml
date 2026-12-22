@@ -2,5 +2,14 @@
 - name: Converge disabled control-plane lifecycle without touching TSDB
   hosts: all
   become: true
+  vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
+  vars:
+    vpn: >-
+      {{ vpn_fixture_toggles | combine({
+           'enable_xray_reality': true,
+           'enable_nginx_xhttp': true,
+           'enable_hysteria': true,
+           'enable_watchdog': true}) }}
   roles:
     - role: observability_control_plane

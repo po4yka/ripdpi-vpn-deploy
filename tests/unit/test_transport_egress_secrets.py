@@ -5,6 +5,8 @@ import subprocess
 import sys
 import pytest
 import yaml
+
+from vpn_maps import complete_vpn
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]/'scripts'))
 from transport_semantics import EGRESS_CREDENTIALS, egress_errors
 
@@ -17,7 +19,7 @@ def credentials():
 
 def test_only_enabled_paths_require_authority():
     secret = {'direct_gateway_password': credentials()['direct_gateway_password'], 'direct_hysteria_password': credentials()['direct_hysteria_password']}
-    vpn = {'enable_xray_reality': False, 'enable_nginx_xhttp': False, 'enable_hysteria': True, 'enable_warp_outbound': False}
+    vpn = complete_vpn(enable_hysteria=True, enable_transport_egress=True)
     assert not egress_errors(secret, vpn, required=True)
     assert egress_errors({}, vpn, required=True)
 
@@ -50,7 +52,7 @@ def test_synthetic_fixture_contains_admitted_generated_contract():
 
 
 def test_input_preflight_cannot_publish_missing_or_private_authority():
-    payload = {'vpn': {'enable_xray_reality': False, 'enable_nginx_xhttp': False, 'enable_hysteria': True}, 'secrets': {}, 'owned_addresses': [], 'management_tcp_ports': [], 'management_udp_ports': []}
+    payload = {'vpn': complete_vpn(enable_xray_reality=False, enable_nginx_xhttp=False, enable_hysteria=True), 'secrets': {}, 'owned_addresses': [], 'management_tcp_ports': [], 'management_udp_ports': []}
     result = subprocess.run([sys.executable, str(ROOT/'scripts/transport_egress_config.py'), '--input-only'], input=json.dumps(payload), text=True, capture_output=True)
     assert result.returncode == 1 and result.stdout == ''
     assert result.stderr == 'transport-egress-context-refused\n'
@@ -65,8 +67,8 @@ def test_subscription_only_preflight_requires_no_inactive_runtime_credentials(tm
             'vars': {'ansible_python_interpreter': sys.executable,
                      'role_path': str(ROOT/'ansible/roles/xray'),
                      'vpn_subscription_only': True,
-                     'vpn': {'enable_xray_reality': True, 'enable_nginx_xhttp': True,
-                             'enable_hysteria': True, 'enable_amneziawg': True}},
+                     'vpn': complete_vpn(**{'enable_xray_reality': True, 'enable_nginx_xhttp': True,
+                             'enable_hysteria': True, 'enable_amneziawg': True})},
             'tasks': [{'ansible.builtin.import_tasks': str(ROOT/'ansible/playbooks/tasks/transport-input-preflight.yml')},
                       {'name': 'Publish only the subscription-only test marker', 'ansible.builtin.copy': {'dest': str(marker), 'content': 'admitted'}}]}
     path = tmp_path/'play.yml';path.write_text(yaml.safe_dump([play]))
@@ -91,7 +93,7 @@ def test_alternate_xray_identity_refuses_before_fresh_or_retained_mutation(tmp_p
     guard = next(t for t in tasks if t['name'] == 'Require the fixed protected Xray identity before host mutation')
     play = {'hosts': 'localhost', 'connection': 'local', 'gather_facts': False, 'become': False,
             'vars': {'ansible_python_interpreter': sys.executable, 'transport_egress_role_enabled': True,
-                     'vpn': {'enable_xray_reality': True, 'enable_nginx_xhttp': False}, **override},
+                     'vpn': complete_vpn(enable_xray_reality=True, enable_nginx_xhttp=False), **override},
             'tasks': [guard, {'ansible.builtin.copy': {'dest': str(mutation), 'content': 'unexpected mutation'}}]}
     path = tmp_path/'play.yml';path.write_text(yaml.safe_dump([play]))
     args = [executable, '-i', 'localhost,', str(path)]

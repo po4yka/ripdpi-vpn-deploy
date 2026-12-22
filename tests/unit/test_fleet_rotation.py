@@ -469,7 +469,7 @@ def test_execute_real_child_forces_real_mode_and_propagates_failure(rotation, tm
         rotation.execute_rotation(entry, tmp_path, journal.lock, admitted, review)
         assert json.loads(output.read_text()) == {"PROVIDER": "upcloud", "ENV": "blue", "BLUE_ENV": "blue",
                                                  "GREEN_ENV": "green", "GREEN_ZONE": "", "DRY_RUN": "0",
-                                                 "SOPS_FILE": str(tmp_path / "source.sops.yaml"), "BLUE_COHORT": "fullstack",
+                                                 "SOPS_FILE": str(tmp_path / "source.sops.yaml"), "BLUE_COHORT": "device-full",
                                                  "GREEN_COHORT": "device-full-tailnet", **inputs}
         script.write_text("#!/bin/sh\nexit 9\n")
         with pytest.raises(rotation.RotationError, match="rotation-failed"):
@@ -523,7 +523,7 @@ def cli_fixture(tmp_path, plan, liveness):
                          "node-green provider=upcloud env=green ansible_host=192.0.2.2 ansible_user=deploy ansible_port=2223 "
                          f"vpn_instance_sha256={'b' * 64}\n"
                          "publisher provider=vultr env=publisher ansible_host=192.0.2.3 ansible_user=deploy ansible_port=22\n"
-                         "[vpn-fullstack]\nnode-a\n[vpn-device-full-tailnet]\nnode-green\n"
+                         "[vpn-device-full]\nnode-a\n[vpn-device-full-tailnet]\nnode-green\n"
                          f"[vpn:vars]\nansible_ssh_private_key_file={tmp_path / 'key'}\nansible_python_interpreter=/usr/bin/python3\n")
     value["rotations"][0].update(green_sops_file=inputs["GREEN_SOPS_FILE"],
                                   migration_plan=inputs["DEVICE_MIGRATION_PLAN"])

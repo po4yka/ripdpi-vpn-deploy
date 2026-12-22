@@ -6,7 +6,7 @@
       - "{{ role_path }}/../../../scripts/firewall_collector_ingress.py"
     stdin: >-
       {{ {'policy': firewall_tailnet_collector_ingress | default({}),
-          'enabled': vpn.enable_tailnet_management | default(false) | bool,
+          'enabled': vpn.enable_tailnet_management | bool,
           'local_address': ansible_facts.get('tailscale0', {}).get('ipv4', {}).get('address', '')} | to_json }}
     stdin_add_newline: false
   delegate_to: localhost

@@ -6,11 +6,11 @@ xray_etc_dir: "{{ xray_config_dir | default('/etc/xray') }}"
 xray_log_path: "{{ xray_log_dir | default('/var/lib/vpn-xray-logs') }}"
 xray_geodata_asset_dir: "{{ geodata.install_dir | default('/usr/local/share/xray') }}"
 xray_bundled_asset_dir: "{{ xray_runtime_bundled_asset_dir }}"
-xray_asset_dir: "{{ xray_geodata_asset_dir if (vpn.enable_geodata | default(false) | bool) else xray_bundled_asset_dir }}"
+xray_asset_dir: "{{ xray_geodata_asset_dir if (vpn.enable_geodata | bool) else xray_bundled_asset_dir }}"
 
 xray_api_listen: "127.0.0.1:10086"
 xray_block_quic_outbound: true
-xray_access_log_enabled: "{{ vpn.enable_policy_ratelimit | default(false) | bool }}"
+xray_access_log_enabled: "{{ vpn.enable_policy_ratelimit | bool }}"
 xray_utls_fingerprint: "chrome"
 xray_reality_max_time_diff_ms: 90000
 

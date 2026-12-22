@@ -20,7 +20,7 @@
   ansible.builtin.assert:
     that:
       - split_hop_ingress_family_uids | length == split_hop_ingress_family_users | length
-      - not (vpn.enable_amneziawg | default(false) | bool) or split_hop_ingress_family_interfaces | length > 0
+      - not (vpn.enable_amneziawg | bool) or split_hop_ingress_family_interfaces | length > 0
     fail_msg: >-
       split-hop-family-authority-missing: converge transport-egress (and AmneziaWG
       instances) before routing family egress through Node B.

@@ -12,6 +12,8 @@ from pathlib import Path
 
 import pytest
 
+from vpn_maps import complete_vpn
+
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RENDERER = REPO_ROOT / "scripts" / "check-templates-render.py"
@@ -42,12 +44,13 @@ def _render(*, remote_enabled: bool, awg_instances: list[dict] | None = None) ->
                     "rclone_config": "",
                 },
             },
-            "vpn": {
+            "vpn": complete_vpn(**{
                 "enable_xray_reality": True,
                 "enable_nginx_xhttp": True,
                 "enable_hysteria": True,
                 "enable_amneziawg": True,
-            },
+                "enable_watchdog": True,
+            }),
             "amneziawg": amneziawg,
             "amneziawg_secrets": {
                 "instances": [{"name": "awg-test"}] if awg_instances is None else awg_instances,

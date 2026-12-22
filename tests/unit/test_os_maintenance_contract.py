@@ -11,6 +11,8 @@ import sys
 
 import yaml
 
+from vpn_maps import complete_vpn
+
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -53,10 +55,10 @@ else:
     assert [task["name"] for task in selected] == names
     play = [{
         "hosts": "localhost", "gather_facts": False, "become": False,
-        "vars": {"ansible_python_interpreter": sys.executable, "vpn": {
+        "vars": {"ansible_python_interpreter": sys.executable, "vpn": complete_vpn(**{
             "enable_xray_reality": enabled, "enable_nginx_xhttp": enabled,
-            "enable_hysteria": enabled, "enable_amneziawg": False,
-        }},
+            "enable_hysteria": enabled, "enable_amneziawg": False, "enable_monitoring": True,
+        })},
         "environment": {
             "PATH": str(bin_dir) + os.pathsep + os.environ["PATH"],
             "LC_ALL": "fr_FR.UTF-8", "MAINTENANCE_CALLS": str(calls_path),

@@ -2,7 +2,10 @@
 - name: Converge split-hop-egress role (config-render only, stubbed wg-quick)
   hosts: all
   become: true
+  vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
   vars:
+    vpn: "{{ vpn_fixture_toggles }}"
     split_hop_egress:
       wg_interface: shop0
       peer_listen_port: 51821

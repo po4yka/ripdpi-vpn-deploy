@@ -13,7 +13,7 @@
 #   DEVICE_MIGRATION_APPROVAL optional preapproval; otherwise enter the reviewed digest
 #
 # Optional:
-#   BLUE_COHORT existing profile (default: fullstack)
+#   BLUE_COHORT existing profile (default: device-full)
 #   GREEN_COHORT replacement profile (default: device-full-tailnet)
 #   GREEN_TAILNET_HANDOFF, DEPLOY_SSH_CONTEXTS_FILE: private paths to populate before convergence
 #   GREEN_ZONE  override zone for the green node (default: same as blue)
@@ -49,7 +49,7 @@ PROVIDER="${PROVIDER:-upcloud}"
 BLUE_ENV="${BLUE_ENV:?BLUE_ENV required (env var or --blue-env)}"
 GREEN_ENV="${GREEN_ENV:?GREEN_ENV required (env var or --green-env)}"
 GREEN_ZONE="${GREEN_ZONE:-}"
-BLUE_COHORT="${BLUE_COHORT:-fullstack}"
+BLUE_COHORT="${BLUE_COHORT:-device-full}"
 GREEN_COHORT="${GREEN_COHORT:-device-full-tailnet}"
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SOPS_FILE="${SOPS_FILE:-${HOME}/.config/vpn-provision/${BLUE_ENV}.secrets.sops.yaml}"

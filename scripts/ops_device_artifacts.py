@@ -68,13 +68,13 @@ def artifacts(nodes, paths, documents, addresses, requested):
         for host in hosts:
             profile = credentials.profile(nodes[host]["cohort"])
             vpn = profile["vpn"]
-            if vpn.get("enable_xray_reality", True) or vpn.get("enable_hysteria"):
+            if vpn["enable_xray_reality"] or vpn["enable_hysteria"]:
                 formats["singbox"].append(host)
-            elif vpn.get("enable_snell"):
+            elif vpn["enable_snell"]:
                 raise Refused("no-automatic-snell-route")
-            if vpn.get("enable_nginx_xhttp"):
+            if vpn["enable_nginx_xhttp"]:
                 formats["xray"].append(host)
-            if not (vpn.get("enable_amneziawg") or vpn.get("enable_naive") or host in formats["singbox"] or host in formats["xray"]):
+            if not (vpn["enable_amneziawg"] or vpn["enable_naive"] or host in formats["singbox"] or host in formats["xray"]):
                 raise Refused("no-delivery-files")
             native, _ = native_delivery(documents[host], profile, name, host, addresses[host])
             for kind, suffix in (("amneziawg_configs", "awg.conf"), ("naive_uris", "naive.txt")):

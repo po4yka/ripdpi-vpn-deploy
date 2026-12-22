@@ -28,6 +28,10 @@
           VPN_SECRETS_FILE is not set. Run `make decrypt` or export the path
           to your decrypted secrets file before running this playbook.
 
+    - name: Require explicit transport toggles
+      ansible.builtin.import_tasks: tasks/vpn-toggle-preflight.yml
+      tags: [always]
+
     - name: Preflight enabled transport input semantics
       ansible.builtin.import_tasks: tasks/transport-input-preflight.yml
       tags: [always]
@@ -55,7 +59,7 @@
         name: dns-morph-bridge
         tasks_from: preflight
       when:
-        - vpn.enable_dns_morph_bridge | default(false) | bool
+        - vpn.enable_dns_morph_bridge | bool
         - not (vpn_subscription_only | default(false) | bool)
       tags: [always]
 
@@ -87,7 +91,7 @@
       tags: [always]
       vars:
         _non_boolean_toggles: >-
-          {{ vpn | default({}) | dict2items
+          {{ vpn | dict2items
              | selectattr('key', 'match', 'enable_')
              | rejectattr('value', 'boolean')
              | map(attribute='key') | sort }}
@@ -105,7 +109,7 @@
         _enabled_research_roles: >-
           {{ toggle_role_map | dict2items
              | selectattr('key', 'in',
-                 (vpn | default({}) | dict2items
+                 (vpn | dict2items
                   | selectattr('value', 'equalto', true)
                   | map(attribute='key') | list))
              | map(attribute='value') | list
@@ -136,7 +140,7 @@
              | selectattr('value') | map(attribute='key') | list }}
       ansible.builtin.assert:
         that:
-          - vpn.enable_split_hop_ingress | default(false) | bool
+          - vpn.enable_split_hop_ingress | bool
           - _family_direct_egress | length == 0
         fail_msg: >-
           split-hop-family-scope-refused: Host {{ inventory_hostname }} sets vpn.split_hop_family_egress,
@@ -165,7 +169,7 @@
       delegate_to: localhost
       become: false
       changed_when: false
-      when: vpn.enable_tailnet_management | default(false)
+      when: vpn.enable_tailnet_management
       tags: [always, tailnet-management]
 
     - name: Guard — require confirmed Tailnet identity before host convergence
@@ -184,7 +188,7 @@
       check_mode: false
       changed_when: false
       no_log: true
-      when: vpn.enable_tailnet_management | default(false)
+      when: vpn.enable_tailnet_management
       tags: [always, tailnet-management]
 
     - name: Guard — block public listener collisions before convergence
@@ -201,7 +205,7 @@
       vars:
         baseline_defer_resolver_restore: true
         baseline_dns_morph_active: >-
-          {{ (vpn.enable_dns_morph_bridge | default(false)) and not (vpn_subscription_only | default(false)) }}
+          {{ vpn.enable_dns_morph_bridge and not (vpn_subscription_only | default(false)) }}
       tags: [baseline, always]
 
     - role: package_updates
@@ -216,13 +220,13 @@
       vars:
         public_site_bundle_dirs: >-
           {{ (([nginx_xhttp_public_site_dir | default('')]
-               if ((vpn.enable_nginx_xhttp | default(true) | bool) and not (vpn_subscription_only | default(false) | bool))
+               if ((vpn.enable_nginx_xhttp | bool) and not (vpn_subscription_only | default(false) | bool))
                else [])
               + ([reality_self_steal_public_site_dir | default('')]
-                 if ((vpn.enable_reality_self_steal | default(false) | bool)
+                 if ((vpn.enable_reality_self_steal | bool)
                      and not (vpn_subscription_only | default(false) | bool)) else [])
               + ([hysteria_public_site_dir | default('')]
-                 if ((vpn.enable_hysteria | default(true) | bool)
+                 if ((vpn.enable_hysteria | bool)
                      and not (vpn_subscription_only | default(false) | bool)) else []))
              | select | unique | list }}
       tags: [xray, hysteria, nginx, xhttp, reality-self-steal, p0, p1, p2, transport]
@@ -233,7 +237,7 @@
         tasks_from: tls-prepare
         public: true
       when:
-        - vpn.enable_nginx_xhttp | default(true) | bool
+        - vpn.enable_nginx_xhttp | bool
         - not (vpn_subscription_only | default(false) | bool)
         - nginx_xhttp.acme is defined
       tags: [xray, hysteria, nginx, xhttp, reality-self-steal, p0, p1, p2, transport]
@@ -264,7 +268,7 @@
             tasks_from: tls-bootstrap
             public: true
           when:
-            - vpn.enable_nginx_xhttp | default(true) | bool
+            - vpn.enable_nginx_xhttp | bool
             - not (vpn_subscription_only | default(false) | bool)
             - nginx_xhttp.acme is defined
           tags: [xray, hysteria, nginx, xhttp, reality-self-steal, p0, p1, p2, transport]
@@ -274,15 +278,15 @@
             public: true
           vars:
             geodata_role_enabled: >-
-              {{ (vpn.enable_geodata | default(true)) and ((vpn.enable_xray_reality | default(true)) or
-              (vpn.enable_nginx_xhttp | default(true))) and not
+              {{ vpn.enable_geodata and (vpn.enable_xray_reality or
+              vpn.enable_nginx_xhttp) and not
               (vpn_subscription_only | default(false)) }}
           tags: [geodata, xray]
         - name: Reconcile tailnet-management prerequisites
           ansible.builtin.import_role:
             name: tailnet-management
             public: true
-          when: vpn.enable_tailnet_management | default(false)
+          when: vpn.enable_tailnet_management
           tags: [tailnet-management, security]
         - name: Reconcile transport-egress runtime
           ansible.builtin.import_role:
@@ -296,7 +300,7 @@
             public: true
           vars:
             xray_role_enabled: >-
-              {{ ((vpn.enable_xray_reality | default(true)) or (vpn.enable_nginx_xhttp | default(true))) and not
+              {{ (vpn.enable_xray_reality or vpn.enable_nginx_xhttp) and not
               (vpn_subscription_only | default(false)) }}
           tags: [xray, hysteria, nginx, xhttp, reality-self-steal, p0, p1, p2, transport]
         - name: Reconcile reality-self-steal runtime
@@ -305,7 +309,7 @@
             public: true
           vars:
             reality_self_steal_role_enabled: >-
-              {{ (not (vpn_subscription_only | default(false))) and (vpn.enable_reality_self_steal | default(false) | bool)
+              {{ (not (vpn_subscription_only | default(false))) and (vpn.enable_reality_self_steal | bool)
               }}
           tags: [xray, hysteria, nginx, xhttp, reality-self-steal, p0, p1, p2, transport]
         - name: Reconcile nginx-xhttp runtime
@@ -313,7 +317,7 @@
             name: nginx-xhttp
             public: true
           vars:
-            nginx_xhttp_role_enabled: '{{ (vpn.enable_nginx_xhttp | default(true)) and not (vpn_subscription_only | default(false))
+            nginx_xhttp_role_enabled: '{{ vpn.enable_nginx_xhttp and not (vpn_subscription_only | default(false))
               }}'
           tags: [xray, hysteria, nginx, xhttp, reality-self-steal, p0, p1, p2, transport]
         - name: Reconcile hysteria runtime
@@ -321,7 +325,7 @@
             name: hysteria
             public: true
           vars:
-            hysteria_role_enabled: '{{ (vpn.enable_hysteria | default(true)) and not (vpn_subscription_only | default(false))
+            hysteria_role_enabled: '{{ vpn.enable_hysteria and not (vpn_subscription_only | default(false))
               }}'
           tags: [xray, hysteria, nginx, xhttp, reality-self-steal, p0, p1, p2, transport]
         - name: Load the split-hop family boundary before protected transports activate
@@ -329,7 +333,7 @@
             name: split-hop-ingress
             tasks_from: boundary
           when:
-            - vpn.enable_split_hop_ingress | default(false) | bool
+            - vpn.enable_split_hop_ingress | bool
             - vpn.split_hop_family_egress | default(false) | bool
             - not (vpn_subscription_only | default(false))
           tags: [xray, hysteria, nginx, xhttp, reality-self-steal, p0, p1, p2, transport, split-hop-ingress]
@@ -390,7 +394,7 @@
             tasks_from: tls-finish
             public: true
           when:
-            - vpn.enable_nginx_xhttp | default(true) | bool
+            - vpn.enable_nginx_xhttp | bool
             - not (vpn_subscription_only | default(false) | bool)
             - nginx_xhttp.acme is defined
           tags: [xray, hysteria, nginx, xhttp, reality-self-steal, p0, p1, p2, transport]
@@ -497,7 +501,7 @@
         public: true
       vars:
         cdn_front_role_enabled: >-
-          {{ (vpn.enable_cdn_front | default(false)) and not (vpn_subscription_only | default(false)) }}
+          {{ vpn.enable_cdn_front and not (vpn_subscription_only | default(false)) }}
       tags: [cdn-front, p1, transport]
     - name: Reconcile naive runtime
       ansible.builtin.import_role:
@@ -505,7 +509,7 @@
         public: true
       vars:
         naive_role_enabled: >-
-          {{ (vpn.enable_naive | default(false)) and not (vpn_subscription_only | default(false)) }}
+          {{ vpn.enable_naive and not (vpn_subscription_only | default(false)) }}
       tags: [naive, p1, transport]
     - name: Reconcile amneziawg runtime
       ansible.builtin.import_role:
@@ -513,7 +517,7 @@
         public: true
       vars:
         amneziawg_role_enabled: >-
-          {{ (vpn.enable_amneziawg | default(true)) and not (vpn_subscription_only | default(false)) }}
+          {{ vpn.enable_amneziawg and not (vpn_subscription_only | default(false)) }}
       tags: [amneziawg, awg, p2, transport]
     - name: Reconcile forwarding after accepted AWG lifecycle
       ansible.builtin.import_role:
@@ -522,7 +526,7 @@
       vars:
         baseline_defer_awg_forwarding: false
         baseline_forwarding_amneziawg_active: >-
-          {{ (vpn.enable_amneziawg | default(true)) and not (vpn_subscription_only | default(false)) }}
+          {{ vpn.enable_amneziawg and not (vpn_subscription_only | default(false)) }}
       tags: [amneziawg, awg, p2, transport]
     - name: Reconcile subscription-host runtime
       ansible.builtin.import_role:
@@ -530,7 +534,7 @@
         public: true
       vars:
         subscription_host_role_enabled: >-
-          {{ (vpn.enable_subscription_host | default(false)) or (vpn_subscription_only | default(false)) }}
+          {{ vpn.enable_subscription_host or (vpn_subscription_only | default(false)) }}
       tags: [subscription]
     - name: Reconcile honeypot runtime
       ansible.builtin.import_role:
@@ -538,7 +542,7 @@
         public: true
       vars:
         honeypot_role_enabled: >-
-          {{ (vpn.enable_honeypot | default(false)) and not (vpn_subscription_only | default(false)) }}
+          {{ vpn.enable_honeypot and not (vpn_subscription_only | default(false)) }}
       tags: [honeypot, defensive]
     - name: Reconcile policy-ratelimit runtime
       ansible.builtin.import_role:
@@ -546,7 +550,7 @@
         public: true
       vars:
         policy_ratelimit_role_enabled: >-
-          {{ (vpn.enable_policy_ratelimit | default(false)) and not (vpn_subscription_only | default(false))
+          {{ vpn.enable_policy_ratelimit and not (vpn_subscription_only | default(false))
           }}
       tags: [policy-ratelimit, defensive]
     - name: Reconcile dns-morph-bridge runtime
@@ -555,7 +559,7 @@
         public: true
       vars:
         dns_morph_bridge_role_enabled: >-
-          {{ (vpn.enable_dns_morph_bridge | default(false)) and not (vpn_subscription_only | default(false))
+          {{ vpn.enable_dns_morph_bridge and not (vpn_subscription_only | default(false))
           }}
       tags: [dns-morph-bridge, p4, transport, bootstrap]
     - name: Reconcile hysteria-realm runtime
@@ -564,7 +568,7 @@
         public: true
       vars:
         hysteria_realm_role_enabled: >-
-          {{ (vpn.enable_hysteria_realm | default(false)) and not (vpn_subscription_only | default(false)) }}
+          {{ vpn.enable_hysteria_realm and not (vpn_subscription_only | default(false)) }}
       tags: [hysteria-realm, p5, transport, rendezvous]
     - name: Reconcile snell runtime
       ansible.builtin.import_role:
@@ -572,7 +576,7 @@
         public: true
       vars:
         snell_role_enabled: >-
-          {{ (vpn.enable_snell | default(false)) and not (vpn_subscription_only | default(false)) }}
+          {{ vpn.enable_snell and not (vpn_subscription_only | default(false)) }}
       tags: [snell, p3, transport, research]
     - name: Reconcile split-hop-egress runtime
       ansible.builtin.import_role:
@@ -580,7 +584,7 @@
         public: true
       vars:
         split_hop_egress_role_enabled: >-
-          {{ (vpn.enable_split_hop_egress | default(false)) and not (vpn_subscription_only | default(false))
+          {{ vpn.enable_split_hop_egress and not (vpn_subscription_only | default(false))
           }}
       tags: [split-hop-egress, topology]
     - name: Reconcile split-hop-ingress runtime
@@ -589,7 +593,7 @@
         public: true
       vars:
         split_hop_ingress_role_enabled: >-
-          {{ (vpn.enable_split_hop_ingress | default(false)) and not (vpn_subscription_only | default(false))
+          {{ vpn.enable_split_hop_ingress and not (vpn_subscription_only | default(false))
           }}
       tags: [split-hop-ingress, topology, research]
     - name: Reconcile probe-matrix-target runtime
@@ -598,7 +602,7 @@
         public: true
       vars:
         probe_matrix_target_role_enabled: >-
-          {{ (vpn.enable_probe_matrix_target | default(false)) and not (vpn_subscription_only | default(false))
+          {{ vpn.enable_probe_matrix_target and not (vpn_subscription_only | default(false))
           }}
       tags: [probe-matrix-target, measurement, research]
     - name: Reconcile liveness-sentinel runtime
@@ -607,7 +611,7 @@
         public: true
       vars:
         liveness_sentinel_role_enabled: >-
-          {{ (vpn.enable_liveness_sentinel | default(false)) and not (vpn_subscription_only | default(false)) }}
+          {{ vpn.enable_liveness_sentinel and not (vpn_subscription_only | default(false)) }}
       tags: [liveness-sentinel, measurement, research]
     - name: Reconcile monitoring runtime
       ansible.builtin.import_role:
@@ -615,7 +619,7 @@
         public: true
       vars:
         monitoring_role_enabled: >-
-          {{ vpn.enable_monitoring | default(true) }}
+          {{ vpn.enable_monitoring }}
       tags: [monitoring]
     - name: Reconcile backup runtime
       ansible.builtin.import_role:
@@ -623,7 +627,7 @@
         public: true
       vars:
         backup_role_enabled: >-
-          {{ vpn.enable_backup | default(true) }}
+          {{ vpn.enable_backup }}
       tags: [backup]
     - name: Reconcile watchdog runtime
       ansible.builtin.import_role:
@@ -631,7 +635,7 @@
         public: true
       vars:
         watchdog_role_enabled: >-
-          {{ vpn.enable_watchdog | default(true) }}
+          {{ vpn.enable_watchdog }}
       tags: [watchdog, monitoring]
     - name: Reconcile node_manifest runtime
       ansible.builtin.import_role:

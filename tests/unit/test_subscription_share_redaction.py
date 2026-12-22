@@ -10,6 +10,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -60,7 +62,7 @@ def test_real_verbose_ansible_share_upload_censors_bearer(tmp_path):
     token = uuid.uuid4().hex
     declared = bundle_for(tmp_path, token)
     output = run_share_tasks(tmp_path, 'share-bundles.yml',
-                             {'vpn': {'share_bundles': [declared]}, 'subscription': {'revoked_tokens': []}})
+                             {'vpn': complete_vpn(share_bundles=[declared]), 'subscription': {'revoked_tokens': []}})
     assert token not in output
     digest = hashlib.sha256(token.encode()).hexdigest()
     assert (tmp_path / 'public/grants' / digest / 'index.html').read_text() == f'<a href="/sub/{token}">synthetic</a>'
@@ -69,14 +71,14 @@ def test_real_verbose_ansible_share_upload_censors_bearer(tmp_path):
 @pytest.mark.parametrize("token", ["short", "A" * 20 + "\n"])
 def test_share_validation_precedes_publication_and_censors_token(tmp_path, token):
     output = run_share_tasks(tmp_path, 'share-bundles.yml',
-                             {'vpn': {'share_bundles': [bundle_for(tmp_path, token)]}}, expected=2)
+                             {'vpn': complete_vpn(share_bundles=[bundle_for(tmp_path, token)])}, expected=2)
     assert "censored" in output
     assert not (tmp_path / 'public').exists()
 
 
 def test_a_declared_but_revoked_token_gets_no_bundle(tmp_path):
     kept, revoked = uuid.uuid4().hex, uuid.uuid4().hex
-    variables = {'vpn': {'share_bundles': [bundle_for(tmp_path, kept), bundle_for(tmp_path, revoked)]},
+    variables = {'vpn': complete_vpn(share_bundles=[bundle_for(tmp_path, kept), bundle_for(tmp_path, revoked)]),
                  'subscription': {'revoked_tokens': [' ' + hashlib.sha256(revoked.encode()).hexdigest().upper() + ' ']}}
     output = run_share_tasks(tmp_path, 'share-bundles.yml', variables)
     assert sorted(entry.name for entry in (tmp_path / 'public/grants').iterdir()) == [hashlib.sha256(kept.encode()).hexdigest()]

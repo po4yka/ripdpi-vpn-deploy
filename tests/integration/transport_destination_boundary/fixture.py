@@ -148,7 +148,8 @@ class NativeStack:
         secret_values = {name + "_password": "synthetic " + name + " authority " + secrets.token_hex(16)
                          for name in ("direct_xray", "direct_hysteria", "direct_gateway", "warp_xray", "warp_gateway")}
         context = {"vpn": {"enable_xray_reality": True, "enable_nginx_xhttp": True,
-                             "enable_hysteria": not common, "enable_warp_outbound": False},
+                             "enable_hysteria": not common, "enable_warp_outbound": False,
+                             "enable_dns_morph_bridge": False, "enable_destination_filter": False},
                    "secrets": secret_values, "normalizer_uid": self.uids["n"], "gateway_uid": self.uids["g"],
                    "frontend_uids": {"xray": self.uids["x"], "hysteria": self.uids["h"]},
                    "owned_addresses": ["192.0.2.90"], "management_tcp_ports": [22, 10086], "management_udp_ports": []}

@@ -2,9 +2,14 @@
 - name: Converge Snell lifecycle with a synthetic service fixture
   hosts: all
   become: true
+  vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
   vars:
     env: staging
-    vpn: {enable_snell: true, enable_nginx_xhttp: true}
+    vpn: >-
+      {{ vpn_fixture_toggles | combine({
+           'enable_snell': true,
+           'enable_nginx_xhttp': true}) }}
     snell:
       version: v1.14.0-alpha.42
       install_root: /opt/snell

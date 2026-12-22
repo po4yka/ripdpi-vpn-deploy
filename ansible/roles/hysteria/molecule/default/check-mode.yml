@@ -28,13 +28,7 @@
           password: stub-pw-1
         - name: bob
           password: stub-pw-2
-    vpn:
-      enable_xray_reality: false
-      enable_nginx_xhttp: false
-      enable_hysteria: true
-      enable_warp_outbound: false
-      enable_transport_egress: true
-      enable_geodata: false
+    vpn: "{{ vpn_fixture_toggles | combine({'enable_hysteria': true}) }}"
     xray: '{{ transport_native_xray_runtime }}'
   tasks:
     - name: Inspect Hysteria state before global check mode
@@ -106,4 +100,5 @@
           - check_mode_after_pid.stdout == check_mode_before_pid.stdout
           - check_mode_after_version.stdout == check_mode_before_version.stdout
   vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
     - ../../../../molecule/vars/transport-native.yml

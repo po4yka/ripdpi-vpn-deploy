@@ -2,10 +2,11 @@
 - name: Converge hysteria-realm role (template-only, stub binary)
   hosts: all
   become: true
+  vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
   vars:
     env: staging
-    vpn:
-      enable_hysteria_realm: true
+    vpn: "{{ vpn_fixture_toggles | combine({'enable_hysteria_realm': true}) }}"
 
     hysteria_config_dir: /etc/hysteria
     nginx_xhttp:

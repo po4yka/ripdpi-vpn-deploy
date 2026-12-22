@@ -5,6 +5,8 @@ import subprocess
 import sys
 import pytest
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/'scripts'))
 import transport_egress_kernel as kernel
@@ -13,7 +15,7 @@ from transport_egress_host_context import discover
 
 
 def context(warp=False):
-    return {'vpn': {'enable_xray_reality': True, 'enable_nginx_xhttp': True, 'enable_hysteria': True, 'enable_warp_outbound': warp},
+    return {'vpn': complete_vpn(enable_xray_reality=True, enable_nginx_xhttp=True, enable_hysteria=True, enable_warp_outbound=warp),
             'secrets': {name+'_password': 'synthetic '+name+' authority 00000000000000000000' for name in ['direct_gateway', 'direct_xray', 'direct_hysteria', 'warp_xray', 'warp_gateway']},
             'normalizer_uid': 101, 'gateway_uid': 102, 'warp_gateway_uid': 103, 'frontend_uids': {'xray': 104, 'hysteria': 105},
             'owned_addresses': ['203.0.113.1', '2001:db8::1'], 'management_tcp_ports': [2222], 'management_udp_ports': [9999]}
