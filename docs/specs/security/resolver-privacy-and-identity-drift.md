@@ -18,7 +18,7 @@ The built normalizer topology MUST list `127.0.0.2` as its only nameserver unles
 
 #### Scenario: Frontend resolver
 
-- **WHEN** the Xray frontend is rendered outside cascade and DNS-Morph profiles
+- **WHEN** the Xray frontend is rendered outside the DNS-Morph profile
 - **THEN** its DNS servers are `["127.0.0.2"]`.
 
 #### Scenario: DNS-Morph profile

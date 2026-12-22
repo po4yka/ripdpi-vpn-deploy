@@ -6,7 +6,7 @@ import sys
 
 
 def inspect(names):
-    allowed = {"transport-normalizer", "transport-gateway", "transport-warp-gateway", "cascade-classifier", "xray", "hysteria"}
+    allowed = {"transport-normalizer", "transport-gateway", "transport-warp-gateway", "xray", "hysteria"}
     if not isinstance(names, list) or not names or any(type(n) is not str or n not in allowed for n in names):
         raise ValueError("identity-declaration-invalid")
     if len(names) != len(set(names)):

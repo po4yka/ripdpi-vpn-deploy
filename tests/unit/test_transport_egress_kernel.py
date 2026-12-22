@@ -186,22 +186,6 @@ def test_numeric_interface_name_cannot_hide_a_meaningful_index_change():
         kernel.command = original
 
 
-def test_classifier_has_independent_final_packet_boundary():
-    data = context()
-    data['vpn']['enable_cascade_ingress'] = True
-    data['classifier_uid'] = 106
-    policy = build(data)['policy']
-    rendered = kernel.render(policy)
-    assert 'tcp dport 10808 meta skuid != 104 drop' in rendered
-    assert 'meta skuid 106 ip daddr { 0.0.0.0/8' in rendered
-    assert 'meta skuid 106 fib daddr type local tcp dport { 2222 } drop' in rendered
-    assert 'meta skuid 106 oifname "lo" ip daddr 127.0.0.1 tcp sport 10808 ct direction reply ct original proto-dst 10808 accept' in rendered
-    assert (10808, 10808) in kernel.intervals(policy)
-    policy['classifier_uid'] = policy['gateway_uid']
-    with pytest.raises(kernel.BoundaryError, match='identity-not-separated'):
-        kernel.render(policy)
-
-
 def test_actual_ansible_host_context_source_compiles_before_discovery(tmp_path):
     import subprocess
     import yaml

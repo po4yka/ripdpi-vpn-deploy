@@ -890,14 +890,14 @@ Done when:
 
 ### Generate ripdpi-bundle v3 with endpoint health and field-report config
 
-`scripts/emit-bundle.sh` emits ripdpi-bundle v3 with per-endpoint health derived from protocol-liveness quorum and cascade-leg-health, a `field_report` block, and a cohort token with a defined rotation.
+`scripts/emit-bundle.sh` emits ripdpi-bundle v3 with per-endpoint health derived from protocol-liveness quorum, a `field_report` block, and a cohort token with a defined rotation.
 
 Source is merged and the spec is updated. Open acceptance: remote_ci, dry_run, client, artifact.
 
 Done when:
 
 - The generated bundle validates against the v3 schema from D1 and v2 output is no longer produced.
-- Endpoint `health` reflects the protocol-liveness quorum and cascade-leg-health; absent or stale input yields `unknown`, never `healthy`.
+- Endpoint `health` reflects the protocol-liveness quorum; absent or stale input yields `unknown`, never `healthy`.
 - `field_report.cohort_token` is shared per cohort, not per device, and rotates by an operator command that keeps the previous token valid for D2 for a bounded overlap.
 - `max_reports_per_day` and `endpoint` come from configuration.
 
@@ -1293,14 +1293,14 @@ Done when:
 
 <sub>was `SCR-1796397494511855` · bug · priority medium · risk standard · history: `docs/tasks/issues/nginx-render-check-reports-unavailable.md`, `docs/tasks/work/SCR-1796397494511855.md` at `1b55dc26b65c`</sub>
 
-### Require a preshared key on cascade and split-hop WireGuard tunnels
+### Require a preshared key on split-hop WireGuard tunnels
 
-Every cascade and split-hop WireGuard tunnel mixes a required preshared key into its handshake, so that recorded inter-node traffic stays confidential after a break of X25519. This is the third gap in the ranking of `docs/research/pq-key-agreement-inventory-2026-12.md`.
+Every split-hop WireGuard tunnel mixes a required preshared key into its handshake, so that recorded inter-node traffic stays confidential after a break of X25519. This is the third gap in the ranking of `docs/research/pq-key-agreement-inventory-2026-12.md`.
 
 Done when:
 
-- Secrets validation refuses a missing, empty or malformed `preshared_key` in `cascade_secrets`, `split_hop_ingress_secrets` and `split_hop_egress_secrets`.
-- The four tunnel templates always render `PresharedKey`, and no role default is empty.
+- Secrets validation refuses a missing, empty or malformed `preshared_key` in `split_hop_ingress_secrets` and `split_hop_egress_secrets`.
+- Both tunnel templates always render `PresharedKey`, and no role default is empty.
 - A check refuses different split-hop ingress and egress keys.
 - A staging tunnel pair passes a handshake and data path with the key before the live pairs change.
 

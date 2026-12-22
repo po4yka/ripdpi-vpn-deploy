@@ -7,6 +7,7 @@ manifest drift, unknown toggle) produces a finding.
 """
 from __future__ import annotations
 
+import datetime as dt
 import importlib.util
 from pathlib import Path
 import re
@@ -163,16 +164,12 @@ MANIFEST = {
         "honeypot": "tactical",
         "split-hop-egress": "research",
         "hysteria-realm": "research",
-        "cascade-ingress": "exception",
-        "cascade-egress": "exception",
     },
     "toggle_role_map": {
         "enable_xray_reality": "xray",
         "enable_honeypot": "honeypot",
         "enable_split_hop_egress": "split-hop-egress",
         "enable_hysteria_realm": "hysteria-realm",
-        "enable_cascade_ingress": "cascade-ingress",
-        "enable_cascade_egress": "cascade-egress",
     },
     "family_profiles": [
         "group_vars/all.yml",
@@ -188,8 +185,6 @@ ALL_OFF = {
     "enable_honeypot": False,
     "enable_split_hop_egress": False,
     "enable_hysteria_realm": False,
-    "enable_cascade_ingress": False,
-    "enable_cascade_egress": False,
 }
 
 
@@ -263,70 +258,6 @@ def test_research_in_lab_profile_with_allowlist_passes(tmp_path):
     assert guard.check(root) == []
 
 
-def test_exception_enabled_without_per_host_allowlist_fails(tmp_path):
-    root = _make_repo(tmp_path, extra={
-        "host_vars/candidate-a.yml": {"vpn": {"enable_cascade_ingress": True}},
-    })
-
-    findings = guard.check(root)
-
-    assert any("cascade-ingress" in finding and "allow_exception_roles" in finding for finding in findings)
-
-
-def test_exception_enabled_with_exact_per_host_allowlist_passes(tmp_path):
-    root = _make_repo(tmp_path, extra={
-        "host_vars/candidate-a.yml": {
-            "vpn": {"enable_cascade_ingress": True},
-            "allow_exception_roles": ["cascade-ingress"],
-        },
-    })
-
-    assert guard.check(root) == []
-
-
-def test_exception_group_allowlist_cannot_replace_per_host_authorization(tmp_path):
-    root = _make_repo(tmp_path, extra={
-        "group_vars/vpn-lab.yml": {
-            "vpn": {**ALL_OFF, "enable_cascade_ingress": True},
-            "allow_exception_roles": ["cascade-ingress"],
-        },
-    })
-
-    findings = guard.check(root)
-
-    assert any("only in host_vars" in finding for finding in findings)
-
-
-def test_bare_exception_group_allowlist_is_forbidden(tmp_path):
-    root = _make_repo(tmp_path, extra={
-        "group_vars/vpn-lab.yml": {
-            "vpn": ALL_OFF,
-            "allow_exception_roles": ["cascade-ingress"],
-        },
-    })
-
-    findings = guard.check(root)
-
-    assert any("group-scoped jurisdiction authorization is forbidden" in finding for finding in findings)
-
-
-def test_exception_role_and_allowlist_are_forbidden_in_family_profile(tmp_path):
-    for role in ("cascade-ingress", "cascade-egress"):
-        toggle = "enable_" + role.replace("-", "_")
-        for enabled, authorized in ((True, False), (False, True), (True, True)):
-            profile = {"vpn": {**ALL_OFF, toggle: enabled}}
-            if authorized:
-                profile["allow_exception_roles"] = [role]
-            root = _make_repo(tmp_path / f"{role}-{enabled}-{authorized}", extra={
-                "group_vars/vpn-fullstack.yml": profile,
-            })
-            findings = guard.check(root)
-            if enabled:
-                assert any(f"EXCEPTION role '{role}'" in finding and "family profile" in finding for finding in findings)
-            if authorized:
-                assert any("must not set allow_exception_roles" in finding for finding in findings)
-
-
 def test_allowlist_does_not_cover_a_second_research_role(tmp_path):
     root = _make_repo(tmp_path, extra={
         "group_vars/vpn-lab.yml": {
@@ -396,3 +327,43 @@ def test_invalid_tier_value_fails(tmp_path):
     root = _make_repo(tmp_path, manifest=bad)
     findings = guard.check(root)
     assert any("invalid tier" in f for f in findings)
+
+
+REVIEW = {"review_by": dt.date(2027, 3, 31), "promote_if": "field evidence exists.", "delete_if": "no evidence exists."}
+
+
+def _reviewed(tmp_path: Path, reviews: object) -> Path:
+    return _make_repo(tmp_path, manifest={**MANIFEST, "role_reviews": reviews})
+
+
+def test_live_idle_research_roles_have_a_review():
+    manifest = yaml.safe_load((REPO_ROOT / "ansible/role-tiers.yml").read_text())
+    idle = {role for role in ("snell", "dns-morph-bridge", "hysteria-realm") if manifest["tiers"].get(role) == "research"}
+    assert idle <= set(manifest["role_reviews"])
+
+
+def test_overdue_role_review_says_what_to_do(tmp_path):
+    root = _reviewed(tmp_path, {"hysteria-realm": REVIEW})
+    assert guard.check(root, dt.date(2027, 3, 31)) == []
+    [finding] = guard.check(root, dt.date(2027, 4, 1))
+    for text in ("'hysteria-realm' was due on 2027-03-31", "field evidence exists.", "no evidence exists.",
+                 "Promote it", "Delete the role", "set a later review_by"):
+        assert text in finding
+
+
+@pytest.mark.parametrize("role", ["xray", "retired-role"])
+def test_role_review_entry_must_match_a_research_role(tmp_path, role):
+    [finding] = guard.check(_reviewed(tmp_path, {role: REVIEW}), dt.date(2027, 1, 1))
+    assert f"'{role}', which is not a research role" in finding
+
+
+@pytest.mark.parametrize("reviews", [
+    ["hysteria-realm"],
+    {"hysteria-realm": None},
+    {"hysteria-realm": {"review_by": dt.date(2027, 3, 31), "promote_if": "x"}},
+    {"hysteria-realm": {**REVIEW, "delete_if": " "}},
+    {"hysteria-realm": {**REVIEW, "review_by": "2027-03-31"}},
+    {"hysteria-realm": {**REVIEW, "review_by": dt.datetime(2027, 3, 31)}},
+])
+def test_incomplete_role_review_fails(tmp_path, reviews):
+    assert len(guard.check(_reviewed(tmp_path, reviews), dt.date(2027, 1, 1))) == 1

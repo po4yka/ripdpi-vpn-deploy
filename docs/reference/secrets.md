@@ -123,7 +123,7 @@ subscription.{port, server_name, ...}  # optional; the schema lists the bootstra
 naive_secrets.{server_name, cert_pem, key_pem, probe_resistance_secret, clients[*].{name, username, password}}
 reality_self_steal.{server_name, cert_pem, key_pem}
 # Optional per-feature sections. secrets/schema.json defines each one:
-#   snell_secrets, dns_morph_bridge_secrets, hysteria_realm_secrets, cascade_secrets,
+#   snell_secrets, dns_morph_bridge_secrets, hysteria_realm_secrets,
 #   split_hop_ingress_secrets, split_hop_egress_secrets, transport_egress_secrets,
 #   probe_matrix_target_secrets, real_vps_awg_nat_secrets, watchdog_secrets,
 #   observability_secrets, observability_kuma_secrets, observability_deadman_secrets,

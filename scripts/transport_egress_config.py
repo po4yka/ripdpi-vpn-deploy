@@ -55,8 +55,6 @@ def build(context, input_only=False):
                   'listeners': [{key: value for key, value in item.items() if key not in {'username', 'password'}} for item in listeners],
                   'backends': {name: {key: value for key, value in item.items() if key not in {'username', 'password'}} for name, item in backends.items()},
                   'resolver': {'nameservers': config['resolver']['nameservers']}, 'policy': config['policy']}
-        if vpn.get('enable_cascade_ingress', False):
-            policy['classifier_uid'] = context['classifier_uid']
         if warp:
             policy['warp_gateway_uid'] = context['warp_gateway_uid']
             policy['warp'] = {'namespace': 'ripdpi-warp', 'host_interface': 'rpd-warp-host', 'namespace_interface': 'rpd-warp-ns', 'host_address': '10.250.254.1', 'namespace_address': '10.250.254.2', 'tunnel_ifindex': context.get('tunnel_ifindex')}

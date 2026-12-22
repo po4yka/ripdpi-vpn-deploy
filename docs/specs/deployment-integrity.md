@@ -1,6 +1,6 @@
 # deployment-integrity Specification
 
-Covers: `scripts/known-good.py`, `terraform/exception/cascade-ingress/outputs.tf`, `scripts/drift-since-tag.sh`, `ansible/roles/firewall/tasks/main.yml`, `ansible/playbooks/security-audit.yml`, `ansible/playbooks/verify.yml`, `Makefile`, `vpnd/src/vpnd/runner/*`
+Covers: `scripts/known-good.py`, `scripts/drift-since-tag.sh`, `ansible/roles/firewall/tasks/main.yml`, `ansible/playbooks/security-audit.yml`, `ansible/playbooks/verify.yml`, `Makefile`, `vpnd/src/vpnd/runner/*`
 
 ## Purpose
 Ensure deployment security and runtime lifecycle behavior remain consistent across every supported operator entry point.
@@ -76,15 +76,9 @@ The implementation MUST share the Xray asset-location contract for rotation and 
 
 The implementation MUST record a verification receipt for each selected `vpn` host only after `make verify` and its `source-drift` pass, and `make tag-known-good` MUST tag HEAD only when every `vpn` host of every inventory in `KNOWN_GOOD_INVENTORIES` has a receipt for the checked-out revision and deployable digest younger than `KNOWN_GOOD_MAX_AGE_HOURS`. The drift report MUST list only commits since that tag that change deployable paths.
 
-The inert cascade ingress root MUST expose an empty `server_instance_sha256`. An empty value MUST NOT qualify as a server identity.
+An empty `server_instance_sha256` MUST NOT qualify as a server identity.
 
 Version 2 receipts MUST bind the alias to a digest of the provider, environment, server instance digest, primary address and service address. The tag MUST identify the verified fleet by digest. The controller MUST check all receipts before it accepts an existing tag.
-
-#### Scenario: The exception root is inert
-
-- **WHEN** the root has no provisioned instance
-- **THEN** it declares the same output names as all provider roots and returns an empty instance digest.
-- Test: tests/unit/test_cascade_terraform_gate.py::test_isolated_root_has_fixed_provider_neutral_output_contract
 
 #### Scenario: A node retains its alias after replacement
 

@@ -23,7 +23,7 @@ Every root MUST enforce OpenTofu AES-GCM encryption for state and plans with PBK
 
 ### Requirement: REQ-STATE-BACKEND — One private, versioned, object-locked bucket
 
-Fleet state MUST use one private bucket with versioning, OpenTofu locking and Object Lock governance retention. Policy MUST restrict state identities to `state/`. Each root and workspace MUST have a distinct key there. Production MUST use the default workspace. Backend files MUST exclude credentials. The inert cascade root MUST keep an encrypted local backend while apply is disabled. Disposable CI MUST use a run-specific encrypted local backend.
+Fleet state MUST use one private bucket with versioning, OpenTofu locking and Object Lock governance retention. Policy MUST restrict state identities to `state/`. Each root and workspace MUST have a distinct key there. Production MUST use the default workspace. Backend files MUST exclude credentials. Disposable CI MUST use a run-specific encrypted local backend.
 
 #### Scenario: Two roots
 

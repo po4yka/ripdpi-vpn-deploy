@@ -6,7 +6,7 @@ Status: Accepted — 2026-12-04
 
 ## Context
 
-This record covers the `baseline` and `firewall` roles, the SSH recovery bundle that `baseline` ships under `ansible/roles/baseline/files/`, and four optional roles: `cascade-ingress`, `cdn-front`, `dns-morph-bridge` and `egress-proxy`. [The tiering decision](0002-role-and-doc-tiering.md) and `ansible/role-tiers.yml` classify `baseline` and `firewall` as CORE, `cdn-front` and `egress-proxy` as TACTICAL, `dns-morph-bridge` as RESEARCH and `cascade-ingress` as EXCEPTION. Most decisions below belong to the two CORE roles, so this record uses the CORE tier. The tier of each optional role does not change.
+This record covers the `baseline` and `firewall` roles, the SSH recovery bundle that `baseline` ships under `ansible/roles/baseline/files/`, and three optional roles: `cdn-front`, `dns-morph-bridge` and `egress-proxy`. [The tiering decision](0002-role-and-doc-tiering.md) and `ansible/role-tiers.yml` classify `baseline` and `firewall` as CORE, `cdn-front` and `egress-proxy` as TACTICAL and `dns-morph-bridge` as RESEARCH. Most decisions below belong to the two CORE roles, so this record uses the CORE tier. The tier of each optional role does not change.
 
 Before this record, the decisions below existed only as source comments. The repository comment ban removed those comments. The code that they explained remains. Decisions that a how-to page already records are not repeated here. The install-once rule for `sshd_bundle.py` is in [the fixture and playbook decisions](0009-ansible-fixture-playbook-awg-backup-decisions.md).
 
@@ -298,14 +298,6 @@ Applies to: `ansible/roles/firewall/templates/nftables.conf.j2` (`hopping_family
 
 ### Optional edge roles
 
-#### Only the exact missing-FIB-table reply counts as clean routing state
-
-The cascade routing-table inspection accepts exit code 2 only when stdout is empty and stderr is exactly `Error: ipv4: FIB table does not exist.` followed by `Dump terminated`. Every other non-zero exit fails the play.
-
-Reason: iproute2 returns exit code 2 when the requested IPv4 table was never created, which is clean state. Any other failure means unknown state, and the inert scaffold must not write over unknown state.
-
-Applies to: `ansible/roles/cascade-ingress/tasks/historical-state.yml`.
-
 #### The legacy cron.daily refresh entry is removed
 
 The `cdn-front` role deletes `/etc/cron.daily/cdn-front-refresh-cf-prefixes` on every converge.
@@ -365,7 +357,7 @@ Applies to: `ansible/roles/egress-proxy/molecule/default/verify.yml`, `ansible/r
 - `split_hop_ingress_family_users` must change together with the `transport-egress` users in both role defaults, or a recipient user escapes the split-hop boundary.
 - New strict-output ports or WARP ports need a reason of the same kind as above. Strict egress is not a privacy boundary for proxy traffic.
 - The CDN prefix refresh must validate the include in the deployed context and check its rollback batch before any live nftables change.
-- The DNS-Morph retirement parse and the cascade FIB-table check must keep their exact output shapes. A looser match can treat unknown state as clean.
+- The DNS-Morph retirement parse must keep its exact output shape. A looser match can treat unknown state as clean.
 
 ## Alternatives considered
 

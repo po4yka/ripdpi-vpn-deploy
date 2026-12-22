@@ -1,8 +1,6 @@
 {
   "tests/unit/test_amneziawg_native_lifecycle.py::test_recorded_two_to_one_rename_and_repeated_disable_preserve_foreign_unit": 29.918,
   "tests/unit/test_amneziawg_native_lifecycle.py::test_unrecorded_historical_shared_unit_requires_explicit_owner_adoption": 1.047,
-  "tests/unit/test_cascade_retirement_native.py::test_active_historical_interface_refuses_before_recovery_input_deletion[cascade-egress]": 1.009,
-  "tests/unit/test_cascade_retirement_native.py::test_active_historical_interface_refuses_before_recovery_input_deletion[cascade-ingress]": 1.406,
   "tests/unit/test_cdn_aop_native.py::test_cdn_scenario_generated_authority_accepts_only_signed_client": 0.854,
   "tests/unit/test_cdn_candidate_sandbox_native.py::test_real_candidate_validation_keeps_shared_nginx_temps_read_only": 0.519,
   "tests/unit/test_ci_deployment.py::test_ci_sentinel_real_loopback_sshd_pinned_key_and_owned_stop": 2.027,
@@ -157,7 +155,6 @@
   "tests/unit/test_tailnet_network_promotion.py::test_adapter_command_uses_reviewed_terraform_fd_and_snapshot": 1.042,
   "tests/unit/test_transport_audit_network_native.py::test_overlay_only_strict_udp_packets_and_disabled_control[4]": 0.452,
   "tests/unit/test_transport_audit_network_native.py::test_overlay_only_strict_udp_packets_and_disabled_control[6]": 0.402,
-  "tests/unit/test_transport_classifier_boundary_native.py::test_actual_classifier_distinct_public_paths_and_private_management_refusal": 1.927,
   "tests/unit/test_transport_egress_kernel_native.py::test_final_kernel_addresses_public_plumbing_and_candidate_preservation_native": 3.591,
   "tests/unit/test_transport_frontend_boundary_native.py::test_actual_authenticated_frontend_preserves_guarded_tcp_udp_and_dns[hysteria]": 11.578,
   "tests/unit/test_transport_frontend_boundary_native.py::test_actual_authenticated_frontend_preserves_guarded_tcp_udp_and_dns[p0]": 18.018,

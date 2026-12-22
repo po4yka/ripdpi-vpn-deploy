@@ -1000,8 +1000,6 @@ def destination_filter_errors(raw: object, vpn: object) -> list[tuple[str, str]]
     """Admit pinned deny sources; the digest alone cannot make a moving URL reviewable."""
     if not isinstance(vpn, dict) or not vpn.get("enable_destination_filter", False):
         return []
-    if vpn.get("enable_cascade_ingress", False):
-        return [("vpn.enable_destination_filter", "cascade ingress bypasses the normalizer")]
     if not isinstance(raw, dict) or set(raw) - {*DENY_SOURCE_FIELDS, "allow_domains"}:
         return [("destination_filter", "must be a mapping of known fields")]
     errors = []

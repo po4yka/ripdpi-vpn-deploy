@@ -37,11 +37,6 @@ ARTIFACTS = {
                          'etc/unbound/unbound.conf.d/dns-morph-bridge-fwd.conf': 'synthetic'},
     'split_hop_ingress': {'etc/wireguard/owned-wg.conf': '[Interface]\n'},
     'split_hop_egress': {'etc/wireguard/owned-wg.conf': '[Interface]\n'},
-    'cascade_ingress': {'etc/wireguard/owned-wg.conf': '[Interface]\n',
-                         'etc/cascade/classifier-interface.json': '{}',
-                         'etc/cascade/classifier-proxy.password': 'synthetic',
-                         'etc/wireguard/cascade-ingress.nft': 'synthetic'},
-    'cascade_egress': {'etc/wireguard/owned-wg.conf': '[Interface]\n'},
     'probe_matrix_target': {'etc/probe-matrix/xray.json': '{}',
                             'etc/probe-matrix/mtg.toml': 'synthetic',
                             'etc/probe-matrix/tls.crt': 'cert',
@@ -73,7 +68,7 @@ def variables(profile: str, repository: Path) -> dict:
         values['vpn_subscription_only'] = True
     else:
         values['vpn']['enable_' + profile] = True
-    if profile in ('split_hop_ingress', 'split_hop_egress', 'cascade_ingress', 'cascade_egress'):
+    if profile in ('split_hop_ingress', 'split_hop_egress'):
         values[profile] = {'wg_interface': 'owned-wg'}
     for key, path in [('naive', '/etc/naive'), ('hysteria_realm', '/etc/hysteria-realm'),
                       ('dns_morph_bridge', '/etc/dns-morph-bridge')]:

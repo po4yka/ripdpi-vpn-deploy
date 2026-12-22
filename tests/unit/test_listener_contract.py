@@ -413,7 +413,6 @@ def test_missing_secrets_file_is_refused_before_any_pre_task_reads_secrets() -> 
         ("empty-allowlist", "allowed_ssh_cidrs is empty"),
         ("world-allowlist", "holds a /0 entry"),
         ("research", "RESEARCH-tier role(s)"),
-        ("exception", "EXCEPTION-tier role(s)"),
         ("string-research-toggle", "non-boolean vpn toggle(s) ['enable_split_hop_egress']"),
         ("integer-toggle", "non-boolean vpn toggle(s) ['enable_snell']"),
         ("standard", None),
@@ -433,7 +432,6 @@ def test_tagged_convergence_executes_source_preflight_guards(
         "Load role tier manifest",
         "Guard — vpn.enable_* toggles are booleans",
         "Guard — block RESEARCH-tier roles in a family deploy",
-        "Guard — block unapproved EXCEPTION-tier roles",
     }
     guards = [task for task in source["pre_tasks"] if task["name"] in names]
     assert {task["name"] for task in guards} == names
@@ -451,8 +449,6 @@ def test_tagged_convergence_executes_source_preflight_guards(
         variables["vpn"]["enable_split_hop_egress"] = True
     if case == "approved-research":
         variables["allow_research_roles"] = ["split-hop-egress"]
-    if case == "exception":
-        variables["vpn"]["enable_cascade_ingress"] = True
     if case == "string-research-toggle":
         variables["vpn"]["enable_split_hop_egress"] = "true"
     if case == "integer-toggle":

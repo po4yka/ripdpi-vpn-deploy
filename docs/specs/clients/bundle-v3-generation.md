@@ -18,7 +18,7 @@ The generator MUST emit a bundle that validates against the v3 schema and MUST N
 
 ### Requirement: REQ-GEN-HEALTH — Health from quorum
 
-For each endpoint the generator MUST set `health.status` from the protocol-liveness quorum and cascade-leg-health, MUST set `observed_at` to the input timestamp, and MUST set `unknown` when input is absent or older than a configured maximum age.
+For each endpoint the generator MUST set `health.status` from the protocol-liveness quorum, MUST set `observed_at` to the input timestamp, and MUST set `unknown` when input is absent or older than a configured maximum age.
 
 #### Scenario: health from quorum
 

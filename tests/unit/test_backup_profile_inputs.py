@@ -177,7 +177,6 @@ def test_explicit_xray_etc_override_survives_real_backup_and_restore_drill(tmp_p
 
 @pytest.mark.parametrize('feature,missing', [
     ('hysteria_realm', 'cert'), ('hysteria_realm', 'key'),
-    ('cascade_ingress', 'wireguard'), ('cascade_egress', 'wireguard'),
     ('split_hop_ingress', 'wireguard'), ('split_hop_egress', 'wireguard'),
     ('dns_morph_bridge', 'forwarding'),
 ])
@@ -191,7 +190,7 @@ def test_enabled_auxiliary_inputs_cannot_publish_success_when_missing(tmp_path, 
     variables['hysteria_realm'] = {'config_dir': str(tmp_path / 'realm'),
                                  'tls_cert_path': str(tmp_path / 'tls/cert.pem'),
                                  'tls_key_path': str(tmp_path / 'tls/key.pem')}
-    if feature in ('cascade_ingress', 'cascade_egress', 'split_hop_ingress', 'split_hop_egress'):
+    if feature in ('split_hop_ingress', 'split_hop_egress'):
         variables[feature] = {'wg_interface': 'explicit-test-wg'}
     variables['dns_morph_bridge'] = {'config_dir': str(tmp_path / 'bridge')}
     text = render_template(TEMPLATE, variables).replace('/etc/', str(tmp_path / 'etc') + '/')

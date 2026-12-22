@@ -6,7 +6,7 @@ Status: Accepted — 2026-12-04
 
 ## Context
 
-This record covers the secrets example (`secrets/prod.secrets.example.yaml`), the inert exception root under `terraform/exception/`, the egress proxy root under `terraform/ops/`, the Conftest plan policies under `terraform/policy/` and the provider roots under `terraform/providers/`. Some of their non-obvious choices were recorded only as source comments. The comment ban removed those comments. This record keeps the decisions that no other document holds. Facts that already have a home stay there: [the plan policy reference](../../terraform/policy/README.md) and [the provider notes](../reference/provider-notes.md).
+This record covers the secrets example (`secrets/prod.secrets.example.yaml`), the egress proxy root under `terraform/ops/`, the Conftest plan policies under `terraform/policy/` and the provider roots under `terraform/providers/`. Some of their non-obvious choices were recorded only as source comments. The comment ban removed those comments. This record keeps the decisions that no other document holds. Facts that already have a home stay there: [the plan policy reference](../../terraform/policy/README.md) and [the provider notes](../reference/provider-notes.md).
 
 ## Decision
 
@@ -32,20 +32,6 @@ Applies to: `secrets/prod.secrets.example.yaml` (`xray.target`, `xray.server_nam
 `hysteria.salamander_enabled` stays `false` unless vanilla Hysteria2 is observed being classified on a target network. Salamander replaces the QUIC-like Hysteria2 fingerprint with high-entropy UDP, and high-entropy UDP can itself be a classification signal. The threat model states that Salamander is opt-in; this is the reason.
 
 Applies to: `secrets/prod.secrets.example.yaml` (`hysteria.salamander_enabled`), `ansible/roles/hysteria/`.
-
-### Inert exception root
-
-#### The cascade plan initializes only after the attestation gate
-
-When the root has no `.terraform` directory, `plan.sh` runs `tofu init -input=false -lockfile=readonly` before the plan. Without it, a fresh clone fails validate or plan with an unclear error about uncached provider packages. The init step stays after the confirmation literal check and after `scripts/check-cascade-attestation.py`, so no `tofu` command runs before the gate passes.
-
-Applies to: `terraform/exception/cascade-ingress/plan.sh`.
-
-#### The inert root encrypts state and plans like every other root
-
-The root keeps its local backend from `versions.tf` and still enforces client-side state and plan encryption with `TF_VAR_state_passphrase`. A future live adapter then cannot leave plaintext state behind.
-
-Applies to: `terraform/exception/cascade-ingress/state.tf`.
 
 ### Egress proxy root
 
@@ -162,7 +148,6 @@ Applies to: `terraform/providers/upcloud/tests/server.tftest.hcl` (`service_ipv4
 - Removing the UpCloud DHCP accepts breaks address renewal on a node with an active provider firewall. Removing the outbound accept makes egress depend on an account default.
 - Adding role or provisioner labels to provider resources gives the provider a workload signal.
 - Normalizing Scaleway CIDRs differently rewrites the stored SSH rules of existing security groups. Comparing a fixed cloud-init `users` index in Vultr or Scaleway refuses the nodes whose admin entry sits at the other index.
-- Moving the cascade init step before the attestation check, or removing state encryption from the inert root, weakens the exception gate.
 - Giving the egress server public IPv6, or mocking `ip_address` in the egress tests, removes the guarantees that the provider API allowlists and the retention test depend on.
 
 ## Alternatives considered

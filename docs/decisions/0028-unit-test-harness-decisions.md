@@ -233,12 +233,6 @@ Tests that run real `ansible-playbook` replace the SSH `Connection._run` and the
 
 Applies to: `tests/unit/test_bootstrap_tailnet.py`, `tests/unit/test_deploy_controller.py`.
 
-#### The cascade relay applies backpressure and keeps its idle deadline
-
-The relay uses finite buffers, so a peer that stops reading applies backpressure. A writer that is blocked on that peer still honours `idle_seconds` and ends. Unbounded buffering lets a peer that does not read exhaust memory (the test sends 8 MiB). A blocked write without a deadline holds the relay thread forever.
-
-Applies to: `tests/unit/test_cascade_classifier_proxy.py`.
-
 #### The CDN sandbox test owns its read-only nginx binding
 
 The native sandbox test creates its own `shared-nginx` tree below the unit's `/var/lib` base for the read-only binding. A binding that the fixture owns makes the original chown failure reproducible whatever worker identity another test uses.

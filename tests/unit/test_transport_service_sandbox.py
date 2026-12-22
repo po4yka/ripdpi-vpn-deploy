@@ -162,7 +162,6 @@ FLOOR_EXCEPTIONS = {
     "ansible/roles/backup/templates/vpn-backup.service.j2": {"SystemCallArchitectures"},
     "ansible/roles/baseline/templates/vpn-sshd-boot-recover.service": _RECOVERY | {"PrivateTmp"},
     "ansible/roles/baseline/templates/vpn-sshd-recover.service": _RECOVERY | {"PrivateTmp"},
-    "ansible/roles/cascade-ingress/templates/cascade-leg-probe.service.j2": _RECOVERY,
     "ansible/roles/cdn-front/templates/cdn-front-prefix-refresh.service.j2": {"SystemCallArchitectures"},
     "ansible/roles/firewall/files/vpn-nftables-failsafe.service": set(HARDENING_FLOOR),
     "ansible/roles/firewall/files/vpn-tailnet-network-boot-recover.service": _KERNEL | {"RestrictRealtime", "SystemCallArchitectures"},

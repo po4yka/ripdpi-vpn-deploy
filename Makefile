@@ -1037,7 +1037,7 @@ init:
 
 TF_PROVIDER_ROOTS := $(addprefix terraform/providers/,upcloud hetzner vultr scaleway)
 TF_OPS_ROOTS := terraform/ops/egress-proxy terraform/ops/porkbun
-TF_VALIDATION_ROOTS := $(TF_PROVIDER_ROOTS) $(TF_OPS_ROOTS) terraform/exception/cascade-ingress
+TF_VALIDATION_ROOTS := $(TF_PROVIDER_ROOTS) $(TF_OPS_ROOTS)
 TF_VALIDATION_ENV = TF_DATA_DIR="$(CURDIR)/$$root/.terraform-env/.validation" TF_WORKSPACE=default
 TF_TEST_STATE_PASSPHRASE := tf-test-passphrase-not-a-secret
 
@@ -1476,7 +1476,6 @@ test-transport-destination-boundary:
 	  tests/unit/test_transport_egress_kernel_native.py \
 	  tests/unit/test_transport_normalizer_native.py \
 	  tests/unit/test_transport_frontend_boundary_native.py \
-	  tests/unit/test_transport_classifier_boundary_native.py \
 	  tests/unit/test_transport_warp_tun_native.py --fail-on-skip -v
 
 .PHONY: test-four-transport-native
@@ -1675,7 +1674,7 @@ yamllint-check:
 
 shellcheck:
 	@command -v shellcheck >/dev/null 2>&1 || { echo "missing: shellcheck" >&2; exit 1; }
-	shellcheck -s bash -S warning scripts/*.sh terraform/exception/*/*.sh
+	shellcheck -s bash -S warning scripts/*.sh
 
 vpnd-dependency-check:
 	python3 -m pip_audit --require-hashes --no-deps --disable-pip -r vpnd/requirements.txt

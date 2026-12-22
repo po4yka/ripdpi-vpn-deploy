@@ -19,7 +19,7 @@ ALWAYS = {
 }
 CHECKS = {
     "ansible": {"ansible", "molecule", "molecule-full-stack", "molecule-failure-scenarios"},
-    "terraform": {"terraform", "terraform-exception", "tf-test", "tf-policy", "cloud-init"},
+    "terraform": {"terraform", "tf-test", "tf-policy", "cloud-init"},
     "python-vpnd": {"vpnd-test", "vpnd-lint", "vpnd-install", "vpnd-dependency"},
     "native": {"native-runtime", "transport-runtime-acceptance", "transport-native-acceptance"},
     "go": {"go-helper"},
@@ -65,7 +65,7 @@ ALL_CHECKS = ALWAYS | set().union(*CHECKS.values())
 JOB_NAMES = {
     "ansible": "ansible-lint + syntax-check", "molecule": "molecule (",
     "molecule-full-stack": "molecule full-stack (", "molecule-failure-scenarios": "molecule failure (",
-    "terraform": "tofu fmt + validate (", "terraform-exception": "tofu inert exception root",
+    "terraform": "tofu fmt + validate (",
     "tf-test": "tofu test (", "tf-policy": "tf-policy / ", "cloud-init": "cloud-init schema",
     "vpnd-test": "vpnd-test / ", "vpnd-lint": "vpnd-lint / ", "vpnd-install": "vpnd-install / ",
     "vpnd-dependency": "vpnd-dependency / ",

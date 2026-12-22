@@ -15,23 +15,8 @@ Tier definitions:
 - **CORE** — required for the family-VPN baseline (P0+P1+P2). Always-on or default-on. If it breaks, the family loses connectivity or recoverability.
 - **TACTICAL** — opt-in, situational. Production-safe to enable for a specific condition; not default-on for a family node.
 - **RESEARCH** — experimental / unconfirmed-in-prod / measurement-only. Must never appear enabled in a default family deploy.
-- **EXCEPTION** — hosting-jurisdiction exception. Reserved for roles whose risk is a *hosting-location / legal-compulsion* category distinct from RESEARCH's technique-maturity rationale. Opt-in only via a literal (non-boolean) acknowledgment, provisioned from isolated Terraform state, never in any default family profile, and gated by an empirical, expiring, fail-closed per-ASN attestation. Introduced for the domestic-entry cascade ingress/egress role pair (implemented as inert, default-off scaffolds). See `0004-geoip-split-cascade.md` and `0005-per-asn-allowlist-attestation.md`. This is the repo's first hosting-jurisdiction exception; do not fold jurisdiction risk into RESEARCH.
 
-## EXCEPTION registration and promotion criteria
-
-### Cascade per-leg watchdog
-
-- **Registration blocker:** `cascade-ingress` / `cascade-egress` may not be registered for the EXCEPTION tier until every configured ingress-to-egress leg has a watchdog producing a fresh healthy end-to-end result. This is a prerequisite to registration, not a capability deferred until promotion.
-- **Promotion blocker:** any later promotion remains blocked while the per-leg watchdog is absent, stale, or unhealthy. A previously healthy result does not waive the current signal requirement.
-- **Signal class:** the watchdog must complete an authenticated protocol exchange from ingress through the selected egress to a controlled target on the forwarded path, validate the semantic response, and observe its return through that leg. Process/socket/interface presence and local self-dial are non-authoritative. Checks occur every five minutes; one miss is degraded/transient, three consecutive misses across distinct intervals with a healthy ingress-local control classify the far leg as down, and any success resets the streak. Registration accepts only a healthy record no more than ten minutes old; `scripts/cascade-leg-probe.py` produces the redacted record from an authenticated leg completion plus an independent direct control, and `scripts/check-cascade-leg-health.py` enforces its state and freshness. The checked-in units remain literally disabled until a future live-authorization decision.
-- **Treatment relative to split-hop:** this intentionally diverges from split-hop's current RESEARCH treatment, where the identical far-leg gap is documented but unenforced. Cascade registration pays an additional jurisdiction and policy cost, so the weaker pilot precedent is not sufficient for EXCEPTION admission.
-
-### Cascade attestation operations
-
-- **Cadence:** candidate-ASN evidence is valid for seven UTC calendar days. The next-recheck date must equal the attestation date plus seven days, and the checker blocks on or after that date without a grace period.
-- **Owner and evidence:** only the Cascade Attestation Operator role may sign or re-sign. Each record points to a dated measurement report by opaque identifier and SHA-256; raw probe output, endpoints, provider identity, and ASN/CIDR inventories stay outside the repo.
-- **Method unavailable:** loss of the in-country comparison method, candidate access, report path, or authorized signer is a permanent fail-closed block while unavailable. This residual availability risk is accepted and does not create an override.
-- **Family exclusion:** EXCEPTION roles are absent from every `family_profiles` effective-enable set indefinitely. A future promotion or default-profile inclusion requires a separate governance decision; neither a passing attestation nor an exact host allowlist changes family profiles automatically.
+A fourth tier, EXCEPTION, held only the cascade role pair. It was removed with those roles on 2026-12-22; see [0004](0004-geoip-split-cascade.md).
 
 ## The three angles (argued independently, then reconciled)
 
@@ -79,11 +64,9 @@ Final tier with each angle's vote. "Contested" = the three did not agree.
 | dns-morph-bridge | RESEARCH | RESEARCH | RESEARCH | **RESEARCH** | No upstream release artifact (self-built binary); P4 fallback; opens public UDP/53 (reflection surface); only works if the client uses the bridge IP as resolver — not true for carrier-DNS family devices. |
 | probe-matrix-target | RESEARCH | RESEARCH | RESEARCH | **RESEARCH** | Five-listener owner-controlled measurement target, intentionally outside the family data plane. |
 | split-hop-ingress | RESEARCH | RESEARCH | RESEARCH | **RESEARCH** | Node A responder and nftables policy-routing half of the split-hop measurement topology. |
-| snell | RESEARCH | RESEARCH | RESEARCH | **RESEARCH** | sing-box 1.14 prerelease, no independent field evidence, and a measurement matrix that must remain outside automatic selection and rotation. |
-| cascade-ingress | EXCEPTION | EXCEPTION | EXCEPTION | **EXCEPTION** | Jurisdiction-scoped client termination scaffold; inert without governance, exact allowlist, and fresh attestation. |
-| cascade-egress | EXCEPTION | EXCEPTION | EXCEPTION | **EXCEPTION** | Private tunnel termination and forwarding half of the isolated exception topology. |
+| snell | RESEARCH | RESEARCH | RESEARCH | **RESEARCH** | No independent field evidence, and a measurement matrix that must remain outside automatic selection and rotation. |
 
-**Tally:** CORE 15 · TACTICAL 12 · RESEARCH 6 · EXCEPTION 2. The canonical machine-readable source is `ansible/role-tiers.yml`; this table explains that manifest and must change with it. Gated roles remain absent from family profiles, while host-hardening CORE roles may retain their own opt-in policy.
+**Tally:** CORE 15 · TACTICAL 12 · RESEARCH 6. The canonical machine-readable source is `ansible/role-tiers.yml`; this table explains that manifest and must change with it. Gated roles remain absent from family profiles, while host-hardening CORE roles may retain their own opt-in policy.
 
 ## Per-doc classification (major docs)
 
@@ -122,7 +105,7 @@ The super-linear cost concern is concentrated in a handful of roles. Churn is th
 |---|---|---|---|---|
 | xray | CORE | XTLS/Xray-core (production pin v26.3.27; v26.7.11 pre-release observed 2026-07-26) | **high** | Breaking schema changes between minors (echForceQuery removed; flow-mode silent break). Mandatory staging + secrets-schema migration per bump; ~monthly. Unavoidable — it is the baseline. |
 | hysteria-realm | RESEARCH | SagerNet/sing-box **alpha** | **high** | Pinned to an alpha; every minor bump is potentially breaking. Hole-punch failure silent server-side. Research-grade upstream with no stable line. |
-| snell | RESEARCH | SagerNet/sing-box **alpha** | **high** | Three staged wire/shape variants plus per-device credentials; promotion requires a stable release and repeated filtered-vantage evidence. |
+| snell | RESEARCH | SagerNet/sing-box (stable since v1.14) | **medium** | Three staged wire/shape variants plus per-device credentials; promotion requires repeated filtered-vantage evidence. |
 | dns-morph-bridge | RESEARCH | self-built binary (no release artifact) | **high** | Operator must build+host the binary and hand-update `binary_url`/sha256; plus a second daemon (unbound). Stale URL fails closed but the P4 path vanishes with no alert. |
 | amneziawg | CORE | amneziawg-go (built from source at deploy) + client apps | **medium** | **Correction to the angle-analysis:** the role runs `make`/`make install` (installs `make`), i.e. it compiles amneziawg-go on the VPS at deploy — a real first-deploy cost and a Go-toolchain dependency, not a pre-built download. Ongoing tax is server↔client version-pin coordination (AWG 2.0 skew silently falls back to vanilla WG). |
 | geodata | CORE | MaxMind GeoLite2 license-free tier | **medium** | "License-free tier dies on a schedule". Weekly job fails silently on key revocation → stale GeoIP; named fallbacks (IPinfo/DB-IP) are manual. |
@@ -132,7 +115,7 @@ The super-linear cost concern is concentrated in a handful of roles. Churn is th
 | hysteria | CORE | apernet/hysteria2 | **medium** | Pinned+sha256 (xray discipline). Main risk: cert renewal shared with nginx — one failure silently breaks P1 and P2. |
 | split-hop ingress/egress | RESEARCH | plain WireGuard kernel (stable) | **low** | Both nodes are Ansible-managed; the burden is operational: two provider states and secret scopes, probe-user-only policy routing, and no general family-path per-leg health proof. |
 
-Reading: three of the four **high**-churn roles are RESEARCH or research-grade upstreams (hysteria-realm, dns-morph-bridge) — the guard keeps exactly these out of the family default. The one unavoidable high-churn CORE role (xray) is the cost of having a VPN at all and is already disciplined by the release-line tracker.
+Reading: two of the three **high**-churn roles are RESEARCH (hysteria-realm, dns-morph-bridge) — the guard keeps exactly these out of the family default. The one unavoidable high-churn CORE role (xray) is the cost of having a VPN at all and is already disciplined by the release-line tracker.
 
 ## Disagreements (surfaced, not papered over)
 
@@ -150,16 +133,16 @@ Unresolved tension worth stating plainly: angles (b) and (c) would both accept a
 
 1. **Keep the CORE verified before adding anything.** The 13 CORE roles are the family's lifeline. The historical silent-failure audit drove dedicated transport liveness, real restore checks, certificate public-key matching, and bounded reachability reporting; preserve those gates and their live operator evidence before expanding the baseline.
 2. **Keep TACTICAL roles default-off and evidence-before-enable.** Enable each only for its documented trigger, then verify its specific signal and rollback path; tactical availability is not family-baseline proof.
-3. **Quarantine RESEARCH.** All seven RESEARCH roles stay out of every family profile (now enforced — see Guard). Promote only after: confirmed pilot data (split-hop), an upstream *stable* line (hysteria-realm), a published+pinned artifact (dns-morph-bridge), and a stable release plus repeated filtered-vantage evidence (snell).
+3. **Quarantine RESEARCH.** All seven RESEARCH roles stay out of every family profile (now enforced — see Guard). Promote only after: confirmed pilot data (split-hop), an upstream *stable* line (hysteria-realm), a published+pinned artifact (dns-morph-bridge), and repeated filtered-vantage evidence (snell). `role_reviews` in `ansible/role-tiers.yml` gives `snell`, `dns-morph-bridge` and `hysteria-realm` a review date and both outcomes. After that date the static guard fails until each role is promoted, deleted or given a new date.
 4. **Recommendation (not done here): consider deprecating** the research roles and their docs out of the main tree (an `experimental/` area or a separate branch) if the pilots do not produce confirming data within a release cycle. This change does **not** remove them — it only tags and guards them.
 
 ## Guard (implemented this change)
 
-A RESEARCH or EXCEPTION role can never silently reach a family deploy, enforced in two layers over one source of truth.
+A RESEARCH role can never silently reach a family deploy, enforced in two layers over one source of truth.
 
-- **Source of truth:** `ansible/role-tiers.yml` — `tiers` (every role → core / tactical / research / exception), `toggle_role_map` (each `enable_*` → role), `family_profiles` (the profiles that must stay free of both gated tiers), and the repository-owned cascade lifecycle status.
-- **Static layer (CI / pre-commit):** `scripts/check-deploy-profile.py` fails if any RESEARCH or EXCEPTION role is enabled in a family profile, or anywhere it lacks its exact matching allowlist entry. Wired into `make ci-fast` and `.pre-commit-config.yaml`; covered by `tests/unit/test_deploy_profile_guard.py`.
-- **Deploy-time layer:** pre-task assertions in `ansible/playbooks/site.yml` enforce the matching exact-name allowlist. Cascade additionally requires a fresh attestation and a repository-owned `live-authorized` governance state; inventory cannot supply or override that state.
+- **Source of truth:** `ansible/role-tiers.yml` — `tiers` (every role → core / tactical / research), `toggle_role_map` (each `enable_*` → role), `family_profiles` (the profiles that must stay free of the gated tier), and `role_reviews` (the date by which an idle research role is promoted or deleted).
+- **Static layer (CI / pre-commit):** `scripts/check-deploy-profile.py` fails if any RESEARCH role is enabled in a family profile, or anywhere it lacks its exact matching allowlist entry. Wired into `make ci-fast` and `.pre-commit-config.yaml`; covered by `tests/unit/test_deploy_profile_guard.py`.
+- **Deploy-time layer:** pre-task assertions in `ansible/playbooks/site.yml` enforce the matching exact-name allowlist.
 
 Current family profile files include `all.yml`, `vpn-p0-minimal.yml`, `vpn-p0-self-steal.yml`, `vpn-family-standard.yml`, `vpn-device-full.yml`, the explicit P1/P2 profiles, and the legacy aliases `vpn-p0.yml`, `vpn-p1p2.yml`, `vpn-fullstack.yml`. `vpn-lab.yml` is intentionally outside `family_profiles`; it may opt into research only by listing exact role names in `allow_research_roles`.
 

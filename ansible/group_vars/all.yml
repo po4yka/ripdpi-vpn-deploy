@@ -56,10 +56,6 @@ vpn:
   enable_liveness_sentinel: false # opt-in RESEARCH cloud protocol-liveness sentinel
                                   # engines; no service, no listener.
   enable_snell: false          # RESEARCH; staging-only Snell v4/v6 evaluation
-  # EXCEPTION only; role-tiers.yml retains implementation-only governance.
-  # Declaring these defaults does not grant per-host exception authorization.
-  enable_cascade_ingress: false
-  enable_cascade_egress: false
 
   # When enable_warp_outbound is true AND this list is non-empty, the
   # Xray routes the listed destinations through the private SOCKS

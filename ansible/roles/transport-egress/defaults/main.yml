@@ -12,7 +12,6 @@ transport_egress_policy_loader: /usr/local/libexec/ripdpi-transport-egress/polic
 transport_egress_normalizer_user: transport-normalizer
 transport_egress_gateway_user: transport-gateway
 transport_egress_warp_gateway_user: transport-warp-gateway
-transport_egress_classifier_user: cascade-classifier
 transport_egress_generation_units:
   normalizer: ripdpi-transport-normalizer.service
   direct: ripdpi-transport-direct.service

@@ -1,6 +1,8 @@
 # ADR — Per-ASN allowlist attestation gate for the domestic cascade entry node
 
-> **Status:** Current · **Type:** decision · **Tier:** EXCEPTION · **Reviewed:** 2026-10-21
+> **Status:** Archived · **Type:** decision · **Tier:** — · **Reviewed:** 2026-10-21
+
+**Implementation removed on 2026-12-22.** The repository no longer holds the cascade roles, their guards, scripts, contracts and tests, the isolated Terraform root, or the EXCEPTION tier. The last commit on `main` that holds them is `72b470baf123e6f24b83329198306d686079110b`. The no-go below never changed: the first cascade commit (`cccb73fc`, 2026-07-11) already refused activation, no commit changed the governance status, the Terraform root had no provider resource, and the private operator inputs name no cascade host, toggle or secret. No host therefore holds cascade state. This page is history: paths in it refer to that commit, and a new proposal needs a new decision record.
 
 **Date:** 2026-07-10 **Last reviewed:** 2026-07-11 **Status:** accepted (framework); attestation record below is PENDING / UNVERIFIED **Scope:** domestic-jurisdiction cascade entry node (EXCEPTION tier, opt-in only)
 

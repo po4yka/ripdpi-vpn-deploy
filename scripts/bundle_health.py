@@ -1,16 +1,13 @@
 """Derive ripdpi bundle v3 endpoint health and field-report configuration.
 
-Health comes from artifacts the sentinels already publish: the
+Health comes from an artifact the sentinels already publish: the
 protocol-liveness evaluation (scripts/protocol-liveness.py output, normally
-its state directory's last-evidence.json) and an optional cascade-leg health
-record checked by scripts/check-cascade-leg-health.py. The generator never
-probes. Absent, stale or indeterminate input is published as ``unknown``.
+its state directory's last-evidence.json). The generator never probes. Absent, stale or indeterminate input is published as ``unknown``.
 """
 from __future__ import annotations
 
 import datetime as dt
 import hashlib
-import importlib.util
 import json
 import re
 from pathlib import Path
@@ -33,7 +30,7 @@ def _instant(value: dt.datetime) -> str:
 def load_config(path: str) -> dict:
     """Read and bound the operator health configuration (BUNDLE_HEALTH_FILE)."""
     config = json.loads(Path(path).read_text())
-    if not isinstance(config, dict) or set(config) - {"liveness", "policies", "awg_targets", "cascade_leg_health", "max_age_seconds",
+    if not isinstance(config, dict) or set(config) - {"liveness", "policies", "awg_targets", "max_age_seconds",
                                                       "ttl_seconds", "max_ttl_seconds", "min_failed_vantages"}:
         raise ValueError("invalid-health-config")
     max_ttl = config.get("max_ttl_seconds", TTL_CEILING)
@@ -50,10 +47,9 @@ def load_config(path: str) -> dict:
     awg_targets = config.get("awg_targets", {})
     if not isinstance(awg_targets, dict) or not all(_valid_target(target) for target in awg_targets.values()):
         raise ValueError("invalid-health-config")
-    legs = config.get("cascade_leg_health", {})
     if (type(age) is not int or age < 60 or type(quorum) is not int or quorum < 1
-            or not isinstance(policies, dict) or not isinstance(legs, dict)
-            or any(not isinstance(v, str) for v in (*policies.values(), *legs.values()))
+            or not isinstance(policies, dict)
+            or any(not isinstance(v, str) for v in policies.values())
             or ("liveness" in config and not isinstance(config["liveness"], str))):
         raise ValueError("invalid-health-config")
     return config
@@ -78,20 +74,6 @@ def _liveness(config: dict) -> dict:
     except (OSError, ValueError):
         return {}
     return payload if isinstance(payload, dict) else {}
-
-
-def _leg_healthy(path: str | None, now: dt.datetime) -> bool | None:
-    """None when no leg is configured; otherwise whether the leg is proven healthy."""
-    if path is None:
-        return None
-    spec = importlib.util.spec_from_file_location("check_cascade_leg_health", ROOT / "scripts/check-cascade-leg-health.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    try:
-        module.validate_leg_health(Path(path), now)
-    except module.LegHealthBlocked:
-        return False
-    return True
 
 
 def profile_status(evidence: list, policy: str, profile: str, tag: str, quorum: int, now: dt.datetime, max_age: int,
@@ -160,8 +142,6 @@ def endpoint_health(endpoints: dict[str, tuple[str, str | None]], config: dict |
     config = config or {}
     ttl = config.get("ttl_seconds", DEFAULT_TTL)
     evidence = _liveness(config).get("evidence", [])
-    hosts = {host for host, _ in endpoints.values()}
-    legs = {host: _leg_healthy(config.get("cascade_leg_health", {}).get(host), now) for host in hosts}
     result = {}
     for tag, (host, profile) in sorted(endpoints.items()):
         policy = config.get("policies", {}).get(host)
@@ -176,8 +156,6 @@ def endpoint_health(endpoints: dict[str, tuple[str, str | None]], config: dict |
         if profile is not None and policy is not None:
             status, observed = profile_status(evidence, policy, profile, tag, config.get("min_failed_vantages", 2), now,
                                               config.get("max_age_seconds", DEFAULT_MAX_AGE), generation=generation, binding=binding)
-        if legs[host] is False and status != "down":
-            status = "unknown"
         result[tag] = {"health": {"status": status, "observed_at": _instant(observed or now), "ttl_seconds": ttl}}
     return result
 

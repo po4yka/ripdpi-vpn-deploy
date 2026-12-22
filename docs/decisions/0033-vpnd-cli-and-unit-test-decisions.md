@@ -240,7 +240,7 @@ Applies to: `tests/unit/test_xray_log_task_contract.py`, `ansible/roles/xray/fil
 
 #### Geodata stays enabled on XHTTP-only nodes
 
-`geodata_role_enabled` holds on every node where `xray_role_enabled` holds: REALITY or XHTTP enabled and the node not subscription-only. It also requires `vpn.enable_geodata` and also covers cascade ingress. The test renders both conditions for the REALITY, XHTTP and subscription-only combinations. Xray reads its geodata directory on XHTTP-only nodes too, so retiring geodata there would break Xray startup.
+`geodata_role_enabled` holds on every node where `xray_role_enabled` holds: REALITY or XHTTP enabled and the node not subscription-only. It also requires `vpn.enable_geodata`. The test renders both conditions for the REALITY, XHTTP and subscription-only combinations. Xray reads its geodata directory on XHTTP-only nodes too, so retiring geodata there would break Xray startup.
 
 Applies to: `ansible/playbooks/site.yml`, `tests/unit/test_xray_xhttp_only.py`.
 
