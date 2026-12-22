@@ -120,7 +120,7 @@
     "mqtt": "5.16.1",
     "ms": "~2.1.3",
     "mssql": "~12.8.4",
-    "mysql2": "3.23.1",
+    "mysql2": "3.25.0",
     "nanoid": "~3.3.11",
     "net-snmp": "~3.26.1",
     "node-cloudflared-tunnel": "~1.0.10",
