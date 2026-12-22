@@ -535,6 +535,7 @@ def cli_fixture(tmp_path, plan, liveness):
     ssh.chmod(0o700)
     scripts = tmp_path / "scripts"
     scripts.mkdir()
+    (scripts / "check-verified-source.py").write_text("")
     provider = scripts / "terraform-env.sh"
     provider.write_text("#!/bin/sh\n"
                         'test "$PROVIDER" = upcloud && test "$*" = "output -raw server_instance_sha256" || exit 1\n'
@@ -683,6 +684,19 @@ def test_rotation_identity_refusal_precedes_flight_and_provisioning(plan, livene
     assert not marker.exists()
     saved = json.loads(journal_path(tmp_path).read_text())
     assert saved["in_flight"] is None and saved["next_idx"] == 0 and saved["migration_review"] is None
+
+
+def test_unverified_source_stops_before_a_rotation_is_in_flight(plan, liveness, tmp_path):
+    child, program, environment = cli_fixture(tmp_path, plan, liveness)
+    marker = tmp_path / "unexpected-child"
+    child.write_text(f"#!/bin/sh\ntouch '{marker}'\n")
+    (tmp_path / "scripts/check-verified-source.py").write_text(
+        "import os\nraise SystemExit(os.environ['VERIFIED_SOURCE_ENV'] == 'blue green')\n")
+    result = subprocess.run([sys.executable, "-c", program], input="yes\n", text=True, capture_output=True,
+                            env=environment, timeout=60)
+    assert result.returncode == 1 and "source-not-verified" in result.stderr, result.stderr
+    assert not marker.exists()
+    assert json.loads(journal_path(tmp_path).read_text())["in_flight"] is None
 
 
 def test_rotation_parent_alias_resolves_but_resumed_target_replacement_is_refused(plan, liveness, tmp_path):

@@ -225,6 +225,7 @@ if 'deploy' in args and os.environ['DEPLOY_FAILURE']=='1': sys.exit(23)
     from test_blue_green_lifecycle import migration_inputs
     inputs = migration_inputs(tmp_path, tmp_path, sops)
     (scripts / 'device-migration.py').write_text('import sys\n')
+    (scripts / 'check-verified-source.py').write_text('')
     (scripts / 'device_migration_inventory.py').write_text(
         "import os, pathlib, subprocess, sys\n"
         "if sys.argv[1] == 'render': subprocess.run([str(pathlib.Path(__file__).with_name('render-inventory.sh'))], check=True)\n")

@@ -20,7 +20,7 @@ ALWAYS = {
 CHECKS = {
     "ansible": {"ansible", "molecule", "molecule-full-stack", "molecule-failure-scenarios"},
     "terraform": {"terraform", "tf-test", "tf-policy", "cloud-init"},
-    "python-vpnd": {"vpnd-test", "vpnd-lint", "vpnd-install", "vpnd-dependency"},
+    "python-vpnd": {"vpnd-test", "vpnd-lint", "vpnd-install", "vpnd-dependency", "vpnd-macos"},
     "native": {"native-runtime", "transport-runtime-acceptance", "transport-native-acceptance"},
     "go": {"go-helper"},
     "shell": {"bats-test"},
@@ -62,13 +62,14 @@ COMMON_ONLY = {"README.md", "CHANGELOG.md", "CONTRIBUTING.md", "LICENSE", "AGENT
 NATIVE_TEST_INPUTS = {"tests/conftest.py", "tests/pytest-durations.json.gz"}
 INSTRUCTION_NAMES = {"AGENTS.md", "CLAUDE.md"}
 ALL_CHECKS = ALWAYS | set().union(*CHECKS.values())
+AFTER_MERGE = CHECKS["native"] | {"molecule", "molecule-full-stack", "molecule-failure-scenarios", "vpnd-macos"}
 JOB_NAMES = {
     "ansible": "ansible-lint + syntax-check", "molecule": "molecule (",
     "molecule-full-stack": "molecule full-stack (", "molecule-failure-scenarios": "molecule failure (",
     "terraform": "tofu fmt + validate (",
     "tf-test": "tofu test (", "tf-policy": "tf-policy / ", "cloud-init": "cloud-init schema",
     "vpnd-test": "vpnd-test / ", "vpnd-lint": "vpnd-lint / ", "vpnd-install": "vpnd-install / ",
-    "vpnd-dependency": "vpnd-dependency / ",
+    "vpnd-dependency": "vpnd-dependency / ", "vpnd-macos": "vpnd-macos / ",
     "native-runtime": "native runtime integration (",
     "transport-runtime-acceptance": "native transport runtime acceptance (",
     "transport-native-acceptance": "native four-transport acceptance (",
@@ -333,15 +334,53 @@ def github_api(path):
         return json.load(response)
 
 
+def run_jobs(run_id, api):
+    """Return every job of the latest attempt, or None when GitHub does not list them all."""
+    listed, total = [], None
+    for page in range(1, 6):
+        jobs = api(f"actions/runs/{run_id}/jobs?filter=latest&per_page=100&page={page}")
+        total = jobs.get("total_count")
+        listed += jobs.get("jobs", [])
+        if not jobs.get("jobs") or len(listed) >= (total or 0):
+            break
+    return listed if total == len(listed) else None
+
+
+def last_verified_main(repo, sha, api):
+    """Return the newest earlier verified main commit and the checks that failed after it.
+
+    A main run can execute more than the diff since the verified commit selects,
+    so a check that failed or stopped in a later run must repeat until it passes.
+    """
+    unresolved = set()
+    for run in api("actions/workflows/ci.yml/runs?branch=main&per_page=100").get("workflow_runs", []):
+        commit = run.get("head_sha") or ""
+        if (run.get("event") not in {"push", "workflow_dispatch"} or run.get("head_branch") != "main"
+                or run.get("status") != "completed" or not re.fullmatch(r"[0-9a-f]{40}", commit)):
+            continue
+        if run.get("conclusion") != "success":
+            jobs = run_jobs(run["id"], api)
+            if jobs is None:
+                return None, set()
+            unresolved |= {name for name, prefix in JOB_NAMES.items() for job in jobs
+                           if str(job.get("name", "")).startswith(prefix)
+                           and job.get("conclusion") not in {"success", "skipped"}}
+        elif commit != sha and subprocess.run(["git", "merge-base", "--is-ancestor", commit, sha], cwd=repo,
+                                              capture_output=True, timeout=30).returncode == 0:
+            return commit, unresolved
+    return None, set()
+
+
 def reused_plan(repo, sha, api):
     """Reuse a successful PR run when main received exactly its tested tree.
 
     The pushed tree must equal the PR head tree, and the previous main tip must
     be an ancestor of that head. A run without skipped jobs is reused as is.
-    Otherwise the push repeats every check that its own diff selects, unless
-    that check has jobs in the run and all of them succeeded. The push diff is
-    planned without the script graph and with native lanes, so main runs what
-    the PR skipped. Anything else returns None and keeps full CI.
+    Otherwise the push repeats every check that the diff since the last
+    successful main run selects or that did not pass in a main run since then,
+    unless that check has jobs in the PR run and all of them succeeded. So a cancelled or failed main run hands its checks to
+    the next push. The diff is planned without the script graph, so main runs
+    what the PR skipped. Anything else returns None and keeps full CI.
     """
     if re.fullmatch(r"[0-9a-f]{40}", sha) is None:
         return None
@@ -364,18 +403,15 @@ def reused_plan(repo, sha, api):
     git("merge-base", "--is-ancestor", f"{sha}^", head)
     if git("rev-parse", f"{head}^{{tree}}") != git("rev-parse", f"{sha}^{{tree}}"):
         return None
+    verified, unresolved = last_verified_main(repo, sha, api)
+    if verified is None:
+        return None
     runs = api(f"actions/workflows/ci.yml/runs?event=pull_request&head_sha={head}&status=success&per_page=20")
     for run in runs.get("workflow_runs", []):
         if run.get("head_sha") != head or run.get("conclusion") != "success":
             continue
-        listed, total = [], None
-        for page in range(1, 6):
-            jobs = api(f"actions/runs/{run['id']}/jobs?filter=latest&per_page=100&page={page}")
-            total = jobs.get("total_count")
-            listed += jobs.get("jobs", [])
-            if not jobs.get("jobs") or len(listed) >= (total or 0):
-                break
-        if not listed or total != len(listed):
+        listed = run_jobs(run["id"], api)
+        if not listed:
             continue
         covered, missing = all(job.get("conclusion") == "success" for job in listed), set()
         if not covered and all(job.get("conclusion") in {"success", "skipped"} for job in listed):
@@ -383,13 +419,13 @@ def reused_plan(repo, sha, api):
                 portable = portable_unit_tests(repo)
             except OSError:
                 portable = frozenset()
-            changed = git("diff", "--name-only", "--no-renames", "-z", f"{sha}^", sha, "--")
+            changed = git("diff", "--name-only", "--no-renames", "-z", verified, sha, "--")
             needed = plan([path for path in changed.split("\0") if path], portable)["checks"]
             results = {name: {job.get("conclusion") for job in listed
                               if str(job.get("name", "")).startswith(prefix)}
                        for name, prefix in JOB_NAMES.items()}
             missing = {name for name, on in needed.items()
-                       if on and name not in ALWAYS and results[name] != {"success"}}
+                       if (on or name in unresolved) and name not in ALWAYS and results[name] != {"success"}}
             covered = not missing >= ALL_CHECKS - ALWAYS - CHECKS["images"]
         if covered:
             return {
@@ -411,6 +447,18 @@ def plan_from_git(repo, event, base, sha="", api=None):
             return reused
     if event != "pull_request":
         return full_plan("Main pushes and manual runs execute full CI")
+    return defer_slow_checks(pull_request_plan(repo, base))
+
+
+def defer_slow_checks(result):
+    """Leave the slow checks of a PR plan to the main run that follows its merge."""
+    return {
+        **result, "deferred": sorted(name for name in AFTER_MERGE if result["checks"][name]),
+        "checks": {name: on and name not in AFTER_MERGE for name, on in result["checks"].items()},
+    }
+
+
+def pull_request_plan(repo, base):
     if re.fullmatch(r"[0-9a-f]{40}", base) is None or base == "0" * 40:
         return full_plan("Missing or invalid PR base revision", images=True)
     try:
@@ -453,7 +501,8 @@ def main():
             stream.write(f"## {title}\n\n{result['reason']}. Changed paths: {count}.\n\n")
             stream.write("| Check group | Decision |\n|---|---|\n")
             for name, selected in result["checks"].items():
-                stream.write(f"| `{name}` | {'Run' if selected else 'Not affected'} |\n")
+                decision = "Run" if selected else "After merge" if name in result.get("deferred", ()) else "Not affected"
+                stream.write(f"| `{name}` | {decision} |\n")
 
 
 if __name__ == "__main__":

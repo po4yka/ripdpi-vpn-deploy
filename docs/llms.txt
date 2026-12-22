@@ -220,6 +220,7 @@
 - [operations/resource-bounded-observability Specification](/md/specs/operations/resource-bounded-observability.md)
 - [operations/service-ip-rotation Specification](/md/specs/operations/service-ip-rotation.md)
 - [operations/topology-authenticated-probes Specification](/md/specs/operations/topology-authenticated-probes.md)
+- [operations/verified-deploy-source Specification](/md/specs/operations/verified-deploy-source.md)
 
 ## specs/security
 

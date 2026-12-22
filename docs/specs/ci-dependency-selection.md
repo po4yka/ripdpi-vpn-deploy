@@ -1,6 +1,6 @@
 # ci-dependency-selection Specification
 
-Covers: `scripts/select-ci-checks.py`, `.github/workflows/ci.yml`
+Covers: `scripts/select-ci-checks.py`, `scripts/notify-main-ci.cjs`, `.github/workflows/ci.yml`
 
 ## Purpose
 Schedule every affected CI consumer while preserving fail-closed protected-main admission.
@@ -9,7 +9,7 @@ Schedule every affected CI consumer while preserving fail-closed protected-main 
 
 The planner MUST select transitive consumers of every changed PR path, including
 original rename/deletion paths, embedded documentation and shared dependencies.
-The PR plan MUST retain each selected native group before merge. A change to a
+The PR plan MUST name each selected slow check that it defers. A change to a
 portable unit test alone MUST NOT select unrelated native groups.
 
 #### Scenario: Complete PR history
@@ -28,7 +28,8 @@ The planner MUST select all consumer groups, including the three native groups,
 for manual runs, unknown paths, empty diffs and unavailable or invalid Git history.
 A main push MUST run the full graph unless the planner verifies a successful PR
 run on the identical tree. In that case it MUST repeat the unconditional checks
-and run any required group without complete successful results. The image scan
+and run any group that the changes since the last successful main run select and
+that has no complete successful results. The image scan
 follows REQ-CI-IMAGE-SCAN instead of these rules. Baseline lint,
 security checks, task contracts, validators and all pytest shards MUST always run.
 
@@ -55,6 +56,27 @@ MUST stay blocking and MUST cover the complete inventory.
 
 - **WHEN** a PR without an image input, or a main push in full CI, runs after a new advisory
 - **THEN** the image scan is skipped as planned, and the daily security scan reports the finding.
+
+### Requirement: REQ-CI-AFTER-MERGE — Slow checks run on main
+
+A PR MUST NOT wait for the native, Molecule and macOS checks. The main run after
+the merge MUST run each of them that the changes select. A failed, cancelled or
+replaced main run MUST NOT lose them: the next push repeats them until a complete
+main run succeeds, also when only an earlier full run selected the check. A
+finished main run of the newest commit that does not succeed MUST open one
+owner-assigned issue, and only a successful run of the newest commit closes it.
+A pending run that a newer one replaces opens no issue: the newer run reports.
+
+#### Scenario: Unrelated merge after a failure
+
+- **WHEN** a documentation change merges after a role change whose main run failed
+- **THEN** the new main run repeats the Molecule and native checks
+- Test: `tests/unit/test_ci_dependency_selection.py::test_an_unverified_merge_hands_its_slow_checks_to_the_next_push`
+
+#### Scenario: No verified main commit is known
+
+- **WHEN** no earlier main commit has a successful complete run
+- **THEN** the main push runs the full graph.
 
 ### Requirement: REQ-CI-GATE — Strict admission
 

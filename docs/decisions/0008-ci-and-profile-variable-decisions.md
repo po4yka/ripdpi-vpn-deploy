@@ -20,6 +20,14 @@ Every apt refresh on the hosted runner itself reads only `/etc/apt/sources.list.
 
 Applies to: `.github/actions/apt-update/action.yml`, `.github/actions/setup-disposable-ci/action.yml`, the `cloud-init` job in `.github/workflows/ci.yml`.
 
+#### Slow checks run after merge
+
+Pull requests must finish their required checks in about five minutes. The longest native test alone takes about 18 minutes, one Molecule scenario about as long, and macOS jobs waited up to 94 minutes for a runner. No split of the work fixes that. These checks therefore run on `main` after the merge. The accepted cost is that such a defect can reach `main`. Three rules limit it: the next push repeats unverified checks, a red main opens an owner issue, and `make deploy` refuses an unverified commit.
+
+The slow matrices have a `max-parallel` limit. Without it one main run takes almost all 40 hosted Linux slots of the account, and new pull requests wait in the queue. The limits make the main run longer.
+
+Applies to: `scripts/select-ci-checks.py`, `scripts/check-verified-source.py`, `.github/workflows/ci.yml`.
+
 #### Runner disk cleanup removes tool trees in parallel
 
 The action removes the unused preinstalled tool trees (dotnet, Android, GHC, Swift, PowerShell, Julia, CodeQL) as parallel background jobs, then waits for each one. The trees are independent. A measured sequential removal took more than one minute per CI job.
