@@ -220,9 +220,9 @@ Applies to: `images/observability-kuma/healthcheck.go`.
 
 #### The runtime compatibility check is hermetic and uses the application's own code paths
 
-The check runs inside the built image with no external network and no production data. It uses an in-memory SQLite database and a local MQTT broker fixture. It overrides the knex `sqlite3` dialect driver to load `@louislam/sqlite3`, as the application's `Database.connect` does. After the MQTT monitor check, it waits up to 2000 ms for the broker to observe a DISCONNECT packet and asserts the sequence connect, subscribe, disconnect.
+The check runs inside the built image with no external network and no production data. It uses an in-memory SQLite database and a local MQTT broker fixture. It overrides the knex `sqlite3` dialect driver to load `@louislam/sqlite3`, as the application's `Database.connect` does. After the MQTT monitor check, it waits up to 2000 ms for the broker to observe a DISCONNECT packet and asserts the sequence connect, subscribe, disconnect. It renders the built `index.html` with `StatusPage.renderHTML` and replaces only `getStatusPageData`, which reads the database.
 
-Why: the publisher runs the check before it publishes, so the check must not touch live services. A test with a different driver does not prove that the retained native binding loads. The application calls `client.end()` after it receives a message; a socket close without a protocol DISCONNECT indicates a broken MQTT client dependency.
+Why: the publisher runs the check before it publishes, so the check must not touch live services. A test with a different driver does not prove that the retained native binding loads. The application calls `client.end()` after it receives a message; a socket close without a protocol DISCONNECT indicates a broken MQTT client dependency. The dependency overrides give the CommonJS `cheerio` build an ESM-only `parse5`, so the status page rendering shows that the base image can load that combination.
 
 Applies to: `images/observability-kuma/runtime-compatibility.cjs`, `.github/workflows/publish-observability-kuma.yml`.
 

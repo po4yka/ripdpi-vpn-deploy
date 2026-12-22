@@ -42,6 +42,13 @@ The implementation MUST provide a pinned private Uptime Kuma container with boun
 - **THEN** the runtime compatibility check MUST confirm that `libexpat1` is installed at the reviewed version `2.5.0-1+deb12u6` before publication.
 - Test: images/observability-kuma/runtime-compatibility.cjs
 
+#### Scenario: Render a status page with the patched HTML parser
+
+- **GIVEN** the Kuma image overrides the HTML parser that its published application declares
+- **WHEN** the publisher tests the built image
+- **THEN** the runtime compatibility check MUST render a status page through the application's own code, with an escaped title and preload data, before publication.
+- Test: images/observability-kuma/runtime-compatibility.cjs
+
 #### Scenario: Select a scanned Kuma image by architecture
 
 - **WHEN** the observer role renders the service for `x86_64` or `aarch64`
