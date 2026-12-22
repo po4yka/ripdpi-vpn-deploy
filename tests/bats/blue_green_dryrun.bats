@@ -33,6 +33,8 @@ path.chmod(0o600)
 PYTHON
   export ANSIBLE_SSH_PRIVATE_KEY_FILE="${BATS_TEST_TMPDIR}/id_ed25519"
   export MAKE="true"
+  DEPLOY_UNVERIFIED_SOURCE="$(git -C "$REPO_ROOT" rev-parse HEAD)"
+  export DEPLOY_UNVERIFIED_SOURCE
 }
 
 teardown() {
