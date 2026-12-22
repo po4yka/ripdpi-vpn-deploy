@@ -48,7 +48,9 @@ The vulnerability-only filesystem scan includes Python requirements, npm locks
 with development dependencies, and Go modules. It reports all severities,
 including unfixed dependency findings. The existing image inventory covers
 Molecule and both observer architectures; its fixable HIGH/CRITICAL gate stays
-unchanged. No image is rebuilt and no live host or fleet credential is used.
+unchanged. In `ci.yml` the image scan blocks only pull requests that change an
+image input, so this daily run is what reports a new advisory for an unchanged
+image. No image is rebuilt and no live host or fleet credential is used.
 
 An automated issue is assigned to the repository owner for findings or scan
 failures. A comment notifies subscribers when the result changes. Identical

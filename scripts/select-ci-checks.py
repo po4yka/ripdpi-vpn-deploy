@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Select complete CI consumer groups; uncertain inputs always request full CI."""
+"""Select complete CI consumer groups; uncertain inputs request full CI.
+
+The image scan is separate: only a change to an image input selects it.
+"""
 
 import http.client
 import json
@@ -27,7 +30,7 @@ CHECKS = {
     "engine": {"engine-interop"},
 }
 CONSUMERS = {
-    "ansible": {"native", "images"},
+    "ansible": {"native"},
     "terraform": {"native"},
     "pins": {"ansible", "python-vpnd", "engine"},
     "contract": {"ansible", "python-vpnd", "engine"},
@@ -51,6 +54,10 @@ PATHS = (
     (".agents/", set()),
     (".claude/", set()),
 )
+IMAGE_INPUT = re.compile(
+    r"images/.+|ansible/(?:roles|molecule)/(?:.+/)?molecule\.yml"
+    r"|ansible/roles/observability_kuma/defaults/main\.yml"
+    r"|\.github/workflows/image-scan\.yml|scripts/list-container-images\.py|\.trivyignore", re.DOTALL)
 COMMON_ONLY = {"README.md", "CHANGELOG.md", "CONTRIBUTING.md", "LICENSE", "AGENTS.md", "CLAUDE.md"}
 NATIVE_TEST_INPUTS = {"tests/conftest.py", "tests/pytest-durations.json.gz"}
 INSTRUCTION_NAMES = {"AGENTS.md", "CLAUDE.md"}
@@ -80,10 +87,17 @@ MAKE_RULE = re.compile(r"^([A-Za-z0-9_.%-]+(?:[ \t]+[A-Za-z0-9_.%-]+)*)[ \t]*:(?
 MAKE_VARIABLE = re.compile(r"^(?:(?:override|export)[ \t]+)*([A-Za-z0-9_.-]+)[ \t]*(?:[?:+]|::)?=")
 
 
-def full_plan(reason, changed_files=None):
+def image_input(path):
+    """Return whether path holds an image source, a scanned pin or the scan itself."""
+    return IMAGE_INPUT.fullmatch(path) is not None
+
+
+def full_plan(reason, changed_files=None, images=False):
+    """Select every check; the image scan needs a possible image change (images)."""
     return {
         "mode": "full", "reason": reason, "changed_files": changed_files,
-        "components": sorted(CHECKS), "checks": dict.fromkeys(sorted(ALL_CHECKS), True),
+        "components": sorted(set(CHECKS) - (set() if images else {"images"})),
+        "checks": {name: images or name not in CHECKS["images"] for name in sorted(ALL_CHECKS)},
     }
 
 
@@ -264,10 +278,12 @@ def plan(paths, portable_tests=frozenset(), script_consumers=None):
     portable_tests lists tests/unit modules that only the always-run portable
     pytest groups execute; every other tests/unit path selects native lanes.
     script_consumers is script_graph's result; without it a script needs full CI.
+    Only image_input selects the image scan, in selective and full plans alike.
     """
     if not paths:
         return full_plan("Empty diff cannot authorize selective checks", 0)
-    components, checks = set(), set()
+    images = any(map(image_input, paths))
+    components, checks = {"images"} if images else set(), set()
     for path in paths:
         if path == 'tools/engine-interop.json':
             components.add('engine')
@@ -282,16 +298,16 @@ def plan(paths, portable_tests=frozenset(), script_consumers=None):
         if script_consumers and path.startswith("scripts/") and not path.startswith("scripts/tests/"):
             found = script_consumers(path)
             if found is None:
-                return full_plan("A changed script has an unknown consumer", len(paths))
+                return full_plan("A changed script has an unknown consumer", len(paths), images)
             components.update(found[0])
-            checks.update(found[1])
+            checks.update(found[1] - CHECKS["images"])
             continue
         for prefix, consumers in PATHS:
             if path.startswith(prefix):
                 components.update(consumers)
                 break
         else:
-            return full_plan("Shared or unmapped changed path", len(paths))
+            return full_plan("Shared or unmapped changed path", len(paths), images)
     pending = list(components)
     while pending:
         for consumer in CONSUMERS.get(pending.pop(), set()) - components:
@@ -321,9 +337,9 @@ def reused_plan(repo, sha, api):
     """Reuse a successful PR run when main received exactly its tested tree.
 
     The pushed tree must equal the PR head tree, and the previous main tip must
-    be an ancestor of that head. A full run is reused as is. After a selective
-    run the push repeats every check that its own diff selects, unless that
-    check has jobs in the run and all of them succeeded. The push diff is
+    be an ancestor of that head. A run without skipped jobs is reused as is.
+    Otherwise the push repeats every check that its own diff selects, unless
+    that check has jobs in the run and all of them succeeded. The push diff is
     planned without the script graph and with native lanes, so main runs what
     the PR skipped. Anything else returns None and keeps full CI.
     """
@@ -374,7 +390,7 @@ def reused_plan(repo, sha, api):
                        for name, prefix in JOB_NAMES.items()}
             missing = {name for name, on in needed.items()
                        if on and name not in ALWAYS and results[name] != {"success"}}
-            covered = missing != ALL_CHECKS - ALWAYS
+            covered = not missing >= ALL_CHECKS - ALWAYS - CHECKS["images"]
         if covered:
             return {
                 "mode": "reused", "reason": f"Main tree matches successful PR CI run {run['id']}",
@@ -396,7 +412,7 @@ def plan_from_git(repo, event, base, sha="", api=None):
     if event != "pull_request":
         return full_plan("Main pushes and manual runs execute full CI")
     if re.fullmatch(r"[0-9a-f]{40}", base) is None or base == "0" * 40:
-        return full_plan("Missing or invalid PR base revision")
+        return full_plan("Missing or invalid PR base revision", images=True)
     try:
         subprocess.run(
             ["git", "merge-base", "--is-ancestor", base, "HEAD"], cwd=repo,
@@ -407,7 +423,7 @@ def plan_from_git(repo, event, base, sha="", api=None):
             cwd=repo, stderr=subprocess.PIPE, timeout=30,
         )
     except (OSError, subprocess.SubprocessError):
-        return full_plan("PR history unavailable or incompatible with the checkout")
+        return full_plan("PR history unavailable or incompatible with the checkout", images=True)
     try:
         portable = portable_unit_tests(repo)
     except OSError:

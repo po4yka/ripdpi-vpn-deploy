@@ -9,6 +9,7 @@ import sys
 
 import pytest
 import yaml
+from script_loader import load_script
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location(
@@ -16,6 +17,7 @@ spec = importlib.util.spec_from_file_location(
 )
 selection = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(selection)
+FULL = selection.ALL_CHECKS - {"image-scan"}
 JOBS = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]
 
 
@@ -51,9 +53,8 @@ def test_selected_engine_checks_run_through_the_required_reusable_workflow():
                 "molecule-failure-scenarios",
                 "native-runtime",
                 "transport-runtime-acceptance",
-                "image-scan",
             },
-            {"vpnd-test", "tf-test"},
+            {"vpnd-test", "tf-test", "image-scan"},
         ),
         (
             "terraform/shared/cloud-init.yaml.tftpl",
@@ -127,8 +128,62 @@ def test_transitive_consumers_are_selected(path, selected, unselected):
         "new-unmapped-component/source.py",
     ],
 )
-def test_shared_and_unknown_paths_force_every_check(path):
-    assert all(selection.plan([path])["checks"].values())
+def test_shared_and_unknown_paths_force_every_check_except_the_image_scan(path):
+    assert selected(selection.plan([path])) == FULL
+
+
+@pytest.mark.parametrize("path", [
+    "images/observability-kuma/package-lock.json",
+    "images/molecule-debian13/Dockerfile",
+    "ansible/roles/xray/molecule/default/molecule.yml",
+    "ansible/molecule/full-stack/molecule.yml",
+    "ansible/roles/observability_kuma/defaults/main.yml",
+    ".github/workflows/image-scan.yml",
+    "scripts/list-container-images.py",
+    ".trivyignore",
+])
+def test_image_inputs_select_the_blocking_scan_in_every_plan_mode(path):
+    graph = {"scripts/list-container-images.py": (set(), set())}.get
+    for paths in ([path], ["README.md", path], [path, "new-unmapped-component/source.py"]):
+        for consumers in (None, graph):
+            needs = needs_for(paths, consumers)
+            assert json.loads(needs["selection"]["outputs"]["checks"])["image-scan"]
+            assert run_gate(needs).returncode == 0
+            needs["image-scan"]["result"] = "failure"
+            assert run_gate(needs).returncode != 0
+
+
+@pytest.mark.parametrize("path", [
+    "ansible/roles/xray/tasks/main.yml",
+    "ansible/roles/xray/defaults/main.yml",
+    "contract/bundle-schema.json",
+    "secrets/prod.secrets.example.yaml",
+    "requirements.txt",
+    ".gitignore",
+    ".github/workflows/ci.yml",
+    "docs/images/diagram.md",
+])
+def test_other_changes_never_select_the_image_scan(path):
+    assert "image-scan" not in selected(selection.plan([path]))
+
+
+def test_a_script_graph_edge_alone_does_not_select_the_image_scan():
+    graph = {"scripts/setup.sh": (set(), {"image-scan", "bats-test"})}.get
+    assert selected(selection.plan(["scripts/setup.sh"], script_consumers=graph)) == selection.ALWAYS | {"bats-test"}
+
+
+def test_every_inventory_source_is_an_image_input(monkeypatch):
+    module = load_script("scripts/list-container-images.py")
+    read, original = [], Path.read_text
+
+    def recording(path, *args, **kwargs):
+        read.append(path.relative_to(ROOT).as_posix())
+        return original(path, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "read_text", recording)
+        assert module.image_references(ROOT)
+    assert read and all(map(selection.image_input, read))
 
 
 @pytest.fixture(autouse=True)
@@ -191,7 +246,7 @@ def test_pr_selection_skips_native_lanes_for_a_portable_test_edit(repo):
 
 def test_an_unknown_path_after_300_files_cannot_be_truncated_away():
     paths = [f"docs/page-{i}.md" for i in range(350)] + ["unknown/input"]
-    assert all(selection.plan(paths)["checks"].values())
+    assert selected(selection.plan(paths)) == FULL
 
 
 def git(repo, *args):
@@ -280,8 +335,8 @@ def test_changed_script_selects_its_consumers_or_full_ci():
     graph = {"scripts/a.sh": ({"terraform"}, {"bats-test"}), "scripts/b.sh": None}.get
     result = selection.plan(["scripts/a.sh", "scripts/tests/test_a.py"], script_consumers=graph)
     assert selected(result) == selection.ALWAYS | selection.CHECKS["terraform"] | NATIVE | {"bats-test"}
-    assert all(selection.plan(["scripts/a.sh", "scripts/b.sh"], script_consumers=graph)["checks"].values())
-    assert all(selection.plan(["scripts/a.sh"])["checks"].values())
+    assert selected(selection.plan(["scripts/a.sh", "scripts/b.sh"], script_consumers=graph)) == FULL
+    assert selected(selection.plan(["scripts/a.sh"])) == FULL
 
 
 def test_pull_request_uses_the_script_graph_and_main_does_not(repo):
@@ -293,7 +348,7 @@ def test_pull_request_uses_the_script_graph_and_main_does_not(repo):
     git(repo, "commit", "-qm", "script")
     result = selection.plan_from_git(repo, "pull_request", base)
     assert result["mode"] == "selected" and result["checks"]["molecule"] and not result["checks"]["tf-test"]
-    assert all(selection.plan_from_git(repo, "push", base)["checks"].values())
+    assert selected(selection.plan_from_git(repo, "push", base)) == FULL
 
 
 def test_live_gate_scripts_keep_full_ci_and_a_role_script_selects_ansible():
@@ -341,12 +396,13 @@ def test_git_range_covers_all_commits_renames_and_deleted_paths(repo):
     ],
 )
 def test_full_run_when_event_or_history_cannot_authorize_selection(repo, event, base):
-    assert selected(selection.plan_from_git(repo, event, base)) == selection.ALL_CHECKS
+    unknown_change = event == "pull_request"
+    assert selected(selection.plan_from_git(repo, event, base)) == (selection.ALL_CHECKS if unknown_change else FULL)
 
 
 def test_empty_diff_and_nonancestor_base_force_full_run(repo):
     base = git(repo, "rev-parse", "HEAD")
-    assert selected(selection.plan_from_git(repo, "pull_request", base)) == selection.ALL_CHECKS
+    assert selected(selection.plan_from_git(repo, "pull_request", base)) == FULL
     (repo / "README.md").write_text("other branch\n")
     git(repo, "add", ".")
     git(repo, "commit", "-qm", "other branch")
@@ -376,8 +432,8 @@ def test_merge_checkout_compares_with_advanced_base_without_losing_pr_changes(re
     assert not result["checks"]["terraform"]
 
 
-def needs_for(paths):
-    checks = selection.plan(paths)["checks"]
+def needs_for(paths, script_consumers=None):
+    checks = selection.plan(paths, script_consumers=script_consumers)["checks"]
     return {
         "selection": {"result": "success", "outputs": {"checks": json.dumps(checks)}},
         **{
@@ -413,7 +469,7 @@ def test_gate_accepts_success_and_only_planned_skips(paths):
 @pytest.mark.parametrize("outcome", ["failure", "cancelled", "skipped"])
 def test_any_selected_failure_cancellation_or_unexpected_skip_blocks_merge(outcome):
     for name in JOBS["required"]["needs"]:
-        needs = needs_for([".github/workflows/ci.yml"])
+        needs = needs_for([".github/workflows/ci.yml", ".trivyignore"])
         needs[name]["result"] = outcome
         assert run_gate(needs).returncode != 0, name
 
@@ -493,8 +549,9 @@ def test_selector_cli_writes_machine_outputs_and_explains_the_plan(repo, tmp_pat
     )
     assert result.returncode == 0, result.stderr
     checks = json.loads(output.read_text().split("checks=", 1)[1])
-    assert all(checks.values())
+    assert {name for name, on in checks.items() if on} == FULL
     assert "Full CI" in summary.read_text()
+    assert "| `image-scan` | Not affected |" in summary.read_text()
 
 
 def merged_history(repo, shape="same", path="pr.txt"):
@@ -566,9 +623,11 @@ VPND = ("vpnd-test", "vpnd-lint", "vpnd-package", "vpnd-dependency", "vpnd-sbom"
 @pytest.mark.parametrize("path,ran,repeated", [
     ("docs/page.md", VPND, set()),
     ("docs/page.md", VPND[:-1], {"vpnd-sbom"}),
-    ("scripts/tool.sh", VPND, selection.ALL_CHECKS - selection.ALWAYS - set(VPND)),
-    ("ansible/role.yml", ("ansible", "molecule", "molecule-full-stack", "molecule-failure-scenarios", "image-scan"),
-     NATIVE),
+    ("scripts/tool.sh", VPND, FULL - selection.ALWAYS - set(VPND)),
+    ("scripts/tool.sh", FULL, set()),
+    ("ansible/role.yml", ("ansible", "molecule", "molecule-full-stack", "molecule-failure-scenarios"), NATIVE),
+    ("images/x/Dockerfile", FULL | {"image-scan"}, set()),
+    ("images/x/Dockerfile", FULL, {"image-scan"}),
 ])
 def test_main_push_repeats_only_what_the_selective_run_did_not_cover(repo, path, ran, repeated):
     sha, head = merged_history(repo, path=path)
@@ -626,7 +685,7 @@ def test_main_push_keeps_full_ci_when_reuse_is_uncertain(repo, case):
     elif case == "dispatch":
         event = "workflow_dispatch"
     result = selection.plan_from_git(repo, event, "", sha=sha, api=api)
-    assert result["mode"] == "full" and all(result["checks"].values())
+    assert result["mode"] == "full" and selected(result) == FULL
 
 
 def test_unknown_pr_path_cannot_suppress_native_checks(repo):
@@ -634,4 +693,4 @@ def test_unknown_pr_path_cannot_suppress_native_checks(repo):
     (repo / "unclassified").write_text("changed\n")
     git(repo, "add", "unclassified")
     git(repo, "commit", "-qm", "unknown path")
-    assert selected(selection.plan_from_git(repo, "pull_request", base)) == selection.ALL_CHECKS
+    assert selected(selection.plan_from_git(repo, "pull_request", base)) == FULL
