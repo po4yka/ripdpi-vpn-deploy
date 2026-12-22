@@ -14,7 +14,8 @@ import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts/staging-cleanup-guard.py"
-SPEC = importlib.util.spec_from_file_location("staging_cleanup_guard", SCRIPT)
+SPEC = importlib.util.spec_from_file_location(
+    "staging_cleanup_guard", REPO_ROOT / "scripts/opslib/staging_cleanup_guard.py")
 assert SPEC and SPEC.loader
 guard = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(guard)

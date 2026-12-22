@@ -1,4 +1,4 @@
-"""Private durable file writes and strict JSON parsing for operator scripts.
+"""Private durable file writes, strict JSON parsing and canonical JSON for operator scripts.
 
 Every write keeps the same floor, and no parameter turns it off: the parent
 and every file are opened with O_NOFOLLOW, the requested mode is set on the
@@ -170,3 +170,21 @@ def load_strict_json(raw: bytes | str, *, error: type[Exception] = ValueError) -
         raise
     except (ValueError, RecursionError) as exc:
         raise error("invalid JSON document") from exc
+
+
+def canonical_json(value: Any) -> bytes:
+    """Encode value as sorted, compact ASCII JSON; NaN and infinities raise ValueError."""
+    return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("ascii")
+
+
+def canonical_line(value: Any) -> bytes:
+    """Encode value as canonical JSON with one final newline, the form of files on disk."""
+    return canonical_json(value) + b"\n"
+
+
+def is_canonical_line(raw: bytes, value: Any) -> bool:
+    """Say whether raw is exactly the canonical line of value; a value that JSON cannot hold is not."""
+    try:
+        return raw == canonical_line(value)
+    except (ValueError, RecursionError):
+        return False

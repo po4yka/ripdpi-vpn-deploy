@@ -24,7 +24,7 @@ from fleet_rotation_liveness import (
     healthy_survivors,
     read_regular,
 )
-from opslib.safe_io import unique_object
+from opslib.safe_io import canonical_json, canonical_line, unique_object, write_private
 
 ROOT = Path(__file__).resolve().parent.parent
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}\Z")
@@ -98,7 +98,7 @@ def load_plan(path):
 
 
 def plan_digest(plan):
-    return hashlib.sha256(json.dumps(plan, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+    return hashlib.sha256(canonical_json(plan)).hexdigest()
 
 
 class Journal:
@@ -159,14 +159,8 @@ class Journal:
             handle.flush()
             os.fsync(handle.fileno())
         self.sync_directory()
-        descriptor, name = tempfile.mkstemp(prefix=f".{self.path.name}.", dir=self.directory)
         try:
-            with os.fdopen(descriptor, "wb") as handle:
-                handle.write(json.dumps(value, sort_keys=True, separators=(",", ":")).encode() + b"\n")
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(name, self.path)
-            self.sync_directory()
+            write_private(self.path, canonical_line(value))
             os.unlink(self.pending_path)
             self.sync_directory()
         except BaseException:
@@ -179,9 +173,6 @@ class Journal:
                         os.fsync(handle.fileno())
                     self.sync_directory()
             raise
-        finally:
-            with suppress(FileNotFoundError):
-                os.unlink(name)
 
     def sync_directory(self):
         directory = os.open(self.directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)

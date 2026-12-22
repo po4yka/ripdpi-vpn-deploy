@@ -13,7 +13,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location(
-    "naive_device", ROOT / "scripts/naive-client.py"
+    "naive_device", ROOT / "scripts/opslib/naive_client.py"
 )
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)

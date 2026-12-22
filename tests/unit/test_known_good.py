@@ -36,6 +36,7 @@ def repo(tmp_path):
     (work / "ansible").mkdir()
     for name in ("known-good.py", "deploy-source-identity.sh"):
         shutil.copy2(ROOT / "scripts" / name, work / "scripts" / name)
+    shutil.copytree(ROOT / "scripts/opslib", work / "scripts/opslib")
     (work / "ansible/site.yml").write_text("- hosts: vpn\n")
     (work / "fleet.ini").write_text(FLEET)
     (work / "pair.ini").write_text(PAIR)

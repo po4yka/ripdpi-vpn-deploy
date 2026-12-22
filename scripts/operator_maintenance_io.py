@@ -13,11 +13,11 @@ import sys
 import tempfile
 
 from bootstrap_readiness import run_command
-from recovery_io import RecoveryError, canonical, module
+from opslib import deploy_inputs
+from recovery_io import RecoveryError, canonical
 
 ROOT = Path(__file__).resolve().parents[1]
 LIMIT = 256 * 1024 * 1024
-DEPLOY = module('deploy-controller')
 
 
 class MaintenanceError(RecoveryError):
@@ -40,8 +40,8 @@ def private_directory(path):
 
 def read_bytes(path, *, limit=LIMIT, private=True, allow_empty=False):
     try:
-        return DEPLOY.read_input(path, private=private, limit=limit, allow_empty=allow_empty)
-    except (OSError, ValueError, DEPLOY.DeployError):
+        return deploy_inputs.read_input(path, private=private, limit=limit, allow_empty=allow_empty)
+    except (OSError, ValueError, deploy_inputs.DeployError):
         raise MaintenanceError('unsafe-input') from None
 
 

@@ -34,8 +34,7 @@ class GuardError(ValueError):
     """Categorical refusal; never include private artifact contents."""
 
 
-def _json(value: Any) -> bytes:
-    return (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode()
+_json = safe_io.canonical_line
 
 
 def _path(path: Path) -> Path:
@@ -102,7 +101,7 @@ def _object(raw: bytes) -> dict[str, Any]:
         value = json.loads(raw)
     except (ValueError, UnicodeError) as exc:
         raise GuardError("lifecycle artifact is invalid JSON") from exc
-    if not isinstance(value, dict) or _json(value) != raw:
+    if not isinstance(value, dict) or not safe_io.is_canonical_line(raw, value):
         raise GuardError("lifecycle artifact is not canonical JSON")
     return value
 

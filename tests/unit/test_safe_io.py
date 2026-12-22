@@ -5,14 +5,13 @@ import json
 import os
 import re
 import stat
-import subprocess
 from pathlib import Path
 
 import pytest
-import yaml
 
 from opslib import safe_io
 from script_loader import load_script
+from shipped_scripts import shipped_files
 
 
 def _mode(path: Path) -> int:
@@ -245,57 +244,9 @@ def test_migrated_state_writers_publish_private_json_and_refuse_symlinks(
     assert link.is_symlink()
 
 
-def _loop_items(node: object) -> set[str]:
-    items: set[str] = set()
-    if isinstance(node, list):
-        for child in node:
-            items |= _loop_items(child)
-    elif isinstance(node, dict):
-        loop = node.get("loop")
-        if isinstance(loop, list) and "../scripts/" in json.dumps(node, default=str):
-            items |= {f"scripts/{item}" for item in loop if isinstance(item, str) and item.endswith(".py")}
-        for child in node.values():
-            items |= _loop_items(child)
-    return items
-
-
 def test_files_that_run_outside_the_checkout_do_not_import_opslib() -> None:
     root = Path(__file__).resolve().parents[2]
-
-    def ls_files(*paths: str) -> list[str]:
-        return subprocess.run(
-            ["git", "ls-files", *paths], cwd=root, capture_output=True, text=True, check=True
-        ).stdout.splitlines()
-
-    tracked = ls_files("ansible")
-    shipped = {name for name in tracked if re.fullmatch(r"ansible/roles/[^/]+/files/.+\.py", name)}
-    install = re.compile(
-        r"^[ \t]*(?:sudo[ \t]+(?:-\S+[ \t]+)*)?install[ \t](?:[^\n]*\\\n)*?[^\n]*?\bscripts/([A-Za-z0-9_.-]+\.py)",
-        re.MULTILINE,
-    )
-    for name in ls_files(".github", "scripts/*.sh"):
-        if (root / name).is_file() and not (root / name).is_symlink():
-            shipped.update(f"scripts/{match}" for match in install.findall((root / name).read_text(errors="replace")))
-    source_read = re.compile(r"scripts/([A-Za-z0-9_.-]+\.py)['\"]\)\.read_(?:text|bytes)\(")
-    module_read = re.compile(r"Path\((\w+)\.__file__\)\.read_(?:text|bytes)\(")
-    for name in ls_files("scripts/*.py"):
-        if name.count("/") != 1:
-            continue
-        text = (root / name).read_text(errors="replace")
-        shipped.update(f"scripts/{match}" for match in source_read.findall(text))
-        for alias in module_read.findall(text):
-            imported = re.search(rf"^\s*import\s+(\w+)\s+as\s+{alias}\s*$|^\s*import\s+({alias})\s*$", text, re.MULTILINE)
-            assert imported, f"{name}: no import for {alias}"
-            shipped.add(f"scripts/{imported.group(1) or imported.group(2)}.py")
-    for name in tracked:
-        if not name.endswith((".yml", ".yaml", ".j2")):
-            continue
-        text = (root / name).read_text(errors="replace")
-        shipped.update(f"scripts/{match}" for match in re.findall(r"\.\./scripts/([A-Za-z0-9_.-]+\.py)", text))
-        if re.search(r"\.\./scripts/(?:\{\{\s*item|'+\s*~\s*item)", text):
-            looped = _loop_items(yaml.safe_load(text))
-            assert looped, f"{name}: no literal loop items for a ../scripts/ item reference"
-            shipped |= looped
+    shipped = shipped_files()
     assert {
         "scripts/backup-configure.py",
         "scripts/tailnet_management.py",
@@ -303,6 +254,9 @@ def test_files_that_run_outside_the_checkout_do_not_import_opslib() -> None:
         "scripts/payload_probe_content.py",
         "scripts/device_lifecycle_probe_worker.py",
         "scripts/fleet_inspection.py",
+        "scripts/liveness_generation.py",
+        "scripts/vpn-protocol-liveness.py",
+        "scripts/console_bootstrap_guest.py",
     } <= shipped
     importer = re.compile(r"^\s*(?:from\s+opslib\b|import\s+(?:[\w.]+\s*,\s*)*opslib\b)", re.MULTILINE)
     offenders = sorted(
@@ -341,3 +295,23 @@ def test_malformed_json_raises_caller_error(raw: bytes) -> None:
 
 def test_strict_json_returns_document() -> None:
     assert safe_io.load_strict_json(b'{"a": [1, {"b": null}]}') == {"a": [1, {"b": None}]}
+
+
+def test_canonical_json_is_sorted_compact_ascii() -> None:
+    value = {"b": [1, True, None], "a": "\u00e9"}
+    assert safe_io.canonical_json(value) == b'{"a":"\\u00e9","b":[1,true,null]}'
+    assert safe_io.canonical_line(value) == safe_io.canonical_json(value) + b"\n"
+
+
+@pytest.mark.parametrize("value", [float("nan"), float("inf"), float("-inf")])
+def test_canonical_json_refuses_numbers_outside_json(value: float) -> None:
+    with pytest.raises(ValueError):
+        safe_io.canonical_line({"a": value})
+
+
+def test_canonical_check_refuses_other_forms_and_non_finite_numbers() -> None:
+    assert safe_io.is_canonical_line(b'{"a":1,"b":2}\n', {"b": 2, "a": 1})
+    for raw in (b'{"a":1,"b":2}', b'{"b":2,"a":1}\n', b'{"a": 1,"b":2}\n'):
+        assert not safe_io.is_canonical_line(raw, json.loads(raw))
+    raw = b'{"a":NaN}\n'
+    assert not safe_io.is_canonical_line(raw, json.loads(raw))

@@ -8,7 +8,6 @@ import json
 import os
 from pathlib import Path
 import re
-import secrets
 import select
 import signal
 import stat
@@ -17,6 +16,8 @@ import time
 from contextlib import contextmanager, suppress
 from typing import NamedTuple
 from uuid import UUID
+
+from opslib.safe_io import write_private
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -515,31 +516,13 @@ def run_scenario(scenario, inputs, auth_key, *, fresh_inputs, runtime, diagnosti
 def _publish(path, parent_identity, result):
     payload = tailnet._canonical_bytes(result)
     parent_fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    temporary = ".tailnet-recovery-" + secrets.token_hex(16)
-    created = False
     try:
         info = os.fstat(parent_fd)
         if ((info.st_dev, info.st_ino) != parent_identity
                 or info.st_uid != os.geteuid() or stat.S_IMODE(info.st_mode) != 0o700):
             raise RecoveryError("recovery-evidence-parent-changed")
-        handle = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-                         0o600, dir_fd=parent_fd)
-        created = True
-        try:
-            os.fchmod(handle, 0o600)
-            tailnet._write_all(handle, payload)
-            os.fsync(handle)
-        finally:
-            os.close(handle)
-        os.link(temporary, path.name, src_dir_fd=parent_fd,
-                dst_dir_fd=parent_fd, follow_symlinks=False)
-        os.unlink(temporary, dir_fd=parent_fd)
-        created = False
-        os.fsync(parent_fd)
+        write_private(path.name, payload, publish="no-replace", dir_fd=parent_fd)
     finally:
-        if created:
-            os.unlink(temporary, dir_fd=parent_fd)
-            os.fsync(parent_fd)
         os.close(parent_fd)
 
 

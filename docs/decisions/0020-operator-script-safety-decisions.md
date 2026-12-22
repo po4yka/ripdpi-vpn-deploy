@@ -67,7 +67,7 @@ Error text from parsers and tools never reaches operator output, because it can 
 - The observability operator replaces any local template render exception with `local template render rejected`, chained from `None`. Jinja and YAML messages can include supplied secret values.
 - The liveness sentinel installer maps only the emitter's two exact refusal lines (`client-payload: payload-input-unavailable` and `client-payload: payload-deadline-exceeded`) to categories. Any other emitter failure reports `command-failed`, because other emitter output can contain payload content.
 
-Applies to: `scripts/issue_sub_token.py` (`main`), `scripts/naive-client.py`, `scripts/observability-operator.py` (local render), `scripts/install_liveness_sentinel.py` (`EMITTER_REFUSALS`)
+Applies to: `scripts/issue_sub_token.py` (`main`), `scripts/opslib/naive_client.py`, `scripts/observability-operator.py` (local render), `scripts/install_liveness_sentinel.py` (`EMITTER_REFUSALS`)
 
 #### Private material never enters argv
 

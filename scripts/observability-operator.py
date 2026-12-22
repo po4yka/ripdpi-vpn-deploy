@@ -28,6 +28,7 @@ from uuid import UUID
 import yaml
 
 import fleet_inspection
+from opslib.safe_io import create_private
 
 ROOT = Path(__file__).resolve().parents[1]
 ANSIBLE = ROOT / "ansible"
@@ -1059,14 +1060,9 @@ def _receipt_errors(receipt: object) -> list[str]:
 def _write_receipt(path: Path, receipt: dict[str, Any]) -> None:
     """Publish the receipt once, owner-private; an existing file is never replaced."""
     try:
-        descriptor = os.open(
-            path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0), 0o600
-        )
+        create_private(path.parent.resolve(strict=True) / path.name, (json.dumps(receipt, sort_keys=True) + "\n").encode())
     except OSError:
         raise OperatorError("receipt path rejected") from None
-    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-        json.dump(receipt, handle, sort_keys=True)
-        handle.write("\n")
 
 
 def _remote(

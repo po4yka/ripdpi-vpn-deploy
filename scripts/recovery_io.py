@@ -12,7 +12,7 @@ import stat
 from contextlib import contextmanager, suppress
 from pathlib import Path
 
-from opslib import safe_io
+from opslib import deploy_inputs, safe_io
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,63}\Z")
@@ -48,8 +48,7 @@ def unique(pairs):
         raise RecoveryError("duplicate-key") from None
 
 
-def canonical(value):
-    return (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode()
+canonical = safe_io.canonical_line
 
 
 def digest(value):
@@ -57,11 +56,10 @@ def digest(value):
 
 
 def read(path, *, limit=1_048_576, private=True):
-    deploy = module("deploy-controller")
     try:
-        return deploy.read_input(path, private=private,
+        return deploy_inputs.read_input(path, private=private,
                  exact_mode=0o600 if private else None, limit=limit)
-    except deploy.DeployError:
+    except deploy_inputs.DeployError:
         raise RecoveryError("unsafe-or-unreadable-input") from None
 
 
