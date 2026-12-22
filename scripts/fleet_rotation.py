@@ -226,8 +226,17 @@ def migration_inputs(entry, root, alias):
     return migration
 
 
+def require_verified_source(entry, root):
+    blue = entry["current"].split(":", 1)[1]
+    result = subprocess.run([sys.executable, str(Path(root) / "scripts/check-verified-source.py")], timeout=90,
+                            env={**os.environ, "VERIFIED_SOURCE_ENV": f"{blue} {entry['new_env']}"})
+    if result.returncode != 0:
+        raise RotationError("source-not-verified")
+
+
 def preflight_rotation(entry, root, alias, *, provisioned):
     from device_migration_inventory import check_instances
+    require_verified_source(entry, root)
     migration = migration_inputs(entry, root, alias)
     try:
         check_instances(migration, root, include_target=provisioned)

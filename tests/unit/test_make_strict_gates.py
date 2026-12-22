@@ -730,8 +730,9 @@ def test_live_ansible_targets_require_a_nonempty_generated_inventory():
             line for line in makefile.splitlines() if line.startswith(f"{target}:")
         )
         assert "require-inventory" in declaration
-    for target in ("dry-run", "deploy"):
-        assert f"{target}:\n\t@python3 scripts/deploy-controller.py {target}" in makefile
+    assert "dry-run:\n\t@python3 scripts/deploy-controller.py dry-run" in makefile
+    assert ("deploy:\n\t@python3 scripts/check-verified-source.py\n"
+            "\t@python3 scripts/deploy-controller.py deploy") in makefile
 
 
 @pytest.mark.parametrize("custom_inventory", [False, True])
@@ -817,9 +818,9 @@ def test_deploy_canary_defaults_to_the_canary_files(tmp_path, assignments, deplo
     root = Path(__file__).resolve().parents[2]
     (tmp_path / "Makefile").write_text(f"include {root / 'Makefile'}\n")
     result, calls = _run_recipe_with_recorders(
-        tmp_path, "deploy-canary", *assignments, recorders=["deploy-controller.py"])
+        tmp_path, "deploy-canary", *assignments, recorders=["check-verified-source.py", "deploy-controller.py"])
     assert (result.returncode == 0) is deployed, result.stdout + result.stderr
-    assert calls == ([["deploy-controller.py", "deploy"]] if deployed else [])
+    assert calls == ([["check-verified-source.py"], ["deploy-controller.py", "deploy"]] if deployed else [])
     if not deployed:
         assert "refusing deploy-canary" in result.stderr
 

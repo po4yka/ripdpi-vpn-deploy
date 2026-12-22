@@ -196,6 +196,8 @@ confirm() {
   [[ "$ans" == "yes" ]]
 }
 
+VERIFIED_SOURCE_ENV="$BLUE_ENV $GREEN_ENV" python3 "$REPO_ROOT/scripts/check-verified-source.py"
+
 if [[ ! -f "$SOPS_FILE" ]]; then
   echo "missing $SOPS_FILE" >&2
   exit 1

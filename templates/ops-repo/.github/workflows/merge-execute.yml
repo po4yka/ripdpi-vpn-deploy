@@ -421,6 +421,7 @@ jobs:
           TF_VAR_state_passphrase: ${{ secrets.STATE_PASSPHRASE }}
           AWS_ACCESS_KEY_ID: ${{ secrets.STATE_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.STATE_SECRET_ACCESS_KEY }}
+          GH_TOKEN: ${{ github.token }}
         run: public/scripts/ops-ci-host.sh deploy "$TARGET"
   ops-secrets:
     name: ${{ matrix.item.job }} ${{ matrix.item.request }}

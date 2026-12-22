@@ -18,6 +18,7 @@ For the last verified release snapshot, provider-to-role mapping, recorded gate 
 
 - The pinned Bash session from [the workstation setup](../../CONTRIBUTING.md#first-time-setup), run from the repository root.
 - A clean checkout at the revision you intend to deploy; `make source-drift` compares it with the live node afterwards.
+- A successful `ci` run on `main` for exactly that revision. Native, Molecule and macOS checks run only after merge, so `make deploy`, `make observability-deploy` and blue-green replacement refuse an unverified commit. The check needs an authenticated `gh`. Wait for the main run or check out an earlier verified commit. In an emergency only, set `DEPLOY_UNVERIFIED_SOURCE` to the full commit hash. `staging`, `staging-*` and `ci-*` environments do not need this evidence.
 - The node is enrolled: SSH recovery installed, Tailnet bootstrap confirmed, SSH ownership migrated, inventory rendered with its `TAILNET_HANDOFFS`.
 - The private deploy inputs exist with mode `0600`: `DEPLOY_SSH_CONTEXTS_FILE`, the promotion mapping and a fresh `DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE` sink.
 - Secrets decrypt inside the guarded subshell printed below; plaintext never outlives the block.

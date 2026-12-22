@@ -224,6 +224,7 @@ jobs:
       ANSIBLE_COLLECTIONS_PATH: ${{ github.workspace }}/.ansible/collections
     strategy:
       fail-fast: false
+      max-parallel: 5
       matrix:
         roles:
           - naive
@@ -497,6 +498,7 @@ jobs:
     timeout-minutes: 40
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         include:
           - part: 1
@@ -617,6 +619,7 @@ jobs:
     timeout-minutes: 50
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         group: [1, 2, 3, 4]
     steps:
@@ -693,6 +696,7 @@ jobs:
     timeout-minutes: 50
     strategy:
       fail-fast: false
+      max-parallel: 3
       matrix:
         plan: [core-1, core-2, recovery-1, recovery-2, recovery-3, recovery-4]
     steps:
@@ -895,6 +899,19 @@ jobs:
       command: dependency
       cross-platform: false
 
+  vpnd-macos:
+    needs: selection
+    if: ${{ fromJSON(needs.selection.outputs.checks)['vpnd-macos'] }}
+    name: vpnd-macos
+    strategy:
+      fail-fast: false
+      matrix:
+        command: [test, install]
+    uses: ./.github/workflows/_python-vpnd.yml
+    with:
+      command: ${{ matrix.command }}
+      macos: true
+
   molecule-failure-scenarios:
     timeout-minutes: ${{ matrix.role == 'observability_control_plane' && 30 || 20 }}
     needs: selection
@@ -905,6 +922,7 @@ jobs:
       ANSIBLE_COLLECTIONS_PATH: ${{ github.workspace }}/.ansible/collections
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix:
         include:
           - role: watchdog
@@ -1029,6 +1047,7 @@ jobs:
       - vpnd-lint
       - vpnd-install
       - vpnd-dependency
+      - vpnd-macos
       - molecule-failure-scenarios
       - tf-policy
       - image-scan
@@ -1044,3 +1063,25 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: python3 scripts/check-ci-results.py
+
+  main-alert:
+    timeout-minutes: 5
+    name: main verification alert
+    if: ${{ always() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    needs: [required]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Open or close the owner issue for a red main
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3  # v9.0.0
+        env:
+          REQUIRED_RESULT: ${{ needs.required.result }}
+        with:
+          script: |
+            const notify = require('./scripts/notify-main-ci.cjs');
+            await notify({github, context, core, result: process.env.REQUIRED_RESULT});

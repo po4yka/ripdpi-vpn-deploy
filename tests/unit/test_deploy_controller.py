@@ -123,6 +123,7 @@ if pathlib.Path(sys.argv[0]).name == 'sshd-promotion-proof.py':
     sys.exit(2 if config.get('fixture') == 'reject' else 0)
 sys.exit(0)
 """), 0o700)
+    write(root / "scripts/check-verified-source.py", "import os\nraise SystemExit(int(os.environ.get('UNVERIFIED', '0')))\n")
     write(root / ".gitignore", "ansible/inventory/\n__pycache__/\n")
     environment = {k: v for k, v in os.environ.items()
                    if not k.startswith(("ANSIBLE_", "GIT_", "DEPLOY_", "BACKUP_"))
@@ -2213,3 +2214,11 @@ def test_only_local_promotion_receives_the_state_identity(tmp_path, monkeypatch)
     write(path, json.dumps(request))
     with pytest.raises(deploy.DeployError, match="request changed"):
         deploy.finish_local_promotion(path, transaction, "selected", "/inventory", "/pins", clean, root)
+
+
+def test_unverified_source_stops_deploy_but_not_preview(workspace):
+    workspace["env"]["UNVERIFIED"] = "1"
+    assert invoke(workspace, "deploy", "node-one", command_timeout=120).returncode != 0
+    assert not workspace["calls"].exists()
+    preview = invoke(workspace, limit="node-one", command_timeout=120)
+    assert preview.returncode == 0, preview.stderr
