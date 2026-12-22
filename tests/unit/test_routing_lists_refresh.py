@@ -176,7 +176,7 @@ def test_unsafe_candidate_keeps_the_previous_generation(feed, config, change, ca
     ('DirectIp', '192.0.2.0/24', 'feed-direct-canary'),
     ('DirectIp', '192.0.2.1', 'feed-direct-canary'),
     ('DirectIp', '10.0.0.0/7', 'feed-broad-network'),
-    ('DirectIp', '100.0.0.0/8', 'feed-broad-network'),
+    ('DirectIp', '224.0.0.0/3', 'feed-broad-network'),
     ('DirectIp', 'fe00::/8', 'feed-broad-network'),
     ('DirectIp', '::ffff:0:0/96', 'feed-broad-network'),
     ('DirectIp', 'invalid', 'feed-malformed'),
