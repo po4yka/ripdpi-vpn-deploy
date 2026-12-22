@@ -478,6 +478,20 @@ def test_container_exact_arch_pin_loopback_and_resource_bounds(architecture, dig
     assert 'StandardOutput=null' in unit and 'StandardError=null' in unit
 
 
+def test_image_lock_replaces_only_unused_clients():
+    image = ROOT / 'images/observability-kuma'
+    dependencies = json.loads((image / 'package.json').read_text())['dependencies']
+    locked = json.loads((image / 'package-lock.json').read_text())['packages']
+    replaced = {name for name, version in dependencies.items() if version == 'file:unavailable-client'}
+    assert replaced
+    assert replaced.isdisjoint({'@louislam/sqlite3', 'axios', 'express', 'isomorphic-ws', 'knex', 'node-cloudflared-tunnel', 'redbean-node', 'socket.io', 'socket.io-client'})
+    for name in replaced:
+        assert locked['node_modules/' + name]['name'] == 'observability-kuma-unavailable-client'
+    assert not any(entry.get('link') for entry in locked.values())
+    assert (image / '.npmrc').read_text() == 'install-links=true\n'
+    assert '.npmrc' in (image / 'Dockerfile').read_text()
+
+
 def test_private_ingress_exposes_no_admin_and_logs_no_push_url():
     config = render('observability-kuma.conf.j2')
     assert 'listen 100.64.0.8:9444 ssl;' in config

@@ -2,16 +2,13 @@
 
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
-const { readFileSync } = require("node:fs");
+const { readFileSync, readdirSync } = require("node:fs");
 const { createRequire } = require("node:module");
-const net = require("node:net");
-const { once } = require("node:events");
 const app = createRequire("/app/package.json");
 const { RedBeanNode } = app("redbean-node");
 const knex = app("knex");
 const Dialect = app("knex/lib/dialects/sqlite3/index.js");
-const { MqttMonitorType } = app("./server/monitor-types/mqtt");
-const packet = createRequire(app.resolve("mqtt"))("mqtt-packet");
+const { RedisMonitorType } = app("./server/monitor-types/redis");
 
 async function sqliteAndModels() {
     assert.throws(() => app.resolve("node-gyp"), { code: "MODULE_NOT_FOUND" });
@@ -47,58 +44,25 @@ async function statusPageHtml() {
     assert.match(html, /<div id="app"><\/div>/);
 }
 
-async function mqttConsumer() {
-    const sockets = new Set();
-    const seen = [];
-    let wireFailure;
-    const broker = net.createServer((socket) => {
-        sockets.add(socket);
-        socket.on("close", () => sockets.delete(socket));
-        socket.on("error", (error) => { wireFailure = error; });
-        const parser = packet.parser();
-        parser.on("error", (error) => { wireFailure = error; socket.destroy(); });
-        socket.on("data", (bytes) => parser.parse(bytes));
-        parser.on("packet", (message) => {
-            try {
-                seen.push(message.cmd);
-                if (message.cmd === "connect") {
-                    assert.equal(message.username, "fixture-user");
-                    assert.equal(message.password.toString(), "fixture-password");
-                    socket.write(packet.generate({ cmd: "connack", returnCode: 0, sessionPresent: false }));
-                } else if (message.cmd === "subscribe") {
-                    assert.equal(message.subscriptions[0].topic, "security/probe");
-                    socket.write(packet.generate({ cmd: "suback", messageId: message.messageId, granted: [0] }));
-                    socket.write(packet.generate({ cmd: "publish", topic: "security/probe",
-                        payload: "payload-ok", qos: 0, retain: false, dup: false }));
-                } else if (message.cmd === "disconnect") {
-                    socket.end();
-                } else {
-                    throw new Error("Unexpected MQTT packet: " + message.cmd);
-                }
-            } catch (error) {
-                wireFailure = error;
-                socket.destroy();
-            }
-        });
-    });
-    broker.listen(0, "127.0.0.1");
-    await once(broker, "listening");
-    try {
-        const heartbeat = {};
-        await new MqttMonitorType().check({ hostname: "127.0.0.1", port: broker.address().port,
-            mqttUsername: "fixture-user", mqttPassword: "fixture-password", interval: 3,
-            mqttTopic: "security/probe", mqttSuccessMessage: "payload-ok", mqttCheckType: "keyword" }, heartbeat);
-        assert.equal(heartbeat.status, 1);
-        assert.equal(heartbeat.msg, "Topic: security/probe; Message: payload-ok");
-        const deadline = Date.now() + 2000;
-        while (!seen.includes("disconnect") && Date.now() < deadline) {
-            await new Promise((resolve) => setTimeout(resolve, 10));
+async function unavailableClients() {
+    const { dependencies } = app("./package.json");
+    const omitted = Object.keys(dependencies).filter((name) => dependencies[name] === "file:unavailable-client");
+    assert.ok(omitted.length > 0);
+    const refusal = /does not include the client library/;
+    for (const name of omitted) {
+        assert.throws(() => app(name).connect(), refusal);
+        assert.throws(() => new (app(name).Client)(), refusal);
+    }
+    assert.throws(() => app("mysql2/promise").createConnection({}), refusal);
+    await assert.rejects(new RedisMonitorType().check({ databaseConnectionString: "redis://127.0.0.1:6379" }, {}), refusal);
+}
+
+function monitorAndNotificationTypes() {
+    for (const directory of ["monitor-types", "notification-providers"]) {
+        const root = `/app/server/${directory}`;
+        for (const file of readdirSync(root).filter((name) => name.endsWith(".js"))) {
+            assert.ok(app(`${root}/${file}`), file);
         }
-        assert.ifError(wireFailure);
-        assert.deepEqual(seen, ["connect", "subscribe", "disconnect"]);
-    } finally {
-        for (const socket of sockets) socket.destroy();
-        await new Promise((resolve, reject) => broker.close((error) => error ? reject(error) : resolve()));
     }
 }
 
@@ -112,8 +76,9 @@ const watchdog = setTimeout(() => { console.error("Runtime compatibility deadlin
         assert.equal($('main:has(p[data-probe="ready"]) > p:first').text(), "selector-ok");
         await sqliteAndModels();
         await statusPageHtml();
-        await mqttConsumer();
-        console.log("Kuma HTML selection, status page rendering, SQLite readback, model loading and MQTT consumer passed");
+        monitorAndNotificationTypes();
+        await unavailableClients();
+        console.log("Kuma HTML selection, status page rendering, SQLite readback, model loading, type loading and refused clients passed");
     } catch (error) {
         console.error(error);
         process.exitCode = 1;

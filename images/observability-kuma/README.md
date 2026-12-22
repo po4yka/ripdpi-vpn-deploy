@@ -16,6 +16,17 @@ so that `cheerio` and the parser share one set of node classes. The runtime chec
 renders a status page through this path. Remove the overrides when `cheerio`
 accepts a fixed `parse5`.
 
+The fleet uses only `push` monitors and Telegram notifications. The manifest omits
+seven packages that the server never loads. It replaces the client libraries of
+unused monitor and notification types with `unavailable-client`: database, message
+queue, gRPC, SNMP, RADIUS, SFTP, game, browser, Globalping and Nostr clients. A
+monitor or notification of such a type fails with a message that names this image
+limit; the server and the other monitors continue. To enable a type, replace its
+`file:unavailable-client` entry with a pinned version and update the lock.
+`.npmrc` installs the replacement as a directory. A symbolic link leaves the base
+image files visible to layer scanners. Keep an override only while `npm audit`
+or the compatibility of a retained package needs it.
+
 The upstream health probe is rebuilt with Go 1.27.5 and normal TLS verification.
 `LICENSE.upstream` covers the upstream files. The Dockerfile pins both base image
 indexes. The publisher builds each native architecture, loads SQLite, and rejects

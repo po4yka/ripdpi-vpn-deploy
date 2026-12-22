@@ -220,11 +220,19 @@ Applies to: `images/observability-kuma/healthcheck.go`.
 
 #### The runtime compatibility check is hermetic and uses the application's own code paths
 
-The check runs inside the built image with no external network and no production data. It uses an in-memory SQLite database and a local MQTT broker fixture. It overrides the knex `sqlite3` dialect driver to load `@louislam/sqlite3`, as the application's `Database.connect` does. After the MQTT monitor check, it waits up to 2000 ms for the broker to observe a DISCONNECT packet and asserts the sequence connect, subscribe, disconnect. It renders the built `index.html` with `StatusPage.renderHTML` and replaces only `getStatusPageData`, which reads the database.
+The check runs inside the built image with no external network and no production data. It uses an in-memory SQLite database. It overrides the knex `sqlite3` dialect driver to load `@louislam/sqlite3`, as the application's `Database.connect` does. It loads every monitor and notification type, and it asserts that each unavailable client refuses a call. It renders the built `index.html` with `StatusPage.renderHTML` and replaces only `getStatusPageData`, which reads the database.
 
-Why: the publisher runs the check before it publishes, so the check must not touch live services. A test with a different driver does not prove that the retained native binding loads. The application calls `client.end()` after it receives a message; a socket close without a protocol DISCONNECT indicates a broken MQTT client dependency. The dependency overrides give the CommonJS `cheerio` build an ESM-only `parse5`, so the status page rendering shows that the base image can load that combination.
+Why: the publisher runs the check before it publishes, so the check must not touch live services. A test with a different driver does not prove that the retained native binding loads. The server loads every type module at startup, so a type module that fails to load stops the observer. The dependency overrides give the CommonJS `cheerio` build an ESM-only `parse5`, so the status page rendering shows that the base image can load that combination.
 
 Applies to: `images/observability-kuma/runtime-compatibility.cjs`, `.github/workflows/publish-observability-kuma.yml`.
+
+#### Clients of unused monitor types are replaced, not patched
+
+The image manifest points the client libraries of monitor and notification types outside the observer contract to one local package, `unavailable-client`. The package loads, and it throws when a caller uses it. `.npmrc` sets `install-links=true`, so that npm installs the package as a directory.
+
+Why: the fleet uses only `push` monitors and Telegram, but the unused clients and packages were 46 percent of the lock and needed repeated security updates, for example for `mysql2`, `mongodb`, `tedious` and the `gamedig` XML parser. The published application loads all of them at startup, so they cannot be absent. A symbolic link in place of a base image directory leaves no layer whiteout, and the image scan then reports the hidden base image versions. `isomorphic-ws` and `node-cloudflared-tunnel` stay real, because the application uses them while it loads.
+
+Applies to: `images/observability-kuma/package.json`, `images/observability-kuma/.npmrc`, `images/observability-kuma/unavailable-client/`.
 
 ### Secret scanning and commit hooks
 

@@ -1,0 +1,7 @@
+{
+  "name": "observability-kuma-unavailable-client",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "main": "index.js"
+}
