@@ -354,7 +354,6 @@ esac
         "ANSIBLE_SSH_PRIVATE_KEY_FILE": "/private/test-key",
         "HOSTS": "upcloud:test,hetzner:test,vultr:test",
         "COHORTS": "p0-minimal,-,-",
-        "AWG_EVIDENCE_MODES": "",
         "VPN_SECRETS_FILE": str(secrets_path),
         "GIT_STATE": str(tmp_path / "git-state"),
         "GIT_REPO_ROOT": str(root),

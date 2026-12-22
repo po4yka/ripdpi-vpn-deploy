@@ -39,9 +39,6 @@ UNITS = {
     "ansible/roles/snell/templates/snell.service.j2": "CAP_NET_BIND_SERVICE",
     "ansible/roles/probe-matrix-target/templates/probe-matrix-xray.service.j2": "CAP_NET_BIND_SERVICE",
     "ansible/roles/probe-matrix-target/templates/probe-matrix-mtg.service.j2": "CAP_NET_BIND_SERVICE",
-    "ansible/roles/real-vps-awg-nat/templates/server-awg.service.j2": "CAP_NET_ADMIN",
-    "ansible/roles/real-vps-awg-nat/templates/echo.service.j2": "",
-    "ansible/roles/real-vps-awg-nat/templates/firewall.service.j2": "CAP_NET_ADMIN",
 }
 
 

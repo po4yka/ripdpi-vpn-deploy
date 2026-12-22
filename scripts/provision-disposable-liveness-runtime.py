@@ -8,7 +8,7 @@ executor manifest from ``make prepare-disposable-liveness`` and prints the
 ``expected_runtime`` block for the predeployment liveness configuration.
 
 The operator machine downloads and verifies every input; the executor builds
-AWG offline through the canonical ``install-real-vps-awg-client-tools.py``.
+AWG offline through the canonical ``install-awg-client-tools.py``.
 No client credentials, secrets or provider calls are involved.
 
 An optional staging trust anchor (the run's generated self-signed public
@@ -35,7 +35,6 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -47,11 +46,10 @@ from disposable_liveness_executor import (
     load_live_executor,
 )
 
-ROLE = ROOT / "ansible/roles/real-vps-awg-nat"
 CORRECTION_SOURCE = ROOT / "ansible/roles/amneziawg/files"
 CORRECTION_FILES = ("awg_source_correction.py", "awg-source-correction.json", "awg-udp-checksum-zero.patch.json")
-INSTALLER = ROOT / "scripts/install-real-vps-awg-client-tools.py"
-BUNDLER = ROOT / "scripts/build-real-vps-awg-nat-source-bundle.sh"
+INSTALLER = ROOT / "scripts/install-awg-client-tools.py"
+BUNDLER = ROOT / "scripts/build-awg-source-bundle.sh"
 ARCHITECTURES = {"aarch64": "arm64", "x86_64": "amd64"}
 PINS = json.loads((ROOT / "ansible/roles/liveness-sentinel/files/runtime-pins.json").read_text())
 ENGINES = {
@@ -71,15 +69,11 @@ class ProvisionError(Exception):
 
 
 def role_inputs() -> tuple[list[str], dict[str, str]]:
-    """Read the sentinel package list and AWG commit pins from the role."""
-    tasks = yaml.safe_load((ROLE / "tasks/sentinel.yml").read_text())
-    install = next(task for task in tasks if task.get("name") == "Install sentinel build and runtime prerequisites")
-    packages = list(install["ansible.builtin.apt"]["name"])
-    defaults = yaml.safe_load((ROLE / "defaults/main.yml").read_text())
-    commits = {"go": defaults["real_vps_awg_nat_awg_go_commit"], "tools": defaults["real_vps_awg_nat_awg_tools_commit"]}
+    """Return the executor package list and AWG commit pins from the runtime pins."""
+    commits = PINS["awg_commits"]
     if any(re.fullmatch(r"[0-9a-f]{40}", value) is None for value in commits.values()):
         raise ProvisionError("awg-commit-pin")
-    return sorted({*packages, "curl", GO_PACKAGE}), commits
+    return sorted({*PINS["executor_packages"], GO_PACKAGE}), commits
 
 
 def engine_binary(name: str, archive_name: str, payload: bytes, arch: str) -> bytes:

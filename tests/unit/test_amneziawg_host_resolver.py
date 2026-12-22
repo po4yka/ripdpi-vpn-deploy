@@ -6,7 +6,7 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ROLE = REPO_ROOT / "ansible" / "roles" / "amneziawg"
-SENTINEL = REPO_ROOT / "ansible" / "roles" / "real-vps-awg-nat"
+SENTINEL = REPO_ROOT / "ansible" / "roles" / "liveness-sentinel"
 
 
 def _apt_packages(tasks):

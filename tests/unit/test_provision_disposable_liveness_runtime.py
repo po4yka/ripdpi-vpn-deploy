@@ -76,7 +76,7 @@ def test_engine_binary_reads_only_the_pinned_member(module, kind):
 
 
 def test_vendor_archive_is_deterministic_and_accepted_by_the_offline_builder(module, tmp_path):
-    installer = load("awg_installer", ROOT / "scripts/install-real-vps-awg-client-tools.py")
+    installer = load("awg_installer", ROOT / "scripts/install-awg-client-tools.py")
     source = tmp_path / "source"
     (source / "vendor/example.org/lib").mkdir(parents=True)
     (source / "vendor/modules.txt").write_text("# example.org/lib v1.0.0\n")

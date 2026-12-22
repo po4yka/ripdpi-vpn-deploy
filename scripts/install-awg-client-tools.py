@@ -78,7 +78,7 @@ def lane_lock():
         try:
             fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
-            raise ValueError("real-VPS AWG/NAT lane is already running") from exc
+            raise ValueError("AWG toolchain installer is already running") from exc
         yield
     finally:
         os.close(descriptor)
@@ -559,7 +559,7 @@ def main() -> int:
         json.JSONDecodeError,
         subprocess.SubprocessError,
     ) as exc:
-        print(f"install-real-vps-awg-client-tools: {exc}", file=os.sys.stderr)
+        print(f"install-awg-client-tools: {exc}", file=os.sys.stderr)
         return 1
 
 

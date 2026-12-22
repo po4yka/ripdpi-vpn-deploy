@@ -39,7 +39,7 @@ def _correction_fixture(tmp_path):
 
 
 def _toolchain_fixture(tmp_path, bin_dir):
-    spec = importlib.util.spec_from_file_location("awg_toolchain_fixture", REPO_ROOT / "scripts/install-real-vps-awg-client-tools.py")
+    spec = importlib.util.spec_from_file_location("awg_toolchain_fixture", REPO_ROOT / "scripts/install-awg-client-tools.py")
     installer = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(installer)
     correction, _directory = _correction_fixture(tmp_path)

@@ -131,17 +131,14 @@ def test_security_events_write_is_scoped_to_the_image_scan_call():
         assert "permissions" not in ci["jobs"][name]
 
 
-SELF_HOSTED_LANE = "real-vps-awg-nat.yml"
 HOSTED_RUNNERS = {"ubuntu-24.04", "ubuntu-24.04-arm", "macos-15", "macos-15-intel"}
 
 
 def _self_hosted_offenders(directory):
-    """Workflows, other than the one dormant lane, that can select a runner GitHub does not host."""
+    """Workflows that can select a runner GitHub does not host."""
     offenders = []
     for path in sorted(directory.glob("*.y*ml")):
         text = path.read_text()
-        if path.name == SELF_HOSTED_LANE:
-            continue
         runs_on = set(re.findall(r"^\s*runs-on:\s*(.*?)\s*$", text, re.M))
         runners = {
             value
@@ -150,20 +147,16 @@ def _self_hosted_offenders(directory):
         }
         dynamic = "${{ matrix.runner }}" in runs_on and not runners
         if (runs_on - HOSTED_RUNNERS - {"${{ matrix.runner }}"} or runners - HOSTED_RUNNERS or dynamic
-                or "self-hosted" in text or "ripdpi-awg-vps" in text):
+                or "self-hosted" in text):
             offenders.append(path.name)
     return offenders
 
 
-def test_only_the_real_vps_lane_names_a_self_hosted_runner(tmp_path):
-    lane = _workflow("real-vps-awg-nat")
-    assert lane["jobs"]["awg-nat"]["runs-on"] == ["self-hosted", "linux", "ripdpi-awg-vps"]
-    assert set(lane[True]) == {"workflow_dispatch"}
+def test_no_workflow_names_a_self_hosted_runner(tmp_path):
     assert _self_hosted_offenders(WORKFLOWS) == []
 
-    (tmp_path / SELF_HOSTED_LANE).write_text((WORKFLOWS / SELF_HOSTED_LANE).read_text())
     cases = {
-        "a-label.yml": "    runs-on: [self-hosted, linux, ripdpi-awg-vps]\n",
+        "a-label.yml": "    runs-on: [self-hosted, linux, home-runner]\n",
         "b-custom-label.yml": "    runs-on: [linux, another-runner]\n",
         "c-group.yml": "    runs-on:\n      group: private-runners\n",
         "d-matrix.yml": "    runs-on: ${{ matrix.runner }}\n    strategy:\n      matrix:\n        runner: [ubuntu-24.04, home-runner]\n",

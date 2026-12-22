@@ -23,7 +23,6 @@
 - [Add a role, provider, vpnd command or AmneziaWG cohort](/md/how-to/change-recipes.md)
 - [CI identities and environments](/md/how-to/ci-identities.md)
 - [Disposable real-VPS CI deployment](/md/how-to/ci-real-deploy.md)
-- [Recurring real-VPS AWG/NAT evidence lane](/md/how-to/ci-real-vps-awg-nat.md)
 - [Runbook — deploy](/md/how-to/deploy.md)
 - [Issue, refresh or revoke a device](/md/how-to/device-lifecycle.md)
 - [Device migration during server replacement](/md/how-to/device-migration.md)
@@ -44,7 +43,6 @@
 - [Exact payload probes](/md/how-to/payload-throttle.md)
 - [Topology-aware multi-protocol probe matrix](/md/how-to/probe-matrix.md)
 - [Build and maintain an operator-owned public site](/md/how-to/public-site.md)
-- [Real-VPS AWG/NAT evidence sentinel](/md/how-to/real-vps-awg-nat.md)
 - [Deploy-side regression baseline](/md/how-to/regression-baseline.md)
 - [Automatic vpnd releases](/md/how-to/release-please.md)
 - [Runbook — disaster recovery / restore](/md/how-to/restore.md)
@@ -127,6 +125,7 @@
 - [0033 — vpnd CLI and remaining unit test decisions](/md/decisions/0033-vpnd-cli-and-unit-test-decisions.md)
 - [0034 — Living specs and a plain backlog replace OpenSpec and the task board](/md/decisions/0034-living-specs-without-openspec.md)
 - [0035 — Ops CI delivers client configurations as age ciphertext to a recipient key kept in the encrypted registry](/md/decisions/0035-encrypted-client-delivery-in-ops-ci.md)
+- [0036 — The real-VPS AWG/NAT evidence lane is removed](/md/decisions/0036-remove-real-vps-awg-nat-lane.md)
 - [Architecture decision records](/md/decisions/README.md)
 
 ## Research

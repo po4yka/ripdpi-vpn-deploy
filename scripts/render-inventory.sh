@@ -26,7 +26,6 @@ fi
 
 IFS=',' read -r -a host_pairs <<< "$HOST_LIST"
 IFS=',' read -r -a cohort_list <<< "${COHORTS:-}"
-IFS=',' read -r -a awg_evidence_mode_list <<< "${AWG_EVIDENCE_MODES:-}"
 IFS=',' read -r -a tailnet_handoff_list <<< "${TAILNET_HANDOFFS:-}"
 IFS=',' read -r -a observability_capability_list <<< "${OBSERVABILITY_CAPABILITIES:-}"
 IFS=',' read -r -a observability_failure_domain_list <<< "${OBSERVABILITY_FAILURE_DOMAINS:-}"
@@ -107,11 +106,6 @@ for cohort in "${cohort_list[@]}"; do
     exit 1
   fi
 done
-
-if [[ -n "${AWG_EVIDENCE_MODES:-}" && ${#awg_evidence_mode_list[@]} -ne ${#host_pairs[@]} ]]; then
-  echo "AWG_EVIDENCE_MODES count (${#awg_evidence_mode_list[@]}) must equal HOSTS count (${#host_pairs[@]})" >&2
-  exit 1
-fi
 
 if [[ -n "${TAILNET_TRANSPORTS:-}" ]]; then
   echo "TAILNET_TRANSPORTS is unsupported; use private TAILNET_HANDOFFS" >&2
@@ -465,17 +459,6 @@ for i in "${!host_pairs[@]}"; do
       --argjson capabilities "$capabilities" --arg failure_domain "$failure_domain" \
       --argjson public_listeners "$normalized_listeners" \
       '{node_id:$node_id,provider:$provider,environment:$environment,capabilities:$capabilities,failure_domain:$failure_domain,public_listeners:$public_listeners}')")
-  fi
-  if [[ -n "${AWG_EVIDENCE_MODES:-}" ]]; then
-    awg_evidence_mode="${awg_evidence_mode_list[$i]}"
-    case "$awg_evidence_mode" in
-      fail_closed|echo|server) ;;
-      *)
-        echo "AWG_EVIDENCE_MODES entries must be fail_closed, echo, or server" >&2
-        exit 1
-        ;;
-    esac
-    vpn_line+=" real_vps_awg_nat_mode=${awg_evidence_mode}"
   fi
   if [[ -n "$ipv6" && "$ipv6" != "null" ]]; then
     vpn_line+=" server_ipv6=${ipv6}"

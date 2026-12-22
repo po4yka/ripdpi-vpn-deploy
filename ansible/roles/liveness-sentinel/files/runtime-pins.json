@@ -35,6 +35,27 @@
     "go": "https://github.com/amnezia-vpn/amneziawg-go",
     "tools": "https://github.com/amnezia-vpn/amneziawg-tools"
   },
+  "awg_commits": {
+    "go": "2e3f7d122ca8ef61e403fddc48a9db8fccd95dbf",
+    "tools": "c0b400c6dfc046f5cae8f3051b14cb61686fcf55"
+  },
+  "executor_packages": [
+    "build-essential",
+    "curl",
+    "git",
+    "golang",
+    "iproute2",
+    "iptables",
+    "libmnl-dev",
+    "make",
+    "nftables",
+    "openssh-client",
+    "openssl",
+    "pkg-config",
+    "python3",
+    "tcpdump",
+    "util-linux"
+  ],
   "go_package": "golang-1.24-go",
   "go_bin": "/usr/lib/go-1.24/bin"
 }

@@ -191,14 +191,6 @@ The bulk request body that the root-run sentinel gives to curl is created with `
 
 Applies to: `scripts/vpn-protocol-liveness.py`, `tests/unit/test_protocol_liveness_sentinel.py`.
 
-#### The AWG NAT lane handoff fits its unit deadline
-
-The launcher sets `unit_start_deadline` (1800, or the unit's `TimeoutStartSec`) before it derives `handoff_budget`. The budget is the deadline less the lane phase reserve, a fixed 300-second reserve and the elapsed time, capped at 300. A budget of zero or less fails closed as prerequisite evidence. The acceptance request uses `--valid-seconds 300`, so the request cannot expire while the launcher may still wait.
-
-Reason: a wait that cannot fit the deadline runs into the systemd kill window and produces a killed unit instead of explicit prerequisite evidence.
-
-Applies to: `scripts/run-real-vps-awg-nat-local.sh`, `scripts/systemd/ripdpi-real-vps-awg-nat.service`, `tests/unit/test_real_vps_awg_nat_lane.py`.
-
 #### The native REALITY target test resolves its name through the namespace hosts file
 
 The test writes `/etc/netns/<namespace>/hosts`, so the owned name resolves to the simulated public address only inside the namespace. `ip netns exec` bind-mounts that file over `/etc/hosts` for the processes it starts, and the host's own resolution does not change.

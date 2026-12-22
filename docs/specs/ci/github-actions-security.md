@@ -1,6 +1,6 @@
 # ci/github-actions-security Specification
 
-Covers: `.github/workflows/*`, `.github/actions/install-xray/action.yml`, `.github/dependabot.yml`, `.github/actionlint.yaml`, `.pre-commit-config.yaml`
+Covers: `.github/workflows/*`, `.github/actions/install-xray/action.yml`, `.github/dependabot.yml`, `.pre-commit-config.yaml`
 
 ## Purpose
 Define a reproducible, fail-closed security baseline for every repository-owned
