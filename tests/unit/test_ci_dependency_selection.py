@@ -274,7 +274,7 @@ def test_pull_request_defers_all_affected_slow_checks(repo):
     assert selection.plan(["ansible/input.yml"])["checks"]["native-runtime"]
     result = selection.plan_from_git(repo, "pull_request", base)
     assert result["checks"]["ansible"] and not selected(result) & selection.AFTER_MERGE
-    assert set(result["deferred"]) == selection.AFTER_MERGE - {"vpnd-macos"}
+    assert set(result["deferred"]) == selection.AFTER_MERGE
 
 
 def script_repo(repo):
@@ -645,13 +645,13 @@ def selective_jobs(*ran):
         for name, prefix in selection.JOB_NAMES.items()]}
 
 
-VPND = ("vpnd-test", "vpnd-lint", "vpnd-install", "vpnd-dependency", "vpnd-macos")
+VPND = ("vpnd-test", "vpnd-lint", "vpnd-install", "vpnd-dependency")
 
 
 @pytest.mark.parametrize("path,ran,repeated", [
     ("docs/page.md", VPND, set()),
-    ("docs/page.md", VPND[:-1], {"vpnd-macos"}),
-    ("ansible/role.yml", ("ansible",), selection.AFTER_MERGE - {"vpnd-macos"}),
+    ("docs/page.md", VPND[:-1], {"vpnd-dependency"}),
+    ("ansible/role.yml", ("ansible",), selection.AFTER_MERGE),
     ("scripts/tool.sh", VPND, FULL - selection.ALWAYS - set(VPND)),
     ("scripts/tool.sh", FULL, set()),
     ("ansible/role.yml", ("ansible", "molecule", "molecule-full-stack", "molecule-failure-scenarios"), NATIVE),
@@ -757,16 +757,33 @@ def test_unknown_pr_path_cannot_suppress_native_checks(repo):
     assert planned(selection.plan_from_git(repo, "pull_request", base)) == FULL
 
 
-def test_slow_checks_are_the_native_molecule_and_macos_lanes():
+def test_slow_checks_are_the_native_and_molecule_lanes():
     assert selection.AFTER_MERGE == NATIVE | {
-        "molecule", "molecule-full-stack", "molecule-failure-scenarios", "vpnd-macos"}
+        "molecule", "molecule-full-stack", "molecule-failure-scenarios"}
     assert not selection.AFTER_MERGE & selection.ALWAYS
     reusable = yaml.load((ROOT / ".github/workflows/_python-vpnd.yml").read_text(), Loader=yaml.BaseLoader)
     macos, linux = reusable["jobs"]["python"]["strategy"]["matrix"].split("||", 1)
     assert "inputs.macos && " in macos and "macos-15" in macos and "ubuntu" not in macos
     assert "macos" not in linux
-    assert JOBS["vpnd-macos"]["strategy"] == {"fail-fast": False, "matrix": {"command": ["test", "install"]}}
-    assert JOBS["vpnd-macos"]["with"] == {"command": "${{ matrix.command }}", "macos": True}
+    assert not [name for name, job in JOBS.items() if "macos" in name or job.get("with", {}).get("macos")]
+
+
+def test_macos_lane_runs_outside_the_main_gate_and_reports_its_result():
+    workflow = yaml.safe_load((ROOT / ".github/workflows/vpnd-macos.yml").read_text())
+    triggers = workflow[True]
+    assert set(triggers) == {"push", "schedule", "workflow_dispatch"} and triggers["push"]["branches"] == ["main"]
+    for pattern in triggers["push"]["paths"]:
+        assert (ROOT / pattern.removesuffix("/**")).exists(), pattern
+    assert workflow["concurrency"]["cancel-in-progress"] is False
+    lane, alert = workflow["jobs"]["vpnd"], workflow["jobs"]["alert"]
+    assert lane["strategy"] == {"fail-fast": False, "matrix": {"command": ["test", "install"]}}
+    assert lane["with"] == {"command": "${{ matrix.command }}", "macos": True}
+    assert alert["needs"] == ["vpnd"] and alert["if"] == "${{ always() && github.ref == 'refs/heads/main' }}"
+    assert alert["permissions"] == {"actions": "read", "contents": "read", "issues": "write"}
+    assert alert["steps"][-1]["env"] == {"VPND_RESULT": "${{ needs.vpnd.result }}"}
+    assert "lane: 'vpnd-macos'" in alert["steps"][-1]["with"]["script"]
+    components, checks = selection.script_graph(ROOT)("scripts/install-vpnd.sh")
+    assert "python-vpnd" in components and "terraform" not in components and not checks & {"tf-test", "contract-sync"}
 
 
 def add_commit(repo, parent, path, content):
@@ -785,11 +802,11 @@ def test_an_unverified_merge_hands_its_slow_checks_to_the_next_push(repo, outcom
     add_commit(repo, verified, "ansible/broken.yml", outcome)
     git(repo, "checkout", "-q", "-B", "base")
     sha, head = merged_history(repo, path="docs/page.md")
-    pages = {1: selective_jobs(*VPND[:-1])}
+    pages = {1: selective_jobs(*VPND)}
     later = selection.plan_from_git(repo, "push", "", sha=sha, api=fake_api(sha, head, pages=pages, verified=verified))
     assert later["mode"] == "reused" and selection.AFTER_MERGE <= selected(later)
     alone = selection.plan_from_git(repo, "push", "", sha=sha, api=fake_api(sha, head, pages=pages))
-    assert selected(alone) == selection.ALWAYS | {"vpnd-macos"}
+    assert selected(alone) == selection.ALWAYS
 
 
 @pytest.mark.parametrize("changes", [
@@ -814,7 +831,7 @@ def test_only_an_earlier_successful_main_run_verifies_history(repo, changes):
 @pytest.mark.parametrize("outcome", ["failure", "cancelled", None])
 def test_a_check_that_failed_outside_the_diff_repeats_until_it_passes(repo, outcome):
     sha, head = merged_history(repo, path="docs/page.md")
-    answer = fake_api(sha, head, pages={1: selective_jobs(*VPND[:-1])})
+    answer = fake_api(sha, head, pages={1: selective_jobs(*VPND)})
     jobs = [{"name": selection.JOB_NAMES["molecule"] + "x)", "conclusion": outcome},
             {"name": selection.JOB_NAMES["go-helper"] + "x)", "conclusion": "success"}]
 
@@ -826,8 +843,8 @@ def test_a_check_that_failed_outside_the_diff_repeats_until_it_passes(repo, outc
         return selected(selection.plan_from_git(repo, "push", "", sha=sha, api=api))
 
     failed, verified = main_run("e" * 40, id=9, conclusion="failure"), main_run(PARENTS[sha])
-    assert planned_with([failed, verified]) == selection.ALWAYS | {"vpnd-macos", "molecule"}
-    assert planned_with([verified, failed]) == selection.ALWAYS | {"vpnd-macos"}
+    assert planned_with([failed, verified]) == selection.ALWAYS | {"molecule"}
+    assert planned_with([verified, failed]) == selection.ALWAYS
     assert planned_with([failed, verified], total=3) == FULL
     jobs[0]["name"] = "contract-sync"
     assert "contract-sync" in planned_with([failed, verified])

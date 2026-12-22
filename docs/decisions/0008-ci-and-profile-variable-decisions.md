@@ -22,11 +22,19 @@ Applies to: `.github/actions/apt-update/action.yml`, `.github/actions/setup-disp
 
 #### Slow checks run after merge
 
-Pull requests must finish their required checks in about five minutes. The longest native test alone takes about 18 minutes, one Molecule scenario about as long, and macOS jobs waited up to 94 minutes for a runner. No split of the work fixes that. These checks therefore run on `main` after the merge. The accepted cost is that such a defect can reach `main`. Three rules limit it: the next push repeats unverified checks, a red main opens an owner issue, and `make deploy` refuses an unverified commit.
+Pull requests must finish their required checks in about five minutes. The longest native test alone takes about 18 minutes and one Molecule scenario about as long. No split of the work fixes that. These checks therefore run on `main` after the merge. The accepted cost is that such a defect can reach `main`. Three rules limit it: the next push repeats unverified checks, a red main opens an owner issue, and `make deploy` refuses an unverified commit.
 
 The slow matrices have a `max-parallel` limit. Without it one main run takes almost all 40 hosted Linux slots of the account, and new pull requests wait in the queue. The limits make the main run longer.
 
 Applies to: `scripts/select-ci-checks.py`, `scripts/check-verified-source.py`, `.github/workflows/ci.yml`.
+
+#### macOS checks do not gate main
+
+The account runs at most five macOS jobs at a time, shared by all its repositories. On 2026-12-22 a complete main run waited more than 90 minutes for two short vpnd checks after every Linux check had passed, and `make deploy` refused the commit during that time. The checks therefore run in their own workflow: daily, and after a merge that changes vpnd or its installer. They open their own owner issue. The accepted cost is that a vpnd defect that appears only on macOS does not block a deployment. The daily run finds a defect that comes from another path.
+
+Only a newer finished run of the workflow silences the alert of a run, not a newer commit of `main` and not a waiting run. Most merges start no macOS run, and a waiting run can be cancelled before it starts, so both would drop the alert.
+
+Applies to: `.github/workflows/vpnd-macos.yml`, `scripts/notify-main-ci.cjs`.
 
 #### Pull requests can merge behind main
 
