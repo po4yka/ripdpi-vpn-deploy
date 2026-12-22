@@ -2,7 +2,6 @@
   "dynamic_imports": {
     "scripts/address_admission.py": 1,
     "scripts/bootstrap-tailnet.py": 3,
-    "scripts/bundle_health.py": 1,
     "scripts/check-bootstrap-guard-plan.py": 1,
     "scripts/check-certs.sh": 1,
     "scripts/check-engine-interop.py": 1,
