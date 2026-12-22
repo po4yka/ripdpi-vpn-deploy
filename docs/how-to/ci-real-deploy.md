@@ -2,7 +2,7 @@
 
 > **Status:** Current · **Type:** how-to · **Tier:** — · **Reviewed:** 2026-10-21
 
-`real-vps-deploy` provisions one fresh UpCloud node per selected distribution, executes the canonical recovery, Tailnet bootstrap, SSH ownership and deployment controllers, verifies real protocol promotion, and destroys its owned resources. `transport-reachability-matrix` runs the same lifecycle on a separate fresh node for each selected profile. Both call `ci-disposable-deploy.yml`; its job uses the protected `ci-real-deploy` environment with a required reviewer.
+`real-vps-deploy` provisions one fresh UpCloud node per selected distribution, executes the canonical recovery, Tailnet bootstrap, SSH ownership and deployment controllers, verifies real protocol promotion, and destroys its owned resources. `transport-reachability-matrix` runs the same lifecycle on a separate fresh node for each selected profile. Both call `ci-disposable-deploy.yml`; its job uses the protected `ci-real-deploy` environment with a required reviewer, except for scheduled runs after the owner turns on [the unattended schedule](#unattended-weekly-schedule).
 
 The default deployment profile is `p0p1p2` (REALITY, direct XHTTP and Hysteria2). AmneziaWG, persistent backups and monitoring are outside this disposable profile. A passed run establishes the selected profile's checks, not full production or filtered-path acceptance. The direct runner baseline in matrix reports is separate from the authenticated protocol probes used by promotion. The synthetic lane skips production certificate and upstream prechecks; schema validation and role checks remain required. It does not test production traffic, long-running address reputation, or the full production role surface.
 
@@ -13,11 +13,33 @@ The default deployment profile is `p0p1p2` (REALITY, direct XHTTP and Hysteria2)
 - Real-VPS deployment also runs weekly. Missing configuration fails before provisioning; a selected profile never becomes a successful skipped job.
 - Debian 13 is mandatory. Repository variable `CI_REAL_DEPLOY_UBUNTU24=true` adds a separate Ubuntu 24.04 deployment. Every selected template is required.
 
-`make check-ci-deploy-gate` verifies the hosted environment still has a required reviewer. No helper changes environment protections or Tailnet ACLs. The transport reachability matrix runs its profile jobs one at a time (`max-parallel: 1` in `.github/workflows/transport-reachability-matrix.yml`). Runs for the same distribution and profile share the concurrency group `disposable-<distro>-<profile>` and queue without cancelling each other. A workflow can run for up to 120 minutes because it executes two destructive recovery exercises before the positive deployment.
+`make check-ci-deploy-gate` verifies the hosted environment still has a required reviewer. No helper changes environment protections or Tailnet ACLs. The transport reachability matrix runs its profile jobs one at a time (`max-parallel: 1` in `.github/workflows/transport-reachability-matrix.yml`). Label and dispatch runs for the same distribution and profile share the concurrency group `disposable-<distro>-<profile>` and queue without cancelling a run in progress. Scheduled runs use the separate group `disposable-scheduled-<distro>-<profile>`, so a label or dispatch run that waits for approval cannot block them. In that group a new weekly run cancels the previous one, which normally still waits for approval and has executed no step. The new run also cancels a previous one that executes at that moment, and GitHub can stop its cleanup early. Therefore do not approve or re-run an old scheduled run on a Monday; use the new run. A workflow can run for up to 120 minutes because it executes two destructive recovery exercises before the positive deployment.
+
+### Unattended weekly schedule
+
+By default a scheduled run waits for the same approval as every other run, and without an approval it produces no evidence. The owner can let only the schedule run unattended through a second environment, `ci-real-deploy-scheduled`. It has no reviewer; its protection is a deployment branch policy that allows only `main`. GitHub compares that policy with the run's ref, so a pull request or another branch cannot use the environment even if it edits the workflow. Label and dispatch runs always use `ci-real-deploy` and always need an approval.
+
+Set this up in the repository settings, in this order:
+
+1. Create the environment `ci-real-deploy-scheduled`. Under "Deployment branches and tags" choose "Selected branches and tags" and add one branch rule: `main`. Add no other rule and no required reviewer.
+2. Add the four secrets from [the environment configuration](#protected-environment-configuration) to it. Use a separate `UPCLOUD_TOKEN` and OAuth client if you want to revoke unattended access alone.
+3. Run `make check-ci-deploy-gate`. It must confirm the reviewer on `ci-real-deploy` and the `main`-only rule on `ci-real-deploy-scheduled`.
+4. Complete [the sweep's list-only check](#leftover-server-sweep) and set `CI_ORPHAN_SWEEP_APPLY=true` as a repository variable.
+5. Set the repository variable `CI_REAL_DEPLOY_UNATTENDED=true`.
+
+The scheduled deployment uses the unattended environment only when both variables are exactly `true`, because the daily sweep is the only cleanup after a lost runner. The scheduled sweep needs only `CI_REAL_DEPLOY_UNATTENDED`. An environment variable does not work here: GitHub selects the environment before it reads that environment's variables. Delete `CI_REAL_DEPLOY_UNATTENDED` to require approval again.
+
+The cost bounds stay one node per selected distribution, a 120-minute job limit, the `if: always()` cleanup step and the sweep. One scheduled node and one approved label or dispatch node can exist at the same time for the same distribution.
+
+### Freshness of the live evidence
+
+`real-vps-deploy-freshness` runs daily without provider credentials or an environment. It fails when the last completed live deploy is more than 10 days old, which is one missed weekly run plus three days. It also opens one issue assigned to the owner, keeps its text current without repeated comments, and closes it after a new completed deploy. A GitHub API failure fails the job and does not change the issue.
+
+A run counts only when it was scheduled or dispatched on the default branch, succeeded, and its Debian 13 job completed the step `Bootstrap, deploy, prove and destroy one owned node`. The run result alone is not evidence: workflow versions used until 2026-08-31 reported success with the deployment steps skipped. The age counts from the end of the job, so a late approval still counts. The check reads runs created in the last 45 days.
 
 ## Protected environment configuration
 
-Store these four secrets on the `ci-real-deploy` environment, not at repository scope. GitHub Actions cannot read back their values after setup.
+Store these four secrets on the `ci-real-deploy` environment, not at repository scope. GitHub Actions cannot read back their values after setup. Both caller workflows pass the four names to `ci-disposable-deploy.yml`, because GitHub gives a called workflow an empty value, without an error, for an environment secret that its caller does not pass. The value still comes from the environment of the called job, after its protection rules pass.
 
 | Secret | Purpose |
 |---|---|
@@ -90,7 +112,7 @@ A cancelled or timed-out deploy step is killed about ten seconds after its first
 
 ### Leftover server sweep
 
-`ci-disposable-orphan-sweep` runs daily and on manual dispatch in the same `ci-real-deploy` environment, so each run waits for the required reviewer. It receives only `UPCLOUD_TOKEN`, and two sweeps never run at the same time. `scripts/ci-orphan-sweep.py` reads the provider API directly, because the lost run's state is gone with its runner. It selects a server only when all of these are true:
+`ci-disposable-orphan-sweep` runs daily and on manual dispatch. A dispatch always uses the `ci-real-deploy` environment and waits for the required reviewer; the daily run does the same until [the unattended schedule](#unattended-weekly-schedule) is on. It receives only `UPCLOUD_TOKEN`. Daily and dispatched sweeps have separate concurrency groups, so a daily run that waits for approval does not block a dispatch. A new daily run cancels the previous daily run. If a daily and a dispatched sweep delete the same server at the same time, one of them can fail; dispatch the sweep again to confirm that nothing is left. The next sweep that executes completes a deletion that was stopped. `scripts/ci-orphan-sweep.py` reads the provider API directly, because the lost run's state is gone with its runner. It selects a server only when all of these are true:
 
 - The hostname is `vpn-<env>.ci.test`, and `<env>` is `ci-staging-` followed by 16 lowercase hexadecimal characters.
 - The labels are exactly `managed_by=terraform` and `env=<env>`.
@@ -99,7 +121,7 @@ A cancelled or timed-out deploy step is killed about ten seconds after its first
 
 Servers without a `.ci.test` hostname or a CI `env` label, such as operator staging and production nodes, are ignored. An operator staging node whose `env` is exactly `ci-staging-` plus 16 hexadecimal characters stops the sweep, so do not name operator staging that way. Selection reads every listing page before it changes anything. A request error, an unexpected response shape, an invalid creation time, or a server that has only part of the CI identity stops the sweep before it deletes anything, and the job fails. In apply mode the sweep hard-stops each selected server, deletes it with its attached disks, and confirms that the provider no longer returns the server or either disk. The JSON report lists the removed and failed CI environment names, without addresses. A server that could not be removed fails the job. A list-only run that finds expired servers shows a warning annotation with their count.
 
-Deletion is off until the owner turns it on. A run passes `--apply` only when the repository or `ci-real-deploy` environment variable `CI_ORPHAN_SWEEP_APPLY` is exactly `true` and the run is not a dry run. Without the variable, the schedule and every dispatch only list. Manual dispatch defaults to `dry_run: true`. To enable deletion:
+Deletion is off until the owner turns it on. A run passes `--apply` only when the variable `CI_ORPHAN_SWEEP_APPLY` is exactly `true` (set it at repository scope, which the unattended schedule requires) and the run is not a dry run. Without the variable, the schedule and every dispatch only list. Manual dispatch defaults to `dry_run: true`. To enable deletion:
 
 1. Merge the workflow.
 2. Dispatch `ci-disposable-orphan-sweep` once with `dry_run: true` and approve the deployment.

@@ -30,3 +30,8 @@ jobs:
       profile: p0p1p2
       mode: deploy
       zone: ${{ github.event.inputs.zone || 'fi-hel1' }}
+    secrets:
+      UPCLOUD_TOKEN: ${{ secrets.UPCLOUD_TOKEN }}
+      CI_TAILSCALE_OAUTH_CLIENT_ID: ${{ secrets.CI_TAILSCALE_OAUTH_CLIENT_ID }}
+      CI_TAILSCALE_OAUTH_CLIENT_SECRET: ${{ secrets.CI_TAILSCALE_OAUTH_CLIENT_SECRET }}
+      CI_DEPLOY_CONFIG: ${{ secrets.CI_DEPLOY_CONFIG }}
