@@ -5,8 +5,8 @@
     tasks_from: validation-helper
   when: >-
     not (vpn_subscription_only | default(false)) and
-    ((vpn.enable_xray_reality | default(true)) or
-     (vpn.enable_nginx_xhttp | default(true)))
+    (vpn.enable_xray_reality or
+     vpn.enable_nginx_xhttp)
 
 - name: Normalize configured AmneziaWG instances for watchdog probes
   ansible.builtin.include_role:
@@ -14,13 +14,13 @@
     tasks_from: instances
   when:
     - not (vpn_subscription_only | default(false))
-    - vpn.enable_amneziawg | default(false)
+    - vpn.enable_amneziawg
 
 - name: Select only effective AmneziaWG names for watchdog probes
   ansible.builtin.set_fact:
     watchdog_awg_interfaces: >-
       {{ (_awg_instances | map(attribute='name') | list)
-         if (vpn.enable_amneziawg | default(false)) and not (vpn_subscription_only | default(false))
+         if vpn.enable_amneziawg and not (vpn_subscription_only | default(false))
          else [] }}
   no_log: true
 
@@ -56,7 +56,7 @@
   loop_control:
     label: "{{ item.name }}"
   when:
-    - vpn.enable_xray_reality | default(true)
+    - vpn.enable_xray_reality
     - not (vpn_subscription_only | default(false))
 
 - name: Add primary REALITY listener to the probe manifest
@@ -68,7 +68,7 @@
         'p0_reality_shape_input': {},
       }] }}
   when:
-    - vpn.enable_xray_reality | default(true)
+    - vpn.enable_xray_reality
     - not (vpn_subscription_only | default(false))
     - (xray.cohorts | default([])) | length == 0
 
@@ -81,7 +81,7 @@
         'p0_reality_shape_input': {},
       }] }}
   when:
-    - vpn.enable_xray_reality | default(true)
+    - vpn.enable_xray_reality
     - not (vpn_subscription_only | default(false))
     - (xray.cohorts | default([])) | length == 0
     - (xray_fallback_port | int) > 0
@@ -97,7 +97,7 @@
     fail_msg: >-
       watchdog REALITY probe {{ item.name }} uses an unknown P0 shape.
   loop: "{{ watchdog_reality_probes }}"
-  when: vpn.enable_xray_reality | default(true) | bool
+  when: vpn.enable_xray_reality | bool
 
 - name: Validate watchdog data-plane service address
   ansible.builtin.assert:
@@ -109,7 +109,7 @@
       vpn_service_address must identify the public data-plane endpoint;
       ansible_host is reserved for the administrative SSH path.
   when:
-    - (vpn.enable_xray_reality | default(true)) or (vpn.enable_nginx_xhttp | default(true)) or (vpn.enable_hysteria | default(true))
+    - vpn.enable_xray_reality or vpn.enable_nginx_xhttp or vpn.enable_hysteria
     - not (vpn_subscription_only | default(false))
 
 - name: Validate authenticated REALITY probe contract
@@ -125,7 +125,7 @@
       Watchdog REALITY probing requires an owned HTTPS canary URL and one
       dedicated xray.clients entry named {{ watchdog.reality_probe_client | default('watchdog') }}.
   when:
-    - (vpn.enable_xray_reality | default(true)) or (vpn.enable_nginx_xhttp | default(true))
+    - vpn.enable_xray_reality or vpn.enable_nginx_xhttp
     - not (vpn_subscription_only | default(false))
   no_log: true
 
@@ -136,7 +136,7 @@
          | selectattr('name', 'equalto', watchdog.reality_probe_client | default('watchdog'))
          | list | first }}
   when:
-    - (vpn.enable_xray_reality | default(true)) or (vpn.enable_nginx_xhttp | default(true))
+    - vpn.enable_xray_reality or vpn.enable_nginx_xhttp
     - not (vpn_subscription_only | default(false))
   no_log: true
 
@@ -155,7 +155,7 @@
       The dedicated watchdog client must not reuse another device's UUID or
       short ID.
   when:
-    - (vpn.enable_xray_reality | default(true)) or (vpn.enable_nginx_xhttp | default(true))
+    - vpn.enable_xray_reality or vpn.enable_nginx_xhttp
     - not (vpn_subscription_only | default(false))
   no_log: true
 
@@ -170,7 +170,7 @@
   loop_control:
     label: "{{ item.name }}"
   when:
-    - vpn.enable_xray_reality | default(true)
+    - vpn.enable_xray_reality
     - not (vpn_subscription_only | default(false))
 
 - name: Drop authenticated REALITY probe client config
@@ -181,7 +181,7 @@
     group: root
     mode: "0600"
   when:
-    - (vpn.enable_xray_reality | default(true)) or (vpn.enable_nginx_xhttp | default(true))
+    - vpn.enable_xray_reality or vpn.enable_nginx_xhttp
     - not (vpn_subscription_only | default(false))
   no_log: true
   diff: false
@@ -195,7 +195,7 @@
     path: /etc/vpn-watchdog-reality.json
     state: absent
   when: >-
-    (not (vpn.enable_xray_reality | default(true)) and not (vpn.enable_nginx_xhttp | default(true)))
+    (not vpn.enable_xray_reality and not vpn.enable_nginx_xhttp)
     or (vpn_subscription_only | default(false))
 
 - name: Validate dedicated Hysteria watchdog identity
@@ -209,7 +209,7 @@
         | list | length == 1
     quiet: true
   when:
-    - vpn.enable_hysteria | default(true)
+    - vpn.enable_hysteria
     - not (vpn_subscription_only | default(false))
   no_log: true
 
@@ -221,7 +221,7 @@
     group: root
     mode: "0600"
   when:
-    - vpn.enable_hysteria | default(true)
+    - vpn.enable_hysteria
     - not (vpn_subscription_only | default(false))
   no_log: true
   diff: false
@@ -230,7 +230,7 @@
   ansible.builtin.file:
     path: /etc/vpn-watchdog-hysteria.yaml
     state: absent
-  when: not (vpn.enable_hysteria | default(true)) or (vpn_subscription_only | default(false))
+  when: not vpn.enable_hysteria or (vpn_subscription_only | default(false))
 
 - name: Drop watchdog probe script
   ansible.builtin.template:

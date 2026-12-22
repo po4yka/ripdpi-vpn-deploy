@@ -13,6 +13,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 PLAYBOOKS = ROOT / "ansible/playbooks"
 VERBS = ("rotate-credentials", "rollback-xray", "rollback-config")
@@ -48,11 +50,12 @@ def run_play(tmp_path: Path, verb: str, limit: str | None, *, hosts: str = "", e
     marker = tmp_path / "mutation"
     play = {key: real[key] for key in ("hosts", "serial", "any_errors_fatal", "pre_tasks") if key in real}
     play.update(name=real["name"], become=False, gather_facts=False,
-                vars={"ansible_python_interpreter": sys.executable},
+                vars={"ansible_python_interpreter": sys.executable, "vpn": complete_vpn()},
                 tasks=[{"name": "Publish mutation marker",
                         "ansible.builtin.copy": {"dest": str(marker), "content": "mutated"}}])
     for relative in ("ansible/playbooks/tasks/exact-node.yml", "ansible/playbooks/tasks/selected-env.yml",
                      "ansible/playbooks/tasks/device-runtime-context.yml", "ansible/roles/snell/defaults/main.yml",
+                     "ansible/playbooks/tasks/vpn-toggle-preflight.yml", "ansible/role-tiers.yml",
                      "scripts/device_runtime_context.py"):
         destination = tmp_path / relative
         destination.parent.mkdir(parents=True, exist_ok=True)

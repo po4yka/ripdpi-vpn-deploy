@@ -742,7 +742,7 @@ def test_transport_overrides_keep_selected_host_key_identity(configure, tmp_path
     assert values["ansible_sftp_executable"] == "/usr/bin/sftp"
 
 
-@pytest.mark.parametrize("cohort", ["p0", "p1p2", "fullstack"])
+@pytest.mark.parametrize("cohort", ["p0", "p1p2", "device-full"])
 @pytest.mark.parametrize("override", [False, True])
 def test_real_ansible_canonical_cohort_rendering_parity(configure, tmp_path, cohort, override):
     import shutil

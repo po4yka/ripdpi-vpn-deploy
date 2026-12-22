@@ -16,6 +16,7 @@ from pathlib import Path
 
 import yaml
 import pytest
+from vpn_maps import complete_vpn
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RENDERER = REPO_ROOT / "scripts" / "check-templates-render.py"
@@ -1107,7 +1108,7 @@ def _run_preflight(tmp_path: Path, variables: dict, *, check: bool = False) -> s
     play = plays / "preflight.yml"
     play.write_text(yaml.safe_dump([{
         "hosts": "localhost", "connection": "local", "gather_facts": False, "become": False,
-        "vars": {"ansible_python_interpreter": sys.executable, "vpn": {"enable_nginx_xhttp": True}, **variables},
+        "vars": {"ansible_python_interpreter": sys.executable, "vpn": complete_vpn(enable_nginx_xhttp=True), **variables},
         "tasks": [{"name": "Preflight", "ansible.builtin.import_tasks": str(PREFLIGHT)}],
     }]))
     return subprocess.run(["ansible-playbook", "-i", "localhost,", str(play), *(["--check"] if check else [])],
@@ -1131,7 +1132,7 @@ def _bundled_copy(tmp_path: Path) -> Path:
 def test_production_preflight_refuses_a_bundle_that_copies_the_bundled_site(
         tmp_path: Path, check: bool, key: str, vpn: dict) -> None:
     result = _run_preflight(tmp_path, {
-        "env": "prod", key: str(_bundled_copy(tmp_path)), "vpn": vpn,
+        "env": "prod", key: str(_bundled_copy(tmp_path)), "vpn": complete_vpn(**vpn),
         "public_site_canonical_url": "https://notes.example.org"}, check=check)
     assert result.returncode != 0
     assert "byte-identical to a file of the bundled site" in result.stdout
@@ -1197,7 +1198,7 @@ def test_routing_list_base_url_omits_the_default_https_port(tmp_path: Path, port
     play.write_text(yaml.safe_dump([{
         "hosts": "localhost", "connection": "local", "gather_facts": False, "become": False,
         "vars": {"nginx_xhttp": {"server_name": "vpn.example.com"}, "nginx_xhttp_public_port": port,
-                 "vpn": {}, "ansible_python_interpreter": sys.executable,
+                 "vpn": complete_vpn(), "ansible_python_interpreter": sys.executable,
                  "nginx_xhttp_routing_lists": {"token": "t" * 16, "geosite_url": "", "geoip_url": "",
                                                "profile": {}, "policy": {}}},
         "tasks": [{"name": "Render", "ansible.builtin.copy": {

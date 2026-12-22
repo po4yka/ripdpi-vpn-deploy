@@ -2,17 +2,18 @@
 - name: Converge watchdog role
   hosts: all
   become: true
+  vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
   vars:
     xray_log_dir: /var/lib/vpn-xray-logs
     xray_api_listen: 127.0.0.1:10086
     vpn_service_address: 127.0.0.1
-    vpn:
-      enable_xray_reality: true
-      enable_nginx_xhttp: true
-      enable_hysteria: false
-      enable_amneziawg: false
-      xray_flow_mode: mux
-      xray_finalmask: true
+    vpn: >-
+      {{ vpn_fixture_toggles | combine({
+           'enable_xray_reality': true,
+           'enable_nginx_xhttp': true,
+           'xray_flow_mode': 'mux',
+           'xray_finalmask': true}) }}
     amneziawg:
       interface: awg0
     xray:

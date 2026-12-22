@@ -13,6 +13,7 @@ import pytest
 import yaml
 
 from address_attestation import TEST_SEEDS, attestation, write_vantage
+from vpn_maps import complete_vpn
 
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -72,20 +73,18 @@ def test_bundle_uses_feature_host_and_emits_ingress_topology(
     for script in scripts.iterdir():
         script.chmod(0o700)
 
-    (group_vars / "all.yml").write_text(yaml.safe_dump({"vpn": {"enable_xray_reality": False, "enable_nginx_xhttp": False}}))
+    shutil.copy2(REPO_ROOT / "ansible/role-tiers.yml", repo / "ansible/role-tiers.yml")
+    (group_vars / "all.yml").write_text(yaml.safe_dump({"vpn": complete_vpn()}))
     (group_vars / "vpn.yml").write_text(yaml.safe_dump({}))
     (group_vars / "vpn-p0.yml").write_text(
         yaml.safe_dump(
             {
-                "vpn": {
-                    "enable_amneziawg": False,
-                    "enable_split_hop_ingress": True,
-                }
+                "vpn": complete_vpn(enable_split_hop_ingress=True)
             }
         )
     )
     (group_vars / "vpn-p2.yml").write_text(
-        yaml.safe_dump({"vpn": {"enable_amneziawg": True}})
+        yaml.safe_dump({"vpn": complete_vpn(enable_amneziawg=True)})
     )
 
     secrets = tmp_path / "secrets.json"

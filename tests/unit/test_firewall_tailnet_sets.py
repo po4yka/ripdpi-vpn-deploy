@@ -90,7 +90,7 @@ def test_tailnet_sets_accept_only_exact_host_prefixes_on_existing_ssh_port() -> 
     ansible_rendered_lines = _render_with_ansible_whitespace().splitlines()
     rendered_lines = rendered.splitlines()
     assert (
-        "\n{%- if vpn.enable_tailnet_management | default(false) %}\n"
+        "\n{%- if vpn.enable_tailnet_management %}\n"
         not in TEMPLATE.read_text()
     )
     assert (
@@ -420,7 +420,7 @@ def test_molecule_tailnet_converge_binds_sources_to_the_installed_fragment() -> 
         "Require the initially installed fragment to contain approved sources",
     }
 
-    assert play["vars"]["vpn"]["enable_tailnet_management"] is True
+    assert "'enable_tailnet_management': true" in play["vars"]["vpn"]
     assert play["vars"]["tailnet_management"] == expected
     assert include["vars"]["tailnet_management"] == expected
     assert check_include["vars"]["tailnet_management"] == expected

@@ -14,6 +14,8 @@ import yaml
 from jinja2 import DictLoader
 from template_render import merge_render_vars, template_environment
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 ROLES = ROOT / "ansible/roles"
 
@@ -57,8 +59,8 @@ def test_frontend_validation_and_quiescence_precede_single_owner_activation(role
 def test_rotation_selects_canonical_roles_then_one_shared_activation(reality, xhttp, hysteria, selected):
     play, block = rotation()
     environment = template_environment(DictLoader({}))
-    values = {"vpn": {"enable_xray_reality": reality, "enable_nginx_xhttp": xhttp,
-                      "enable_hysteria": hysteria}, "vpn_subscription_only": False}
+    values = {"vpn": complete_vpn(**{"enable_xray_reality": reality, "enable_nginx_xhttp": xhttp,
+                      "enable_hysteria": hysteria}), "vpn_subscription_only": False}
     assert bool(environment.compile_expression(block["when"])(**values)) is True
     assert block["vars"] == {"transport_egress_site_staging": True}
     stages = block["block"]

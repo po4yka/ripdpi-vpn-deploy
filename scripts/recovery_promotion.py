@@ -45,10 +45,10 @@ def _path(value):
 def required_profiles(cohort):
     from client_payload import context
     vpn = context(cohort)['vpn']
-    return sorted(name for name, toggle, default in (
-        ('p0-reality', 'enable_xray_reality', True), ('p1-xhttp', 'enable_nginx_xhttp', True),
-        ('p2-hysteria2', 'enable_hysteria', False), ('p2-amneziawg', 'enable_amneziawg', False))
-        if vpn.get(toggle, default) is True)
+    return sorted(name for name, toggle in (
+        ('p0-reality', 'enable_xray_reality'), ('p1-xhttp', 'enable_nginx_xhttp'),
+        ('p2-hysteria2', 'enable_hysteria'), ('p2-amneziawg', 'enable_amneziawg'))
+        if vpn[toggle] is True)
 
 
 def validate_intent(value):

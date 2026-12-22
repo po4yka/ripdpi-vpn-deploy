@@ -144,13 +144,13 @@ A RESEARCH role can never silently reach a family deploy, enforced in two layers
 - **Static layer (CI / pre-commit):** `scripts/check-deploy-profile.py` fails if any RESEARCH role is enabled in a family profile, or anywhere it lacks its exact matching allowlist entry. Wired into `make ci-fast` and `.pre-commit-config.yaml`; covered by `tests/unit/test_deploy_profile_guard.py`.
 - **Deploy-time layer:** pre-task assertions in `ansible/playbooks/site.yml` enforce the matching exact-name allowlist.
 
-Current family profile files include `all.yml`, `vpn-p0-minimal.yml`, `vpn-p0-self-steal.yml`, `vpn-family-standard.yml`, `vpn-device-full.yml`, the explicit P1/P2 profiles, and the legacy aliases `vpn-p0.yml`, `vpn-p1p2.yml`, `vpn-fullstack.yml`. `vpn-lab.yml` is intentionally outside `family_profiles`; it may opt into research only by listing exact role names in `allow_research_roles`.
+Current family profile files include `all.yml`, `vpn-p0-minimal.yml`, `vpn-p0-self-steal.yml`, `vpn-family-standard.yml`, `vpn-device-full.yml`, the explicit P1/P2 profiles, and the older `vpn-p0.yml` and `vpn-p1p2.yml`. `vpn-fullstack.yml` was identical to `vpn-device-full.yml` and is removed; `retired_profiles` names the replacement of each removed profile. `vpn-lab.yml` is intentionally outside `family_profiles`; it may opt into research only by listing exact role names in `allow_research_roles`.
 
 Override semantics (deliberate): `allow_research_roles` is a **list of role names**, not a boolean — allowlisting one research role does not implicitly permit the others. A family profile may **not** set it at all (the lint forbids the override in `family_profiles`); only a lab/pilot host's inventory may, where it is visible in the git diff.
 
 Edge cases the guard handles (raised during reconciliation):
 
-- **Inheritance from `all.yml`.** The lint resolves the *effective* enable set (all.yml merged with each profile, profile wins), so a research role turned on in `all.yml` and not overridden to false in a profile is still caught.
+- **No inheritance from `all.yml`.** Ansible replaces the `all.yml` `vpn` map with the profile map; it does not merge them. The lint therefore requires every known toggle in each `vpn` map and checks each map by itself. An omitted toggle once took the inline `default(...)` of each reader, and these defaults disagreed; the lint now refuses such a default.
 - **TACTICAL is not gated.** Only `research` roles are blocked; enabling a tactical role is the operator's call.
 - **host_vars and other group_vars.** The lint scans all of `group_vars/` and `host_vars/`, not just the named family profiles, so a stray `enable_split_hop_egress: true` on a host without the allowlist fails.
 - **Manifest drift / unknown roles.** The lint fails closed if a role on disk has no tier, a tier value is invalid, a toggle maps to an unknown role, or a profile uses an `enable_*` toggle absent from `toggle_role_map` (a new role added without a tier assignment cannot slip through).

@@ -13,6 +13,7 @@ import pytest
 import yaml
 
 from scripts.template_render import merge_render_vars, render_template
+from vpn_maps import complete_vpn
 
 ROOT = Path(__file__).resolve().parents[2]
 TEMPLATE = ROOT / 'ansible/roles/backup/templates/vpn-backup.sh.j2'
@@ -105,9 +106,7 @@ def test_real_restic_selected_profile_pipeline(tmp_path, profile, missing):
 def test_xhttp_only_selects_xray_and_disabled_watchdog_is_absent():
     variables = merge_render_vars()
     variables["xray_etc_dir"] = "/etc/xray-custom"
-    variables["vpn"] = {"enable_xray_reality": False, "enable_nginx_xhttp": True,
-                        "enable_hysteria": False, "enable_amneziawg": False,
-                        "enable_watchdog": False}
+    variables["vpn"] = complete_vpn(enable_nginx_xhttp=True)
     text = render_template(TEMPLATE, variables)
     assert Path("/etc/xray-custom") in entries(text, "INCLUDES")
     assert Path("/etc/xray-custom/config.json") in entries(text, "REQUIRED_FILES")
@@ -124,9 +123,7 @@ def test_explicit_xray_etc_override_survives_real_backup_and_restore_drill(tmp_p
     variables.update({
         'xray_etc_dir': str(authoritative), 'xray_config_dir': str(legacy),
         'restic_repo_dir': str(tmp_path / 'repository'),
-        'vpn': {'enable_xray_reality': True, 'enable_nginx_xhttp': False,
-                'enable_hysteria': False, 'enable_amneziawg': False,
-                'enable_watchdog': False},
+        'vpn': complete_vpn(enable_xray_reality=True),
     })
     variables['backup']['remote']['enabled'] = False
     backup = render_template(TEMPLATE, variables).replace('/etc/', str(tmp_path / 'etc') + '/')
@@ -183,9 +180,9 @@ def test_explicit_xray_etc_override_survives_real_backup_and_restore_drill(tmp_p
 def test_enabled_auxiliary_inputs_cannot_publish_success_when_missing(tmp_path, feature, missing):
     variables = merge_render_vars()
     variables['xray_etc_dir'] = '/etc/xray'
-    variables['vpn'] = {'enable_xray_reality': False, 'enable_nginx_xhttp': False,
+    variables['vpn'] = complete_vpn(**{'enable_xray_reality': False, 'enable_nginx_xhttp': False,
                         'enable_hysteria': False, 'enable_amneziawg': False,
-                        'enable_watchdog': False, 'enable_' + feature: True}
+                        'enable_watchdog': False, 'enable_' + feature: True})
     variables['backup']['remote']['enabled'] = False
     variables['hysteria_realm'] = {'config_dir': str(tmp_path / 'realm'),
                                  'tls_cert_path': str(tmp_path / 'tls/cert.pem'),
@@ -221,9 +218,9 @@ def test_real_restic_realm_tls_symlink_dependencies_are_captured(tmp_path):
     restic = shutil.which('restic')
     assert restic, 'real restic required for Realm TLS dependency regression'
     variables = merge_render_vars()
-    variables['vpn'] = {'enable_xray_reality': False, 'enable_nginx_xhttp': False,
+    variables['vpn'] = complete_vpn(**{'enable_xray_reality': False, 'enable_nginx_xhttp': False,
                         'enable_hysteria': False, 'enable_amneziawg': False,
-                        'enable_watchdog': False, 'enable_hysteria_realm': True}
+                        'enable_watchdog': False, 'enable_hysteria_realm': True})
     realm = tmp_path / 'realm'
     variables['hysteria_realm'] = {'config_dir': str(realm), 'tls_cert_path': str(realm / 'cert.pem'),
                                  'tls_key_path': str(realm / 'key.pem')}

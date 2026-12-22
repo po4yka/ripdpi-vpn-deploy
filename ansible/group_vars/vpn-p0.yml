@@ -18,3 +18,10 @@ vpn:
   enable_hysteria_realm: false
   enable_split_hop_egress: false
   enable_snell: false
+  enable_transport_egress: true
+  enable_destination_filter: false
+  enable_reality_self_steal: false
+  enable_tailnet_management: false
+  enable_probe_matrix_target: false
+  enable_split_hop_ingress: false
+  enable_liveness_sentinel: false

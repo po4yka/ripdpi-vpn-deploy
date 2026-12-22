@@ -214,7 +214,7 @@ class LocalIO:
         for host, node in self.nodes.items():
             resolved = context(node['cohort'])
             subscription_only = self.hosts[host]['variables'].get('vpn_subscription_only', resolved.get('vpn_subscription_only', False))
-            if subscription_only in (True, 'true', 'True', '1') or resolved.get('vpn', {}).get('enable_subscription_host', False):
+            if subscription_only in (True, 'true', 'True', '1') or resolved['vpn']['enable_subscription_host']:
                 required.add(host)
         self.retained_publishers = set(self.publications) - required
         if not required <= set(self.publications):

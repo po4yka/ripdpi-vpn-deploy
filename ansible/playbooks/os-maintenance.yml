@@ -14,6 +14,11 @@
   vars_files:
     - "{{ vpn_secrets_file }}"
 
+  pre_tasks:
+    - name: Require explicit transport toggles
+      ansible.builtin.import_tasks: tasks/vpn-toggle-preflight.yml
+      tags: [always]
+
   tasks:
     - name: Require the effective secrets contract before maintenance
       ansible.builtin.assert:
@@ -26,7 +31,7 @@
         name: amneziawg
         tasks_from: instances
       when:
-        - vpn.enable_amneziawg | default(true)
+        - vpn.enable_amneziawg
         - not (vpn_subscription_only | default(false))
 
     - name: Require a supported Debian-family host
@@ -73,24 +78,24 @@
       loop: >-
         {{
           ['nftables']
-          + (['prometheus-node-exporter'] if (vpn.enable_monitoring | default(true)) else [])
+          + (['prometheus-node-exporter'] if vpn.enable_monitoring else [])
           + (['xray'] if (not (vpn_subscription_only | default(false)) and
-                         ((vpn.enable_xray_reality | default(true)) or
-                          (vpn.enable_nginx_xhttp | default(true)))) else [])
-          + (['nginx'] if ((vpn.enable_nginx_xhttp | default(true)) or
-                          (vpn.enable_cdn_front | default(false)) or
-                          (vpn.enable_reality_self_steal | default(false)) or
-                          (vpn.enable_subscription_host | default(false)) or
+                         (vpn.enable_xray_reality or
+                          vpn.enable_nginx_xhttp)) else [])
+          + (['nginx'] if (vpn.enable_nginx_xhttp or
+                          vpn.enable_cdn_front or
+                          vpn.enable_reality_self_steal or
+                          vpn.enable_subscription_host or
                           (vpn_subscription_only | default(false))) else [])
-          + (['hysteria-server'] if (vpn.enable_hysteria | default(true)) and
+          + (['hysteria-server'] if vpn.enable_hysteria and
               not (vpn_subscription_only | default(false)) else [])
-          + (['caddy-naive'] if (vpn.enable_naive | default(false)) and
+          + (['caddy-naive'] if vpn.enable_naive and
               not (vpn_subscription_only | default(false)) else [])
-          + (['snell'] if (vpn.enable_snell | default(false)) and
+          + (['snell'] if vpn.enable_snell and
               not (vpn_subscription_only | default(false)) else [])
-          + (['dns-morph-bridge', 'unbound'] if (vpn.enable_dns_morph_bridge | default(false)) and
+          + (['dns-morph-bridge', 'unbound'] if vpn.enable_dns_morph_bridge and
               not (vpn_subscription_only | default(false)) else [])
-          + (['hysteria-realm'] if (vpn.enable_hysteria_realm | default(false)) and
+          + (['hysteria-realm'] if vpn.enable_hysteria_realm and
               not (vpn_subscription_only | default(false)) else [])
         }}
       loop_control:
@@ -104,7 +109,7 @@
       loop: "{{ _awg_instances | default([]) | map(attribute='name') | list }}"
       when:
         - not ansible_check_mode
-        - vpn.enable_amneziawg | default(true)
+        - vpn.enable_amneziawg
         - not (vpn_subscription_only | default(false))
 
     - name: Simulate another full upgrade

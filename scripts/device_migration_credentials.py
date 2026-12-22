@@ -17,9 +17,8 @@ from client_payload import context
 from opslib import naive_client
 from transport_semantics import transport_errors
 
-BASELINE = {'enable_xray_reality': True, 'enable_nginx_xhttp': True,
-            'enable_hysteria': False, 'enable_amneziawg': False,
-            'enable_snell': False, 'enable_naive': False}
+MIGRATED_TOGGLES = ('enable_xray_reality', 'enable_nginx_xhttp', 'enable_hysteria', 'enable_amneziawg',
+                    'enable_snell', 'enable_naive')
 ACTIVE = {'issued', 'delivered', 'active', 'stale'}
 
 
@@ -194,8 +193,8 @@ def _prepare_credentials(source, target, clients, source_node, target_node):
             if key in awg:
                 full[key] = awg[key]
     enabled = {}
-    for flag, default in BASELINE.items():
-        before, after = source_context.get('vpn', {}).get(flag, default), target_context.get('vpn', {}).get(flag, default)
+    for flag in MIGRATED_TOGGLES:
+        before, after = source_context['vpn'][flag], target_context['vpn'][flag]
         if type(before) is not bool or type(after) is not bool or before != after:
             raise ValueError('unsupported-migration-transport-profile')
         enabled[flag] = after

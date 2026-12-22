@@ -14,6 +14,8 @@ import jsonschema
 import pytest
 import yaml
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 ROLE = ROOT / "ansible/roles/dns-morph-bridge"
 VALIDATOR = ROOT / "ansible/roles/runtime-release/files/validate_yaml_mapping.py"
@@ -132,7 +134,7 @@ def test_actual_role_preflight_precedes_mutation_in_normal_and_check_mode(tmp_pa
         "vars": {
             **({"role_path": str(ROLE)} if entrypoint == "standalone" else {}),
             "ansible_python_interpreter": sys.executable,
-            "vpn": {"enable_dns_morph_bridge": True},
+            "vpn": complete_vpn(enable_dns_morph_bridge=True),
             "dns_morph_bridge_allow_echo_only": selector,
             "dns_morph_bridge_secrets": {"signing_key": candidate["morph"]["signing_key"]},
             "dns_morph_bridge": {

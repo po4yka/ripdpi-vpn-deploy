@@ -14,6 +14,7 @@ from awg_client import config, enroll, export, host_context, revoke
 from awg_device_binding import NAME, BindingError
 from client_payload import incy_links, materialize, options
 from encrypted_client_document import CommittedPublication, operate
+from opslib.vpn_profile import ProfileRefused
 
 
 def committed_result(metadata):
@@ -86,6 +87,9 @@ def main():
         if committed_metadata is not None:
             return committed_result(committed_metadata)
         print('awg-device-operation-refused', file=sys.stderr)
+        return 2
+    except ProfileRefused as error:
+        print(error, file=sys.stderr)
         return 2
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError, subprocess.TimeoutExpired):
         print('awg-device-operation-refused', file=sys.stderr)

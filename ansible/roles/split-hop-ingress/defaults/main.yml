@@ -15,7 +15,7 @@ split_hop_ingress_family_users:
 split_hop_ingress_family_uids: []
 split_hop_ingress_family_interfaces: >-
   {{ (amneziawg_secrets.instances | default([]) | map(attribute='name') | list)
-     if (vpn.enable_amneziawg | default(false) | bool) and amneziawg_secrets is defined else [] }}
+     if (vpn.enable_amneziawg | bool) and amneziawg_secrets is defined else [] }}
 
 split_hop_ingress_secrets:
   node_a_private_key: ""

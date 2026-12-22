@@ -104,11 +104,11 @@ review_dir=$(mktemp -d "$HOME/.vpn-review.XXXXXXXX") || exit 1
 
 The deploy sequence runs in the guarded subshell described in [section 1](#1-single-client-leak): the decrypted file is shredded on every exit the shell can catch, and deploy and verify run only after a successful decrypt.
 
-Replace every REALITY link after the server key changes. For each existing device, use the read-only export after verification. The following example uses the production fullstack profile. Set the host, profile and private input to match the deployment.
+Replace every REALITY link after the server key changes. For each existing device, use the read-only export after verification. The following example uses the production `device-full` profile. Set the host, profile and private input to match the deployment.
 
 ```bash
 install -d -m 0700 secrets/local/clients/phone
-make emit-incy CLIENT=phone HOSTS=upcloud:prod COHORTS=fullstack \
+make emit-incy CLIENT=phone HOSTS=upcloud:prod COHORTS=device-full \
   SOPS_FILES="$HOME/.config/vpn-provision/prod.secrets.sops.yaml" \
   OUTPUT=secrets/local/clients/phone/rotated.txt
 ```

@@ -1,9 +1,10 @@
 # ansible/deploy-profile-overrides Specification
 
-Covers: `scripts/check-deploy-profile.py`, `ansible/role-tiers.yml`, `ansible/group_vars/all.yml`, `ansible/playbooks/tasks/public-site-preflight.yml`
+Covers: `scripts/check-deploy-profile.py`, `ansible/role-tiers.yml`, `ansible/group_vars/*.yml`, `ansible/playbooks/tasks/public-site-preflight.yml`, `ansible/playbooks/tasks/vpn-toggle-preflight.yml`, `scripts/opslib/vpn_profile.py`
 
 ## Purpose
-Define how deploy-time variable overrides work outside version control, and
+Define where the transport toggles of a host come from, how deploy-time
+variable overrides work outside version control, and
 pin the decoy public-site identity as operator-supplied material that never
 enters git.
 ## Requirements
@@ -46,6 +47,38 @@ operator-owned files and secrets, without touching committed files.
   `nginx_xhttp.server_name` plus their extra-vars override
 - **THEN** no committed file under version control changes and no new
   association between this repository and the old or new domain is created
+
+### Requirement: REQ-TOGGLE-EXPLICIT — One complete toggle map per host
+
+Every `vpn` map MUST set every toggle in `toggle_role_map` of
+`ansible/role-tiers.yml`, because Ansible replaces an earlier map with a later
+one. No file under `ansible/` MUST give a toggle its own fallback. A missing
+toggle MUST stop a run before any host change and MUST be named in the refusal.
+
+#### Scenario: Committed map omits a toggle or a reader adds a fallback
+
+- **WHEN** the deploy-profile guard runs on such a tree
+- **THEN** it fails and names the file and the missing toggle or the line
+- Test: tests/unit/test_deploy_profile_guard.py::test_vpn_map_that_omits_a_known_toggle_fails
+
+#### Scenario: Private inventory omits a toggle
+
+- **WHEN** a host variable or an override supplies an incomplete `vpn` map
+- **THEN** the deployment controller refuses before it contacts a host, and
+  every playbook that reads a toggle refuses in its first checks
+- Test: tests/unit/test_vpn_toggle_preflight.py::test_real_ansible_refuses_an_incomplete_map_and_a_removed_cohort
+
+### Requirement: REQ-PROFILE-RETIRED — A removed profile names its replacement
+
+`retired_profiles` in `ansible/role-tiers.yml` MUST map each removed cohort name
+to its replacement. Inventory rendering, the deployment controller and the
+playbook preflight MUST refuse the removed name and print the replacement.
+
+#### Scenario: Inventory still uses a removed cohort
+
+- **WHEN** an inventory selects `fullstack`
+- **THEN** the run refuses and says to use `device-full`
+- Test: tests/unit/test_deploy_controller.py::test_removed_cohort_refuses_with_its_replacement_before_any_host_command
 
 ### Requirement: REQ-ROLE-REVIEW — Idle research roles have a decision date
 

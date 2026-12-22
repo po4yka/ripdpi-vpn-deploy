@@ -9,7 +9,7 @@ hysteria_realm:
   listen_port: "{{ hysteria_realm_listen_port }}"
   listen_addr: "::"
 
-  share_hysteria_tls: "{{ (vpn | default({})).enable_hysteria | default(false) | bool }}"
+  share_hysteria_tls: "{{ vpn.enable_hysteria | bool }}"
   tls_cert_path: "{{ hysteria_realm.config_dir }}/server.fullchain.pem"
   tls_key_path: "{{ hysteria_realm.config_dir }}/server.key"
 

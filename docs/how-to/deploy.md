@@ -345,7 +345,7 @@ Set `SERVER_IPV4` to the verified service IPv4 address and select the deployed `
 install -d -m 0700 secrets/local/clients/laptop
 OUTPUT=secrets/local/clients/laptop/uris.txt \
 SOPS_FILE=~/.config/vpn-provision/prod.secrets.sops.yaml \
-COHORT=fullstack SERVER_IPV4="${SERVER_IPV4:?Set the verified service address}" \
+COHORT=device-full SERVER_IPV4="${SERVER_IPV4:?Set the verified service address}" \
 ./scripts/new-client.sh --emit-uri laptop
 
 (

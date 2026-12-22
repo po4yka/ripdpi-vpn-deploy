@@ -13,6 +13,8 @@ import yaml
 
 from scripts.template_render import merge_render_vars, render_template
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 PREFLIGHT = ROOT / "ansible/playbooks/tasks/tls-identity-preflight.yml"
 GROUP_VARS = ROOT / "ansible/group_vars"
@@ -47,9 +49,9 @@ def evaluate(tmp_path: Path, cases: dict[str, dict]) -> dict[str, str | None]:
 
 def test_production_refuses_a_borrowed_target_beside_the_operator_certificate(tmp_path: Path) -> None:
     outcomes = evaluate(tmp_path, {
-        "hysteria": {"env": "prod", "vpn": {**P0, "enable_hysteria": True}},
-        "named_workspace": {"env": "p0-workspace", "vpn_build_environment": "prod", "vpn": {**P0, "enable_hysteria": True}},
-        "xhttp": {"env": "prod", "vpn": {**P0, "enable_nginx_xhttp": True}, "nginx_xhttp_public_port": 8443},
+        "hysteria": {"env": "prod", "vpn": complete_vpn(**{**P0, "enable_hysteria": True})},
+        "named_workspace": {"env": "p0-workspace", "vpn_build_environment": "prod", "vpn": complete_vpn(**{**P0, "enable_hysteria": True})},
+        "xhttp": {"env": "prod", "vpn": complete_vpn(**{**P0, "enable_nginx_xhttp": True}), "nginx_xhttp_public_port": 8443},
         "other_network": {"env": "prod", "vpn": P0, "reality_target_network": "different_asn"},
         "blank_exception": {"env": "prod", "vpn": FULL, "tls_identity_exception": "  "},
     })
@@ -75,7 +77,7 @@ def test_rendered_inventory_marks_a_named_workspace_as_production(tmp_path: Path
     play = tmp_path / "preflight.yml"
     play.write_text(yaml.safe_dump([{
         "hosts": "all", "gather_facts": False, "become": False,
-        "vars": {"ansible_python_interpreter": sys.executable, "vpn": {**P0, "enable_hysteria": True}},
+        "vars": {"ansible_python_interpreter": sys.executable, "vpn": complete_vpn(**{**P0, "enable_hysteria": True})},
         "tasks": [{**task, "tags": []}]}]))
     result = subprocess.run(["ansible-playbook", "-i", str(inventory), str(play)],
                             env={**os.environ, "ANSIBLE_RETRY_FILES_ENABLED": "0"}, cwd=tmp_path,
@@ -86,7 +88,7 @@ def test_rendered_inventory_marks_a_named_workspace_as_production(tmp_path: Path
 
 def test_one_identity_an_exception_or_a_non_production_host_passes(tmp_path: Path) -> None:
     outcomes = evaluate(tmp_path, {
-        "self_steal": {"env": "prod", "vpn": {**FULL, "enable_reality_self_steal": True}},
+        "self_steal": {"env": "prod", "vpn": complete_vpn(**{**FULL, "enable_reality_self_steal": True})},
         "exception": {"env": "prod", "vpn": FULL, "reality_target_network": "different_asn",
                       "tls_identity_exception": "measured 2026-11-01: path keeps both listeners"},
         "staging": {"env": "staging", "vpn": FULL, "reality_target_network": "different_asn"},
@@ -94,7 +96,7 @@ def test_one_identity_an_exception_or_a_non_production_host_passes(tmp_path: Pat
         "p0_same_network": {"env": "prod", "vpn": P0, "reality_target_network": "same_asn"},
         "p0_not_recorded": {"env": "prod", "vpn": P0},
         "p0_unknown": {"env": "prod", "vpn": P0, "reality_target_network": "unknown"},
-        "no_reality": {"env": "prod", "vpn": {**FULL, "enable_xray_reality": False}},
+        "no_reality": {"env": "prod", "vpn": complete_vpn(**{**FULL, "enable_xray_reality": False})},
         "subscription_only": {"env": "prod", "vpn": FULL, "vpn_subscription_only": True},
     })
     assert outcomes == dict.fromkeys(outcomes, None)
@@ -114,7 +116,7 @@ def test_committed_profiles_that_need_a_layout_change_or_an_exception_on_product
     refused = {name for name, message in evaluate(tmp_path, cases).items() if message}
     assert refused == {
         "all", "vpn", "vpn-ci-p0p1", "vpn-ci-p0p1p2", "vpn-device-full", "vpn-device-full-staging",
-        "vpn-device-full-tailnet", "vpn-device-full-warp-staging", "vpn-family-standard", "vpn-fullstack", "vpn-lab",
+        "vpn-device-full-tailnet", "vpn-device-full-warp-staging", "vpn-family-standard", "vpn-lab",
         "vpn-prod-hardened",
         "vpn-split-hop-family-egress-staging",
         "vpn-split-hop-ingress-live", "vpn-split-hop-ingress-staging",

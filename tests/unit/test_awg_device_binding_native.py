@@ -10,6 +10,7 @@ import time
 import uuid
 
 import pytest
+import yaml
 
 from awg_client import config, export, public_key
 from awg_device_binding import resolve_binding
@@ -18,6 +19,7 @@ from liveness_profiles import _awg
 from template_render import merge_render_vars, render_template
 from test_awg_encrypted_transactions import decrypt, encrypted
 from test_transport_semantics_native import command, exact_awg_sources
+from vpn_maps import complete_vpn
 
 pytestmark = [pytest.mark.native_runtime, pytest.mark.usefixtures("stub_tofu_backend")]
 ROOT = Path(__file__).resolve().parents[2]
@@ -72,7 +74,7 @@ def test_encrypted_two_instance_tcp_udp_export_revocation_and_rejection(encrypte
     terraform.write_text('#!/bin/sh\ncase "$*" in *"workspace select"*) exit 0;; *"output -raw service_ipv4"*) printf "%s" "$AWG_NATIVE_ENDPOINT";; *) exit 2;; esac\n')
     terraform.chmod(0o700)
     profile = ROOT / 'ansible/group_vars' / ('vpn-awg-native-' + token + '.yml')
-    profile.write_text('vpn:\n  enable_xray_reality: false\n  enable_nginx_xhttp: false\n  enable_hysteria: false\n  enable_amneziawg: true\n  enable_naive: false\n  enable_snell: false\n')
+    profile.write_text(yaml.safe_dump({'vpn': complete_vpn(enable_amneziawg=True)}))
     processes = []
     namespaces = []
     try:

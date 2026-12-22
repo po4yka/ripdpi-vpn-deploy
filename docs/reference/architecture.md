@@ -56,7 +56,7 @@ Deployment profile files make public listener surfaces explicit:
 | `vpn-prod-hardened.yml` | device-full surface + stricter host hardening |
 | `vpn-lab.yml` | lab/pilot surface; research roles require `allow_research_roles` |
 
-Legacy aliases remain for existing inventories: `vpn-p0.yml`, `vpn-p1p2.yml`, and `vpn-fullstack.yml`.
+Two older profiles remain for existing inventories. `vpn-p0.yml` is the `vpn-p0-minimal.yml` surface with the watchdog on and Tailnet management off. `vpn-p1p2.yml` is the device-full surface without REALITY and geodata. `vpn-fullstack.yml` is removed; use `vpn-device-full.yml`.
 
 Default single-host port ownership:
 

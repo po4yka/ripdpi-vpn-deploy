@@ -52,10 +52,10 @@ def tcp_reserve(hosts: list[str], cohorts: list[str]) -> list[str]:
     missing = [item for item in failover(hosts, cohorts) if not item.startswith('evidence:')]
     udp, tcp = set(), set()
     for host, cohort in zip(hosts, cohorts, strict=True):
-        vpn = client_payload.context(cohort).get('vpn', {})
-        if vpn.get('enable_hysteria', False):
+        vpn = client_payload.context(cohort)['vpn']
+        if vpn['enable_hysteria']:
             udp.add(host)
-        if vpn.get('enable_xray_reality', True) or vpn.get('enable_nginx_xhttp', True):
+        if vpn['enable_xray_reality'] or vpn['enable_nginx_xhttp']:
             tcp.add(host)
     if not udp:
         missing.append('config: no selected profile enables Hysteria2, so there is no active UDP member to fail over from')

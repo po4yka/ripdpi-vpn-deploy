@@ -15,6 +15,8 @@ import yaml
 from scripts.template_render import merge_render_vars, render_template
 from transport_semantics import origin_valid, transport_errors
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location(
     "xhttp_extra_vars_validator", ROOT / "scripts/opslib/ansible_extra_vars.py")
@@ -34,7 +36,7 @@ def inputs(path="/sync", port=8443, origin=None):
         "nginx_xhttp": {"server_name": "edge.example.test"},
     }
     context = {
-        "vpn": {"enable_xray_reality": False, "enable_nginx_xhttp": True},
+        "vpn": complete_vpn(enable_xray_reality=False, enable_nginx_xhttp=True),
         "nginx_xhttp_public_port": port,
         "public_site_canonical_url": origin or (
             "https://edge.example.test" + ("" if port == 443 else f":{port}")),

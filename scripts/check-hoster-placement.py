@@ -18,11 +18,11 @@ def families(hosts: list[str], cohorts: list[str]) -> tuple[set[str], set[str]]:
     """Return the hoster families that carry TCP-capable and UDP entries."""
     tcp, udp = set(), set()
     for host, cohort in zip(hosts, cohorts, strict=True):
-        vpn = client_payload.context(cohort).get('vpn', {})
+        vpn = client_payload.context(cohort)['vpn']
         family = host.split(':')[0]
-        if vpn.get('enable_xray_reality', True) or vpn.get('enable_nginx_xhttp', True):
+        if vpn['enable_xray_reality'] or vpn['enable_nginx_xhttp']:
             tcp.add(family)
-        if vpn.get('enable_hysteria', False) or vpn.get('enable_amneziawg', False):
+        if vpn['enable_hysteria'] or vpn['enable_amneziawg']:
             udp.add(family)
     return tcp, udp
 

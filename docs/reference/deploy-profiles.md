@@ -4,6 +4,8 @@
 
 Deploy profiles are `ansible/group_vars/vpn-*.yml` files that define the transport surface and host-hardening posture for a cohort. New hosts should use an explicit profile rather than relying on inherited `all.yml` defaults.
 
+Each `vpn` map is complete: it sets every toggle in `toggle_role_map` of `ansible/role-tiers.yml` to `true` or `false`. Ansible replaces the `all.yml` map with the profile map and does not merge them. The deploy-profile guard, the deployment controller and the first pre-task of each playbook that reads a toggle refuse an incomplete map and list the missing toggles. A removed profile name is refused with its replacement from `retired_profiles`: for `vpn-fullstack`, use `vpn-device-full`.
+
 ## Family profiles
 
 Family profiles are listed in `ansible/role-tiers.yml` under `family_profiles`. The deploy-profile guard treats them as production-safe surfaces and fails if any RESEARCH-tier role becomes enabled.

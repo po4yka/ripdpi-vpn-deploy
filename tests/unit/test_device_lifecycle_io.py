@@ -15,6 +15,8 @@ import yaml
 from device_lifecycle import Lifecycle
 from test_device_migration_io import plan as plan  # noqa: PLC0414
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -68,7 +70,7 @@ def manifest(plan, monkeypatch):
                           'output': str(path.parent / 'recipient.json')},
              'probe': {'url': 'https://probe.example/', 'status': 200, 'body_sha256': '1'*64, 'timeout_seconds': 5}}
     path.write_text(json.dumps(value))
-    monkeypatch.setattr(io, 'context', lambda name: {'vpn': {'enable_subscription_host': True}})
+    monkeypatch.setattr(io, 'context', lambda name: {'vpn': complete_vpn(enable_subscription_host=True)})
     return value, path
 
 
@@ -291,7 +293,7 @@ def test_scope_discovery_refuses_retained_publisher_and_unknown_transport(manife
     inventory.write_text(inventory.read_text().replace('[vpn-test]\nnode-b', '[vpn-second]\nnode-b'))
     value['publishers'].pop()
     path.write_text(json.dumps(value))
-    monkeypatch.setattr(io, 'context', lambda name: {'vpn': {'enable_subscription_host': name == 'test'}})
+    monkeypatch.setattr(io, 'context', lambda name: {'vpn': complete_vpn(enable_subscription_host=name == 'test')})
     admitted = io.LocalIO(value, path)
     calls = []
     def probe(host, command):
@@ -354,7 +356,7 @@ def test_overlapping_fleets_serialize_independently_of_journal_host(manifest):
 
 def test_retained_publisher_can_be_declared_after_profile_disable(manifest, monkeypatch):
     value, path = manifest
-    monkeypatch.setattr(io, 'context', lambda name: {'vpn': {'enable_subscription_host': False}})
+    monkeypatch.setattr(io, 'context', lambda name: {'vpn': complete_vpn(enable_subscription_host=False)})
     admitted = io.LocalIO(value, path)
     assert set(admitted.publications) == {row['host'] for row in value['publishers']}
     calls = []

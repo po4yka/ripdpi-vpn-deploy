@@ -3,6 +3,7 @@
   hosts: all
   become: true
   vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
     - vars/main.yml
   tasks:
     - name: Inspect owned fixture run mount propagation

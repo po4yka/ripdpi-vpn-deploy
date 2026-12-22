@@ -7,7 +7,7 @@
          (reality_self_steal.key_pem | hash('sha256'))) | hash('sha256') }}
   when:
     - not (vpn_subscription_only | default(false) | bool)
-    - vpn.enable_reality_self_steal | default(false) | bool
+    - vpn.enable_reality_self_steal | bool
   no_log: true
 
 - name: Read the operator-owned self-steal site layout before declaring its paths
@@ -51,15 +51,15 @@
                    + ((_transport_ingress_public_site.files | default([])) | map(attribute='path')
                       | map('relpath', (nginx_xhttp_public_site_dir | default('')) ~ '/site')
                       | map('regex_replace', '^', '/var/www/public-site/') | list)) | unique
-                  if ((vpn.enable_nginx_xhttp | default(true) | bool)
+                  if ((vpn.enable_nginx_xhttp | bool)
                       and not (vpn_subscription_only | default(false) | bool)) else [])
                + (['/etc/nginx/tls/' ~ nginx_xhttp.server_name ~ '.fullchain.pem',
                    '/etc/nginx/tls/' ~ nginx_xhttp.server_name ~ '.key']
-                  if ((vpn.enable_nginx_xhttp | default(true) | bool) and not (vpn_subscription_only | default(false) | bool)
+                  if ((vpn.enable_nginx_xhttp | bool) and not (vpn_subscription_only | default(false) | bool)
                       and nginx_xhttp.acme is not defined) else [])
                + (['/etc/nginx/tls/' ~ nginx_xhttp.fallback_server_name ~ '.fullchain.pem',
                    '/etc/nginx/tls/' ~ nginx_xhttp.fallback_server_name ~ '.key']
-                  if ((vpn.enable_nginx_xhttp | default(true) | bool)
+                  if ((vpn.enable_nginx_xhttp | bool)
                       and not (vpn_subscription_only | default(false) | bool))
                      and (nginx_xhttp.fallback_enabled | default(false) | bool)
                      and nginx_xhttp.fallback_server_name != nginx_xhttp.server_name else []) }}
@@ -70,7 +70,7 @@
             {{ ['/etc/nginx/conf.d/vpn-public-acme.conf', '/etc/vpn-public-tls/config.json']
                + (['/etc/nginx/tls/' ~ nginx_xhttp.server_name ~ '.fullchain.pem',
                    '/etc/nginx/tls/' ~ nginx_xhttp.server_name ~ '.key']
-                  if ((vpn.enable_nginx_xhttp | default(true) | bool)
+                  if ((vpn.enable_nginx_xhttp | bool)
                       and not (vpn_subscription_only | default(false) | bool)
                       and nginx_xhttp.acme is defined) else []) }}
           prune_releases: null
@@ -87,13 +87,13 @@
                   | unique | map('regex_replace', '^', reality_self_steal_site_root ~ '/') | list)
                + ([_transport_ingress_self_steal_release ~ '/fullchain.pem',
                    _transport_ingress_self_steal_release ~ '/privkey.pem']
-                  if ((vpn.enable_reality_self_steal | default(false) | bool)
+                  if ((vpn.enable_reality_self_steal | bool)
                       and not (vpn_subscription_only | default(false) | bool)) else []) }}
           prune_releases:
             root: '{{ reality_self_steal_tls_dir }}/releases'
             keep: >-
               {{ (_transport_ingress_self_steal_release | basename)
-                 if ((vpn.enable_reality_self_steal | default(false) | bool)
+                 if ((vpn.enable_reality_self_steal | bool)
                      and not (vpn_subscription_only | default(false) | bool)) else none }}
   no_log: true
 

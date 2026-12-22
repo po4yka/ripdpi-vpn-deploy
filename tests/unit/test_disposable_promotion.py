@@ -117,7 +117,7 @@ def test_intent_refuses_ambiguous_or_broader_authority_without_io(intent, case):
     elif case == "foreign-provider":
         intent["host"] = "vultr:ci-staging-fixture"
     elif case == "wrong-cohort":
-        intent["cohort"] = "fullstack"
+        intent["cohort"] = "device-full"
     elif case == "missing-profile":
         intent["liveness"]["policies"][0]["required_profiles"].pop()
     elif case == "extra-sentinel":
@@ -482,7 +482,7 @@ def test_capability_refusal_never_becomes_host_action(capabilities, monkeypatch,
     elif case == "alias":
         capabilities["host"]["name"] = "foreign-node"
     elif case == "cohort":
-        capabilities["memberships"] = ["vpn-fullstack"]
+        capabilities["memberships"] = ["vpn-device-full"]
     elif case == "key-mismatch":
         Path(capabilities["intent"]["inputs"]["awg_key_file"]).write_text(
             "B" * 43 + "=\n"

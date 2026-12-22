@@ -10,11 +10,11 @@ destroy set inet filter vpn_tailnet_ssh_v6
 destroy set inet filter f2b_sshd4
 destroy set inet filter f2b_sshd6
 {% endif %}
-{% if not (vpn.enable_policy_ratelimit | default(false)) %}
+{% if not vpn.enable_policy_ratelimit %}
 destroy set inet filter policy_offenders
 destroy set inet filter policy_offenders6
 {% endif %}
-{% if not ((vpn.enable_cdn_front | default(false)) and (cdn_front.origin_firewall | default(true))) %}
+{% if not (vpn.enable_cdn_front and (cdn_front.origin_firewall | default(true))) %}
 destroy set inet filter cdn_front_origins
 destroy set inet filter cdn_front_origins_v6
 {% endif %}
@@ -34,10 +34,10 @@ destroy table inet nat
 {%   endif %}
 {% endif %}
 {% set nginx_tcp_port = nginx_xhttp_public_port | int %}
-{% set nginx_collides_with_xray = (vpn.enable_xray_reality | default(true)) and (nginx_tcp_port in xray_tcp_ports) %}
+{% set nginx_collides_with_xray = vpn.enable_xray_reality and (nginx_tcp_port in xray_tcp_ports) %}
 {% set _awg_inst = (amneziawg_secrets.instances | default([])) if amneziawg_secrets is defined else [] %}
 {% set awg_uplink_interface = firewall_awg_uplink_interface | default(ansible_facts.get('default_ipv4', {}).get('interface', 'eth0')) %}
-{% set split_hop_family = ((vpn.enable_split_hop_ingress | default(false) | bool) and (split_hop_ingress_role_enabled | default(true) | bool) and (vpn.split_hop_family_egress | default(false) | bool)) %}
+{% set split_hop_family = ((vpn.enable_split_hop_ingress | bool) and (split_hop_ingress_role_enabled | default(true) | bool) and (vpn.split_hop_family_egress | default(false) | bool)) %}
 {% set awg_forward_interface = split_hop_ingress.wg_interface if split_hop_family else awg_uplink_interface %}
 {% set awg_uplink6_interface = firewall_awg_uplink6_interface | default('', true) or awg_uplink_interface %}
 {% set awg_forward6_interface = split_hop_ingress.wg_interface if split_hop_family else awg_uplink6_interface %}
@@ -48,7 +48,7 @@ destroy table inet nat
 {% set dhcpv4_uplink = firewall_dhcpv4_uplink_interface | default('', true) or ansible_facts.get('default_ipv4', {}).get('interface', '') %}
 {% set awg_default_mtu = (amneziawg_cohort | default({})).mtu | default((amneziawg | default({})).mtu | default(1280)) %}
 {% set egress_policy = firewall_egress_policy | default('permissive') -%}
-{% set transport_needs_open_egress = (vpn.enable_xray_reality | default(true)) or (vpn.enable_nginx_xhttp | default(false)) or (vpn.enable_hysteria | default(false)) or (vpn.enable_naive | default(false)) or (vpn.enable_snell | default(false)) -%}
+{% set transport_needs_open_egress = vpn.enable_xray_reality or vpn.enable_nginx_xhttp or vpn.enable_hysteria or vpn.enable_naive or vpn.enable_snell -%}
 
 table inet filter {
 {% if (_firewall_effective_check_mode | default(ansible_check_mode | default(false))) and (_firewall_tailnet_ssh_sets_was_absent | default(false)) %}
@@ -68,7 +68,7 @@ table inet filter {
   }
 {% endif -%}
 
-{% if vpn.enable_policy_ratelimit | default(false) %}
+{% if vpn.enable_policy_ratelimit %}
   set policy_offenders {
     type ipv4_addr
     flags timeout
@@ -80,7 +80,7 @@ table inet filter {
   }
 {% endif %}
 
-{% if (vpn.enable_cdn_front | default(false)) and (cdn_front.origin_firewall | default(true)) %}
+{% if vpn.enable_cdn_front and (cdn_front.origin_firewall | default(true)) %}
   set cdn_front_origins {
     type ipv4_addr
     flags interval
@@ -126,7 +126,7 @@ table inet filter {
     ip6 saddr @f2b_sshd6 drop
 {% endif %}
 
-{% if vpn.enable_tailnet_management | default(false) %}
+{% if vpn.enable_tailnet_management %}
     iifname "tailscale0" tcp dport {{ ssh_port }} ip saddr @vpn_tailnet_ssh_v4 accept
     iifname "tailscale0" tcp dport {{ ssh_port }} ip6 saddr @vpn_tailnet_ssh_v6 accept
 {% if firewall_tailnet_ssh_admit_range | default(false) | bool %}
@@ -135,7 +135,7 @@ table inet filter {
 {% endif %}
 {% endif %}
     iifname "tailscale0" tcp dport {{ ssh_port }} drop
-{% if vpn.enable_policy_ratelimit | default(false) %}
+{% if vpn.enable_policy_ratelimit %}
     ip saddr @policy_offenders drop
     ip6 saddr @policy_offenders6 drop
 {% endif %}
@@ -188,7 +188,7 @@ table inet filter {
     {{ 'ip6' if ':' in prefix else 'ip' }} daddr {{ prefix }} counter drop comment "exposure-forwarded"
 {% endfor %}
 {% endif %}
-{% if vpn.enable_amneziawg | default(false) %}
+{% if vpn.enable_amneziawg %}
 {% for inst in _awg_inst %}
 {% if split_hop_family %}
     iifname "{{ inst.name }}" meta nfproto ipv6 reject with icmpv6 type admin-prohibited comment "split-hop-family-boundary-v6"
@@ -228,7 +228,7 @@ table inet filter {
 {% endfor %}
 {% endif %}
     ct state established,related accept
-{% if vpn.enable_amneziawg | default(false) %}
+{% if vpn.enable_amneziawg %}
 {% for inst in _awg_inst %}
 {% if awg_split_uplinks %}
     ct state new iifname "{{ inst.name }}" meta nfproto ipv4 oifname "{{ awg_forward_interface }}" accept
@@ -238,13 +238,13 @@ table inet filter {
 {% endif %}
 {% endfor %}
 {% endif %}
-{% if vpn.enable_split_hop_egress | default(false) %}
+{% if vpn.enable_split_hop_egress %}
 {% if firewall_awg_destination_deny_v4 %}
     iifname "{{ split_hop_egress.wg_interface }}" ip daddr { {{ firewall_awg_destination_deny_v4 | join(', ') }} } counter drop comment "split-hop-egress-private-destination"
 {% endif %}
     ct state new iifname "{{ split_hop_egress.wg_interface }}" oifname "{{ (split_hop_egress.forward_iface | default('', true)) or ansible_facts.get('default_ipv4', {}).get('interface', 'eth0') }}" accept
 {% endif %}
-{% if vpn.enable_warp_outbound | default(false) and not (vpn_subscription_only | default(false)) %}
+{% if vpn.enable_warp_outbound and not (vpn_subscription_only | default(false)) %}
     iifname "rpd-warp-host" ip saddr 10.250.254.2 meta l4proto { tcp, udp } accept
 {% endif %}
 {% if firewall_tailnet_ssh_relay | default({}) %}
@@ -259,7 +259,7 @@ table inet filter {
 
   chain output {
     type filter hook output priority 0;
-{% if (vpn.enable_split_hop_ingress | default(false) | bool) and (split_hop_ingress_role_enabled | default(true) | bool) %}
+{% if (vpn.enable_split_hop_ingress | bool) and (split_hop_ingress_role_enabled | default(true) | bool) %}
     meta nfproto ipv6 ct direction original meta skuid { {{ split_hop_guard_uids | join(', ') }} } reject with icmpv6 type admin-prohibited comment "split-hop-ingress-boundary-v6"
 {% endif %}
 {% if (_network_exposure_plan | default({})).mode | default('disabled') in ['canary', 'enforce'] %}
@@ -287,14 +287,14 @@ table inet filter {
     tcp dport 853 accept
     udp dport 123 accept
     tcp dport { 80, 443 } accept
-{% if vpn.enable_tailnet_management | default(false) %}
+{% if vpn.enable_tailnet_management %}
     meta skuid 0 udp sport 41641 accept
     meta skuid 0 udp dport 3478 accept
 {% endif %}
-{% if vpn.enable_split_hop_egress | default(false) %}
+{% if vpn.enable_split_hop_egress %}
     {{ 'ip6' if ':' in split_hop_egress_secrets.node_a_public_ip else 'ip' }} daddr {{ split_hop_egress_secrets.node_a_public_ip }} udp dport {{ split_hop_egress.peer_listen_port | default(split_hop_ingress_listen_port | default(51821), true) }} accept
 {% endif %}
-{% if vpn.enable_warp_outbound | default(false) %}
+{% if vpn.enable_warp_outbound %}
     udp dport { 2408, 500, 4500 } accept
 {% endif %}
 {% if transport_needs_open_egress %}
@@ -313,7 +313,7 @@ table inet filter {
     policy accept;
 {%- endif %}
   }
-{% if (vpn.enable_split_hop_ingress | default(false) | bool) and (split_hop_ingress_role_enabled | default(true) | bool) %}
+{% if (vpn.enable_split_hop_ingress | bool) and (split_hop_ingress_role_enabled | default(true) | bool) %}
 
   chain split_hop_ingress_egress_guard {
     type filter hook postrouting priority 0; policy accept;
@@ -322,10 +322,10 @@ table inet filter {
 {% endif %}
 }
 
-{% set hysteria_hopping = (vpn.enable_hysteria | default(false)) and (hysteria_port_range | default('') | length > 0) %}
+{% set hysteria_hopping = vpn.enable_hysteria and (hysteria_port_range | default('') | length > 0) %}
 {% set hopping_family = public_listener_contract | default([]) | selectattr('protocol', 'equalto', 'udp') | selectattr('port_range', 'equalto', hysteria_port_range | default('')) | map(attribute='family', default=none) | first | default(none) %}
 {% set ssh_relay = firewall_tailnet_ssh_relay | default({}) %}
-{% if (vpn.enable_amneziawg | default(false)) or hysteria_hopping or ssh_relay %}
+{% if vpn.enable_amneziawg or hysteria_hopping or ssh_relay %}
 table inet nat {
 {% if hysteria_hopping %}
   chain prerouting {
@@ -334,13 +334,13 @@ table inet nat {
     iifname { {% for iface in public_ifaces %}"{{ iface }}"{{ ', ' if not loop.last else '' }}{% endfor %} } fib daddr type local {{ 'meta nfproto ' ~ hopping_family ~ ' ' if hopping_family in ['ipv4', 'ipv6'] else '' }}udp dport {{ hysteria_port_range }} counter redirect to :{{ hysteria_port }} comment "hysteria-port-hopping"
   }
 {% endif %}
-{% if (vpn.enable_amneziawg | default(false)) or ssh_relay %}
+{% if vpn.enable_amneziawg or ssh_relay %}
   chain postrouting {
     type nat hook postrouting priority 100;
 {% if ssh_relay %}
     iifname "tailscale0" oifname "{{ dhcpv4_uplink }}" ip saddr 100.64.0.0/10 ip daddr { {{ ssh_relay.destinations | join(', ') }} } tcp dport {{ ssh_relay.port }} counter masquerade comment "tailnet-ssh-relay-nat"
 {% endif %}
-{% for inst in _awg_inst if vpn.enable_amneziawg | default(false) %}
+{% for inst in _awg_inst if vpn.enable_amneziawg %}
 {% for family, uplink, suffix in ([('ipv4', awg_forward_interface, ''), ('ipv6', awg_forward6_interface, 'v6-')] if awg_split_uplinks else [('', awg_forward_interface, '')]) %}
 {% set match = 'meta nfproto ' ~ family ~ ' ' if family else '' %}
 {% if terraform_nat_source_port_range | default('') != '' %}

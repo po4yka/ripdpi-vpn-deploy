@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-{% set _protected = (vpn.enable_xray_reality | default(true) | bool) or (vpn.enable_nginx_xhttp | default(true) | bool) %}
+{% set _protected = (vpn.enable_xray_reality | bool) or (vpn.enable_nginx_xhttp | bool) %}
 {% if _protected %}
 publication="$(/usr/local/sbin/vpn-geodata-publish <<'JSON'
 {{ {'install_dir': geodata.install_dir, 'stage_only': true,

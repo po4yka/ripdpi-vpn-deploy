@@ -2,6 +2,8 @@
 - name: Verify backup role
   hosts: all
   become: true
+  vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
   tasks:
     - name: Restic installed
       ansible.builtin.command:
@@ -156,11 +158,10 @@
     - name: Exercise configuration-only positive path with real stopped systemd units
       when: backup.remote.enabled | bool
       vars:
-        vpn:
-          enable_xray_reality: true
-          enable_nginx_xhttp: false
-          enable_hysteria: false
-          enable_amneziawg: false
+        vpn: >-
+          {{ vpn_fixture_toggles | combine({
+               'enable_xray_reality': true,
+               'enable_watchdog': true}) }}
       block:
         - name: Stop backup automatic triggers for the exclusive test window
           ansible.builtin.systemd_service:

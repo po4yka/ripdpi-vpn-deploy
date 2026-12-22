@@ -27,7 +27,7 @@ setup() {
 import json, pathlib, sys
 path = pathlib.Path(sys.argv[1])
 path.write_text(json.dumps({'inventory': sys.argv[2] + '/ansible/inventory/generated.ini',
-    'source': {'host': 'upcloud:prod', 'alias': 'vpn-test.example.com', 'cohort': 'fullstack', 'secrets_file': sys.argv[3]},
+    'source': {'host': 'upcloud:prod', 'alias': 'vpn-test.example.com', 'cohort': 'device-full', 'secrets_file': sys.argv[3]},
     'target': {'host': 'upcloud:green1', 'alias': 'node-green', 'cohort': 'device-full-tailnet', 'secrets_file': sys.argv[4]}}))
 path.chmod(0o600)
 PYTHON

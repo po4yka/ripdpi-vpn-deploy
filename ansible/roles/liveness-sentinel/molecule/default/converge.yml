@@ -2,6 +2,10 @@
 - name: Converge the liveness sentinel from offline fixtures
   hosts: all
   become: true
+  vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
+  vars:
+    vpn: "{{ vpn_fixture_toggles | combine({'enable_amneziawg': true}) }}"
   pre_tasks:
     - name: Read the fixture pins from the node
       ansible.builtin.slurp:

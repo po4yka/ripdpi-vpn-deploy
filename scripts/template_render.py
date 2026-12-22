@@ -166,7 +166,7 @@ def merge_render_vars() -> dict:
     merged.setdefault("item", "server-control")
     from transport_egress_config import build as build_egress
     egress = build_egress({
-        'vpn': {'enable_xray_reality': True, 'enable_nginx_xhttp': True,
+        'vpn': {**merged['vpn'], 'enable_xray_reality': True, 'enable_nginx_xhttp': True,
                 'enable_hysteria': True, 'enable_warp_outbound': False},
         'secrets': {name: 'snapshot '+name+' authority 0000000000000000000000'
                     for name in merged['transport_egress_secrets']},

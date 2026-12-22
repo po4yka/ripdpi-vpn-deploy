@@ -25,6 +25,7 @@ import fleet_inspection
 from opslib.deploy_inputs import (APPROVED_INPUTS, DeployError, checked, private_file, read_fenced_input,
                                   read_input, source_identity, transport_variables, verify_input_fence)
 from opslib.safe_io import create_private, unique_object
+from opslib.vpn_profile import ProfileRefused, refuse_retired, require_toggles
 from public_site_inputs import SiteInputError, read_site
 from bootstrap_readiness import (CommandTimeout, ReadinessError, SshTransportError,
                                  cancellation, run_command, wait_for_bootstrap)
@@ -320,8 +321,7 @@ def tailnet_enabled_for_selection(root, hosts, memberships, metadata, override_v
     """Resolve the effective replace-semantics Tailnet toggle for selected hosts."""
     enabled = []
     for host in hosts:
-        value = effective_vpn(root, host, memberships, metadata, override_values).get(
-            "enable_tailnet_management", False)
+        value = effective_vpn(root, host, memberships, metadata, override_values)["enable_tailnet_management"]
         if not isinstance(value, bool):
             raise DeployError("Tailnet management toggle invalid")
         if value:
@@ -335,6 +335,10 @@ def effective_vpn(root, host, memberships, metadata, override_values):
     for group in ("all", "vpn", *memberships[host["name"]]):
         if not re.fullmatch(r"all|vpn|vpn-[a-z0-9][a-z0-9-]*", group):
             raise DeployError("unsupported canonical cohort")
+        try:
+            refuse_retired(group.removeprefix("vpn-"))
+        except ProfileRefused as error:
+            raise DeployError(str(error)) from None
         document = yaml.safe_load(read_input(root / "ansible/group_vars" / (group + ".yml")))
         if document is None:
             document = {}
@@ -355,6 +359,10 @@ def effective_vpn(root, host, memberships, metadata, override_values):
         vpn = override_values["vpn"]
         if not isinstance(vpn, dict):
             raise DeployError("operator vpn variables invalid")
+    try:
+        require_toggles(vpn)
+    except ProfileRefused as error:
+        raise DeployError(str(error)) from None
     return vpn
 
 

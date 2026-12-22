@@ -2,7 +2,10 @@
 - name: Converge nginx-xhttp role (direct fallback frontend on)
   hosts: all
   become: true
+  vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
   vars:
+    vpn: "{{ vpn_fixture_toggles | combine({'enable_xray_reality': true}) }}"
     nginx_xhttp_public_port: 8443
     nginx_xhttp_fallback_port: 2083
     nginx_xhttp_port: 10085

@@ -12,6 +12,8 @@ import yaml
 
 from transport_semantics import PLACEHOLDER, cohort_errors
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 IDENTITY = "00000000-0000-4000-8000-0000000000ab"
 ALIASES = [IDENTITY.upper(), "00000000-0000-4fff-8000-0000000000ab"]
@@ -69,7 +71,7 @@ def test_actual_controller_uuid_admission_precedes_mutation(tmp_path, second, ch
         "vars": {"ansible_python_interpreter": sys.executable,
                  "role_path": str(ROOT / "ansible/roles/xray"),
                  "transport_input_sections": ["xray"], "xray": document,
-                 "vpn": {"enable_xray_reality": True}},
+                 "vpn": complete_vpn(enable_xray_reality=True)},
         "tasks": [{"ansible.builtin.import_tasks": str(ROOT / "ansible/playbooks/tasks/transport-input-preflight.yml")},
                   {"name": "Publish mutation marker", "ansible.builtin.copy": {"dest": str(marker), "content": "mutated"}}],
     }]))

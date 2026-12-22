@@ -5,7 +5,7 @@
     tasks_from: retire
   vars:
     _split_hop_tunnel_retired: >-
-      {{ not ((vpn | default({})).enable_split_hop_ingress | default(false) | bool
+      {{ not (vpn.enable_split_hop_ingress | bool
       and not (vpn_subscription_only | default(false) | bool)) }}
     runtime_retire_units: >-
       {{ (['wg-quick@' ~ split_hop_egress.wg_interface ~ '.service'] if _split_hop_tunnel_retired | bool else [])

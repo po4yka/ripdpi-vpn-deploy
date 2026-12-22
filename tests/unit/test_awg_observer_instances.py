@@ -11,6 +11,8 @@ import yaml
 
 from scripts.template_render import merge_render_vars, render_template
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -33,7 +35,7 @@ def test_real_verify_tasks_check_every_named_instance(tmp_path, failed):
         "hosts": "localhost", "connection": "local", "gather_facts": False,
         "become": False,
         "vars": {"ansible_python_interpreter": sys.executable,
-                 "vpn": {"enable_amneziawg": True},
+                 "vpn": complete_vpn(enable_amneziawg=True),
                  "amneziawg_listen_port": 51820, "amneziawg_secrets": awg},
         "tasks": selected,
         "environment": {"AWG_LOG": str(log), "FAILED_AWG": failed},

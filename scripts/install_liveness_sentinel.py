@@ -343,7 +343,10 @@ def _awg_context(secrets, sentinel, mapping, environment, endpoint=None):
         path = REPO / "ansible/group_vars" / (group + ".yml")
         if group == "vpn" and not path.exists():
             continue
-        _merge(merged, _yaml(path, allow_empty=True))
+        document = _yaml(path, allow_empty=True)
+        if "vpn" in document:
+            merged.pop("vpn", None)
+        _merge(merged, document)
     if merged.get("amneziawg", {}).get("listen_port") == "{{ amneziawg_listen_port }}":
         merged["amneziawg"]["listen_port"] = merged.get("amneziawg_listen_port")
     if merged.get("vpn", {}).get("enable_amneziawg") is not True:
