@@ -2,81 +2,13 @@
 
 > **Status:** Current · **Type:** reference · **Tier:** —
 
-Planned work for this repository. There are no statuses: an item stays here until the pull request that finishes it deletes it, and Git history keeps the record. Order inside a section is by priority. Each item states why it exists and when it is done. The `history` line points to the commit that still holds the item's earlier task record and OpenSpec material; read it with `git show <sha>:<path>`.
+Planned work for this repository. There are no statuses: an item stays here until the pull request that finishes it deletes it, and Git history keeps the record. Order inside a section is by priority; high means that the item affects access, recovery or security of the live fleet now. Each item states why it exists and when it is done. The `history` line points to the commit that still holds the item's earlier task record and OpenSpec material; read it with `git show <sha>:<path>`.
 
 Behaviour lives in [the living specs](specs/README.md); a pull request that changes behaviour updates the matching spec in the same commit. Reasons for non-obvious trade-offs live in [the decision records](decisions/README.md).
 
 ## Now
 
 Work that was started. Finish or move it before new work.
-
-### Unify reviewed fleet and device operations
-
-Use one reviewed operation for each deployment, device change and recipient handoff.
-
-<sub>was `OPS-1797062557215404` · feature · priority critical · risk high · history: `openspec/changes/ops-1797062557215404-reviewed-control-plane/` at `1b55dc26b65c`</sub>
-
-### Add a device-full staging cohort with WARP outbound for refresh acceptance
-
-A disposable staging node can run the WARP outbound backend, so SEC-1795260492741288 can check the WARP namespace refresh under the bounded generation unit. The controller reads the `vpn` map only from tracked cohorts and no cohort enables WARP today.
-
-Done when:
-
-- `vpn-device-full-warp-staging` equals `vpn-device-full-staging` except the WARP toggle and one route; a test pins this.
-- The cohort is a guarded family profile and the deploy profile lint passes.
-- One disposable node switches to the cohort after first onboarding, connects WARP after a single operator registration, and passes the refresh and reboot check.
-
-<sub>was `ANS-1795357817411977` · feature · priority high · risk standard · history: `openspec/changes/ans-1795357817411977-device-full-warp-staging-cohort/` at `1b55dc26b65c`</sub>
-
-### Add split-hop staging cohort profiles for Node A and Node B
-
-The canonical deployment controller can stage both split-hop nodes for `ANS-1794231660855533`: Node B through a listener-free egress cohort, Node A through ingress and family-egress cohorts that keep every `device-full-staging` transport.
-
-Done when:
-
-- `vpn-split-hop-egress-staging`, `vpn-split-hop-ingress-staging` and `vpn-split-hop-family-egress-staging` exist outside `family_profiles` with same-file research allowlists, and `scripts/check-deploy-profile.py` passes.
-- The no-listener promotion test admits the shipped Node B profile; a contract test pins both Node A profiles to `device-full-staging` plus their split-hop toggles.
-- The split-hop pilot guide no longer directs operators to host vars and states the fresh Node A cohort sequence.
-- A staging dry-run of each node with its cohort is recorded under `ANS-1794231660855533`.
-
-<sub>was `ANS-1794322927427537` · feature · priority high · risk standard · history: `openspec/changes/ans-1794322927427537-split-hop-staging-cohort-profiles/` at `1b55dc26b65c`</sub>
-
-### Admit the WARP daemon tunnel socket in the namespace relay-owner check
-
-The WARP cohort deploys: `namespace.py refresh` is no longer refused with `foreign-relay-owner` because of the vendor daemon's own underlay socket on the namespace relay address. Found on the 2026-11-24/25 staging run at revision 60a371e4b; it blocks step ANS-1795358069969748 of ANS-1795357817411977.
-
-Done when:
-
-- In the WARP namespace the socket-owner admission accepts a root-owned UDP socket on the relay address that is connected to a peer other than the host side of the namespace link.
-- A non-root owner, an unconnected socket, a socket connected to the host side of the link and a socket with an unreadable peer stay refused with `foreign-relay-owner`; the host check does not change.
-- `tests/unit/test_transport_egress_kernel.py` covers the admitted and the refused cases and passes; `make check` passes.
-- A separately authorized staging rerun of the WARP cohort shows the refresh admitted and tunnel traffic passing after it.
-
-<sub>was `SCR-1795584057908911` · bug · priority high · risk high · history: `openspec/changes/scr-1795584057908911-warp-namespace-daemon-socket-owner/` at `1b55dc26b65c`</sub>
-
-### Align the RIPDPI bundle latency probe cadence with the standard artifact
-
-The RIPDPI bundle's `auto` outbound probes latency every 30 minutes like the standard sing-box artifact, the two bundle contract examples carry that interval, and the client's vendored copies (`po4yka/RIPDPI#DAT-1793428393229398`) stay byte-identical so `contract-sync` passes.
-
-Done when:
-
-- `scripts/client_payload.py` emits `interval: 30m` for every format with no format conditional.
-- `contract/ripdpi-bundle.payload-failover.json` and `contract/ripdpi-bundle.hysteria-port-hopping.json` differ only in that scalar, and the byte-compare tests in `tests/unit/test_client_payload_recipient_boundaries.py` pass.
-- `docs/reference/client-notes.md` and `REQ-TMD-CLIENT-CADENCE` describe one cadence for both formats.
-- `contract-sync` passes after both repositories merge.
-
-<sub>was `SEC-1793428392418058` · bug · priority high · risk standard · related: `po4yka/RIPDPI#DAT-1793428393229398` · history: `openspec/changes/sec-1793428392418058-align-the-ripdpi-bundle-latency-probe-cadence-with-the-standard-artifact/` at `1b55dc26b65c`</sub>
-
-### Allow the AmneziaWG IPv6 uplink in operator extra vars
-
-`firewall_awg_uplink6_interface` (added by ANS-1794396376228431) is per host, because UpCloud attaches IPv6 to a second NIC, but the deployment controller's extra-vars allowlist refused it, so no supported input could set it for one host. The allowlist now accepts it as one safe Linux interface name.
-
-Done when:
-
-- The extra-vars validator accepts `firewall_awg_uplink6_interface` only as a 1-15 character safe interface name.
-- The split-hop guide names the UpCloud setting.
-
-<sub>was `ANS-1794407092808532` · bug · priority high · risk standard · history: `docs/tasks/issues/allow-awg-uplink6-extra-var.md`, `docs/tasks/work/ANS-1794407092808532.md` at `1b55dc26b65c`</sub>
 
 ### Close second deployment audit secrets and lifecycle gaps
 
@@ -107,47 +39,6 @@ Done when:
 
 <sub>was `ANS-1795163654691828` · bug · priority high · risk high · history: `openspec/changes/ans-1795163654691828-udp-node-audit-hardening/` at `1b55dc26b65c`</sub>
 
-### Define client field-report v1 and ripdpi-bundle v3 contracts
-
-This repository is the canonical source of the client-field-report v1 schema and the ripdpi-bundle v3 schema, with golden and negative fixtures and validator coverage. Bundle v3 replaces v2.
-
-Done when:
-
-- `contract/client-field-report.schema.json` v1 validates the golden report and rejects every negative fixture.
-- `contract/ripdpi-bundle.schema.json` has `schema_version` const 3 and rejects v2 documents.
-- `scripts/validate-bundle.py` and a new report validator cover both schemas; `docs/reference/ripdpi-bundle.md` documents v3 and names the v2 break.
-- Counterpart RIPDPI R2 can vendor the schemas and fixtures unchanged.
-
-<sub>was `SCR-1795085709140075` · feature · priority high · risk high · history: `openspec/changes/scr-1795085709140075-field-contracts-d1/` at `1b55dc26b65c`</sub>
-
-### Deliver AWG range and signature profiles across server and client
-
-Deliver header ranges and signature packets from the server authority to the Android AWG engine without loss.
-
-Done when:
-
-- One strict profile controls schema, validation, render, export, import, and cohort identity.
-- Real upstream peer traffic proves the supported range and signature parameters.
-- Malformed or unsupported profiles fail before publication; S3/S4 remain zero.
-- Local source gates and exact-head hosted checks pass before merge.
-- Physical arm64, constrained path, and fleet rollout remain explicitly unverified until observed; source proof cannot close those observations.
-
-<sub>was `ANS-1792776076428131` · feature · priority high · risk high · related: `po4yka/RIPDPI#TRN-1792776081374051` · history: `openspec/changes/awg-range-signature-profile/` at `1b55dc26b65c`</sub>
-
-### Deliver bounded XHTTP pools with payload-verified TCP reserves
-
-Deliver the bounded stream-up XHTTP profile to RIPDPI and retain payload-verified TCP reserves when a UDP path fails.
-
-Done when:
-
-- Export the complete typed pool profile for primary and alternate XHTTP endpoints; reject unsupported modes and invalid tuning.
-- Import, persist and apply the emitted pool in the paired client without loss. Parallel sessions share the endpoint pool and respect its connection limit.
-- Prefer a TCP reserve after an active UDP path fails payload verification. Preserve recovery thresholds, cooldown, bounded retries and the encrypted selection when every path fails.
-- Observe exporter regression tests, paired client tests, independent review and the required local gate. Record hosted CI separately.
-- Use synthetic fixtures only. Deployment, real credentials, physical-device acceptance and filtered-network acceptance are outside this change.
-
-<sub>was `XRY-1793635470456809` · feature · priority high · risk high · related: `po4yka/RIPDPI#TRN-1793634968382224` · history: `openspec/changes/xhttp-payload-tcp-reserve/` at `1b55dc26b65c`</sub>
-
 ### Deliver resumable fleet maintenance and verified operator recovery
 
 Deliver resumable existing-node maintenance, complete release input validation and verified private operator recovery. Then connect serial rollout, restore checks, passive drift checks, bounded address maintenance, real engine CI and routine credential separation to those commands.
@@ -161,35 +52,11 @@ Done when:
 
 <sub>was `OPS-1793686022000048` · feature · priority high · risk high · history: `openspec/changes/resumable-fleet-maintenance/` at `1b55dc26b65c`</sub>
 
-### Encrypt node-side destination DNS resolution
-
-An observer on the VPS uplink sees no plaintext DNS from the host's own lookups when systemd-resolved is present: baseline installs a strict DNS-over-TLS drop-in with explicit servers and a fail-closed proof, and strict egress admits TCP/853. Recipient destination resolution is owned by SEC-1793428673775693 (loopback forwarder on the direct gateway); this task closes the host-side gap it left out of scope. DNS-Morph's port-53 ownership and the deferred stub restoration stay unchanged.
-
-Done when:
-
-- Baseline installs the strict DoT drop-in only where resolved exists, restarts resolved through the existing transition task, proves one lookup, and withdraws the drop-in with a categorical failure when the proof fails.
-- Strict egress admits TCP/853; snapshot goldens reflect it.
-- The resolver round-trip tests, the runtime-audit resolver cases and the firewall egress tests pass; `make snapshot-check` passes.
-
-<sub>was `SEC-1793428979810694` · feature · priority high · risk high · history: `openspec/changes/sec-1793428979810694-encrypt-node-side-destination-dns-resolution/` at `1b55dc26b65c`</sub>
-
 ### Fix subscription, network and verification failures from the P1 audit
 
 Make subscription delivery recoverable and verify the data path, observations and backup destination before reporting success.
 
 <sub>was `SCR-1797049457431581` · bug · priority high · risk high · history: `openspec/changes/scr-1797049457431581-fix-p1-audit-failures/` at `1b55dc26b65c`</sub>
-
-### Generate complete disposable staging secrets for full-transport cohorts
-
-Observed on staging Node A for `ANS-1794231660855533`: secrets from `scripts/ci-bootstrap-secrets.sh` failed `device-full-staging` dry-runs twice. The geodata section held `example.invalid` placeholders although that cohort enables geodata, and the Hysteria clients lacked the dedicated `runtime-acceptance-hysteria` probe that the transport preflight requires ("Every enabled transport requires its configured probe client"). The generator now creates that probe with its own password and accepts pinned geodata through `GEODATA_*` inputs.
-
-Done when:
-
-- Generated Hysteria clients are the device client plus `runtime-acceptance-hysteria`, with distinct passwords.
-- `GEODATA_GEOSITE_URL`, `GEODATA_GEOIP_URL` and their sha256 values pass through as a set; a partial or unsafe set refuses before any work; without them the placeholders remain.
-- The disposable staging recipe names both inputs.
-
-<sub>was `SCR-1794414233838729` · bug · priority high · risk standard · history: `docs/tasks/issues/staging-secrets-acceptance-inputs.md`, `docs/tasks/work/SCR-1794414233838729.md` at `1b55dc26b65c`</sub>
 
 ### Harden the decoy sites against content clustering and bare-address probes
 
@@ -220,82 +87,6 @@ Done when:
 
 <sub>was `OPS-1792678016174902` · feature · priority high · risk high · history: `openspec/changes/executable-recovery/` at `1b55dc26b65c`</sub>
 
-### Keep bundle export test decryption faithful to streamed input
-
-Keep bundle-export regression tests faithful to the streamed SOPS interface so scheduler timing cannot turn valid host selection into a decryption refusal.
-
-Done when:
-
-- A valid bundle exports with a private input larger than a pipe buffer.
-- The test adapter reads the input source selected by each SOPS invocation.
-- The existing invalid-AWG consumer cases still refuse without changing authority or generating credentials.
-- Relevant tests pass; remaining main CI outcomes are recorded without claiming unobserved results.
-
-<sub>was `TST-1792926788036937` · bug · priority high · risk standard · history: `docs/tasks/issues/keep-bundle-export-test-decryption-faithful-to-streamed-input.md`, `docs/tasks/work/TST-1792926788036937.md` at `1b55dc26b65c`</sub>
-
-### Keep the shared split-hop tunnel when the paired role is enabled
-
-Both split-hop roles use the `shop0` tunnel, and each role's `disable.yml` retired `wg-quick@shop0` and `/etc/wireguard/shop0.conf`. Observed on staging Node B: the disabled ingress role stopped the egress tunnel and deleted its config in the same run that started it, and the `Restart wg-quick` handler then failed with "/etc/wireguard/shop0.conf does not exist". On Node A the disabled egress role would flap the ingress tunnel on every deploy.
-
-Done when:
-
-- A role's retirement leaves `wg-quick@shop0` and `/etc/wireguard/shop0.conf` alone when the paired role is enabled on the host, and still retires them when it is not (including subscription-only hosts).
-- Each role still retires its own policy unit, nft file and drop-in.
-- A regression test evaluates the real retirement lists and fails without the fix.
-
-<sub>was `ANS-1794373808075617` · bug · priority high · risk standard · history: `docs/tasks/issues/split-hop-shared-tunnel-retirement.md`, `docs/tasks/work/ANS-1794373808075617.md` at `1b55dc26b65c`</sub>
-
-### Keep the Xray semantic validator available after transient downloads
-
-Keep checksum-pinned Xray semantic validation available when an upstream download has a transient timeout. The release commit failed before validation because its only download attempt timed out.
-
-Done when:
-
-- A transient download timeout recovers within a fixed retry limit.
-- Persistent download failure remains fatal and leaves the installed runtime unchanged.
-- A corrupt archive remains fatal after a recovered timeout and is never executed or installed.
-- The installer tests, template render check, and required local gate pass.
-- Hosted CI remains unverified until the fix reaches a reviewed revision.
-
-<sub>was `CIC-1792922556845690` · bug · priority high · risk standard · history: `docs/tasks/issues/keep-the-xray-semantic-validator-available-after-transient-downloads.md`, `docs/tasks/work/CIC-1792922556845690.md` at `1b55dc26b65c`</sub>
-
-### Let a fresh disposable staging node pass its first deploy inputs
-
-Observed on staging Node A for `ANS-1794231660855533`: the first `device-full-staging` dry-run refused because `public_site_canonical_url` kept the `all.yml` placeholder while `scripts/ci-bootstrap-secrets.sh` writes `hysteria.masquerade_url` for the node's own XHTTP origin; the CI profile already derives it from `nginx_xhttp.server_name`. The same run then refused on the listener contract because Node A's tfvars listed the split-hop ingress UDP listener before the ingress phase, and an earlier Node B deploy rolled back with `status-rpc-failed` after the operator's public address changed. The guides did not name either step.
-
-Done when:
-
-- The three disposable staging cohorts derive `public_site_canonical_url` from `nginx_xhttp.server_name` and the public XHTTP port, so the served origin equals the generated masquerade origin; a regression test renders it.
-- `split-hop-pilot.md` states that Node A's first deploy runs without the ingress listener and how to add it before the ingress phase.
-- The disposable staging recipe states the operator-address rollback and its recovery.
-
-<sub>was `ANS-1794394899306893` · bug · priority high · risk standard · history: `docs/tasks/issues/staging-first-deploy-inputs.md`, `docs/tasks/work/ANS-1794394899306893.md` at `1b55dc26b65c`</sub>
-
-### Let a fresh split-hop node pass the check-mode dry-run
-
-A fresh split-hop node passes its first check-mode dry-run. Observed on staging Node B: `Enable split-hop egress boot policy loader` failed with "Could not find the requested service split-hop-egress-policy.service", because check mode only planned the unit and the `wireguard-tools` package that ships `wg-quick@`. Node A's `Enable split-hop ingress` task and its restart handler had the same gap.
-
-Done when:
-
-- In check mode, both roles skip enabling or restarting a unit whose package or unit file the run only plans; ordinary runs and check mode on a configured host still enable the units.
-- A regression test evaluates the real task conditions and fails without the fix.
-- Both roles pass Molecule.
-
-<sub>was `ANS-1794336591509212` · bug · priority high · risk standard · history: `docs/tasks/issues/split-hop-fresh-check-mode.md`, `docs/tasks/work/ANS-1794336591509212.md` at `1b55dc26b65c`</sub>
-
-### Let AmneziaWG use separate IPv4 and IPv6 uplinks
-
-AmneziaWG runs on providers that attach IPv6 to a separate interface, such as UpCloud (`eth0` IPv4, `eth1` IPv6), with forwarding and NAT pinned per address family to an explicitly named IPv6 uplink, while hosts without that setting keep today's ruleset.
-
-Done when:
-
-- `firewall_awg_uplink6_interface` is explicit, validated and never fact-inferred.
-- The uplink checker admits IPv4 and IPv6 on their own interfaces and refuses a missing family.
-- Split-mode forward and NAT rules pin each family to its uplink and pass `nft -c`; empty or equal values keep the snapshots unchanged.
-- An independent security review of the patch reports no unresolved defect.
-
-<sub>was `ANS-1794396376228431` · feature · priority high · risk high · history: `openspec/changes/ans-1794396376228431-awg-split-family-uplinks/` at `1b55dc26b65c`</sub>
-
 ### Migrate devices safely during server replacement
 
 Move affected devices to a replacement server through reviewed credential preparation, stable subscription publication, resumable progress and explicit client-path acceptance before old-node retirement.
@@ -311,68 +102,11 @@ Done when:
 
 <sub>was `OPS-1792673523985723` · feature · priority high · risk high · related: `po4yka/RIPDPI#TRN-1792673614153980` · history: `openspec/changes/device-server-migration/` at `1b55dc26b65c`</sub>
 
-### Move SOPS and age recipients to hybrid ML-KEM-768 with X25519
-
-Every SOPS document and age file of the operator kit, the ops repository and CI is encrypted to one hybrid ML-KEM-768 with X25519 recipient, with a new data key. This is the first gap in the ranking of `docs/research/pq-key-agreement-inventory-2026-12.md`: the longest-lived ciphertext, and it protects every other secret.
-
-All six steps ran by 2026-12-14 with operator authorization, and the local operator kit holds their receipts. The detectors, validators and mixed-recipient check are merged. The kit and ops documents are hybrid-only with new data keys, and the CI identity is hybrid. The secrets in pre-move classical copies are rotated and deployed. The classical seals, archives, identity and rollback copies are deleted, and the off-site kit seal is hybrid. Two gaps keep the kit-audit criterion open. First, the Kuma recovery identity is a new classical X25519 identity: the monitoring host's age 1.1.1 cannot encrypt to a hybrid recipient, and `observability_kuma` uses the host package. Second, ten runtime logs in the kit keep X25519 stanzas that no remaining identity decrypts; delete them. The Ed25519 operator and staging SSH keys are not rotated by owner decision, because this adversary recovers an Ed25519 key from its public key.
-
-Done when:
-
-- Gitleaks, the user-data policy, the operator kit scanner and `vpnd doctor` detect an `AGE-SECRET-KEY-PQ-1` key, before any hybrid key exists outside tests.
-- The eight recipient validators accept a well-formed `age1pq1` recipient and refuse a malformed one.
-- A check refuses a SOPS rule or document that mixes hybrid and classical age recipients.
-- A kit audit, without decryption, reports zero X25519 recipients and zero X25519 stanzas, and every SOPS document has a new data key.
-- The CI identity is hybrid, and a credentialed dry run passes with it.
-- The secrets held in classical copies made before the move are rotated.
-
-<sub>was `SCT-1796295524389433` · feature · priority high · risk high · history: `openspec/changes/sct-1796295524389433-pq-sops-age-hybrid-recipients/` at `1b55dc26b65c`</sub>
-
-### Provision the disposable liveness executor with sentinel runtimes
-
-The disposable liveness executor can carry every runtime its four-profile staging sentinel verifies: pinned sing-box and Xray, and the immutable offline-built AWG toolchain. One Make target installs them into the exact live executor and prints the `expected_runtime` for the predeployment liveness configuration. Executor preparation no longer depends on the operator's umask.
-
-Done when:
-
-- `make provision-disposable-liveness-runtime` succeeds against a live executor and prints `sing_box`, `xray`, `awg` and `awg_toolchain` observed inside it.
-- Engine archives are verified against pinned digests before reaching the executor; the amd64 pins equal the CI pins; AWG sources are the role's commit pins.
-- `make prepare-disposable-liveness` succeeds under umask 022.
-- Tests cover pins, archive extraction, the vendor archive against the real offline builder, and the umask behaviour.
-
-<sub>was `SCR-1794387120415327` · feature · priority high · risk standard · history: `openspec/changes/scr-1794387120415327-disposable-executor-sentinel-runtime/` at `1b55dc26b65c`</sub>
-
 ### Rebuild cloud VPN service with automatic HTTPS renewal
 
 Describe the observable outcome.
 
 <sub>was `OPS-1792927264049641` · feature · priority high · risk high · history: `openspec/changes/ops-1792927264049641-rebuild-cloud-vpn-service-with-automatic-https-renewal/` at `1b55dc26b65c`</sub>
-
-### Refuse silent no-op restores in the staging observability acceptance
-
-`scripts/observability-staging-acceptance.py` declares a restore action for every row in `STEP_RESTORES`, but `_default_restore` had no branch for `canary-sender-rotation`, `primary-bot-rotation`, `secondary-bot-rotation` and `control-plane-rollback`. A failed row of these four returned from the restorer without a call, and the journal released the row as restored. A failed restore of any row also released the row, so the next invocation ran the row again on a node that was not restored.
-
-Done when:
-
-- `valid-candidate-activation` and `control-plane-rollback` restore the last-known-good control-plane generation through the same conditional operator rollback as `invalid-candidate-refusal`, so a repeated restore does not meet the operator's retained-generation refusal.
-- A restore failure on the interrupted-row path reports `bounded restore failed`, not a traceback.
-- The three rotation rows, and any future row without a restorer branch, stop with `<row>: no automatic restore; node needs manual restore`.
-- A failed restore keeps the row current in the journal, so every later invocation restores it again before any later row.
-- Unit tests reproduce the gap through `advance()` and walk every declared restore action.
-
-<sub>was `MON-1796135791009465` · bug · priority high · risk standard · history: `docs/tasks/issues/acceptance-restore-gap.md`, `docs/tasks/work/MON-1796135791009465.md` at `1b55dc26b65c`</sub>
-
-### Remove disposable CI servers that outlived their run
-
-A disposable CI server whose own run could not destroy it (lost runner, stopped cleanup step) is removed by a scheduled, fail-closed sweep instead of staying paid until a person notices it.
-
-Done when:
-
-- A daily and manually dispatched workflow in the `ci-real-deploy` environment selects only servers with the exact disposable CI identity that are older than four hours, and removes them with their attached disks.
-- Any listing, shape or creation-time error, or a partial CI identity, deletes nothing and fails the job; non-CI servers are never selected.
-- The job reports removed and failed CI environment names and fails when a leftover cannot be removed.
-- Fake-API tests cover fresh, old, non-CI and listing-failure cases.
-
-<sub>was `CIC-1796032420749051` · feature · priority high · risk high · history: `openspec/changes/cic-1796032420749051-ci-disposable-orphan-sweep/` at `1b55dc26b65c`</sub>
 
 ### Repair privilege and input boundaries from the deployment audit
 
@@ -401,60 +135,11 @@ Done when:
 
 <sub>was `SEC-1792301529650686` · bug · priority high · risk high · history: `openspec/changes/protocol-audit-boundaries/` at `1b55dc26b65c`</sub>
 
-### Run plan, deploy, verify, rotate and issue from ops repository workflows
+### Unify reviewed fleet and device operations
 
-Requests run in the private ops repository. Automatic previews accept allowed fields on trusted targets. Merged read-only requests stay read-only. Approved mutations reconcile interrupted work, and CI prepares credential changes offline before reviewed deployment.
+Use one reviewed operation for each deployment, device change and recipient handoff.
 
-Done when:
-
-- Request and client-artifact validators have unit tests. Exercise read-only merges, concurrent claims, failed receipts and a crash after issuance or apply.
-- Authorized: staging preview, deploy and issue runs and scheduled receipts exist on `ops-receipts`.
-- The cloud environment has no variables or secrets and the dispatch question is answered.
-- The epic's workstation-off drill passes.
-
-<sub>was `CIC-1795329226354380` · feature · priority high · risk high · after: OPS-1795351496232576; TFR-1795328481774241; SEC-1795328680299474; ANS-1795328948145006; TFR-1795329107889572 · history: `openspec/changes/cic-1795329226354380-ops-repository-workflows-w7/` at `1b55dc26b65c`</sub>
-
-### Separate reviewed Xray pins from upstream release status
-
-Keep local pin parity independent of upstream release availability.
-
-Done when:
-
-- Exactly one repository pin must match the example; missing, duplicate and mismatched declarations fail.
-- The current security release and compiler fix are recorded without promoting private pins or removing staging.
-- Focused regressions, full source checks, and exact-head hosted checks pass.
-
-<sub>was `XRY-1792776853872491` · bug · priority high · risk standard · related: `po4yka/RIPDPI#TRN-1792776009699531` · history: `openspec/changes/xray-reviewed-pin-status/` at `1b55dc26b65c`</sub>
-
-### Shorten CI and local check wall time
-
-Cut the CI critical path and the local `make check` time without removing coverage: parallel native lanes, parallel pytest workers, fresher shard balancing, fewer duplicated runs and checks.
-
-Done when:
-
-- Split the serial native runtime step into parallel CI jobs and run transport runtime acceptance in three groups; every native case still runs once with selected skips fatal.
-- Run portable pytest with parallel workers locally and in each CI group, keeping complete disjoint shard coverage.
-- Refresh the committed pytest duration profile from a verified CI artifact.
-- Let a main push reuse a successful full-plan PR run for the identical tree; any uncertainty keeps full CI.
-- Select native lanes for a `tests/unit/` change only when the changed file contains native tests.
-- Remove duplicated work from `make check` and let its independent parts run under `make -j`.
-- Drop the Intel macOS vpnd runners and share one restic repository build across restore completeness cases.
-- Observe hosted CI passing on the PR and compare wall time with the 61-minute median baseline.
-
-<sub>was `CIC-1792830107469586` · chore · priority high · risk standard · history: `docs/tasks/issues/faster-ci-and-local-checks.md`, `docs/tasks/work/CIC-1792830107469586.md` at `1b55dc26b65c`</sub>
-
-### Tolerate a slow operator channel during deploy
-
-A short stall of the operator channel no longer fails an Ansible task during a deploy, and a deploy over a lossy, slow or unmeasured Tailnet management route refuses before that node changes instead of failing inside the protected transaction.
-
-Done when:
-
-- The shared Ansible SSH master uses `ServerAliveInterval=15`, `ServerAliveCountMax=20` (8 until `SCR-1795774108061951`) and `ConnectionAttempts=3`; readiness, recovery and fresh lockout proofs keep the strict single-attempt command.
-- Controller-driven playbook hosts get `ansible_ssh_timeout=90` and no Ansible SSH retries.
-- A deploy to a Tailnet address refuses with `management-route-lossy`, `management-route-slow` or `management-route-unmeasured` before the source recheck and playbook; since `SCR-1795774108061951` a dry-run is probed the same way, and the CI handoff run and other transports are not probed.
-- `tests/unit/test_deploy_controller.py` covers the options, the timeout and every gate decision, and `docs/how-to/deploy.md` documents the refusals.
-
-<sub>was `SCR-1795082568279731` · feature · priority high · risk high · history: `openspec/changes/scr-1795082568279731-deploy-slow-channel-tolerance/` at `1b55dc26b65c`</sub>
+<sub>was `OPS-1797062557215404` · feature · priority high · risk high · history: `openspec/changes/ops-1797062557215404-reviewed-control-plane/` at `1b55dc26b65c`</sub>
 
 ### Verify operator release inputs and encrypted recovery evidence
 
@@ -484,6 +169,18 @@ Done when:
 
 <sub>was `TST-1795087041877687` · feature · priority medium · risk high · after: Ingest opt-in client field reports into bounded Prometheus metrics; Generate ripdpi-bundle v3 with endpoint health and field-report config; Detect network blocks from sentinel and client-report divergence · history: `openspec/changes/tst-1795087041877687-field-analytics-e2e-d7/` at `1b55dc26b65c`</sub>
 
+### Add a device-full staging cohort with WARP outbound for refresh acceptance
+
+A disposable staging node can run the WARP outbound backend, so SEC-1795260492741288 can check the WARP namespace refresh under the bounded generation unit. The controller reads the `vpn` map only from tracked cohorts and no cohort enables WARP today.
+
+Done when:
+
+- `vpn-device-full-warp-staging` equals `vpn-device-full-staging` except the WARP toggle and one route; a test pins this.
+- The cohort is a guarded family profile and the deploy profile lint passes.
+- One disposable node switches to the cohort after first onboarding, connects WARP after a single operator registration, and passes the refresh and reboot check.
+
+<sub>was `ANS-1795357817411977` · feature · priority medium · risk standard · history: `openspec/changes/ans-1795357817411977-device-full-warp-staging-cohort/` at `1b55dc26b65c`</sub>
+
 ### Add a disposable staging profile for the p2-udp transports
 
 A disposable staging node dry-runs the `vpn-p2-udp` transport set through the canonical deployment controller with staging secrets only, so `ANS-1795259263103243` can record its p2-udp dry-run. The new cohort `vpn-p2-udp-staging` equals `vpn-p2-udp` with monitoring, watchdog and backup off and uses the generated staging origin.
@@ -512,11 +209,50 @@ Done when:
 
 <sub>was `TFR-1795259722029222` · feature · priority medium · risk high · history: `openspec/changes/tfr-1795259722029222-listener-contract-address-family/` at `1b55dc26b65c`</sub>
 
+### Add split-hop staging cohort profiles for Node A and Node B
+
+The canonical deployment controller can stage both split-hop nodes for `ANS-1794231660855533`: Node B through a listener-free egress cohort, Node A through ingress and family-egress cohorts that keep every `device-full-staging` transport.
+
+Done when:
+
+- `vpn-split-hop-egress-staging`, `vpn-split-hop-ingress-staging` and `vpn-split-hop-family-egress-staging` exist outside `family_profiles` with same-file research allowlists, and `scripts/check-deploy-profile.py` passes.
+- The no-listener promotion test admits the shipped Node B profile; a contract test pins both Node A profiles to `device-full-staging` plus their split-hop toggles.
+- The split-hop pilot guide no longer directs operators to host vars and states the fresh Node A cohort sequence.
+- A staging dry-run of each node with its cohort is recorded under `ANS-1794231660855533`.
+
+<sub>was `ANS-1794322927427537` · feature · priority medium · risk standard · history: `openspec/changes/ans-1794322927427537-split-hop-staging-cohort-profiles/` at `1b55dc26b65c`</sub>
+
+### Admit the WARP daemon tunnel socket in the namespace relay-owner check
+
+The WARP cohort deploys: `namespace.py refresh` is no longer refused with `foreign-relay-owner` because of the vendor daemon's own underlay socket on the namespace relay address. Found on the 2026-11-24/25 staging run at revision 60a371e4b; it blocks step ANS-1795358069969748 of ANS-1795357817411977.
+
+Done when:
+
+- In the WARP namespace the socket-owner admission accepts a root-owned UDP socket on the relay address that is connected to a peer other than the host side of the namespace link.
+- A non-root owner, an unconnected socket, a socket connected to the host side of the link and a socket with an unreadable peer stay refused with `foreign-relay-owner`; the host check does not change.
+- `tests/unit/test_transport_egress_kernel.py` covers the admitted and the refused cases and passes; `make check` passes.
+- A separately authorized staging rerun of the WARP cohort shows the refresh admitted and tunnel traffic passing after it.
+
+<sub>was `SCR-1795584057908911` · bug · priority medium · risk high · history: `openspec/changes/scr-1795584057908911-warp-namespace-daemon-socket-owner/` at `1b55dc26b65c`</sub>
+
 ### Align the repository policy spec with the separate PR title check
 
 Describe the observable outcome.
 
 <sub>was `CIC-1793627867470408` · bug · priority medium · risk standard · history: `openspec/changes/cic-1793627867470408-align-the-repository-policy-spec-with-the-separate-pr-title-check/` at `1b55dc26b65c`</sub>
+
+### Align the RIPDPI bundle latency probe cadence with the standard artifact
+
+The RIPDPI bundle's `auto` outbound probes latency every 30 minutes like the standard sing-box artifact, the two bundle contract examples carry that interval, and the client's vendored copies (`po4yka/RIPDPI#DAT-1793428393229398`) stay byte-identical so `contract-sync` passes.
+
+Done when:
+
+- `scripts/client_payload.py` emits `interval: 30m` for every format with no format conditional.
+- `contract/ripdpi-bundle.payload-failover.json` and `contract/ripdpi-bundle.hysteria-port-hopping.json` differ only in that scalar, and the byte-compare tests in `tests/unit/test_client_payload_recipient_boundaries.py` pass.
+- `docs/reference/client-notes.md` and `REQ-TMD-CLIENT-CADENCE` describe one cadence for both formats.
+- `contract-sync` passes after both repositories merge.
+
+<sub>was `SEC-1793428392418058` · bug · priority medium · risk standard · related: `po4yka/RIPDPI#DAT-1793428393229398` · history: `openspec/changes/sec-1793428392418058-align-the-ripdpi-bundle-latency-probe-cadence-with-the-standard-artifact/` at `1b55dc26b65c`</sub>
 
 ### Bound the capabilities of the transport generation controller
 
@@ -529,6 +265,59 @@ Done when:
 - A disposable staging node recovers all frontends after a reboot and refreshes the WARP namespace under the bound, with no capability error in the journal.
 
 <sub>was `SEC-1795260338347014` · feature · priority medium · risk high · history: `openspec/changes/sec-1795260338347014-transport-generation-capability-bound/` at `1b55dc26b65c`</sub>
+
+### Define client field-report v1 and ripdpi-bundle v3 contracts
+
+This repository is the canonical source of the client-field-report v1 schema and the ripdpi-bundle v3 schema, with golden and negative fixtures and validator coverage. Bundle v3 replaces v2.
+
+Done when:
+
+- `contract/client-field-report.schema.json` v1 validates the golden report and rejects every negative fixture.
+- `contract/ripdpi-bundle.schema.json` has `schema_version` const 3 and rejects v2 documents.
+- `scripts/validate-bundle.py` and a new report validator cover both schemas; `docs/reference/ripdpi-bundle.md` documents v3 and names the v2 break.
+- Counterpart RIPDPI R2 can vendor the schemas and fixtures unchanged.
+
+<sub>was `SCR-1795085709140075` · feature · priority medium · risk high · history: `openspec/changes/scr-1795085709140075-field-contracts-d1/` at `1b55dc26b65c`</sub>
+
+### Deliver AWG range and signature profiles across server and client
+
+Deliver header ranges and signature packets from the server authority to the Android AWG engine without loss.
+
+Done when:
+
+- One strict profile controls schema, validation, render, export, import, and cohort identity.
+- Real upstream peer traffic proves the supported range and signature parameters.
+- Malformed or unsupported profiles fail before publication; S3/S4 remain zero.
+- Local source gates and exact-head hosted checks pass before merge.
+- Physical arm64, constrained path, and fleet rollout remain explicitly unverified until observed; source proof cannot close those observations.
+
+<sub>was `ANS-1792776076428131` · feature · priority medium · risk high · related: `po4yka/RIPDPI#TRN-1792776081374051` · history: `openspec/changes/awg-range-signature-profile/` at `1b55dc26b65c`</sub>
+
+### Deliver bounded XHTTP pools with payload-verified TCP reserves
+
+Deliver the bounded stream-up XHTTP profile to RIPDPI and retain payload-verified TCP reserves when a UDP path fails.
+
+Done when:
+
+- Export the complete typed pool profile for primary and alternate XHTTP endpoints; reject unsupported modes and invalid tuning.
+- Import, persist and apply the emitted pool in the paired client without loss. Parallel sessions share the endpoint pool and respect its connection limit.
+- Prefer a TCP reserve after an active UDP path fails payload verification. Preserve recovery thresholds, cooldown, bounded retries and the encrypted selection when every path fails.
+- Observe exporter regression tests, paired client tests, independent review and the required local gate. Record hosted CI separately.
+- Use synthetic fixtures only. Deployment, real credentials, physical-device acceptance and filtered-network acceptance are outside this change.
+
+<sub>was `XRY-1793635470456809` · feature · priority medium · risk high · related: `po4yka/RIPDPI#TRN-1793634968382224` · history: `openspec/changes/xhttp-payload-tcp-reserve/` at `1b55dc26b65c`</sub>
+
+### Encrypt node-side destination DNS resolution
+
+An observer on the VPS uplink sees no plaintext DNS from the host's own lookups when systemd-resolved is present: baseline installs a strict DNS-over-TLS drop-in with explicit servers and a fail-closed proof, and strict egress admits TCP/853. Recipient destination resolution is owned by SEC-1793428673775693 (loopback forwarder on the direct gateway); this task closes the host-side gap it left out of scope. DNS-Morph's port-53 ownership and the deferred stub restoration stay unchanged.
+
+Done when:
+
+- Baseline installs the strict DoT drop-in only where resolved exists, restarts resolved through the existing transition task, proves one lookup, and withdraws the drop-in with a categorical failure when the proof fails.
+- Strict egress admits TCP/853; snapshot goldens reflect it.
+- The resolver round-trip tests, the runtime-audit resolver cases and the firewall egress tests pass; `make snapshot-check` passes.
+
+<sub>was `SEC-1793428979810694` · feature · priority medium · risk high · history: `openspec/changes/sec-1793428979810694-encrypt-node-side-destination-dns-resolution/` at `1b55dc26b65c`</sub>
 
 ### Enforce observability retention and prove Telegram alert delivery
 
@@ -564,6 +353,18 @@ Done when:
 
 <sub>was `ANS-1795162466557355` · feature · priority medium · risk high · history: `openspec/changes/ans-1795162466557355-operator-generated-public-site/` at `1b55dc26b65c`</sub>
 
+### Generate complete disposable staging secrets for full-transport cohorts
+
+Observed on staging Node A for `ANS-1794231660855533`: secrets from `scripts/ci-bootstrap-secrets.sh` failed `device-full-staging` dry-runs twice. The geodata section held `example.invalid` placeholders although that cohort enables geodata, and the Hysteria clients lacked the dedicated `runtime-acceptance-hysteria` probe that the transport preflight requires ("Every enabled transport requires its configured probe client"). The generator now creates that probe with its own password and accepts pinned geodata through `GEODATA_*` inputs.
+
+Done when:
+
+- Generated Hysteria clients are the device client plus `runtime-acceptance-hysteria`, with distinct passwords.
+- `GEODATA_GEOSITE_URL`, `GEODATA_GEOIP_URL` and their sha256 values pass through as a set; a partial or unsafe set refuses before any work; without them the placeholders remain.
+- The disposable staging recipe names both inputs.
+
+<sub>was `SCR-1794414233838729` · bug · priority medium · risk standard · history: `docs/tasks/issues/staging-secrets-acceptance-inputs.md`, `docs/tasks/work/SCR-1794414233838729.md` at `1b55dc26b65c`</sub>
+
 ### Host and refresh client routing lists on the subscription plane
 
 A delivery host refreshes client routing lists daily from operator-configured feeds and serves them, with the operator profile, through one stable INCY Autorouting link. A feed update that fails admission never reaches clients.
@@ -577,6 +378,82 @@ Done when:
 - A client imports the Autorouting link on a deployed host and receives a later list update.
 
 <sub>was `ANS-1794214330785468` · feature · priority medium · risk high · history: `openspec/changes/ans-1794214330785468-client-routing-lists/` at `1b55dc26b65c`</sub>
+
+### Keep bundle export test decryption faithful to streamed input
+
+Keep bundle-export regression tests faithful to the streamed SOPS interface so scheduler timing cannot turn valid host selection into a decryption refusal.
+
+Done when:
+
+- A valid bundle exports with a private input larger than a pipe buffer.
+- The test adapter reads the input source selected by each SOPS invocation.
+- The existing invalid-AWG consumer cases still refuse without changing authority or generating credentials.
+- Relevant tests pass; remaining main CI outcomes are recorded without claiming unobserved results.
+
+<sub>was `TST-1792926788036937` · bug · priority medium · risk standard · history: `docs/tasks/issues/keep-bundle-export-test-decryption-faithful-to-streamed-input.md`, `docs/tasks/work/TST-1792926788036937.md` at `1b55dc26b65c`</sub>
+
+### Keep the shared split-hop tunnel when the paired role is enabled
+
+Both split-hop roles use the `shop0` tunnel, and each role's `disable.yml` retired `wg-quick@shop0` and `/etc/wireguard/shop0.conf`. Observed on staging Node B: the disabled ingress role stopped the egress tunnel and deleted its config in the same run that started it, and the `Restart wg-quick` handler then failed with "/etc/wireguard/shop0.conf does not exist". On Node A the disabled egress role would flap the ingress tunnel on every deploy.
+
+Done when:
+
+- A role's retirement leaves `wg-quick@shop0` and `/etc/wireguard/shop0.conf` alone when the paired role is enabled on the host, and still retires them when it is not (including subscription-only hosts).
+- Each role still retires its own policy unit, nft file and drop-in.
+- A regression test evaluates the real retirement lists and fails without the fix.
+
+<sub>was `ANS-1794373808075617` · bug · priority medium · risk standard · history: `docs/tasks/issues/split-hop-shared-tunnel-retirement.md`, `docs/tasks/work/ANS-1794373808075617.md` at `1b55dc26b65c`</sub>
+
+### Keep the Xray semantic validator available after transient downloads
+
+Keep checksum-pinned Xray semantic validation available when an upstream download has a transient timeout. The release commit failed before validation because its only download attempt timed out.
+
+Done when:
+
+- A transient download timeout recovers within a fixed retry limit.
+- Persistent download failure remains fatal and leaves the installed runtime unchanged.
+- A corrupt archive remains fatal after a recovered timeout and is never executed or installed.
+- The installer tests, template render check, and required local gate pass.
+- Hosted CI remains unverified until the fix reaches a reviewed revision.
+
+<sub>was `CIC-1792922556845690` · bug · priority medium · risk standard · history: `docs/tasks/issues/keep-the-xray-semantic-validator-available-after-transient-downloads.md`, `docs/tasks/work/CIC-1792922556845690.md` at `1b55dc26b65c`</sub>
+
+### Let a fresh disposable staging node pass its first deploy inputs
+
+Observed on staging Node A for `ANS-1794231660855533`: the first `device-full-staging` dry-run refused because `public_site_canonical_url` kept the `all.yml` placeholder while `scripts/ci-bootstrap-secrets.sh` writes `hysteria.masquerade_url` for the node's own XHTTP origin; the CI profile already derives it from `nginx_xhttp.server_name`. The same run then refused on the listener contract because Node A's tfvars listed the split-hop ingress UDP listener before the ingress phase, and an earlier Node B deploy rolled back with `status-rpc-failed` after the operator's public address changed. The guides did not name either step.
+
+Done when:
+
+- The three disposable staging cohorts derive `public_site_canonical_url` from `nginx_xhttp.server_name` and the public XHTTP port, so the served origin equals the generated masquerade origin; a regression test renders it.
+- `split-hop-pilot.md` states that Node A's first deploy runs without the ingress listener and how to add it before the ingress phase.
+- The disposable staging recipe states the operator-address rollback and its recovery.
+
+<sub>was `ANS-1794394899306893` · bug · priority medium · risk standard · history: `docs/tasks/issues/staging-first-deploy-inputs.md`, `docs/tasks/work/ANS-1794394899306893.md` at `1b55dc26b65c`</sub>
+
+### Let a fresh split-hop node pass the check-mode dry-run
+
+A fresh split-hop node passes its first check-mode dry-run. Observed on staging Node B: `Enable split-hop egress boot policy loader` failed with "Could not find the requested service split-hop-egress-policy.service", because check mode only planned the unit and the `wireguard-tools` package that ships `wg-quick@`. Node A's `Enable split-hop ingress` task and its restart handler had the same gap.
+
+Done when:
+
+- In check mode, both roles skip enabling or restarting a unit whose package or unit file the run only plans; ordinary runs and check mode on a configured host still enable the units.
+- A regression test evaluates the real task conditions and fails without the fix.
+- Both roles pass Molecule.
+
+<sub>was `ANS-1794336591509212` · bug · priority medium · risk standard · history: `docs/tasks/issues/split-hop-fresh-check-mode.md`, `docs/tasks/work/ANS-1794336591509212.md` at `1b55dc26b65c`</sub>
+
+### Let AmneziaWG use separate IPv4 and IPv6 uplinks
+
+AmneziaWG runs on providers that attach IPv6 to a separate interface, such as UpCloud (`eth0` IPv4, `eth1` IPv6), with forwarding and NAT pinned per address family to an explicitly named IPv6 uplink, while hosts without that setting keep today's ruleset.
+
+Done when:
+
+- `firewall_awg_uplink6_interface` is explicit, validated and never fact-inferred.
+- The uplink checker admits IPv4 and IPv6 on their own interfaces and refuses a missing family.
+- Split-mode forward and NAT rules pin each family to its uplink and pass `nft -c`; empty or equal values keep the snapshots unchanged.
+- An independent security review of the patch reports no unresolved defect.
+
+<sub>was `ANS-1794396376228431` · feature · priority medium · risk high · history: `openspec/changes/ans-1794396376228431-awg-split-family-uplinks/` at `1b55dc26b65c`</sub>
 
 ### Make split-hop ingress flows fail fast after the tunnel stops
 
@@ -604,6 +481,23 @@ Done when:
 
 <sub>was `MON-1794126016474351` · feature · priority medium · risk standard · history: `openspec/changes/mon-1794126016474351-telegram-alert-messages/` at `1b55dc26b65c`</sub>
 
+### Move SOPS and age recipients to hybrid ML-KEM-768 with X25519
+
+Every SOPS document and age file of the operator kit, the ops repository and CI is encrypted to one hybrid ML-KEM-768 with X25519 recipient, with a new data key. This is the first gap in the ranking of `docs/research/pq-key-agreement-inventory-2026-12.md`: the longest-lived ciphertext, and it protects every other secret.
+
+All six steps ran by 2026-12-14 with operator authorization, and the local operator kit holds their receipts. The detectors, validators and mixed-recipient check are merged. The kit and ops documents are hybrid-only with new data keys, and the CI identity is hybrid. The secrets in pre-move classical copies are rotated and deployed. The classical seals, archives, identity and rollback copies are deleted, and the off-site kit seal is hybrid. Two gaps keep the kit-audit criterion open. First, the Kuma recovery identity is a new classical X25519 identity: the monitoring host's age 1.1.1 cannot encrypt to a hybrid recipient, and `observability_kuma` uses the host package. Second, ten runtime logs in the kit keep X25519 stanzas that no remaining identity decrypts; delete them. The Ed25519 operator and staging SSH keys are not rotated by owner decision, because this adversary recovers an Ed25519 key from its public key.
+
+Done when:
+
+- Gitleaks, the user-data policy, the operator kit scanner and `vpnd doctor` detect an `AGE-SECRET-KEY-PQ-1` key, before any hybrid key exists outside tests.
+- The eight recipient validators accept a well-formed `age1pq1` recipient and refuse a malformed one.
+- A check refuses a SOPS rule or document that mixes hybrid and classical age recipients.
+- A kit audit, without decryption, reports zero X25519 recipients and zero X25519 stanzas, and every SOPS document has a new data key.
+- The CI identity is hybrid, and a credentialed dry run passes with it.
+- The secrets held in classical copies made before the move are rotated.
+
+<sub>was `SCT-1796295524389433` · feature · priority medium · risk high · history: `openspec/changes/sct-1796295524389433-pq-sops-age-hybrid-recipients/` at `1b55dc26b65c`</sub>
+
 ### Package operator scripts and share safe file and HTTP primitives
 
 New operator library code in `scripts/` is imported by name from one package, and operator code has one shared implementation of private atomic writes, JSON duplicate-key refusal and redirect refusal. Every entry-point path, Make target, option, output and exit code stays the same.
@@ -615,6 +509,32 @@ Done when:
 - Each step passes its named checks and `make check` before handoff.
 
 <sub>was `SCR-1796032247444463` · chore · priority medium · risk standard · history: `openspec/changes/scr-1796032247444463-package-operator-scripts-safe-io/` at `1b55dc26b65c`</sub>
+
+### Provision the disposable liveness executor with sentinel runtimes
+
+The disposable liveness executor can carry every runtime its four-profile staging sentinel verifies: pinned sing-box and Xray, and the immutable offline-built AWG toolchain. One Make target installs them into the exact live executor and prints the `expected_runtime` for the predeployment liveness configuration. Executor preparation no longer depends on the operator's umask.
+
+Done when:
+
+- `make provision-disposable-liveness-runtime` succeeds against a live executor and prints `sing_box`, `xray`, `awg` and `awg_toolchain` observed inside it.
+- Engine archives are verified against pinned digests before reaching the executor; the amd64 pins equal the CI pins; AWG sources are the role's commit pins.
+- `make prepare-disposable-liveness` succeeds under umask 022.
+- Tests cover pins, archive extraction, the vendor archive against the real offline builder, and the umask behaviour.
+
+<sub>was `SCR-1794387120415327` · feature · priority medium · risk standard · history: `openspec/changes/scr-1794387120415327-disposable-executor-sentinel-runtime/` at `1b55dc26b65c`</sub>
+
+### Remove disposable CI servers that outlived their run
+
+A disposable CI server whose own run could not destroy it (lost runner, stopped cleanup step) is removed by a scheduled, fail-closed sweep instead of staying paid until a person notices it.
+
+Done when:
+
+- A daily and manually dispatched workflow in the `ci-real-deploy` environment selects only servers with the exact disposable CI identity that are older than four hours, and removes them with their attached disks.
+- Any listing, shape or creation-time error, or a partial CI identity, deletes nothing and fails the job; non-CI servers are never selected.
+- The job reports removed and failed CI environment names and fails when a leftover cannot be removed.
+- Fake-API tests cover fresh, old, non-CI and listing-failure cases.
+
+<sub>was `CIC-1796032420749051` · feature · priority medium · risk high · history: `openspec/changes/cic-1796032420749051-ci-disposable-orphan-sweep/` at `1b55dc26b65c`</sub>
 
 ### Retire a refused-onboarding partial staging state through unbound retirement
 
@@ -629,6 +549,31 @@ Done when:
 
 <sub>was `OPS-1795351418267220` · bug · priority medium · risk high · history: `openspec/changes/ops-1795351418267220-retire-refused-onboarding-partial-state/` at `1b55dc26b65c`</sub>
 
+### Run plan, deploy, verify, rotate and issue from ops repository workflows
+
+Requests run in the private ops repository. Automatic previews accept allowed fields on trusted targets. Merged read-only requests stay read-only. Approved mutations reconcile interrupted work, and CI prepares credential changes offline before reviewed deployment.
+
+Done when:
+
+- Request and client-artifact validators have unit tests. Exercise read-only merges, concurrent claims, failed receipts and a crash after issuance or apply.
+- Authorized: staging preview, deploy and issue runs and scheduled receipts exist on `ops-receipts`.
+- The cloud environment has no variables or secrets and the dispatch question is answered.
+- The epic's workstation-off drill passes.
+
+<sub>was `CIC-1795329226354380` · feature · priority medium · risk high · after: OPS-1795351496232576; TFR-1795328481774241; SEC-1795328680299474; ANS-1795328948145006; TFR-1795329107889572 · history: `openspec/changes/cic-1795329226354380-ops-repository-workflows-w7/` at `1b55dc26b65c`</sub>
+
+### Separate reviewed Xray pins from upstream release status
+
+Keep local pin parity independent of upstream release availability.
+
+Done when:
+
+- Exactly one repository pin must match the example; missing, duplicate and mismatched declarations fail.
+- The current security release and compiler fix are recorded without promoting private pins or removing staging.
+- Focused regressions, full source checks, and exact-head hosted checks pass.
+
+<sub>was `XRY-1792776853872491` · bug · priority medium · risk standard · related: `po4yka/RIPDPI#TRN-1792776009699531` · history: `openspec/changes/xray-reviewed-pin-status/` at `1b55dc26b65c`</sub>
+
 ### Serve the Hysteria masquerade site from a node-local origin
 
 A `vpn-p2-udp` node without a web frontend serves its Hysteria masquerade site from the operator site bundle published on the node, so a probe of the node address gets a site that the node hosts instead of a proxy to another host. Follow-up of the fleet audit change `ANS-1795163654691828`, which declined this part because the site bundle of `ANS-1795162466557355` owns site publication.
@@ -641,6 +586,36 @@ Done when:
 - A disposable staging node answers HTTP/3 on its UDP port and HTTPS and HTTP on TCP from the node-local site.
 
 <sub>was `ANS-1795259263103243` · feature · priority medium · risk standard · after: Generate a unique self-updating public site for each operator · history: `openspec/changes/ans-1795259263103243-hysteria-node-local-masquerade-origin/` at `1b55dc26b65c`</sub>
+
+### Shorten CI and local check wall time
+
+Cut the CI critical path and the local `make check` time without removing coverage: parallel native lanes, parallel pytest workers, fresher shard balancing, fewer duplicated runs and checks.
+
+Done when:
+
+- Split the serial native runtime step into parallel CI jobs and run transport runtime acceptance in three groups; every native case still runs once with selected skips fatal.
+- Run portable pytest with parallel workers locally and in each CI group, keeping complete disjoint shard coverage.
+- Refresh the committed pytest duration profile from a verified CI artifact.
+- Let a main push reuse a successful full-plan PR run for the identical tree; any uncertainty keeps full CI.
+- Select native lanes for a `tests/unit/` change only when the changed file contains native tests.
+- Remove duplicated work from `make check` and let its independent parts run under `make -j`.
+- Drop the Intel macOS vpnd runners and share one restic repository build across restore completeness cases.
+- Observe hosted CI passing on the PR and compare wall time with the 61-minute median baseline.
+
+<sub>was `CIC-1792830107469586` · chore · priority medium · risk standard · history: `docs/tasks/issues/faster-ci-and-local-checks.md`, `docs/tasks/work/CIC-1792830107469586.md` at `1b55dc26b65c`</sub>
+
+### Tolerate a slow operator channel during deploy
+
+A short stall of the operator channel no longer fails an Ansible task during a deploy, and a deploy over a lossy, slow or unmeasured Tailnet management route refuses before that node changes instead of failing inside the protected transaction.
+
+Done when:
+
+- The shared Ansible SSH master uses `ServerAliveInterval=15`, `ServerAliveCountMax=20` (8 until `SCR-1795774108061951`) and `ConnectionAttempts=3`; readiness, recovery and fresh lockout proofs keep the strict single-attempt command.
+- Controller-driven playbook hosts get `ansible_ssh_timeout=90` and no Ansible SSH retries.
+- A deploy to a Tailnet address refuses with `management-route-lossy`, `management-route-slow` or `management-route-unmeasured` before the source recheck and playbook; since `SCR-1795774108061951` a dry-run is probed the same way, and the CI handoff run and other transports are not probed.
+- `tests/unit/test_deploy_controller.py` covers the options, the timeout and every gate decision, and `docs/how-to/deploy.md` documents the refusals.
+
+<sub>was `SCR-1795082568279731` · feature · priority medium · risk high · history: `openspec/changes/scr-1795082568279731-deploy-slow-channel-tolerance/` at `1b55dc26b65c`</sub>
 
 ### Assess TLS-in-TLS classifier exposure of the XHTTP transport
 
@@ -667,38 +642,9 @@ Done when:
 
 <sub>was `VPD-1796125571763781` · chore · priority low · risk standard · history: `openspec/changes/vpd-1796125571763781-retire-the-vpnd-rust-test-transfer-gate/` at `1b55dc26b65c`</sub>
 
-### Split the staging acceptance default executor by step
-
-`_default_execute` in `scripts/observability-staging-acceptance.py` ran all 20 forward acceptance steps in one 486-line `if`/`elif` chain. Give each step its own function and make `_default_execute` a table lookup, with no change to the external calls, their order and timeouts, the error messages or the owned cleanup on failure and interrupt.
-
-Done when:
-
-- Each step runs in its own `_execute_<step>` function; shared checks (metrics freshness, deadman evidence, queue and generation reads) are small helpers in the same file. No new module, class or configuration.
-- A test records the ordered external calls (remote role, program, arguments and timeout; operator, Hetzner, token and sleep calls) of every step and compares them with a literal trace recorded from the old function. It passes before and after the split.
-- A test interrupts the steps that own a `finally` cleanup and checks that the cleanup call still runs, and that deadman-lifecycle still has none.
-- The script tests and `make python-lint` pass. No live acceptance runs.
-
-<sub>was `SCR-1796125575003492` · chore · priority low · risk standard · history: `docs/tasks/issues/split-the-staging-acceptance-default-executor-by-step.md`, `docs/tasks/work/SCR-1796125575003492.md` at `1b55dc26b65c`</sub>
-
 ## Awaiting acceptance
 
 Source is merged and the living spec describes it; the remaining step is live, CI or artifact acceptance.
-
-### Add daily dependency and image security checks with notifications
-
-Detect new advisories in unchanged dependencies and pinned images each day, notify the owner through GitHub, and extend the explicit host audit with private systemd isolation diagnostics.
-
-Source is merged and the spec is updated. Open acceptance: local, remote_ci, artifact.
-
-Done when:
-
-- Daily and manual scans cover Python, npm (including development dependencies), Go and the complete existing image inventory, with no weakened image gate.
-- New or changed findings and failed/incomplete scans create or update an owner-assigned issue; unchanged results are quiet and only complete clean recovery closes the issue.
-- The explicit audit records analyzer return code, stdout and errors at 0640; failures are non-blocking and check mode creates no collection evidence.
-- Behavior regressions, workflow checks, the local gate and independent review are recorded. Fixtures are not described as hosted delivery or live proof.
-- Cloudflare, SSH configuration, credentials and transport deployment remain outside scope. The owner later approved source publication and the separate report-only audit on the three existing VPN nodes.
-
-<sub>was `SEC-1793770690402026` · feature · priority high · risk standard · history: `openspec/changes/daily-security-checks/` at `1b55dc26b65c`</sub>
 
 ### Close operations-role gaps from the 2026-11-20 fleet audit
 
@@ -717,21 +663,6 @@ Done when:
 
 <sub>was `OPS-1795165613781138` · bug · priority high · risk high · history: `openspec/changes/ops-1795165613781138-ops-roles-live-audit-repairs/` at `1b55dc26b65c`</sub>
 
-### Detect network blocks from sentinel and client-report divergence
-
-An alert says a protocol is blocked in a network (ASN) when the sentinel reports healthy but client failures spike for that ASN, and it outputs a rotation hint for the fleet-rotate PLAN; the operator still decides.
-
-Source is merged and the spec is updated. Open acceptance: remote_ci, staging, client.
-
-Done when:
-
-- Alert "blocked in network" fires for the divergence and not when the sentinel is also down.
-- The alert annotation carries protocol, ASN, country, failure stage mix and a rotation hint text.
-- The hint is output for `scripts/fleet-rotate.sh` PLAN mode and never executes rotation.
-- promtool tests cover firing, non-firing and low-sample cases.
-
-<sub>was `MON-1795086646495369` · feature · priority high · risk high · after: Ingest opt-in client field reports into bounded Prometheus metrics; Export continuous per-protocol authenticated probe and aggregate peer metrics · history: `openspec/changes/mon-1795086646495369-network-block-detection-d5/` at `1b55dc26b65c`</sub>
-
 ### Enforce security boundaries found in deployment audit
 
 Ensure that deployment accepts only explicit management, credential and firewall authority.
@@ -746,36 +677,6 @@ Done when:
 - Refuse provider plans with missing ingress safeguards or unreliable selectors.
 
 <sub>was `SEC-1795866391476569` · bug · priority high · risk high · history: `openspec/changes/harden-audit-security-boundaries/` at `1b55dc26b65c`</sub>
-
-### Export continuous per-protocol authenticated probe and aggregate peer metrics
-
-Sentinel and probe-matrix authenticated probes for VLESS+REALITY, XHTTP, Hysteria2 and AmneziaWG run continuously and export per-protocol Prometheus metrics, and aggregate (not per-user) exporters exist for AmneziaWG and Hysteria2.
-
-Source is merged and the spec is updated. Open acceptance: remote_ci, dry_run, staging.
-
-Done when:
-
-- Each of the four protocols has a continuous probe success gauge and latency metric with the labels protocol, node and vantage only.
-- An AmneziaWG exporter reports the count of peers with a fresh handshake, never per-peer series.
-- A Hysteria2 exporter reports aggregate traffic and connection counts from the traffic API, never per-user series.
-- Metrics are in the metric manifest and the existing observability tests pass.
-
-<sub>was `MON-1795086175387484` · feature · priority high · risk high · history: `openspec/changes/mon-1795086175387484-continuous-protocol-probes-d3/` at `1b55dc26b65c`</sub>
-
-### Generate ripdpi-bundle v3 with endpoint health and field-report config
-
-`scripts/emit-bundle.sh` emits ripdpi-bundle v3 with per-endpoint health derived from protocol-liveness quorum and cascade-leg-health, a `field_report` block, and a cohort token with a defined rotation.
-
-Source is merged and the spec is updated. Open acceptance: remote_ci, dry_run, client, artifact.
-
-Done when:
-
-- The generated bundle validates against the v3 schema from D1 and v2 output is no longer produced.
-- Endpoint `health` reflects the protocol-liveness quorum and cascade-leg-health; absent or stale input yields `unknown`, never `healthy`.
-- `field_report.cohort_token` is shared per cohort, not per device, and rotates by an operator command that keeps the previous token valid for D2 for a bounded overlap.
-- `max_reports_per_day` and `endpoint` come from configuration.
-
-<sub>was `SCR-1795086521848661` · feature · priority high · risk high · after: Define client field-report v1 and ripdpi-bundle v3 contracts; Export continuous per-protocol authenticated probe and aggregate peer metrics · related: `po4yka/RIPDPI#DGN-1795704789266331` · history: `openspec/changes/scr-1795086521848661-bundle-v3-generation-d4/` at `1b55dc26b65c`</sub>
 
 ### Give each node one TLS identity and an operator-owned decoy
 
@@ -806,22 +707,6 @@ Done when:
 
 <sub>was `SEC-1793385377599445` · feature · priority high · risk high · history: `openspec/changes/sec-1793385377599445-reality-admission-delivery-repairs/` at `1b55dc26b65c`</sub>
 
-### Ingest opt-in client field reports into bounded Prometheus metrics
-
-The subscription host accepts anonymous client field reports on one POST endpoint, validates and rate-limits them, and aggregates them into Prometheus metrics with bounded labels and alerts on failure rate by protocol and ASN.
-
-Source is merged and the spec is updated. Open acceptance: remote_ci, dry_run, staging.
-
-Done when:
-
-- POST accepts a schema-valid report with a valid `cohort_token` and rejects invalid schema, bad token, oversize body and over-limit rate with distinct status codes.
-- No request log line contains a client IP beyond the existing categorical log policy.
-- Metrics use only the labels protocol, failure_stage, asn (top-N else "other"), country and server_ref.
-- Alert rules fire on failure rate by protocol and ASN and pass promtool tests.
-- The security-review skill checklist is recorded in verification.
-
-<sub>was `SEC-1795086333272606` · feature · priority high · risk high · after: Define client field-report v1 and ripdpi-bundle v3 contracts · related: `po4yka/RIPDPI#DGN-1795085498592630` · history: `openspec/changes/sec-1795086333272606-field-report-ingest-d2/` at `1b55dc26b65c`</sub>
-
 ### Keep revoked devices revoked and bind secret delivery to pinned hosts
 
 A revoked device credential stays unusable across rollback and share bundles. Device payloads go only to hosts with a pinned identity. Removing a secrets recipient ends that recipient's access to later versions. Source: the 2026-11-15 repository audit. `SEC-1794287701595900` owns the first-contact host-key pin that this work uses.
@@ -838,21 +723,6 @@ Done when:
 
 <sub>was `SEC-1794728936979277` · bug · priority high · risk high · history: `openspec/changes/sec-1794728936979277-revocation-and-pinned-delivery/` at `1b55dc26b65c`</sub>
 
-### Prepare a cloud liveness sentinel through an Ansible role
-
-A permanent cloud node can be prepared as a protocol-liveness sentinel through an Ansible role that installs the pinned engines and AWG toolchain into role-owned paths and publishes the installed `expected_runtime` pins; the long-lived split-hop Node B enables it.
-
-Source is merged and the spec is updated. Open acceptance: remote_ci, dry_run, live, artifact.
-
-Done when:
-
-- Engines install only after digest and version verification into `/opt/ripdpi-liveness-sentinel/bin`; no path owned by another role is written.
-- One pin file feeds the role and the disposable executor flow.
-- The native probe finds the role prefix.
-- The live Node B differs from the staging Node B by exactly the toggle and its allowlist entry.
-
-<sub>was `ANS-1794584539221043` · feature · priority high · risk standard · history: `openspec/changes/ans-1794584539221043-liveness-sentinel-role/` at `1b55dc26b65c`</sub>
-
 ### Randomise the AmneziaWG wire shape and listen port per instance
 
 Every production AmneziaWG instance has generated junk, padding and port values that this repository does not publish, and no header value that is a WireGuard message type. Source: the 2026-11-15 repository audit. `TST-1792263206120096` owns the transport-message padding question and `ANS-1792776076428131` owns header ranges.
@@ -867,29 +737,6 @@ Done when:
 - Production validation refuses the WireGuard default port, and the provider legacy listener list opens no AmneziaWG port.
 
 <sub>was `ANS-1794729221714172` · bug · priority high · risk high · history: `openspec/changes/ans-1794729221714172-awg-per-instance-wire-shape/` at `1b55dc26b65c`</sub>
-
-### Route family transport egress through the split-hop exit node
-
-A split-hop Node A can opt in with `vpn.split_hop_family_egress` so that every family transport's recipient traffic (Xray P0/P1, Hysteria2, AmneziaWG) leaves from Node B. The client-facing address then never sources a recipient flow, which removes both the application-reported egress match and the per-IP dual-role signal for that address. Loss of the tunnel stops the traffic instead of falling back to Node A's uplink.
-
-Source is merged and the spec is updated. Open acceptance: final acceptance record.
-
-Done when:
-
-- The split-hop policy marks the transport normalizer and direct gateway UIDs and forwarded AWG IPv4 originals, rejects their IPv6 and drops non-tunnel originals; the tunnel uses loose reverse-path filtering.
-- The firewall forwards and NATs AWG over the tunnel in family scope and extends the shared UID guard.
-- The family direct gateway resolves and dials IPv4 only; `site.yml` refuses family scope without the responder or with direct-egress transports.
-- Native, unit and snapshot regressions pass; decision 0003, role notes and the pilot guide describe the scope. Live acceptance stays operator-authorized.
-
-<sub>was `ANS-1794231660855533` · feature · priority high · risk high · history: `openspec/changes/ans-1794231660855533-split-hop-family-egress/` at `1b55dc26b65c`</sub>
-
-### Ship long-lived split-hop research cohorts for a live pair
-
-Describe the observable outcome.
-
-Source is merged and the spec is updated. Open acceptance: remote_ci, dry_run, live, client, artifact.
-
-<sub>was `ANS-1794574965811688` · feature · priority high · risk standard · history: `openspec/changes/ans-1794574965811688-split-hop-live-cohort-profiles/` at `1b55dc26b65c`</sub>
 
 ### Stop nodes and operator tools from disclosing node addresses
 
@@ -940,6 +787,22 @@ Done when:
 
 <sub>was `OPS-1792679812321846` · feature · priority high · risk high · history: `openspec/changes/device-lifecycle/` at `1b55dc26b65c`</sub>
 
+### Add daily dependency and image security checks with notifications
+
+Detect new advisories in unchanged dependencies and pinned images each day, notify the owner through GitHub, and extend the explicit host audit with private systemd isolation diagnostics.
+
+Source is merged and the spec is updated. Open acceptance: local, remote_ci, artifact.
+
+Done when:
+
+- Daily and manual scans cover Python, npm (including development dependencies), Go and the complete existing image inventory, with no weakened image gate.
+- New or changed findings and failed/incomplete scans create or update an owner-assigned issue; unchanged results are quiet and only complete clean recovery closes the issue.
+- The explicit audit records analyzer return code, stdout and errors at 0640; failures are non-blocking and check mode creates no collection evidence.
+- Behavior regressions, workflow checks, the local gate and independent review are recorded. Fixtures are not described as hosted delivery or live proof.
+- Cloudflare, SSH configuration, credentials and transport deployment remain outside scope. The owner later approved source publication and the separate report-only audit on the three existing VPN nodes.
+
+<sub>was `SEC-1793770690402026` · feature · priority medium · risk standard · history: `openspec/changes/daily-security-checks/` at `1b55dc26b65c`</sub>
+
 ### Check a new node address from a filtered-side vantage before bundle admission
 
 A new node address is checked for TCP and TLS reachability from a filtered-side vantage before any bundle publishes it. A node whose /24 block is already unreachable is refused and recreated with a new address. No liveness decision relies on ICMP alone.
@@ -971,6 +834,36 @@ Done when:
 
 <sub>was `SEC-1794807596362904` · bug · priority medium · risk high · history: `openspec/changes/sec-1794807596362904-baseline-live-audit-hardening/` at `1b55dc26b65c`</sub>
 
+### Detect network blocks from sentinel and client-report divergence
+
+An alert says a protocol is blocked in a network (ASN) when the sentinel reports healthy but client failures spike for that ASN, and it outputs a rotation hint for the fleet-rotate PLAN; the operator still decides.
+
+Source is merged and the spec is updated. Open acceptance: remote_ci, staging, client.
+
+Done when:
+
+- Alert "blocked in network" fires for the divergence and not when the sentinel is also down.
+- The alert annotation carries protocol, ASN, country, failure stage mix and a rotation hint text.
+- The hint is output for `scripts/fleet-rotate.sh` PLAN mode and never executes rotation.
+- promtool tests cover firing, non-firing and low-sample cases.
+
+<sub>was `MON-1795086646495369` · feature · priority medium · risk high · after: Ingest opt-in client field reports into bounded Prometheus metrics; Export continuous per-protocol authenticated probe and aggregate peer metrics · history: `openspec/changes/mon-1795086646495369-network-block-detection-d5/` at `1b55dc26b65c`</sub>
+
+### Export continuous per-protocol authenticated probe and aggregate peer metrics
+
+Sentinel and probe-matrix authenticated probes for VLESS+REALITY, XHTTP, Hysteria2 and AmneziaWG run continuously and export per-protocol Prometheus metrics, and aggregate (not per-user) exporters exist for AmneziaWG and Hysteria2.
+
+Source is merged and the spec is updated. Open acceptance: remote_ci, dry_run, staging.
+
+Done when:
+
+- Each of the four protocols has a continuous probe success gauge and latency metric with the labels protocol, node and vantage only.
+- An AmneziaWG exporter reports the count of peers with a fresh handshake, never per-peer series.
+- A Hysteria2 exporter reports aggregate traffic and connection counts from the traffic API, never per-user series.
+- Metrics are in the metric manifest and the existing observability tests pass.
+
+<sub>was `MON-1795086175387484` · feature · priority medium · risk high · history: `openspec/changes/mon-1795086175387484-continuous-protocol-probes-d3/` at `1b55dc26b65c`</sub>
+
 ### Gate the UpCloud edge firewall, collector ingest and CI runner lane
 
 A server without a provider edge firewall, an unbounded push to the collector, a second self-hosted workflow and a hook in the agent settings are each refused by a check in the tree. Source: the 2026-11-15 repository audit.
@@ -986,6 +879,37 @@ Done when:
 
 <sub>was `SEC-1794729384681094` · bug · priority medium · risk high · history: `openspec/changes/sec-1794729384681094-edge-ingest-and-runner-gates/` at `1b55dc26b65c`</sub>
 
+### Generate ripdpi-bundle v3 with endpoint health and field-report config
+
+`scripts/emit-bundle.sh` emits ripdpi-bundle v3 with per-endpoint health derived from protocol-liveness quorum and cascade-leg-health, a `field_report` block, and a cohort token with a defined rotation.
+
+Source is merged and the spec is updated. Open acceptance: remote_ci, dry_run, client, artifact.
+
+Done when:
+
+- The generated bundle validates against the v3 schema from D1 and v2 output is no longer produced.
+- Endpoint `health` reflects the protocol-liveness quorum and cascade-leg-health; absent or stale input yields `unknown`, never `healthy`.
+- `field_report.cohort_token` is shared per cohort, not per device, and rotates by an operator command that keeps the previous token valid for D2 for a bounded overlap.
+- `max_reports_per_day` and `endpoint` come from configuration.
+
+<sub>was `SCR-1795086521848661` · feature · priority medium · risk high · after: Define client field-report v1 and ripdpi-bundle v3 contracts; Export continuous per-protocol authenticated probe and aggregate peer metrics · related: `po4yka/RIPDPI#DGN-1795704789266331` · history: `openspec/changes/scr-1795086521848661-bundle-v3-generation-d4/` at `1b55dc26b65c`</sub>
+
+### Ingest opt-in client field reports into bounded Prometheus metrics
+
+The subscription host accepts anonymous client field reports on one POST endpoint, validates and rate-limits them, and aggregates them into Prometheus metrics with bounded labels and alerts on failure rate by protocol and ASN.
+
+Source is merged and the spec is updated. Open acceptance: remote_ci, dry_run, staging.
+
+Done when:
+
+- POST accepts a schema-valid report with a valid `cohort_token` and rejects invalid schema, bad token, oversize body and over-limit rate with distinct status codes.
+- No request log line contains a client IP beyond the existing categorical log policy.
+- Metrics use only the labels protocol, failure_stage, asn (top-N else "other"), country and server_ref.
+- Alert rules fire on failure rate by protocol and ASN and pass promtool tests.
+- The security-review skill checklist is recorded in verification.
+
+<sub>was `SEC-1795086333272606` · feature · priority medium · risk high · after: Define client field-report v1 and ripdpi-bundle v3 contracts · related: `po4yka/RIPDPI#DGN-1795085498592630` · history: `openspec/changes/sec-1795086333272606-field-report-ingest-d2/` at `1b55dc26b65c`</sub>
+
 ### Point the nginx 403 detectors at the decoy vhost logs
 
 The watchdog `nginx_403_spike` class and `scripts/probing-summary-remote.py` count HTTP 403 responses from the access logs the decoy vhosts write (`vpn-xhttp.access.log`, `vpn-xhttp-fallback.access.log`, `reality-self-steal.access.log`). Today both read nginx's stock `/var/log/nginx/access.log`, which the role-managed vhosts never write to because each declares its own `access_log`, so a probe burst against the decoy is never counted. Follow-up recorded by `SEC-1793428368283759`.
@@ -999,6 +923,21 @@ Done when:
 - Watchdog golden refreshed and reviewed; `make molecule-test ROLE=watchdog`, the touched unit tests and `make check` pass; CI is green at the pull-request head.
 
 <sub>was `MON-1793445381777509` · bug · priority medium · risk standard · history: `openspec/changes/mon-1793445381777509-point-the-nginx-403-detectors-at-the-decoy-vhost-logs/` at `1b55dc26b65c`</sub>
+
+### Prepare a cloud liveness sentinel through an Ansible role
+
+A permanent cloud node can be prepared as a protocol-liveness sentinel through an Ansible role that installs the pinned engines and AWG toolchain into role-owned paths and publishes the installed `expected_runtime` pins; the long-lived split-hop Node B enables it.
+
+Source is merged and the spec is updated. Open acceptance: remote_ci, dry_run, live, artifact.
+
+Done when:
+
+- Engines install only after digest and version verification into `/opt/ripdpi-liveness-sentinel/bin`; no path owned by another role is written.
+- One pin file feeds the role and the disposable executor flow.
+- The native probe finds the role prefix.
+- The live Node B differs from the staging Node B by exactly the toggle and its allowlist entry.
+
+<sub>was `ANS-1794584539221043` · feature · priority medium · risk standard · history: `openspec/changes/ans-1794584539221043-liveness-sentinel-role/` at `1b55dc26b65c`</sub>
 
 ### Publish a refreshed open-model news page on the public site
 
@@ -1015,6 +954,29 @@ Done when:
 
 <sub>was `ANS-1793776705651907` · feature · priority medium · risk standard · history: `openspec/changes/ans-1793776705651907-public-site-model-news/` at `1b55dc26b65c`</sub>
 
+### Route family transport egress through the split-hop exit node
+
+A split-hop Node A can opt in with `vpn.split_hop_family_egress` so that every family transport's recipient traffic (Xray P0/P1, Hysteria2, AmneziaWG) leaves from Node B. The client-facing address then never sources a recipient flow, which removes both the application-reported egress match and the per-IP dual-role signal for that address. Loss of the tunnel stops the traffic instead of falling back to Node A's uplink.
+
+Source is merged and the spec is updated. Open acceptance: final acceptance record.
+
+Done when:
+
+- The split-hop policy marks the transport normalizer and direct gateway UIDs and forwarded AWG IPv4 originals, rejects their IPv6 and drops non-tunnel originals; the tunnel uses loose reverse-path filtering.
+- The firewall forwards and NATs AWG over the tunnel in family scope and extends the shared UID guard.
+- The family direct gateway resolves and dials IPv4 only; `site.yml` refuses family scope without the responder or with direct-egress transports.
+- Native, unit and snapshot regressions pass; decision 0003, role notes and the pilot guide describe the scope. Live acceptance stays operator-authorized.
+
+<sub>was `ANS-1794231660855533` · feature · priority medium · risk high · history: `openspec/changes/ans-1794231660855533-split-hop-family-egress/` at `1b55dc26b65c`</sub>
+
+### Ship long-lived split-hop research cohorts for a live pair
+
+Describe the observable outcome.
+
+Source is merged and the spec is updated. Open acceptance: remote_ci, dry_run, live, client, artifact.
+
+<sub>was `ANS-1794574965811688` · feature · priority medium · risk standard · history: `openspec/changes/ans-1794574965811688-split-hop-live-cohort-profiles/` at `1b55dc26b65c`</sub>
+
 ### Treat bootstrap key comments as metadata on Hetzner and UpCloud
 
 Describe the observable outcome.
@@ -1026,77 +988,6 @@ Source is merged and the spec is updated. Open acceptance: remote_ci.
 ## Next
 
 Accepted work that is not started.
-
-### Deploy a split-hop egress node that publishes no client listener
-
-`make deploy` converges a split-hop egress Node B that publishes no client listener, so the split-hop pilot and the family egress acceptance (`ANS-1794231660855533`) can run. No host that publishes, or may publish, a client listener can skip the SSH promotion sentinel proof.
-
-Done when:
-
-- A `no-public-listener` promotion document is admitted only for a host whose own inventory row records an empty provider listener contract, with no group-wide, override or secrets shadow, and whose effective `vpn` is explicitly egress-only; every other host refuses before SSH.
-- The SSH baseline transaction for that kind binds the exact target, keeps fresh status and SFTP on every management transport, and runs no sentinel proof.
-- The UpCloud root plans `node_purpose = "split-hop-egress"` with no listener and refuses a public listener for it.
-- Unit and Terraform tests cover admission, refusal, the transaction branch and the provider preconditions.
-
-<sub>was `SCR-1794283047368821` · bug · priority high · risk high · history: `openspec/changes/scr-1794283047368821-split-hop-egress-transportless-deploy/` at `1b55dc26b65c`</sub>
-
-### Field analytics program: client field reports, per-protocol probes and block detection
-
-The operator can tell a server failure from a network block per client ASN and protocol, using opt-in anonymous client reports.
-
-Done when:
-
-- Children D1 to D7 are done and their `blocked_by` edges stay accurate.
-- D2, D3 and D5 are not postponed behind other monitoring work.
-- The acceptance evidence is the D7 verification.
-
-<sub>was `EPC-1795085241910080` · epic · priority high · risk high · related: `po4yka/RIPDPI#DGN-1795085498592630` · history: `openspec/changes/epc-1795085241910080-field-analytics-epic/` at `1b55dc26b65c`</sub>
-
-### Give the egress normalizer a per-device connection share
-
-The normalizer sees one SOCKS identity for each frontend, not for each device, so its ceilings are shared by every recipient of a node. `REQ-PROTO-RDB-CAPACITY` lets a full pool serve a new request by displacing the least recently active one, but one credential that keeps many streams active, or opens requests fast enough to hold the displacement bound, can still close other recipients' idle streams and cause refusals. Fast association churn can also still hold the UDP port quarantine. A per-device bound needs the device identity at the normalizer or a bound in each frontend.
-
-Done when:
-
-- One device cannot hold more than a stated share of the connection and association ceilings, for both the Xray and the Hysteria2 frontend.
-- A test holds that share from one identity and shows that another identity's idle stream survives.
-- The spec states the share and what a device over its share observes.
-
-### Keep the Naive and Snell own-address guard in the persisted firewall
-
-Each unit loads its own-address guard (`REQ-PROTO-RDB-DIRECT`) as a separate table when it starts. A Tailnet firewall restore replaces the whole ruleset from its snapshot, so a guard that was loaded after the snapshot is absent until the service restarts, and nothing reports it. The guard also leaves loopback to the application lists, and it matches local addresses only, not IPv6 subnet-router anycast.
-
-Done when:
-
-- The persisted ruleset carries the per-identity rules, so `nftables.service` and the Tailnet snapshots restore them, and a deploy check refuses a running Naive or Snell unit without them.
-- A Snell request to `::ffff:127.0.0.1` is refused in a test.
-- The guard covers an anycast address of the node when forwarding is on, or a test shows that such an address accepts no connection.
-
-### Offer X25519MLKEM768 first in the nginx TLS profiles on OpenSSL 3.5
-
-P1 XHTTP, the REALITY self-steal site and the subscription host select the hybrid X25519MLKEM768 group for every client that offers it, on every node whose OpenSSL accepts it. This is the second gap in the ranking of `docs/research/pq-key-agreement-inventory-2026-12.md`: the subscription host delivers per-device credentials over classical TLS today, and the self-steal site decides the P0 group of its node.
-
-Done when:
-
-- On OpenSSL 3.5 and later, the three profiles render `X25519MLKEM768:X25519:prime256v1:secp384r1`; a hybrid client gets X25519MLKEM768 and a classical client gets X25519.
-- On older OpenSSL, the three profiles render the classical list and `nginx -t` passes.
-- Managed public TLS is qualified on Debian 13 with an exact Certbot pin, and the certificate key type is set to ECDSA P-256 explicitly.
-- A Debian 13 staging node shows the selected group for both client kinds.
-
-<sub>was `ANS-1796295992948470` · feature · priority high · risk high · history: `openspec/changes/ans-1796295992948470-pq-nginx-hybrid-group/` at `1b55dc26b65c`</sub>
-
-### Operate the VPN service without the operator workstation
-
-A Claude cloud session with no secrets, the private ops repository CI and one dedicated egress VPS can deploy the whole VPN service and change any operational setting while the operator MacBook is off. Children W1 to W7 deliver it in dependency order.
-
-Done when:
-
-- W1 to W7 are done with their verification files complete.
-- `./taskctl graph` shows the blocked_by edges of `REQ-WFO-ORDER`.
-- A workstation-off drill receipt shows a cloud-session pull request change a non-secret setting and CI plan, apply, dry-run, deploy, verify and issue one device.
-- The MacBook break-glass path works against the same remote state and ops repository.
-
-<sub>was `EPC-1795327697650892` · epic · priority high · risk high · history: `openspec/changes/epc-1795327697650892-workstation-free-operations-epic/` at `1b55dc26b65c`</sub>
 
 ### Pin the SSH host key before first contact with a new node
 
@@ -1111,50 +1002,6 @@ Done when:
 - A disposable staging run on each supported provider shows the pinned first contact and the exact cleanup of the seed storage.
 
 <sub>was `SEC-1794287701595900` · feature · priority high · risk high · history: `openspec/changes/sec-1794287701595900-pin-first-contact-ssh-host-key/` at `1b55dc26b65c`</sub>
-
-### Promote split-hop from pilot to the production family path
-
-A production family cohort can run as a split-hop pair: Node A only accepts client flows and Node B is the only address that recipient sites see. When domestic platforms block the address that sources recipient traffic, the client-facing address and every issued client bundle stay valid. Decision 0003 moves from pilot to an accepted production option, with recorded evidence.
-
-Done when:
-
-- A staging pair passes live acceptance with family egress, fail-closed teardown and a transportless Node B: authenticated client traffic for every enabled family transport leaves from Node B, and stopping the tunnel stops that traffic instead of falling back to Node A.
-- A soak of at least 72 hours on the staging pair records that Node A sources no recipient flow, or the operator records an explicit waiver for the flow-data step of the pilot procedure.
-- Decision 0003, the tiering table in decision 0002, the pilot guide and the deploy runbook describe split-hop as a production option for family cohorts, with its cost, its failure mode and the hoster-diverse placement rule of decision 0007.
-- The production family profile enables the pair with documented toggles; the deploy path refuses a Node A with family egress and no paired Node B.
-- The procedure that replaces a blocked Node B egress address (`OPS-1796188499111983`) is a prerequisite and is linked from the runbook.
-- Production enablement of each pair stays an operator-authorized live action.
-
-<sub>was `OPS-1796187101182362` · feature · priority high · risk high · after: Route family transport egress through the split-hop exit node; Deploy a split-hop egress node that publishes no client listener; Make split-hop ingress flows fail fast after the tunnel stops; Add split-hop staging cohort profiles for Node A and Node B; Ship long-lived split-hop research cohorts for a live pair; Let a fresh split-hop node pass the check-mode dry-run; Keep the shared split-hop tunnel when the paired role is enabled; Close UDP transport, firewall and split-hop gaps from the fleet audit; Rotate a blocked split-hop egress address without client reissue · history: `openspec/changes/ops-1796187101182362-split-hop-production-promotion/` at `1b55dc26b65c`</sub>
-
-### Rotate a blocked split-hop egress address without client reissue
-
-When domestic networks block the address that a split-hop Node B uses for recipient traffic, the operator detects it and moves Node B to a new egress address. Node A, its client-facing address and every issued client bundle stay unchanged.
-
-Done when:
-
-- The node-initiated direction probe runs on Node B, and a failure toward domestic targets is reported as an egress block of that pair, separate from client-direction failures on Node A.
-- A documented operator path replaces the Node B egress IPv4, either by a new address generation as in `rotate-service-ip` or by recreating Node B, with no change on Node A and no bundle re-emit.
-- The tunnel reconnects after the change because Node A authenticates Node B by key only; recipient traffic stays stopped, not rerouted through Node A, until the tunnel is back.
-- Staging evidence: on one pair, a rotation keeps an authenticated client working with its unchanged bundle, and a recipient echo shows the new egress address.
-- No address is written to the repository or to a tracked file.
-
-<sub>was `OPS-1796188499111983` · feature · priority high · risk high · after: Route family transport egress through the split-hop exit node; Deploy a split-hop egress node that publishes no client listener; Probe node-initiated connections from the liveness sentinel to separate one-way from two-way blocks · history: `openspec/changes/ops-1796188499111983-split-hop-egress-rotation/` at `1b55dc26b65c`</sub>
-
-### Route domestic destinations outside the tunnel in emitted client profiles
-
-Profiles that the repository emits for clients send traffic to domestic destinations directly, not through the node. Domestic platforms then see the device's own address in ordinary requests, and the node's egress address stops appearing in their logs. Fewer node addresses burn, and the profile no longer depends on each user configuring split tunneling by hand.
-
-Done when:
-
-- The sing-box payload in `scripts/client_payload.py` routes destinations that match an operator-pinned domestic dataset to `direct`, and resolves their names through a direct resolver, before the `select` fallback.
-- The dataset is pinned by version and digest and is supplied by the operator; the repository names no country, carrier or network.
-- The rule is on by default for new profiles, and a per-device option turns it off; the existing per-app flags keep their precedence.
-- The bundle contract and its reference page state the new payload rules; the paired RIPDPI consumer change is filed in the client repository and linked by qualified ID before release.
-- Unit tests render a payload with and without the option and assert the rule order; `scripts/validate-bundle.py` accepts the new payload.
-- The reference page states the limit: routing does not hide the VPN from an application that inspects interfaces or binds a socket to the tunnel.
-
-<sub>was `SCR-1796189050566292` · feature · priority high · risk high · history: `openspec/changes/scr-1796189050566292-client-domestic-direct-routing/` at `1b55dc26b65c`</sub>
 
 ### Serve the payload probe from a dedicated operator origin
 
@@ -1262,11 +1109,48 @@ Done when:
 
 <sub>was `SEC-1796032585822084` · chore · priority medium · risk high · history: `openspec/changes/sec-1796032585822084-make-input-boundary/` at `1b55dc26b65c`</sub>
 
+### Deploy a split-hop egress node that publishes no client listener
+
+`make deploy` converges a split-hop egress Node B that publishes no client listener, so the split-hop pilot and the family egress acceptance (`ANS-1794231660855533`) can run. No host that publishes, or may publish, a client listener can skip the SSH promotion sentinel proof.
+
+Done when:
+
+- A `no-public-listener` promotion document is admitted only for a host whose own inventory row records an empty provider listener contract, with no group-wide, override or secrets shadow, and whose effective `vpn` is explicitly egress-only; every other host refuses before SSH.
+- The SSH baseline transaction for that kind binds the exact target, keeps fresh status and SFTP on every management transport, and runs no sentinel proof.
+- The UpCloud root plans `node_purpose = "split-hop-egress"` with no listener and refuses a public listener for it.
+- Unit and Terraform tests cover admission, refusal, the transaction branch and the provider preconditions.
+
+<sub>was `SCR-1794283047368821` · bug · priority medium · risk high · history: `openspec/changes/scr-1794283047368821-split-hop-egress-transportless-deploy/` at `1b55dc26b65c`</sub>
+
 ### Fail the block-checker baseline job on wrapper errors
 
 The baseline workflow `.github/workflows/rkn-block-checker-baseline.yml` runs `scripts/run-rkn-block-checker.sh ... || true`, which discards every non-zero exit. A verdict shift (the expected non-zero case) and real failures — a usage error (exit 2), a missing tool or URL set (exit 1), a jq contract failure on malformed tool JSON — all end as a green job; only the artifact upload notices a run that wrote nothing. The wrapper gives a verdict shift its own exit code, and the workflow accepts only that code.
 
 <sub>was `SCR-1796396509542692` · bug · priority medium · risk standard · history: `docs/tasks/issues/block-checker-exit-code-contract.md`, `docs/tasks/work/SCR-1796396509542692.md` at `1b55dc26b65c`</sub>
+
+### Field analytics program: client field reports, per-protocol probes and block detection
+
+The operator can tell a server failure from a network block per client ASN and protocol, using opt-in anonymous client reports.
+
+Done when:
+
+- Children D1 to D7 are done and their `blocked_by` edges stay accurate.
+- D2, D3 and D5 are not postponed behind other monitoring work.
+- The acceptance evidence is the D7 verification.
+
+<sub>was `EPC-1795085241910080` · epic · priority medium · risk high · related: `po4yka/RIPDPI#DGN-1795085498592630` · history: `openspec/changes/epc-1795085241910080-field-analytics-epic/` at `1b55dc26b65c`</sub>
+
+### Give the egress normalizer a per-device connection share
+
+The normalizer sees one SOCKS identity for each frontend, not for each device, so its ceilings are shared by every recipient of a node. `REQ-PROTO-RDB-CAPACITY` lets a full pool serve a new request by displacing the least recently active one, but one credential that keeps many streams active, or opens requests fast enough to hold the displacement bound, can still close other recipients' idle streams and cause refusals. Fast association churn can also still hold the UDP port quarantine. A per-device bound needs the device identity at the normalizer or a bound in each frontend.
+
+Done when:
+
+- One device cannot hold more than a stated share of the connection and association ceilings, for both the Xray and the Hysteria2 frontend.
+- A test holds that share from one identity and shows that another identity's idle stream survives.
+- The spec states the share and what a device over its share observes.
+
+<sub>priority medium</sub>
 
 ### Harden server configuration from rollout lessons
 
@@ -1280,6 +1164,44 @@ Done when:
 - `AGENTS.md` matches the restored kit read deny.
 
 <sub>was `SEC-1794029167060487` · bug · priority medium · risk high · history: `openspec/changes/sec-1794029167060487-server-config-rollout-lessons/` at `1b55dc26b65c`</sub>
+
+### Keep the Naive and Snell own-address guard in the persisted firewall
+
+Each unit loads its own-address guard (`REQ-PROTO-RDB-DIRECT`) as a separate table when it starts. A Tailnet firewall restore replaces the whole ruleset from its snapshot, so a guard that was loaded after the snapshot is absent until the service restarts, and nothing reports it. The guard also leaves loopback to the application lists, and it matches local addresses only, not IPv6 subnet-router anycast.
+
+Done when:
+
+- The persisted ruleset carries the per-identity rules, so `nftables.service` and the Tailnet snapshots restore them, and a deploy check refuses a running Naive or Snell unit without them.
+- A Snell request to `::ffff:127.0.0.1` is refused in a test.
+- The guard covers an anycast address of the node when forwarding is on, or a test shows that such an address accepts no connection.
+
+<sub>priority medium</sub>
+
+### Offer X25519MLKEM768 first in the nginx TLS profiles on OpenSSL 3.5
+
+P1 XHTTP, the REALITY self-steal site and the subscription host select the hybrid X25519MLKEM768 group for every client that offers it, on every node whose OpenSSL accepts it. This is the second gap in the ranking of `docs/research/pq-key-agreement-inventory-2026-12.md`: the subscription host delivers per-device credentials over classical TLS today, and the self-steal site decides the P0 group of its node.
+
+Done when:
+
+- On OpenSSL 3.5 and later, the three profiles render `X25519MLKEM768:X25519:prime256v1:secp384r1`; a hybrid client gets X25519MLKEM768 and a classical client gets X25519.
+- On older OpenSSL, the three profiles render the classical list and `nginx -t` passes.
+- Managed public TLS is qualified on Debian 13 with an exact Certbot pin, and the certificate key type is set to ECDSA P-256 explicitly.
+- A Debian 13 staging node shows the selected group for both client kinds.
+
+<sub>was `ANS-1796295992948470` · feature · priority medium · risk high · history: `openspec/changes/ans-1796295992948470-pq-nginx-hybrid-group/` at `1b55dc26b65c`</sub>
+
+### Operate the VPN service without the operator workstation
+
+A Claude cloud session with no secrets, the private ops repository CI and one dedicated egress VPS can deploy the whole VPN service and change any operational setting while the operator MacBook is off. Children W1 to W7 deliver it in dependency order.
+
+Done when:
+
+- W1 to W7 are done with their verification files complete.
+- `./taskctl graph` shows the blocked_by edges of `REQ-WFO-ORDER`.
+- A workstation-off drill receipt shows a cloud-session pull request change a non-secret setting and CI plan, apply, dry-run, deploy, verify and issue one device.
+- The MacBook break-glass path works against the same remote state and ops repository.
+
+<sub>was `EPC-1795327697650892` · epic · priority medium · risk high · history: `openspec/changes/epc-1795327697650892-workstation-free-operations-epic/` at `1b55dc26b65c`</sub>
 
 ### Pin host keys in the operator node-read scripts
 
@@ -1299,6 +1221,21 @@ Done when:
 - Probe traffic is bounded in rate and target count, and carries no client data.
 
 <sub>was `MON-1795705539639667` · feature · priority medium · risk standard · after: Export continuous per-protocol authenticated probe and aggregate peer metrics · history: `openspec/changes/mon-1795705539639667-node-initiated-direction-probe/` at `1b55dc26b65c`</sub>
+
+### Promote split-hop from pilot to the production family path
+
+A production family cohort can run as a split-hop pair: Node A only accepts client flows and Node B is the only address that recipient sites see. When domestic platforms block the address that sources recipient traffic, the client-facing address and every issued client bundle stay valid. Decision 0003 moves from pilot to an accepted production option, with recorded evidence.
+
+Done when:
+
+- A staging pair passes live acceptance with family egress, fail-closed teardown and a transportless Node B: authenticated client traffic for every enabled family transport leaves from Node B, and stopping the tunnel stops that traffic instead of falling back to Node A.
+- A soak of at least 72 hours on the staging pair records that Node A sources no recipient flow, or the operator records an explicit waiver for the flow-data step of the pilot procedure.
+- Decision 0003, the tiering table in decision 0002, the pilot guide and the deploy runbook describe split-hop as a production option for family cohorts, with its cost, its failure mode and the hoster-diverse placement rule of decision 0007.
+- The production family profile enables the pair with documented toggles; the deploy path refuses a Node A with family egress and no paired Node B.
+- The procedure that replaces a blocked Node B egress address (`OPS-1796188499111983`) is a prerequisite and is linked from the runbook.
+- Production enablement of each pair stays an operator-authorized live action.
+
+<sub>was `OPS-1796187101182362` · feature · priority medium · risk high · after: Route family transport egress through the split-hop exit node; Deploy a split-hop egress node that publishes no client listener; Make split-hop ingress flows fail fast after the tunnel stops; Add split-hop staging cohort profiles for Node A and Node B; Ship long-lived split-hop research cohorts for a live pair; Let a fresh split-hop node pass the check-mode dry-run; Keep the shared split-hop tunnel when the paired role is enabled; Close UDP transport, firewall and split-hop gaps from the fleet audit; Rotate a blocked split-hop egress address without client reissue · history: `openspec/changes/ops-1796187101182362-split-hop-production-promotion/` at `1b55dc26b65c`</sub>
 
 ### Refuse AmneziaWG signature packets that repeat across nodes or match a public default
 
@@ -1359,6 +1296,35 @@ Done when:
 - A staging tunnel pair passes a handshake and data path with the key before the live pairs change.
 
 <sub>was `ANS-1796296225974174` · feature · priority medium · risk high · history: `openspec/changes/ans-1796296225974174-pq-wireguard-required-psk/` at `1b55dc26b65c`</sub>
+
+### Rotate a blocked split-hop egress address without client reissue
+
+When domestic networks block the address that a split-hop Node B uses for recipient traffic, the operator detects it and moves Node B to a new egress address. Node A, its client-facing address and every issued client bundle stay unchanged.
+
+Done when:
+
+- The node-initiated direction probe runs on Node B, and a failure toward domestic targets is reported as an egress block of that pair, separate from client-direction failures on Node A.
+- A documented operator path replaces the Node B egress IPv4, either by a new address generation as in `rotate-service-ip` or by recreating Node B, with no change on Node A and no bundle re-emit.
+- The tunnel reconnects after the change because Node A authenticates Node B by key only; recipient traffic stays stopped, not rerouted through Node A, until the tunnel is back.
+- Staging evidence: on one pair, a rotation keeps an authenticated client working with its unchanged bundle, and a recipient echo shows the new egress address.
+- No address is written to the repository or to a tracked file.
+
+<sub>was `OPS-1796188499111983` · feature · priority medium · risk high · after: Route family transport egress through the split-hop exit node; Deploy a split-hop egress node that publishes no client listener; Probe node-initiated connections from the liveness sentinel to separate one-way from two-way blocks · history: `openspec/changes/ops-1796188499111983-split-hop-egress-rotation/` at `1b55dc26b65c`</sub>
+
+### Route domestic destinations outside the tunnel in emitted client profiles
+
+Profiles that the repository emits for clients send traffic to domestic destinations directly, not through the node. Domestic platforms then see the device's own address in ordinary requests, and the node's egress address stops appearing in their logs. Fewer node addresses burn, and the profile no longer depends on each user configuring split tunneling by hand.
+
+Done when:
+
+- The sing-box payload in `scripts/client_payload.py` routes destinations that match an operator-pinned domestic dataset to `direct`, and resolves their names through a direct resolver, before the `select` fallback.
+- The dataset is pinned by version and digest and is supplied by the operator; the repository names no country, carrier or network.
+- The rule is on by default for new profiles, and a per-device option turns it off; the existing per-app flags keep their precedence.
+- The bundle contract and its reference page state the new payload rules; the paired RIPDPI consumer change is filed in the client repository and linked by qualified ID before release.
+- Unit tests render a payload with and without the option and assert the rule order; `scripts/validate-bundle.py` accepts the new payload.
+- The reference page states the limit: routing does not hide the VPN from an application that inspects interfaces or binds a socket to the tunnel.
+
+<sub>was `SCR-1796189050566292` · feature · priority medium · risk high · history: `openspec/changes/scr-1796189050566292-client-domestic-direct-routing/` at `1b55dc26b65c`</sub>
 
 ### Route operator-supplied Make variables through literal environment capture
 
@@ -1508,20 +1474,7 @@ Done when:
 - Any proposed nonzero S3/S4 safe floor has all physical arm64 evidence required by the existing contract, including three reconnects, sustained transfer and captured H4 bytes. Issue closure alone is insufficient.
 - The record classifies each tuple as supported, rejected or unverified and identifies any required follow-up OpenSpec change before adoption.
 
-<sub>was `TST-1792263206120096` · research · priority high · risk standard · history: `docs/tasks/issues/awg-wire-version-compatibility.md`, `docs/tasks/work/TST-1792263206120096.md` at `1b55dc26b65c`</sub>
-
-### Verify P0 multiplexing wire compatibility
-
-Determine whether emitted P0 sing-box smux profiles interoperate with the pinned Xray VLESS/REALITY server. Separate smux, Mux.Cool, XUDP and XHTTP XMUX instead of treating their names as equivalent.
-
-Done when:
-
-- The execution record maps exact server/client builds and dependencies to the emitted mux shape, with a source-level wire comparison.
-- An isolated native matrix uses the unchanged emitted mux profile and a Vision control; it records authenticated concurrent TCP streams, UDP/DNS traffic, reconnects and primary/fallback listeners when emitted.
-- Wrong credentials, unsupported framing and interrupted sessions have explicit outcomes; no case silently uses a direct or different transport path to turn a failure into success.
-- Each tuple is supported, rejected or unverified with native evidence. Any confirmed incompatibility gets a separate OpenSpec change before server/client contracts or delivery claims change.
-
-<sub>was `TST-1792263213777327` · research · priority high · risk standard · history: `docs/tasks/issues/p0-multiplexing-compatibility.md`, `docs/tasks/work/TST-1792263213777327.md` at `1b55dc26b65c`</sub>
+<sub>was `TST-1792263206120096` · research · priority medium · risk standard · history: `docs/tasks/issues/awg-wire-version-compatibility.md`, `docs/tasks/work/TST-1792263206120096.md` at `1b55dc26b65c`</sub>
 
 ### Assess exact Realm peer interoperability
 
@@ -1580,6 +1533,19 @@ Implement and review a bounded local qualification harness before deciding wheth
 Implement and review a bounded local qualification harness before deciding whether to integrate this experimental fallback.
 
 <sub>was `XRY-1795014272195404` · research · priority medium · risk high · history: `openspec/changes/xry-1795014272195404-qualify-storage-mediated-fallback-before-admission/` at `1b55dc26b65c`</sub>
+
+### Verify P0 multiplexing wire compatibility
+
+Determine whether emitted P0 sing-box smux profiles interoperate with the pinned Xray VLESS/REALITY server. Separate smux, Mux.Cool, XUDP and XHTTP XMUX instead of treating their names as equivalent.
+
+Done when:
+
+- The execution record maps exact server/client builds and dependencies to the emitted mux shape, with a source-level wire comparison.
+- An isolated native matrix uses the unchanged emitted mux profile and a Vision control; it records authenticated concurrent TCP streams, UDP/DNS traffic, reconnects and primary/fallback listeners when emitted.
+- Wrong credentials, unsupported framing and interrupted sessions have explicit outcomes; no case silently uses a direct or different transport path to turn a failure into success.
+- Each tuple is supported, rejected or unverified with native evidence. Any confirmed incompatibility gets a separate OpenSpec change before server/client contracts or delivery claims change.
+
+<sub>was `TST-1792263213777327` · research · priority medium · risk standard · history: `docs/tasks/issues/p0-multiplexing-compatibility.md`, `docs/tasks/work/TST-1792263213777327.md` at `1b55dc26b65c`</sub>
 
 ### Triage tier-2 and tier-3 findings from 2026-08-23 plumbing audit
 
