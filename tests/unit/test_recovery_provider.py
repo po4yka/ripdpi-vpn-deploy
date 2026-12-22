@@ -122,7 +122,7 @@ def test_provider_observation_checks_account_before_resource_lookup(cloud, monke
         return 200, {'server': server}
     guard = SimpleNamespace(_provider_authorization=lambda: 'fixture-credential',
         _upcloud_request=lambda _: request, _authenticated_account_username=lambda _: manifest['account'])
-    monkeypatch.setattr(provider, 'module', lambda _: guard)
+    monkeypatch.setattr(provider, 'guard', guard)
     observed = provider.observe(manifest)
     assert observed['servers'][0]['uuid'] == server['uuid']
     assert paths == ['/1.3/server', '/1.3/server/' + server['uuid']]

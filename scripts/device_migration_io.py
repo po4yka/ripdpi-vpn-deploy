@@ -4,7 +4,6 @@ from __future__ import annotations
 import base64
 import fcntl
 import hashlib
-import importlib.util
 import json
 import os
 import re
@@ -20,6 +19,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import yaml
+from opslib import deploy_inputs, safe_io
 from opslib.authenticated_http import https_origin
 from bootstrap_readiness import check_cancelled, run_command
 from client_delivery_identity import HOST
@@ -30,8 +30,7 @@ from encrypted_client_document import MAX_BYTES, identity, private_file
 from fleet_inspection import bounded_command, select_hosts, ssh_command
 
 
-def encoded(value):
-    return json.dumps(value, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()
+encoded = safe_io.canonical_json
 
 
 def sha(value):
@@ -231,22 +230,19 @@ class LocalIO(PublisherIO):
         self.revalidate()
         node = self.plan['target']
         provider, environment = node['host'].split(':')
-        spec = importlib.util.spec_from_file_location('migration_deploy_controller', ROOT / 'scripts/deploy-controller.py')
-        deploy = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(deploy)
         env = {k: v for k, v in os.environ.items() if not (k.startswith(('MAKE', 'ANSIBLE_', 'VPN_', 'SOPS_', 'MIGRATION_')) or k in {'GNUMAKEFLAGS', 'MFLAGS', 'ENV', 'PROVIDER', 'HOSTS', 'COHORTS', 'EXTRA_VARS'})}
         env.update(PROVIDER=provider, ENV=environment, SOPS_FILE=node['secrets_file'])
         with tempfile.TemporaryDirectory(prefix='.migration-verify-', dir=Path(node['secrets_file']).parent) as temporary:
             directory = Path(temporary)
-            inventory, inventory_fence = deploy.read_fenced_input(self.plan['inventory'])
-            pins, pins_fence = deploy.read_fenced_input(self.plan['known_hosts'])
+            inventory, inventory_fence = deploy_inputs.read_fenced_input(self.plan['inventory'])
+            pins, pins_fence = deploy_inputs.read_fenced_input(self.plan['known_hosts'])
             host = dict(self.hosts[node['alias']])
-            key, key_fence = deploy.read_fenced_input(host['key'], private=True)
+            key, key_fence = deploy_inputs.read_fenced_input(host['key'], private=True)
             if sha(pins) != self.admission['pins_sha256']:
                 raise MigrationRefused('migration-inventory-or-pins-changed')
-            frozen_pins = deploy.private_file(directory / 'known_hosts', pins)
-            host['key'] = str(deploy.private_file(directory / 'identity', key))
-            transport = deploy.transport_variables(host, ssh_command(host, frozen_pins))
+            frozen_pins = deploy_inputs.private_file(directory / 'known_hosts', pins)
+            host['key'] = str(deploy_inputs.private_file(directory / 'identity', key))
+            transport = deploy_inputs.transport_variables(host, ssh_command(host, frozen_pins))
             lines, section, replaced = [], '', False
             for line in inventory.decode().splitlines():
                 if line.strip().startswith('['):
@@ -260,8 +256,8 @@ class LocalIO(PublisherIO):
                 lines.append(line)
             if not replaced:
                 raise MigrationRefused('migration-verification-target-missing')
-            frozen_inventory = deploy.private_file(directory / 'inventory.ini', ('\n'.join(lines) + '\n').encode())
-            path = deploy.private_file(directory / 'secrets.yaml', yaml.safe_dump(document).encode())
+            frozen_inventory = deploy_inputs.private_file(directory / 'inventory.ini', ('\n'.join(lines) + '\n').encode())
+            path = deploy_inputs.private_file(directory / 'secrets.yaml', yaml.safe_dump(document).encode())
             env.update(ANSIBLE_INVENTORY=str(frozen_inventory), VPN_SECRETS_FILE=str(path),
                        ANSIBLE_HOST_KEY_CHECKING='true', ANSIBLE_SSH_ARGS=transport['ansible_ssh_args'],
                        ANSIBLE_SSH_COMMON_ARGS='', ANSIBLE_SSH_EXTRA_ARGS='')
@@ -269,8 +265,8 @@ class LocalIO(PublisherIO):
             def verify_fences():
                 try:
                     for fence in fences:
-                        deploy.verify_input_fence(fence)
-                except deploy.DeployError:
+                        deploy_inputs.verify_input_fence(fence)
+                except deploy_inputs.DeployError:
                     raise MigrationRefused('migration-verification-input-changed') from None
             for goal in ('verify', 'smoke-test'):
                 verify_fences()

@@ -8,7 +8,8 @@ import json
 import re
 import sys
 
-from recovery_io import RecoveryError, load_manifest, module
+from opslib import staging_cleanup_guard as guard
+from recovery_io import RecoveryError, load_manifest
 from staging_lifecycle import GuardError
 
 UUID = re.compile(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\Z')
@@ -114,7 +115,6 @@ def server_identity(server, manifest):
 
 
 def observe(manifest):
-    guard = module('staging-cleanup-guard')
     request = guard._upcloud_request(guard._provider_authorization())
     if guard._authenticated_account_username(request) != manifest['account']:
         raise RecoveryError('recovery-provider-account-changed')

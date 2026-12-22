@@ -12,7 +12,7 @@ import sys
 import tempfile
 
 import fleet_inspection as inspection
-from opslib.safe_io import unique_object
+from opslib.safe_io import create_private, unique_object
 
 ROOT = Path(__file__).resolve().parents[1]
 GATE = ROOT / "scripts" / "network-exposure-gate.py"
@@ -95,23 +95,11 @@ def _exact_aliases(value):
 
 def _snapshot(raw):
     directory = tempfile.TemporaryDirectory(prefix="network-exposure-review-")
-    fd = None
     try:
-        try:
-            os.chmod(directory.name, 0o700)
-            path = Path(directory.name) / "review.json"
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            offset = 0
-            while offset < len(raw):
-                written = os.write(fd, raw[offset:])
-                if written <= 0:
-                    raise OSError("snapshot-write-failed")
-                offset += written
-            os.fsync(fd)
-            return directory, path
-        finally:
-            if fd is not None:
-                os.close(fd)
+        os.chmod(directory.name, 0o700)
+        path = Path(directory.name) / "review.json"
+        create_private(path, raw)
+        return directory, path
     except BaseException:
         directory.cleanup()
         raise

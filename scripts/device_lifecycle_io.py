@@ -4,7 +4,6 @@ from __future__ import annotations
 import ast
 import base64
 import fcntl
-import importlib.util
 import json
 import os
 import re
@@ -16,6 +15,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import yaml
+from opslib import ansible_extra_vars, deploy_inputs, subscription_expiry
 from opslib.authenticated_http import https_origin
 from bootstrap_readiness import check_cancelled, run_command
 from client_delivery_identity import HOST
@@ -48,12 +48,9 @@ def typed_inventory_value(value):
 
 
 def validate_overrides(path):
-    spec = importlib.util.spec_from_file_location('device_extra_vars', ROOT / 'scripts/validate-ansible-extra-vars.py')
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
     private_bytes(path)
     try:
-        module.validate(Path(path))
+        ansible_extra_vars.validate(Path(path))
     except (OSError, UnicodeError, yaml.YAMLError, ValueError):
         raise ValueError('invalid-device-overrides') from None
     if set(yaml.safe_load(private_bytes(path))) & RESERVED_OVERRIDES:
@@ -148,10 +145,7 @@ def parse_manifest(raw):
     if not url.hostname or url.username is not None or url.password is not None or url.fragment or len(probe['url']) > 2048:
         raise ValueError('invalid-device-probe-control')
     if delivery is not None and delivery['expires']:
-        spec = importlib.util.spec_from_file_location('device_expiry', ROOT / 'scripts/normalize-subscription-expiry.py')
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
-        delivery['expires'] = module.normalize_expiry(delivery['expires'])
+        delivery['expires'] = subscription_expiry.normalize_expiry(delivery['expires'])
     return value
 
 
@@ -232,11 +226,8 @@ class LocalIO:
             raise ValueError('device-reviewed-input-changed')
 
     def source_identity(self):
-        spec = importlib.util.spec_from_file_location('device_source', ROOT / 'scripts/deploy-controller.py')
-        module = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(module)
         environment = {key: value for key, value in os.environ.items() if key in {'PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR'}}
-        return module.source_identity(ROOT, environment, require_clean=True)
+        return deploy_inputs.source_identity(ROOT, environment, require_clean=True)
 
     def admit_output(self, path):
         parent = Path(path).parent.stat()
@@ -294,26 +285,23 @@ class LocalIO:
     def runtime(self, host, document, *, check=False, verify_only=False, revocation=None):
         self.revalidate()
         node = self.nodes[host]
-        spec = importlib.util.spec_from_file_location('device_deploy', ROOT / 'scripts/deploy-controller.py')
-        deploy = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(deploy)
         with tempfile.TemporaryDirectory(prefix='.device-runtime-', dir=Path(node['secrets_file']).parent) as temporary:
             directory = Path(temporary)
             frozen = dict(self.hosts[host])
-            frozen['key'] = str(deploy.private_file(directory / 'identity', private_bytes(frozen['key'])))
-            pins = deploy.private_file(directory / 'known_hosts', private_bytes(self.manifest['known_hosts']))
-            transport = deploy.transport_variables(frozen, ssh_command(frozen, pins))
+            frozen['key'] = str(deploy_inputs.private_file(directory / 'identity', private_bytes(frozen['key'])))
+            pins = deploy_inputs.private_file(directory / 'known_hosts', private_bytes(self.manifest['known_hosts']))
+            transport = deploy_inputs.transport_variables(frozen, ssh_command(frozen, pins))
             variables = dict(frozen['variables'], **transport)
             line = node['alias'] + ' ' + ' '.join(key + '=' + shlex.quote(str(value)) for key, value in variables.items())
-            inventory = deploy.private_file(directory / 'inventory.ini', (f'[vpn]\n{line}\n[vpn-{node["cohort"]}]\n{node["alias"]}\n').encode())
-            secret_file = deploy.private_file(directory / 'secrets.yaml', yaml.safe_dump(document).encode())
+            inventory = deploy_inputs.private_file(directory / 'inventory.ini', (f'[vpn]\n{line}\n[vpn-{node["cohort"]}]\n{node["alias"]}\n').encode())
+            secret_file = deploy_inputs.private_file(directory / 'secrets.yaml', yaml.safe_dump(document).encode())
             overrides = yaml.safe_load(private_bytes(node['overrides'])) if 'overrides' in node else {}
             if revocation is not None:
                 overrides['vpn_device_revocation'] = revocation
                 if host in self.retained_publishers:
                     overrides['vpn_device_retained_publisher'] = True
-            extra_vars = str(deploy.private_file(directory / 'extra-vars.yaml', yaml.safe_dump(overrides).encode())) if overrides else ''
-            metadata = deploy.private_file(directory / 'metadata.json', json.dumps(
+            extra_vars = str(deploy_inputs.private_file(directory / 'extra-vars.yaml', yaml.safe_dump(overrides).encode())) if overrides else ''
+            metadata = deploy_inputs.private_file(directory / 'metadata.json', json.dumps(
                 {key: typed_inventory_value(value) for key, value in frozen['variables'].items()}).encode())
             environment = {key: value for key, value in os.environ.items() if key in {
                 'PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR', 'SOPS_AGE_KEY_FILE'}}

@@ -16,6 +16,8 @@ import sys
 import time
 from uuid import uuid4
 
+from opslib.safe_io import create_private
+
 
 class SentinelError(ValueError):
     """Categorical failure only; subprocess output stays private."""
@@ -30,11 +32,7 @@ def run(argv, *, timeout=30, reason='sentinel-command-failed'):
 
 
 def write(path, data):
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(fd, 'wb') as stream:
-        stream.write(data)
-        stream.flush()
-        os.fsync(stream.fileno())
+    create_private(path, data)
 
 
 def private_root(path):

@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import shlex
 
+from opslib import deploy_inputs
 from recovery_io import ROOT, document, module
 import tofu_state
 
@@ -159,10 +160,9 @@ def scope(value, environment):
         module('recovery_promotion')._path(manifest[name])
     if manifest['cleanup_manifest'] is not None:
         module('recovery_promotion')._path(manifest['cleanup_manifest'])
-    deploy = module('deploy-controller')
     try:
-        identity = deploy.source_identity(ROOT, environment, require_clean=True)
-    except deploy.DeployError:
+        identity = deploy_inputs.source_identity(ROOT, environment, require_clean=True)
+    except deploy_inputs.DeployError:
         raise ValueError('cloud-source-identity-refused') from None
     if (identity['DEPLOY_SOURCE_REVISION'] != manifest['source_revision']
             or identity['DEPLOYABLE_SOURCE_DIGEST'] != value['target_identity']['deployable_digest']

@@ -12,6 +12,7 @@ from pathlib import Path
 
 import jsonschema
 import yaml
+from opslib import deploy_inputs
 from recovery_io import ROOT, canonical, digest, document, load_manifest, module, read
 
 KIND = 'recovery-promotion-intent'
@@ -135,10 +136,9 @@ def _scope(value, environment):
     from recovery_provider import server_from_state
     manifest_path = value.get('prepared', {}).get('source_inputs', value['inputs'])['recovery_manifest']
     manifest = load_manifest(manifest_path)
-    deploy = module('deploy-controller')
     try:
-        identity = deploy.source_identity(ROOT, environment, require_clean=True)
-    except deploy.DeployError:
+        identity = deploy_inputs.source_identity(ROOT, environment, require_clean=True)
+    except deploy_inputs.DeployError:
         raise PromotionError('recovery-promotion-clean-source-required') from None
     if (identity['DEPLOY_SOURCE_REVISION'] != manifest['source_revision']
             or identity['DEPLOYABLE_SOURCE_DIGEST'] != value['target_identity']['deployable_digest']):
@@ -183,7 +183,6 @@ def _binding(value, manifest, server, hashes):
 def prepare_intent(intent, host, memberships, directory, deployed_secrets, environment):
     """Freeze capabilities before site writes, retaining the exact source authority."""
     from disposable_promotion import _decrypt
-    deploy = module('deploy-controller')
     plaintext = directory / 'recovery-promotion-plaintext.yaml'
     try:
         value = validate_intent(intent)
@@ -205,7 +204,7 @@ def prepare_intent(intent, host, memberships, directory, deployed_secrets, envir
             raw = read(value['inputs'][name], limit=4_194_304)
             hashes[name] = hashlib.sha256(raw).hexdigest()
             suffix = '.yaml' if name == 'sops_file' else ''
-            value['inputs'][name] = str(deploy.private_file(directory / ('recovery-' + name + suffix), raw))
+            value['inputs'][name] = str(deploy_inputs.private_file(directory / ('recovery-' + name + suffix), raw))
         value['prepared'] = {'scope_sha256': '', 'source_inputs': source_inputs,
                              'input_sha256': hashes, 'outputs': outputs}
         value['prepared']['scope_sha256'] = _binding(value, manifest, server, hashes)

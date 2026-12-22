@@ -11,7 +11,7 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = ROOT / "scripts/validate-ansible-extra-vars.py"
+SCRIPT = ROOT / "scripts/opslib/ansible_extra_vars.py"
 
 spec = importlib.util.spec_from_file_location("validate_ansible_extra_vars", SCRIPT)
 validator = importlib.util.module_from_spec(spec)

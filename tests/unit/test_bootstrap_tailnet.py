@@ -523,7 +523,7 @@ def test_handoff_publication_never_replaces_another_file(controller, inputs, mon
     with pytest.raises(FileExistsError):
         controller._publish(selected, capability(controller, selected, status="configured"), contexts, selected.output_parent_identity)
     assert output.read_text() == "another writer"
-    assert not list(output.parent.glob(".bootstrap-*"))
+    assert not list(output.parent.glob(".bootstrap-*")) and not list(output.parent.glob(".safe-io-*"))
 
 
 def test_probe_decodes_kernel_ipv4_and_ipv6_words(controller):

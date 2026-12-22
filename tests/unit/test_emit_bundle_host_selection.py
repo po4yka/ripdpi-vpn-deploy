@@ -53,6 +53,7 @@ def test_bundle_uses_feature_host_and_emits_ingress_topology(
     )
     for name in ('awg_client.py', 'awg_client_cli.py', 'awg_device_binding.py', 'encrypted_client_document.py', 'private_client_artifact.py', 'client_payload.py', 'client_delivery_identity.py', 'payload_failover_policy.py', 'bundle_health.py', 'address_admission.py', 'hoster-avoid-asns.py', 'fleet_inspection.py'):
         shutil.copy2(REPO_ROOT / 'scripts' / name, scripts / name)
+    shutil.copytree(REPO_ROOT / 'scripts/opslib', scripts / 'opslib')
     (repo / 'contract').mkdir()
     shutil.copy2(REPO_ROOT / 'contract/node-address-check.schema.json', repo / 'contract')
     shutil.copy2(REPO_ROOT / 'contract/hoster-asn-tiers.json', repo / 'contract')
