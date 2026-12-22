@@ -466,8 +466,8 @@ def render(name, **overrides):
 
 
 @pytest.mark.parametrize('architecture,digest', [
-    ('x86_64', 'sha256:104d4b53a962fde6aef3caa75d16db1e2b7cbacb0cbf8ec8e80553c04b6cdd17'),
-    ('aarch64', 'sha256:03ddd0244e44f9cf4f317f0a97a3b3929684a65f571b3ccb145efcf6a278d8ea'),
+    ('x86_64', 'sha256:affde20609531e1c64dd921fe4931b16d71ced93b726e384021566a34546c5d9'),
+    ('aarch64', 'sha256:fcaf745c02174f804e0f141f745247a0b53b2562cc6271d562b390ae96c10a78'),
 ])
 def test_container_exact_arch_pin_loopback_and_resource_bounds(architecture, digest):
     unit = render('observability-kuma.service.j2', ansible_facts={'architecture': architecture})
