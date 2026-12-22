@@ -1,3 +1,0 @@
----
-- name: Reconcile cascade-ingress runtime lifecycle
-  ansible.builtin.include_tasks: "{{ 'enable.yml' if cascade_ingress_role_enabled | bool else 'disable.yml' }}"

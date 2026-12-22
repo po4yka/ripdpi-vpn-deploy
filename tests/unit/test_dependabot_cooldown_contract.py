@@ -19,7 +19,7 @@ def test_every_dependabot_ecosystem_has_seven_day_default_cooldown():
         ('github-actions', '/'), ('opentofu', '/terraform/providers/upcloud'),
         ('opentofu', '/terraform/providers/hetzner'), ('opentofu', '/terraform/providers/vultr'),
         ('opentofu', '/terraform/providers/scaleway'), ('opentofu', '/terraform/ops/egress-proxy'),
-        ('opentofu', '/terraform/ops/porkbun'), ('opentofu', '/terraform/exception/cascade-ingress'),
+        ('opentofu', '/terraform/ops/porkbun'),
         ('pip', '/'), ('pip', '/vpnd'),
         ('gomod', '/tools/probe-matrix-mtproto'),
     }

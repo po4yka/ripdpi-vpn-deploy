@@ -820,14 +820,6 @@ def test_enabled_destination_filter_refuses_unpinned_inputs(source):
     assert result.stderr.decode().strip() == 'transport-egress-context-refused'
 
 
-def test_destination_filter_refuses_cascade_ingress_that_bypasses_it():
-    context = _filter_context(True, PINNED_FILTER)
-    context['vpn']['enable_cascade_ingress'] = True
-    result = subprocess.run([sys.executable, '-Es', str(ROOT / 'scripts/transport_egress_config.py'), '--input-only'],
-                            input=json.dumps(context).encode(), capture_output=True, check=False)
-    assert result.returncode == 1
-
-
 def _preflight_errors(destination_filter):
     document = {'secrets': {'transport_egress_secrets': None, 'destination_filter': destination_filter},
                 'context': {'vpn': {'enable_destination_filter': True, 'enable_xray_reality': False, 'enable_nginx_xhttp': False,

@@ -72,12 +72,12 @@ Destination isolation MUST preserve the documented resolver and trusted adapter 
 
 #### Scenario: Intended adapter path succeeds
 
-- **WHEN** a supported direct or classifier-backed profile requests a public endpoint using its normal DNS path
+- **WHEN** a supported direct or WARP-backed profile requests a public endpoint using its normal DNS path
 - **THEN** the authorized internal plumbing works and the final public request completes
 
 #### Scenario: Recipient selects an internal service
 
-- **WHEN** the same recipient directly names an internal resolver, classifier or management socket as its destination
+- **WHEN** the same recipient directly names an internal resolver or management socket as its destination
 - **THEN** the direct recipient request is denied while unrelated public forwarding remains usable
 
 #### Scenario: Recipient DNS preserves the guarded destination authority

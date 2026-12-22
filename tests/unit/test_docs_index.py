@@ -29,7 +29,7 @@ STATUS_LINE = re.compile(
     r"^> \*\*Status:\*\* (?P<status>Current|Snapshot \(\d{4}-\d{2}-\d{2}\)|Research|Archived|"
     r"Superseded by \[[^\]]+\]\([^)]+\))"
     r" · \*\*Type:\*\* (?P<type>tutorial|how-to|reference|explanation|decision|research|archive)"
-    r" · \*\*Tier:\*\* (?P<tier>CORE|TACTICAL|RESEARCH|EXCEPTION|—)"
+    r" · \*\*Tier:\*\* (?P<tier>CORE|TACTICAL|RESEARCH|—)"
     r"(?: · \*\*Reviewed:\*\* \d{4}-\d{2}-\d{2})?$"
 )
 KEBAB = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*\.md$")

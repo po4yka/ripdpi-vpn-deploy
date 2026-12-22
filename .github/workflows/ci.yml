@@ -157,31 +157,6 @@ jobs:
         working-directory: terraform/${{ contains(fromJSON('["egress-proxy", "porkbun"]'), matrix.provider) && 'ops' || 'providers' }}/${{ matrix.provider }}
         run: tofu validate
 
-  terraform-exception:
-    timeout-minutes: 10
-    needs: selection
-    if: ${{ fromJSON(needs.selection.outputs.checks)['terraform-exception'] }}
-    name: tofu inert exception root
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4  # v2.0.2
-        with:
-          tofu_version: "1.13.10"
-          tofu_wrapper: false
-          checksums: c1f0d6b34d8328f963d3b1ad10896fae30a6c6890596190ffef477dab991090f
-      - name: tofu fmt -check
-        working-directory: terraform/exception/cascade-ingress
-        run: tofu fmt -check
-      - name: tofu init without backend
-        working-directory: terraform/exception/cascade-ingress
-        run: tofu init -lockfile=readonly -backend=false
-      - name: tofu validate
-        working-directory: terraform/exception/cascade-ingress
-        run: tofu validate
-
   cloud-init:
     timeout-minutes: 10
     needs: selection
@@ -256,7 +231,7 @@ jobs:
           - hysteria observability_agent observability_deadman
           - amneziawg baseline cdn-front geodata public-site
           - subscription-host network-exposure-gate dns-morph-bridge hysteria-realm
-          - transport-egress tailnet-management cascade-egress
+          - transport-egress tailnet-management
           - xray honeypot observability_control_plane intrusion_prevention
           - firewall monitoring split-hop-egress package_updates egress-proxy payload_origin
           - backup warp-outbound nginx-xhttp watchdog
@@ -328,7 +303,7 @@ jobs:
       - name: Run shellcheck on every shell script
         run: |
           sudo apt-get install -y shellcheck
-          shellcheck -s bash -S warning scripts/*.sh terraform/exception/cascade-ingress/*.sh
+          shellcheck -s bash -S warning scripts/*.sh
 
   python-validators:
     name: python validators
@@ -941,10 +916,6 @@ jobs:
             scenario: enabled
           - role: observability_deadman
             scenario: enabled
-          - role: cascade-ingress
-            scenario: populated
-          - role: cascade-ingress
-            scenario: forced-empty
           - role: hysteria-realm
             scenario: shared-tls
           - role: cdn-front
@@ -1041,7 +1012,6 @@ jobs:
       - actionlint
       - zizmor
       - terraform
-      - terraform-exception
       - cloud-init
       - ansible
       - molecule

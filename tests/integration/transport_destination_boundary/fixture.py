@@ -216,7 +216,7 @@ class NativeStack:
     def start_frontend(self, profile, *, primary_port=8443, path="/native-sync", fallback=False, cohorts=None, fallback_hostname="owned.example", xhttp_mode="auto"):
         values = self.values
         values["vpn"].update(enable_xray_reality=profile == "p0", enable_nginx_xhttp=profile == "p1",
-                              enable_warp_outbound=False, enable_cascade_ingress=False)
+                              enable_warp_outbound=False)
         logs = self.library / "logs"
         logs.mkdir(mode=0o750)
         command([sys.executable, str(ROOT / "ansible/roles/xray/files/xray_log_setup.py"),

@@ -43,9 +43,6 @@ tiers:
   snell: research
   liveness-sentinel: research
 
-  cascade-ingress: exception
-  cascade-egress: exception
-
 toggle_role_map:
   enable_transport_egress: transport-egress
   enable_destination_filter: transport-egress
@@ -71,8 +68,6 @@ toggle_role_map:
   enable_probe_matrix_target: probe-matrix-target
   enable_split_hop_ingress: split-hop-ingress
   enable_snell: snell
-  enable_cascade_ingress: cascade-ingress
-  enable_cascade_egress: cascade-egress
   enable_liveness_sentinel: liveness-sentinel
 
 family_profiles:
@@ -92,4 +87,24 @@ family_profiles:
   - group_vars/vpn-p1p2.yml
   - group_vars/vpn-fullstack.yml
 
-cascade_governance_status: implementation-only
+role_reviews:
+  snell:
+    review_by: 2027-03-31
+    promote_if: >-
+      repeated measurements from filtered vantages show that Snell completes sessions where the core transports fail.
+    delete_if: >-
+      no such measurement exists.
+  dns-morph-bridge:
+    review_by: 2027-03-31
+    promote_if: >-
+      a published, pinned bridge artifact exists, and a filtered-vantage test shows a client in use that reaches the
+      bridge as its resolver when the core transports fail.
+    delete_if: >-
+      the binary still has to be built by hand, or no client in use can select the bridge as its resolver.
+  hysteria-realm:
+    review_by: 2027-03-31
+    promote_if: >-
+      the role pins a stable sing-box release, the exact peer interoperability is recorded, and a fleet client needs NAT
+      traversal.
+    delete_if: >-
+      the role still pins a prerelease, or no fleet client needs NAT traversal.

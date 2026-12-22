@@ -91,14 +91,6 @@ def test_stale_absent_or_unmapped_input_is_unknown(tmp_path, config):
     assert health["p0-reality-upcloud-prod"]["health"]["status"] == "unknown"
 
 
-def test_unproven_cascade_leg_cannot_certify_an_endpoint(tmp_path):
-    config = {"liveness": _liveness(tmp_path, [_evidence("sentinel-a", FRESH, p0_reality="ok")]),
-              "policies": {"upcloud:prod": "vpn-p0"}, "min_failed_vantages": 1,
-              "cascade_leg_health": {"upcloud:prod": str(tmp_path / "missing-leg.json")}}
-    health = bundle_health.endpoint_health({"p0-reality-upcloud-prod": ("upcloud:prod", "p0-reality")}, config, NOW)
-    assert health["p0-reality-upcloud-prod"]["health"]["status"] == "unknown"
-
-
 @pytest.mark.parametrize(("settings", "error"), [
     ({"ttl_seconds": 7200, "max_ttl_seconds": 3600}, "health-ttl-exceeds-maximum"),
     ({"ttl_seconds": 90000}, "health-ttl-exceeds-maximum"),
@@ -145,8 +137,7 @@ def _rerun_emit(tmp_path: Path, extra_env: dict, field_report: dict | None) -> s
         document["field_report"] = field_report
     secrets.write_text(json.dumps(document))
     repo = tmp_path / "repo"
-    for name in ("bundle_health.py", "check-cascade-leg-health.py"):
-        (repo / "scripts" / name).write_bytes((ROOT / "scripts" / name).read_bytes())
+    (repo / "scripts/bundle_health.py").write_bytes((ROOT / "scripts/bundle_health.py").read_bytes())
     env = {**os.environ, "PATH": f"{tmp_path / 'bin'}:{os.environ['PATH']}", "SOPS_FILE": str(secrets),
            "HOSTS": "upcloud:p0,vultr:p2", "COHORTS": "p0,p2", **extra_env}
     return subprocess.run(["bash", str(repo / "scripts/emit-bundle.sh"), "android-ripdpi"], cwd=repo, env=env,

@@ -18,7 +18,7 @@ read -r reviewed_plan
 make apply TF_PLAN_APPROVAL="$reviewed_plan"
 ```
 
-The Ansible layer is provider-neutral — only the inventory render script reads the common Terraform output contract. `nat_source_port_range` is empty for stateful provider firewalls and the inert exception root. Enabled UpCloud stateless filtering exports its exact admitted return range for guest NAT.
+The Ansible layer is provider-neutral — only the inventory render script reads the common Terraform output contract. `nat_source_port_range` is empty for stateful provider firewalls. Enabled UpCloud stateless filtering exports its exact admitted return range for guest NAT.
 
 ## Operations roots
 

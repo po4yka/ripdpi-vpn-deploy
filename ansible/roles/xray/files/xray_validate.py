@@ -37,14 +37,14 @@ def managed_authority(explicit: str | None, key: str) -> str:
 def admitted_frontend(config):
     """A syntactically valid rollback cannot restore unguarded egress."""
     outbounds = config.get('outbounds')
-    if not isinstance(outbounds, list) or not 2 <= len(outbounds) <= 4:
+    if not isinstance(outbounds, list) or not 2 <= len(outbounds) <= 3:
         raise ValueError('unguarded-outbound-shape')
     tags = set()
     for outbound in outbounds:
-        if not isinstance(outbound, dict) or set(outbound) - {'tag', 'protocol', 'settings', 'streamSettings', 'targetStrategy'}:
+        if not isinstance(outbound, dict) or set(outbound) - {'tag', 'protocol', 'settings'}:
             raise ValueError('unguarded-outbound-shape')
         tag = outbound.get('tag')
-        if tag in tags or tag not in {'direct', 'block', 'warp-out', 'cascade-classifier'}:
+        if tag in tags or tag not in {'direct', 'block', 'warp-out'}:
             raise ValueError('unguarded-outbound-tag')
         tags.add(tag)
         if tag == 'block':
@@ -59,7 +59,7 @@ def admitted_frontend(config):
         server = servers[0]
         if not isinstance(server, dict) or set(server) != {'address', 'port', 'users'} or server['address'] != '127.0.0.1':
             raise ValueError('unguarded-gateway-authority')
-        port, username = {'direct': (12080, 'normalizer-direct-xray'), 'warp-out': (12082, 'normalizer-warp-xray'), 'cascade-classifier': (10808, 'cascade-xray')}[tag]
+        port, username = {'direct': (12080, 'normalizer-direct-xray'), 'warp-out': (12082, 'normalizer-warp-xray')}[tag]
         if server['port'] != port or type(server['port']) is not int or not isinstance(server['users'], list) or len(server['users']) != 1:
             raise ValueError('unguarded-gateway-authority')
         account = server['users'][0]
@@ -68,9 +68,9 @@ def admitted_frontend(config):
         password = account['pass']
         if not isinstance(password, str) or not 32 <= len(password) <= 255 or any(not 32 <= ord(char) <= 126 for char in password):
             raise ValueError('unguarded-gateway-credential')
-        if tag != 'cascade-classifier' and (set(outbound) != {'tag', 'protocol', 'settings'} or set(outbound['settings']) != {'servers'}):
+        if set(outbound) != {'tag', 'protocol', 'settings'} or set(outbound['settings']) != {'servers'}:
             raise ValueError('unguarded-gateway-override')
-    if not {'direct', 'block'} <= tags or {'warp-out', 'cascade-classifier'} <= tags:
+    if not {'direct', 'block'} <= tags:
         raise ValueError('unguarded-outbound-topology')
     routing = config.get('routing', {})
     if routing.get('domainStrategy') != 'AsIs' or not isinstance(routing.get('rules'), list):

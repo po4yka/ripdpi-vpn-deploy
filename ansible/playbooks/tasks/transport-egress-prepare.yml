@@ -125,7 +125,6 @@
           'destination_filter': destination_filter | default(none),
           'normalizer_uid': transport_egress_normalizer_uid | int,
           'gateway_uid': transport_egress_gateway_uid | int,
-          'classifier_uid': transport_egress_classifier_uid | default(0) | int,
           'warp_gateway_uid': transport_egress_warp_gateway_uid | default(0) | int,
           'frontend_uids': transport_egress_frontend_uids,
           'tunnel_ifindex': transport_egress_warp_tunnel_ifindex | default(none),

@@ -38,7 +38,7 @@ def keys(value, required, optional=()):
 
 
 def validate(raw):
-    keys(raw, ['schema_version', 'normalizer_uid', 'gateway_uid', 'listeners', 'backends', 'resolver', 'policy'], ['warp_gateway_uid', 'warp', 'classifier_uid'])
+    keys(raw, ['schema_version', 'normalizer_uid', 'gateway_uid', 'listeners', 'backends', 'resolver', 'policy'], ['warp_gateway_uid', 'warp'])
     if raw['schema_version'] != 1 or type(raw['schema_version']) is not int:
         raise BoundaryError('invalid-policy-version')
     users = [integer(raw[key], high=2**32-2) for key in ('normalizer_uid', 'gateway_uid')]
@@ -50,8 +50,6 @@ def validate(raw):
             raise BoundaryError('invalid-warp-authority')
         if raw['warp']['tunnel_ifindex'] is not None:
             integer(raw['warp']['tunnel_ifindex'], high=2**31-1)
-    if 'classifier_uid' in raw:
-        users.append(integer(raw['classifier_uid'], high=2**32-2))
     if len(set(users)) != len(users):
         raise BoundaryError('identity-not-separated')
     if not isinstance(raw['listeners'], list) or not 1 <= len(raw['listeners']) <= 3:
@@ -67,10 +65,6 @@ def validate(raw):
             raise BoundaryError('identity-not-separated')
         ports.append(integer(item['port']))
         pools.append((integer(item['udp_port_min']), integer(item['udp_port_max'])))
-    if 'classifier_uid' in raw:
-        if 'direct_xray' not in names:
-            raise BoundaryError('classifier-frontend-absent')
-        ports.append(10808)
     if not isinstance(raw['backends'], dict) or set(raw['backends']) != {item['backend'] for item in raw['listeners']}:
         raise BoundaryError('invalid-policy-backends')
     for name, item in raw['backends'].items():
@@ -105,7 +99,7 @@ def validate(raw):
 
 
 def intervals(raw):
-    return ([(10808, 10808)] if 'classifier_uid' in raw else []) + [(item['port'], item['port']) for item in raw['listeners']] + [(item['port'], item['port']) for item in raw['backends'].values()] + [(item['udp_port_min'], item['udp_port_max']) for item in raw['listeners']] + [(item['udp_source_port_min'], item['udp_source_port_max']) for item in raw['backends'].values()]
+    return [(item['port'], item['port']) for item in raw['listeners']] + [(item['port'], item['port']) for item in raw['backends'].values()] + [(item['udp_port_min'], item['udp_port_max']) for item in raw['listeners']] + [(item['udp_source_port_min'], item['udp_source_port_max']) for item in raw['backends'].values()]
 
 
 def render(raw, namespace=False):
@@ -118,9 +112,6 @@ def render(raw, namespace=False):
         for item in raw['listeners']:
             uid, port, lo, hi = item['frontend_uid'], item['port'], item['udp_port_min'], item['udp_port_max']
             lines += [f'  ip daddr 127.0.0.1 tcp dport {port} meta skuid != {uid} drop', f'  ip daddr 127.0.0.1 udp dport {lo}-{hi} meta skuid != {uid} drop']
-        if 'classifier_uid' in raw:
-            frontend = next(item['frontend_uid'] for item in raw['listeners'] if item['name'] == 'direct_xray')
-            lines.append(f'  ip daddr 127.0.0.1 tcp dport 10808 meta skuid != {frontend} drop')
         for name, item in raw['backends'].items():
             address, port = item['address'], item['port']
             lines.append(f'  ip daddr {address} tcp dport {port} meta skuid != {normalizer} drop')
@@ -153,24 +144,18 @@ def render(raw, namespace=False):
     lines.append(f'  meta skuid {gateway_uid} oifname "{interface}" ip saddr {address} ip daddr {peer} udp dport {backend["udp_source_port_min"]}-{backend["udp_source_port_max"]} ct direction reply ct original proto-src {backend["udp_source_port_min"]}-{backend["udp_source_port_max"]} accept')
     if not namespace and LOCAL_DNS_FORWARDER in raw['resolver']['nameservers']:
         lines.append(f'  meta skuid {gateway_uid} oifname "lo" ip saddr {LOCAL_DNS_FORWARDER} ip daddr 127.0.0.1 meta l4proto {{ tcp, udp }} th sport 53 ct direction reply ct original proto-dst 53 accept')
-    guarded_uids = [gateway_uid]
-    if not namespace and 'classifier_uid' in raw:
-        classifier = raw['classifier_uid']
-        lines.append(f'  meta skuid {classifier} oifname "lo" ip daddr 127.0.0.1 tcp sport 10808 ct direction reply ct original proto-dst 10808 accept')
-        guarded_uids.append(classifier)
-    for guarded_uid in guarded_uids:
-        for family, prefixes in [('ip', IPV4_DENY), ('ip6', IPV6_DENY)]:
-            lines.append(f'  meta skuid {guarded_uid} {family} daddr {{ {", ".join(prefixes)} }} drop')
-        for network in ('tcp', 'udp'):
-            management = raw['policy'][f'management_{network}_ports']
-            if management:
-                values = ', '.join(map(str, management))
-                if not namespace:
-                    lines.append(f'  meta skuid {guarded_uid} fib daddr type local {network} dport {{ {values} }} drop')
-                for family in ('ip', 'ip6'):
-                    owned = [value for value in raw['policy']['owned_addresses'] if (':' in value) == (family == 'ip6')]
-                    if owned:
-                        lines.append(f'  meta skuid {guarded_uid} {family} daddr {{ {", ".join(owned)} }} {network} dport {{ {values} }} drop')
+    for family, prefixes in [('ip', IPV4_DENY), ('ip6', IPV6_DENY)]:
+        lines.append(f'  meta skuid {gateway_uid} {family} daddr {{ {", ".join(prefixes)} }} drop')
+    for network in ('tcp', 'udp'):
+        management = raw['policy'][f'management_{network}_ports']
+        if management:
+            values = ', '.join(map(str, management))
+            if not namespace:
+                lines.append(f'  meta skuid {gateway_uid} fib daddr type local {network} dport {{ {values} }} drop')
+            for family in ('ip', 'ip6'):
+                owned = [value for value in raw['policy']['owned_addresses'] if (':' in value) == (family == 'ip6')]
+                if owned:
+                    lines.append(f'  meta skuid {gateway_uid} {family} daddr {{ {", ".join(owned)} }} {network} dport {{ {values} }} drop')
     if namespace:
         index = raw['warp']['tunnel_ifindex']
         if index is not None:
@@ -393,8 +378,6 @@ def admit_owners(raw, namespace=False):
         backend = raw['backends']['warp']
         expected.append((backend['port'], backend['port'], raw['warp_gateway_uid']))
     else:
-        if 'classifier_uid' in raw:
-            expected.append((10808, 10808, raw['classifier_uid']))
         for listener in raw['listeners']:
             expected += [(listener['port'], listener['port'], raw['normalizer_uid']),
                          (listener['udp_port_min'], listener['udp_port_max'], raw['normalizer_uid'])]

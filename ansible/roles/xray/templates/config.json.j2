@@ -45,17 +45,14 @@
   "stats": {},
   "dns": {
     "servers": [
-      {%- if vpn.enable_cascade_ingress | default(false) %}
-      "tcp://1.1.1.1:53",
-      "tcp://8.8.8.8:53"
-      {%- elif vpn.enable_dns_morph_bridge | default(false) %}
+      {%- if vpn.enable_dns_morph_bridge | default(false) %}
       "1.1.1.1",
       "8.8.8.8"
       {%- else %}
       "127.0.0.2"
       {%- endif %}
     ],
-    "queryStrategy": "{% if vpn.enable_cascade_ingress | default(false) %}UseIPv4{% else %}UseIP{% endif %}",
+    "queryStrategy": "UseIP",
     "tag": "dns-inbound"
   },
   "inbounds": [
@@ -164,31 +161,7 @@
           "type": "none"
         }
       }
-    }{% if vpn.enable_cascade_ingress | default(false) %},
-    {
-      "tag": "cascade-classifier",
-      "protocol": "socks",
-      "targetStrategy": "ForceIPv4",
-      "settings": {
-        "servers": [
-          {
-            "address": "{{ cascade_ingress.classifier_proxy_host | default('127.0.0.1') }}",
-            "port": {{ cascade_ingress.classifier_proxy_port | default(10808) }},
-            "users": [
-              {
-                "user": "cascade-xray",
-                "pass": {{ cascade_secrets.classifier_proxy_password | to_json }}
-              }
-            ]
-          }
-        ]
-      },
-      "streamSettings": {
-        "sockopt": {
-          "domainStrategy": "ForceIPv4"
-        }
-      }
-    }{% endif %}{% if not (vpn.enable_cascade_ingress | default(false)) and (vpn.enable_warp_outbound | default(false)) and ((vpn.warp_outbound_routes | default([])) | length > 0) %},
+    }{% if (vpn.enable_warp_outbound | default(false)) and ((vpn.warp_outbound_routes | default([])) | length > 0) %},
     {
       "tag": "warp-out",
       "protocol": "socks",
@@ -205,16 +178,7 @@
   ],
   "routing": {
     "domainStrategy": "AsIs",
-    "rules": [
-      {%- if vpn.enable_cascade_ingress | default(false) %}
-      {
-        "type": "field",
-        "comment": "Route built-in TCP DNS resolution through the classifier before Xray sends resolved IPs",
-        "inboundTag": ["dns-inbound"],
-        "outboundTag": "cascade-classifier"
-      },
-      {%- endif %}
-      {
+    "rules": [      {
         "type": "field",
         "comment": "Probe-defense: block BitTorrent on the exit (graylist correlates BT)",
         "protocol": ["bittorrent"],
@@ -229,7 +193,7 @@
         "outboundTag": "block"
       },
       {%- endif %}
-      {% if not (vpn.enable_cascade_ingress | default(false)) and (vpn.enable_warp_outbound | default(false)) and ((vpn.warp_outbound_routes | default([])) | length > 0) %}
+      {% if (vpn.enable_warp_outbound | default(false)) and ((vpn.warp_outbound_routes | default([])) | length > 0) %}
       {%- for r in vpn.warp_outbound_routes %}
       {
         "type": "field",
@@ -240,20 +204,12 @@
         "outboundTag": "warp-out"
       },
       {%- endfor %}
-      {% endif %}
-      {%- if vpn.enable_cascade_ingress | default(false) %}
-      {
-        "type": "field",
-        "comment": "Cascade adapter is TCP-only; UDP is fail-closed until equivalent per-destination classification exists",
-        "network": "udp",
-        "outboundTag": "block"
-      },
       {% endif -%}
       {
         "type": "field",
-        "comment": "{% if vpn.enable_cascade_ingress | default(false) %}Default TCP traffic enters the loopback classifier adapter{% else %}Default recipient traffic enters the guarded metadata normalizer{% endif %}",
-        "network": "{% if vpn.enable_cascade_ingress | default(false) %}tcp{% else %}tcp,udp{% endif %}",
-        "outboundTag": "{% if vpn.enable_cascade_ingress | default(false) %}cascade-classifier{% else %}direct{% endif %}"
+        "comment": "Default recipient traffic enters the guarded metadata normalizer",
+        "network": "tcp,udp",
+        "outboundTag": "direct"
       }
     ]
   },

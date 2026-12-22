@@ -71,7 +71,6 @@
     _transport_egress_users: |-
       {{ [transport_egress_normalizer_user, transport_egress_gateway_user]
          + ([transport_egress_warp_gateway_user] if transport_egress_warp_enabled | bool else [])
-         + ([transport_egress_classifier_user] if vpn.enable_cascade_ingress | default(false) | bool else [])
          + transport_egress_frontend_users }}
   when: transport_egress_role_enabled | bool
 - name: Inspect existing transport identities without mutation
@@ -128,8 +127,6 @@
       }}'
     transport_egress_warp_gateway_uid: '{{ (_transport_egress_identity.stdout | from_json).uids.get(transport_egress_warp_gateway_user)
       }}'
-    transport_egress_classifier_uid: >-
-      {{ (_transport_egress_identity.stdout | from_json).uids.get(transport_egress_classifier_user) }}
     transport_egress_frontend_gids: '{{ (_transport_egress_identity.stdout | from_json).gids | dict2items | selectattr(''key'',
       ''in'', transport_egress_frontend_users) | items2dict }}'
     transport_egress_frontend_uids: '{{ (_transport_egress_identity.stdout | from_json).uids | dict2items | selectattr(''key'',

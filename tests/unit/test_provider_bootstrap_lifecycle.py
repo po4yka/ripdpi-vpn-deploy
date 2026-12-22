@@ -171,9 +171,8 @@ def test_encryption_passphrase_stays_out_of_plan_json(tmp_path, state_config):
         result = execute(tmp_path, *args)
         assert result.returncode == 0, result.stderr
         if args[0] == "show":
-            if state_config.parent.name != "cascade-ingress":
-                foreign = execute(tmp_path, "apply", "-input=false", "reviewed.plan", backend_scope="other-workspace")
-                assert foreign.returncode != 0 and not (tmp_path / "terraform.tfstate").exists()
+            foreign = execute(tmp_path, "apply", "-input=false", "reviewed.plan", backend_scope="other-workspace")
+            assert foreign.returncode != 0 and not (tmp_path / "terraform.tfstate").exists()
             assert "tf-test-passphrase-not-a-secret" not in result.stdout
             assert json.loads(result.stdout)["resource_changes"][0]["change"]["actions"] == ["create"]
     assert "encrypted_data" in json.loads((tmp_path / "terraform.tfstate").read_text())

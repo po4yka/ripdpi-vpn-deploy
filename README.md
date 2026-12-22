@@ -147,7 +147,7 @@ export PROVIDER=upcloud
 
 ## Providers
 
-Terraform has one root per provider: [UpCloud](terraform/providers/upcloud/), [Scaleway](terraform/providers/scaleway/), [Vultr](terraform/providers/vultr/) and [Hetzner](terraform/providers/hetzner/). Provider support does not mean that a server exists at every provider. Two more roots hold no VPN node: the [operations root](terraform/ops/egress-proxy/) for the fixed-address provider API proxy, and the isolated [exception root](terraform/exception/), which `make plan` and `make apply` cannot address. The [Terraform layer notes](terraform/README.md) cover the pinned OpenTofu version, tests and encrypted state. The accepted service uses three VPN nodes and one independent observer; no personal device hosts a service component. [Provider notes](docs/reference/provider-notes.md) explain selection constraints.
+Terraform has one root per provider: [UpCloud](terraform/providers/upcloud/), [Scaleway](terraform/providers/scaleway/), [Vultr](terraform/providers/vultr/) and [Hetzner](terraform/providers/hetzner/). Provider support does not mean that a server exists at every provider. The [operations root](terraform/ops/egress-proxy/) for the fixed-address provider API proxy holds no VPN node. The [Terraform layer notes](terraform/README.md) cover the pinned OpenTofu version, tests and encrypted state. The accepted service uses three VPN nodes and one independent observer; no personal device hosts a service component. [Provider notes](docs/reference/provider-notes.md) explain selection constraints.
 
 ## Security and contributions
 

@@ -1,6 +1,6 @@
 # ansible/deploy-profile-overrides Specification
 
-Covers: `scripts/check-deploy-profile.py`, `ansible/group_vars/all.yml`, `ansible/playbooks/tasks/public-site-preflight.yml`
+Covers: `scripts/check-deploy-profile.py`, `ansible/role-tiers.yml`, `ansible/group_vars/all.yml`, `ansible/playbooks/tasks/public-site-preflight.yml`
 
 ## Purpose
 Define how deploy-time variable overrides work outside version control, and
@@ -46,3 +46,24 @@ operator-owned files and secrets, without touching committed files.
   `nginx_xhttp.server_name` plus their extra-vars override
 - **THEN** no committed file under version control changes and no new
   association between this repository and the old or new domain is created
+
+### Requirement: REQ-ROLE-REVIEW — Idle research roles have a decision date
+
+`role_reviews` in `ansible/role-tiers.yml` MUST give `snell`,
+`dns-morph-bridge` and `hysteria-realm` a `review_by` date, a `promote_if`
+criterion and a `delete_if` criterion while they are research roles. The
+deploy-profile guard MUST fail after `review_by`, and MUST refuse an entry that
+is incomplete or names a role outside the research tier.
+
+#### Scenario: Review date passes
+
+- **WHEN** the guard runs on a UTC date after `review_by`
+- **THEN** it fails, names the role and both criteria, and says to promote the
+  role, delete it, or set a later date with evidence
+- Test: tests/unit/test_deploy_profile_guard.py::test_overdue_role_review_says_what_to_do
+
+#### Scenario: Role leaves the research tier
+
+- **WHEN** a role with a review entry is promoted or deleted
+- **THEN** the guard fails until the entry is removed
+- Test: tests/unit/test_deploy_profile_guard.py::test_role_review_entry_must_match_a_research_role

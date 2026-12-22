@@ -70,16 +70,10 @@ No new deployed Python dependency is required.
   the available codec maps to another name
 - **THEN** admission refuses rather than connecting to the mapped name.
 
-### Requirement: REQ-NPC-RELAY — Preserve TCP and UDP message lifecycles
+### Requirement: REQ-NPC-RELAY — Preserve UDP message lifecycles
 
-The cascade relay MUST drain the open TCP direction after a peer half-closes.
 The normalizer MUST forward permitted zero-length UDP payloads. Existing
 authentication, source binding, bounds, and destination policy MUST remain.
-
-#### Scenario: Server answers after the request FIN
-
-- **WHEN** a client finishes sending and the server responds after EOF
-- **THEN** the client receives the complete response.
 
 #### Scenario: Empty UDP payload
 
