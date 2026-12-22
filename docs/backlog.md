@@ -536,6 +536,15 @@ Done when:
 
 <sub>was `CIC-1796032420749051` · feature · priority medium · risk high · history: `openspec/changes/cic-1796032420749051-ci-disposable-orphan-sweep/` at `1b55dc26b65c`</sub>
 
+### Get the first completed weekly live deploy
+
+The run history of `real-vps-deploy` shows no evidence of an executed deploy step: every successful run up to 2026-08-31 skipped it or ended within seconds, and later scheduled runs waited for approval. The daily sweep has no executed run either. The unattended schedule is ready in source and off until the owner completes [its setup](how-to/ci-real-deploy.md#unattended-weekly-schedule).
+
+Done when:
+
+- `make check-ci-deploy-gate` confirms both environments.
+- One scheduled `real-vps-deploy` run completes the deploy step on Debian 13, and `real-vps-deploy-freshness` passes.
+
 ### Retire a refused-onboarding partial staging state through unbound retirement
 
 A disposable staging run whose onboarding refused after finalization wrote its authority, liveness config and executor manifest copy retires through `make retire-unbound-staging-client` and `make retire-unbound-staging-executor` after verified provider absence, with no hand-moved files and no fabricated binding.

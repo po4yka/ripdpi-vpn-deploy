@@ -15,16 +15,27 @@ on:
       mode:
         type: string
         required: true
+    secrets:
+      UPCLOUD_TOKEN:
+        required: true
+      CI_TAILSCALE_OAUTH_CLIENT_ID:
+        required: true
+      CI_TAILSCALE_OAUTH_CLIENT_SECRET:
+        required: true
+      CI_DEPLOY_CONFIG:
+        required: true
 permissions:
   contents: read
 jobs:
   deploy:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
-    environment: ci-real-deploy
+    environment: >-
+      ${{ github.event_name == 'schedule' && vars.CI_REAL_DEPLOY_UNATTENDED == 'true' &&
+      vars.CI_ORPHAN_SWEEP_APPLY == 'true' && 'ci-real-deploy-scheduled' || 'ci-real-deploy' }}
     concurrency:
-      group: disposable-${{ inputs.distro }}-${{ inputs.profile }}
-      cancel-in-progress: false
+      group: disposable-${{ github.event_name == 'schedule' && 'scheduled-' || '' }}${{ inputs.distro }}-${{ inputs.profile }}
+      cancel-in-progress: ${{ github.event_name == 'schedule' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:

@@ -14,12 +14,14 @@ jobs:
   sweep:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
-    environment: ci-real-deploy
+    environment: >-
+      ${{ github.event_name == 'schedule' && vars.CI_REAL_DEPLOY_UNATTENDED == 'true' &&
+      'ci-real-deploy-scheduled' || 'ci-real-deploy' }}
     permissions:
       contents: read
     concurrency:
-      group: ci-disposable-orphan-sweep
-      cancel-in-progress: false
+      group: ci-disposable-orphan-sweep-${{ github.event_name }}
+      cancel-in-progress: ${{ github.event_name == 'schedule' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
