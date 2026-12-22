@@ -11,7 +11,6 @@ SUBCOMMANDS = [
     "share",
     "doctor",
     "host",
-    "update",
     "completions",
     "reconverge",
     "probe",

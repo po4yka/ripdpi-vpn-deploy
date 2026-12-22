@@ -1,4 +1,4 @@
-"""PR titles and every PR commit subject become release-please inputs after rebase merging."""
+"""PR titles and every PR commit subject reach main unchanged after rebase merging."""
 
 import importlib.util
 import json

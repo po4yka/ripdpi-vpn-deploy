@@ -44,12 +44,11 @@ _vpnd() {
             host:add) path='host add' ;;
             host:remove) path='host remove' ;;
             :ai-docs) path=ai-docs ;;
-            :update) path=update ;;
             :completions) path=completions ;;
         esac
     done
     case "$path" in
-        '') COMPREPLY=( $(compgen -W '-h --help --explain --yes -y --root --env -e --provider -p --version -V deploy reconverge share device operation recovery doctor probe probe-matrix preflight fleet node host ai-docs update completions' -- "$cur") ) ;;
+        '') COMPREPLY=( $(compgen -W '-h --help --explain --yes -y --root --env -e --provider -p --version -V deploy reconverge share device operation recovery doctor probe probe-matrix preflight fleet node host ai-docs completions' -- "$cur") ) ;;
         deploy) COMPREPLY=( $(compgen -W '-h --help --explain --yes -y --root --env -e --provider -p --skip-precheck --tag-on-success' -- "$cur") ) ;;
         reconverge) COMPREPLY=( $(compgen -W '-h --help --explain --yes -y --root --env -e --provider -p --host --dry-run' -- "$cur") ) ;;
         share) COMPREPLY=( $(compgen -W '-h --help --explain --yes -y --root --env -e --provider -p --qr --type app uri --out --token-stdin --token-file' -- "$cur") ) ;;
@@ -90,7 +89,6 @@ _vpnd() {
         'host add') COMPREPLY=( $(compgen -W '-h --help --explain --yes -y --root --env --provider --ipv4 --ipv6' -- "$cur") ) ;;
         'host remove') COMPREPLY=( $(compgen -W '-h --help --explain --yes -y --root --env -e --provider -p' -- "$cur") ) ;;
         ai-docs) COMPREPLY=( $(compgen -W '-h --help --explain --yes -y --root --env -e --provider -p --out' -- "$cur") ) ;;
-        update) COMPREPLY=( $(compgen -W '-h --help --explain --yes -y --root --env -e --provider -p' -- "$cur") ) ;;
         completions) COMPREPLY=( $(compgen -W '-h --help --explain --yes -y --root --env -e --provider -p' -- "$cur") ) ;;
     esac
 }

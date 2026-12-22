@@ -9,14 +9,14 @@ implementation of vpnd changes from Rust to Python.
 ### Requirement: REQ-PYCLI-SURFACE — Complete command and argument parity
 
 Python vpnd MUST implement deploy, reconverge, share, doctor, probe,
-probe-matrix, preflight, fleet, host, ai-docs, update and completions, including
+probe-matrix, preflight, fleet, host, ai-docs and completions, including
 every nested action, argument, short alias, default, environment override and
 argument relationship enumerated in design.md. It MUST retain parser errors,
 runtime failures and signal exit statuses, and scoped JSON support.
 
 #### Scenario: Full interface exercised
 
-- **WHEN** the baseline command/flag matrix runs through the repository launcher and installed wheel
+- **WHEN** the baseline command/flag matrix runs through the repository launcher and installed command
 - **THEN** each supported invocation reaches its real Python handler with the expected arguments
 - **AND** invalid enums, conflicting token sources, unsupported JSON flags and doctor --clip without --ai fail before work starts
 
@@ -36,16 +36,15 @@ ambiguous or cross-environment registry matches before deployment.
 
 ### Requirement: REQ-PYCLI-STATE — Existing state and version semantics
 
-The replacement MUST read and write the existing hosts.toml and update-cache
-formats and locations, preserve registry fields and name ordering, retain
-version-skew warnings and the 24-hour cache policy, and recognize both current
-release tag schemes. It MUST retain default root discovery, provider-directory
-checks and runtime path resolution without rewriting operator-owned state.
+The replacement MUST read and write the existing hosts.toml format and
+location, preserve registry fields and name ordering, and retain version-skew
+warnings. It MUST retain default root discovery, provider-directory checks and
+runtime path resolution without rewriting operator-owned state.
 
 #### Scenario: Existing installation state
 
-- **WHEN** Python vpnd opens synthetic baseline registry and cache documents
-- **THEN** records round-trip without losing optional fields, fresh cache hits avoid HTTP, future/corrupt cache data is rejected, and older/equal versions produce no upgrade notice
+- **WHEN** Python vpnd opens a synthetic baseline registry document
+- **THEN** records round-trip without losing optional fields
 
 ### Requirement: REQ-PYCLI-ARTIFACTS — Recipient and diagnostic output parity
 

@@ -139,18 +139,6 @@ The publish build step runs without `no-cache`, so it reuses the layers of the b
 
 Applies to: `.github/workflows/publish-molecule-debian13.yml`, `.github/workflows/publish-molecule-ubuntu2404.yml`.
 
-#### A vpnd release commit must be on main
-
-`release-vpnd` requires the release commit to be an ancestor of `origin/main`. Tag creation is not restricted, so a tag alone does not prove that the commit was reviewed.
-
-Applies to: `.github/workflows/release-vpnd.yml`.
-
-#### Every build runner must produce identical Python packages
-
-Each build runner produces the wheel and the sdist. The release job publishes them only when all copies have the same SHA-256. Agreement across independent runners is a reproducibility check before publication. The check expects four copies of each package, which is the size of the build matrix, so the two change together.
-
-Applies to: `.github/workflows/release-vpnd.yml`.
-
 ### Cross-repository contract sync
 
 #### The client's vendored contract copy is checked for drift

@@ -267,15 +267,9 @@ Applies to: `scripts/protocol-liveness.py` (`record_state`).
 
 ### vpnd mutation tree
 
-#### Delivery artifact tests are excluded from mutation runs
+#### The mutation tree links the recipient template beside the instrumented source
 
-Mutation runs pass `--ignore` for each of `vpnd/tests/test_delivery_installer.py` and `vpnd/tests/test_delivery_builder.py` that exists. Those tests run in the ordinary and package lanes. Offline distribution acceptance seals out mutation tooling on purpose, and instrumented source imports mutmut, so a mutation run can never satisfy that artifact gate.
-
-Applies to: `scripts/prepare-vpnd-mutation-tree.py`.
-
-#### The mutation tree uses the package resource layout of the distribution
-
-The mutation tree copies `vpnd/templates/recipient.html` and `docs` into `vpnd/src/vpnd/data` of the scratch tree, the package resource layout of the distribution build. The projected `src` layout changes resource anchors that are relative to the checkout. mutmut copies the package data beside the instrumented modules before it runs tests, so resources resolve as in an installed package.
+`vpnd` finds the recipient template relative to its own module. mutmut moves the instrumented modules to `mutants/src`, one level above their place in the checkout, so the preparer links `mutants/templates` to the copied `mutants/vpnd/templates`. The documentation needs no link: the same relative path resolves to the scratch tree's `docs`.
 
 Applies to: `scripts/prepare-vpnd-mutation-tree.py`.
 

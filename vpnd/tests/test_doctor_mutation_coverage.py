@@ -38,7 +38,6 @@ def controlled(tmp_path, monkeypatch):
         provider="upcloud",
         sops_file=root / "config/test.secrets.sops.yaml",
         secrets_file=root / "runtime/custom-private.secrets.yaml",
-        config_dir=root / "config",
         explain=False,
         yes=False,
     )

@@ -1,6 +1,6 @@
 # audit-boundary-correctness Specification
 
-Covers: `scripts/install-vpnd.sh`, `scripts/install-vpnd.py`, `.github/workflows/release-vpnd.yml`, `ansible/roles/monitoring/templates/logrotate-*.j2`, `ansible/roles/runtime-release/files/transport_runtime_*.py`
+Covers: `ansible/roles/monitoring/templates/logrotate-*.j2`, `ansible/roles/runtime-release/files/transport_runtime_*.py`
 
 ## Purpose
 Preserve exact identity, resource scope and complete artifacts across repaired project audit boundaries.
@@ -24,15 +24,6 @@ Xray log rotation MUST NOT restart, recover or signal any frontend, with or with
 
 - **WHEN** Xray logs rotate while Xray and Hysteria are healthy
 - **THEN** both keep their running processes and no generation recovery is requested.
-
-### Requirement: REQ-AUDIT-INSTALL — Verified installation
-
-The release installer MUST verify the expected repository and fully qualified workflow without weakening provenance checks.
-
-#### Scenario: Verified installation
-
-- **WHEN** gh is available and a verified bundle is downloaded
-- **THEN** the supported verifier command succeeds and failed verification prevents installation.
 
 ### Requirement: REQ-AUDIT-SELECTION — Nonempty effective verification
 

@@ -185,22 +185,20 @@ in a clean checkout without `.fleet.mk` before attributing it to source.
 ## Commit messages
 
 Subjects follow [Conventional Commits](https://www.conventionalcommits.org/).
-release-please reads them on every push to `main` to maintain
-`CHANGELOG.md` and tag releases, so `CHANGELOG.md` is never edited by hand.
+They are the change record of the project. `CHANGELOG.md` records the vpnd
+releases up to 5.0.0; it gets no new entries and is never edited by hand.
 
-| Prefix | When | Bump |
-|---|---|---|
-| `feat:` | New role, transport profile, provider, vpnd subcommand, AWG cohort or operator capability | minor |
-| `fix:` | Bug fix in a role, template, script or document | patch |
-| `docs:` | Documentation only | patch |
-| `test:` | Molecule scenarios, validators, smoke tests | patch |
-| `refactor:` / `perf:` | Restructure or performance change without behaviour change | patch |
-| `chore:` / `build:` / `ci:` | Tooling, dependencies (including Dependabot PRs), workflows | none (hidden section) |
-| `revert:` | Reverts a prior commit | as reverted |
+| Prefix | When |
+|---|---|
+| `feat:` | New role, transport profile, provider, vpnd subcommand, AWG cohort or operator capability |
+| `fix:` | Bug fix in a role, template, script or document |
+| `docs:` | Documentation only |
+| `test:` | Molecule scenarios, validators, smoke tests |
+| `refactor:` / `perf:` | Restructure or performance change without behaviour change |
+| `chore:` / `build:` / `ci:` | Tooling, dependencies (including Dependabot PRs), workflows |
+| `revert:` | Reverts a prior commit |
 
-`feat!:`, `fix!:` or a `BREAKING CHANGE:` trailer bumps the major version. Every
-type with a visible section in `.github/release-please-config.json` produces a
-release, so a `docs:` commit alone on `main` creates a patch release PR.
+`feat!:`, `fix!:` or a `BREAKING CHANGE:` trailer marks a breaking change.
 Do not add `Co-Authored-By:` trailers; the commit-message hook rejects them.
 
 ## Adding a role, template or script
@@ -235,7 +233,7 @@ lowercase scope, an optional breaking-change marker, and a nonempty subject.
 Do not end it with a period, and do not add `Co-authored-by` trailers. CI
 validates the title on every edit and every commit subject in the PR range,
 because GitHub permits rebase merging only: each commit lands on `main`
-unchanged and becomes a release-please input. Reword commits on your own branch
+unchanged. Reword commits on your own branch
 before merging. GitHub deletes merged head branches automatically.
 The owner can bypass CI only through a PR; branch integrity requirements remain
 in force. See [repository policy](docs/how-to/branch-protection.md).

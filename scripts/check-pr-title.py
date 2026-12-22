@@ -2,7 +2,7 @@
 """Require Conventional Commit subjects for the PR title and every commit in the PR.
 
 main is rebase-merged only, so each commit of a pull request lands on main as
-its own commit and becomes a release-please input.
+its own commit in the permanent history.
 """
 
 import json

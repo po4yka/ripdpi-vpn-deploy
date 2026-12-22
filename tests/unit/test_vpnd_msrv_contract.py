@@ -30,7 +30,7 @@ def test_ci_checks_declared_vpnd_python_floor():
     assert any(
         step.get("uses") == "./.github/actions/setup-ci-python" for step in setup_steps
     )
-    for name in ("vpnd-test", "vpnd-lint", "vpnd-package", "vpnd-dependency"):
+    for name in ("vpnd-test", "vpnd-lint", "vpnd-install", "vpnd-dependency"):
         assert ci[name]["uses"] == "./.github/workflows/_python-vpnd.yml"
     sources = sorted((root / "vpnd/src/vpnd").rglob("*.py"))
     assert sources

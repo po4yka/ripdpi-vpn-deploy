@@ -1372,12 +1372,6 @@ Four cleanup blocks in `tests/unit/test_tailnet_network_promotion.py` (the Execu
 
 <sub>was `TST-1796397641429731` · chore · priority low · risk standard · history: `docs/tasks/issues/promotion-test-descriptor-ownership.md`, `docs/tasks/work/TST-1796397641429731.md` at `1b55dc26b65c`</sub>
 
-### Derive the expected vpnd package copies from the build matrix
-
-The publish job of `.github/workflows/release-vpnd.yml` requires exactly 4 copies of each Python package, a number duplicated from the four-entry build matrix and kept in sync only by a comment; the release file list repeats the four targets as well. Adding or removing a build runner breaks publication, and if both drift together the check could accept fewer copies than runners. The expected count comes from the build matrix itself.
-
-<sub>was `CIC-1796396495469422` · chore · priority low · risk standard · history: `docs/tasks/issues/release-vpnd-copies-from-matrix.md`, `docs/tasks/work/CIC-1796396495469422.md` at `1b55dc26b65c`</sub>
-
 ### Drop the non-Linux fsync tolerance from the mirror publisher
 
 `_fsync_path` and `_remove_stage_tree` in `ansible/roles/subscription-host/templates/vpn-sub-mirror.py.j2` swallow `EINVAL` from a directory fsync whenever `sys.platform` is not `linux`, only so that local macOS test fixtures pass. The durability path carries a test-environment branch, and tests on a developer machine do not exercise the real fail-closed fsync behaviour. Every fsync failure raises, and the tests handle the platform at the `os.fsync` boundary instead.

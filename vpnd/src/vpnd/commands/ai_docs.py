@@ -1,4 +1,4 @@
-"""Publish deterministic Markdown endpoints from checkout or packaged docs.
+"""Publish deterministic Markdown endpoints from the checkout docs.
 
 The index follows the llms.txt convention: an H1, a blockquote summary, one
 H2 section per documentation folder with one link per page, and an

@@ -13,10 +13,6 @@ for arg in "$@"; do
 done
 
 case "$url" in
-  *api.github.com/repos/*/releases/latest*)
-    printf '{"tag_name":"vpnd-v0.1.0"}\n'
-    exit 0
-    ;;
   *ifconfig.me*|*ipv4.icanhazip.com*)
     printf '198.51.100.10\n'
     exit 0

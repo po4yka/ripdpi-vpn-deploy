@@ -10,7 +10,6 @@ import yaml
 def test_ci_runs_locked_vpnd_dependency_policy():
     root = Path(__file__).resolve().parents[2]
     ci = yaml.safe_load((root / ".github/workflows/ci.yml").read_text())["jobs"]
-    release = (root / ".github/workflows/release-vpnd.yml").read_text()
     makefile = (root / "Makefile").read_text()
     assert "vpnd-dependency" in ci["required"]["needs"]
     assert ci["vpnd-dependency"]["uses"] == "./.github/workflows/_python-vpnd.yml"
@@ -26,11 +25,8 @@ def test_ci_runs_locked_vpnd_dependency_policy():
         "--require-hashes" in body and "--no-deps" in body and "--disable-pip" in body
     )
     assert "--ignore-vuln" not in body
-    for name in ("vpnd-test", "vpnd-lint", "vpnd-package"):
+    for name in ("vpnd-test", "vpnd-lint", "vpnd-install"):
         assert name in ci["required"]["needs"]
-    assert "scripts/build-vpnd-package.py" in release
-    assert "scripts/validate-vpnd-release-tag.sh" in release
-    assert "cargo-command" not in release
     assert not (root / ".github/workflows/_rust.yml").exists()
     assert "cargo test" not in makefile and "cargo clippy" not in makefile
 
@@ -96,7 +92,7 @@ def test_reusable_workflow_dispatches_only_fixed_checks(tmp_path):
     selected = {
         "test": ["vpnd-test"],
         "lint": ["vpnd-lint"],
-        "package": ["vpnd-package-check"],
+        "install": ["vpnd-install-check"],
         "dependency": ["vpnd-dependency-check"],
     }
     for index, value in enumerate(

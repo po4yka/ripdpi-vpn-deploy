@@ -13,7 +13,6 @@ def fake_ctx(root=Path("/repo"), explain=False):
         "upcloud",
         Path("/config/prod.secrets.sops.yaml"),
         Path("/tmp/vpn-prod.secrets.yaml"),
-        Path("/config"),
         explain,
         True,
     )
@@ -37,7 +36,6 @@ def test_json_flag_is_rejected_for_unsupported_subcommands():
         ["host", "list", "--json", "--json"],
         ["doctor", "--json"],
         ["deploy", "--json"],
-        ["update", "--json"],
     ):
         with pytest.raises(SystemExit):
             parse_args(argv)

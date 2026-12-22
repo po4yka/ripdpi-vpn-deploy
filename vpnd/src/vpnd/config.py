@@ -49,7 +49,6 @@ class Context:
     provider: str
     sops_file: Path
     secrets_file: Path
-    config_dir: Path
     explain: bool
     yes: bool
 
@@ -80,7 +79,6 @@ class Context:
             cli.provider,
             config / f"{cli.env}.secrets.sops.yaml",
             resolve_runtime_dir() / f"vpn-{cli.env}.secrets.yaml",
-            config,
             cli.explain,
             cli.yes,
         )

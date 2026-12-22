@@ -135,12 +135,6 @@ The `ubuntu2404` entry of the real deploy matrix is selected from the repository
 
 Applies to: `.github/workflows/real-vps-deploy.yml`, `tests/unit/test_real_vps_deploy_status.py`.
 
-#### The release job downloads runner artifacts without `merge-multiple`
-
-The release job downloads each runner's artifact into its own directory, then requires four byte-identical copies of the wheel and the source archive before it assembles `dist/`. `merge-multiple` puts all artifacts in one directory, so one runner's package would silently overwrite another package with the same file name, and the comparison would see one copy.
-
-Applies to: `.github/workflows/release-vpnd.yml`, `tests/unit/test_release_chain.py`.
-
 #### The Docker Xray check does not repeat the binary name
 
 The render check runs `docker run ... <image> run -test -config /cfg.json`. The image entrypoint is already `xray`, so a repeated `xray` argument becomes an unknown subcommand.

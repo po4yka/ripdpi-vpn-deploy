@@ -247,18 +247,6 @@ After the offline build of amneziawg-go, the installer removes the owned `vendor
 
 Applies to: `scripts/install-awg-client-tools.py`
 
-#### Each replacement is journaled before `os.replace`
-
-The `(destination, backup, st_dev, st_ino)` record is appended to `changes` before `os.replace` runs. A signal can arrive after the rename system call completed but before Python returns from it. Recording first makes sure that rollback knows every completed rename.
-
-Applies to: `scripts/install-vpnd.py`
-
-#### A published vpnd environment is kept when rollback is obstructed
-
-On failure, when `prefix/bin/vpnd` is a symlink that resolves to the new command, the verified environment is kept, not deleted. An external writer can obstruct rollback, and deleting the environment would remove a command that is still referenced.
-
-Applies to: `scripts/install-vpnd.py`
-
 ### Other operator tools
 
 #### The maintenance catalog checks prepare's inputs offline

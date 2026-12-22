@@ -9,7 +9,7 @@ For monitoring changes or historical `MON-`/fleet-observation task lookups, star
 | Artifact | Canonical location | Must stay in sync with |
 |---|---|---|
 | CLI flags / subcommands | `vpnd/src/vpnd/cli.py` | README, runbooks |
-| Package versions | release-please + `CHANGELOG.md` | `vpnd/pyproject.toml` `[project].version` |
+| vpnd version | `vpnd/pyproject.toml` `[project].version`, edited by hand | `vpnd --version`, host registry `deployed_with` |
 | Secrets schema (structure) | `secrets/schema.json` + `scripts/validate-secrets.py` | `ansible/roles/*/`, `vpnd.secrets` |
 | Secrets schema (coverage) | `scripts/check-secrets-coverage.py` | `secrets/prod.secrets.example.yaml`, all Jinja2 templates |
 | RIPDPI bundle contract (v3) | `contract/ripdpi-bundle.schema.json` (+ `scripts/validate-bundle.py`, [ripdpi-bundle](ripdpi-bundle.md)) | `scripts/emit-bundle.sh`, `scripts/client_payload.py`, vendored copy in the RIPDPI client repo |

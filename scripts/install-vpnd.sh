@@ -6,47 +6,47 @@ if [[ "$(id -u)" -eq 0 && "${ALLOW_ROOT:-0}" != 1 ]]; then
   exit 1
 fi
 python3 -c 'import sys; sys.exit(0 if sys.version_info[:2] == (3, 12) else 1)' || {
-  echo "error: vpnd requires Python 3.12" >&2
+  echo "error: vpnd requires Python 3.12; from the checkout, run: mise exec -- bash scripts/install-vpnd.sh" >&2
   exit 1
 }
-case "$(uname -s):$(uname -m)" in
-  Linux:x86_64) target=x86_64-unknown-linux-gnu ;;
-  Linux:aarch64|Linux:arm64) target=aarch64-unknown-linux-gnu ;;
-  Darwin:x86_64) target=x86_64-apple-darwin ;;
-  Darwin:arm64) target=aarch64-apple-darwin ;;
-  *) echo "error: unsupported OS or architecture" >&2; exit 1 ;;
-esac
-asset="vpnd-${target}.tar.gz"
-base="https://github.com/po4yka/ripdpi-vpn-deploy/releases/latest/download"
-scratch="$(mktemp -d "${TMPDIR:-/tmp}/vpnd-install.XXXXXX")"
-trap 'rm -rf "$scratch"' EXIT
-curl -fsSL --connect-timeout 5 --max-time 60 -o "$scratch/$asset" "$base/$asset"
-curl -fsSL --connect-timeout 5 --max-time 30 -o "$scratch/SHA256SUMS" "$base/SHA256SUMS"
-python3 - "$scratch/$asset" "$scratch/SHA256SUMS" "$asset" <<'PY'
-import hashlib, pathlib, re, sys
-artifact, sums, name = sys.argv[1:]
-rows = [line.split() for line in pathlib.Path(sums).read_text().splitlines()]
-found = [row[0] for row in rows if len(row) == 2 and row[1] == name]
-if len(found) != 1 or re.fullmatch(r'[0-9a-f]{64}', found[0]) is None:
-    raise SystemExit('missing, duplicate or invalid checksum')
-if hashlib.sha256(pathlib.Path(artifact).read_bytes()).hexdigest() != found[0]:
-    raise SystemExit('artifact checksum mismatch')
-PY
-if [[ -z "${VPND_SKIP_ATTESTATION:-}" ]] && command -v gh >/dev/null 2>&1; then
-  gh attestation verify "$scratch/$asset" --repo po4yka/ripdpi-vpn-deploy \
-    --signer-workflow po4yka/ripdpi-vpn-deploy/.github/workflows/release-vpnd.yml
-elif [[ -z "${VPND_SKIP_ATTESTATION:-}" ]]; then
-  echo "warning: gh unavailable; build provenance was not verified" >&2
+prefix="${PREFIX:-$HOME/.local}"
+if [[ "$prefix" != /* ]]; then
+  echo "error: PREFIX must be an absolute path" >&2
+  exit 1
 fi
-python3 - "$scratch/$asset" "$scratch/install.py" <<'PY'
-import pathlib, sys, tarfile
-with tarfile.open(sys.argv[1], 'r:gz') as archive:
-    members = [m for m in archive if m.name == 'install.py']
-    if len(members) != 1 or not members[0].isfile() or members[0].size > 100000:
-        raise SystemExit('invalid installer member')
-    stream = archive.extractfile(members[0])
-    if stream is None:
-        raise SystemExit('missing installer member')
-    pathlib.Path(sys.argv[2]).write_bytes(stream.read())
-PY
-python3 "$scratch/install.py" "$scratch/$asset" "${PREFIX:-/usr/local}"
+unset PYTHONPATH PYTHONHOME VPN_ENV VPN_PROVIDER VPN_DEPLOY_ROOT
+
+root="$(cd "$(dirname "$0")/.." && pwd -P)"
+lock="$root/vpnd/requirements.txt"
+digest="$(python3 -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest()[:16])' "$lock")"
+environment="$prefix/lib/vpnd/env-$digest"
+manuals="$prefix/share/man/man1"
+mkdir -p "$prefix/bin" "$prefix/lib/vpnd" "$manuals"
+staging="$(mktemp -d "$prefix/lib/vpnd/.staging.XXXXXX")"
+trap 'rm -rf "$staging"' EXIT
+
+if ! "$environment/bin/python" -c '' 2>/dev/null; then
+  python3 -m venv "$staging/env"
+  "$staging/env/bin/python" -m pip --isolated --disable-pip-version-check install --quiet \
+    --require-hashes --no-deps --only-binary=:all: -r "$lock"
+  "$staging/env/bin/python" -m pip --isolated check
+  rm -rf "$environment"
+  mv "$staging/env" "$environment"
+fi
+
+{
+  echo '#!/usr/bin/env bash'
+  printf 'exec %q %q "$@"\n' "$environment/bin/python" "$root/scripts/vpnd-cli.py"
+} > "$staging/vpnd"
+chmod 755 "$staging/vpnd"
+version="$("$staging/vpnd" --version)"
+"$environment/bin/python" -c '
+import sys
+sys.path.insert(0, sys.argv[1])
+from vpnd.commands.completions import write_man_pages
+write_man_pages(sys.argv[2])
+' "$root/vpnd/src" "$staging/man"
+
+mv -f "$staging"/man/*.1 "$manuals/"
+mv -f "$staging/vpnd" "$prefix/bin/vpnd"
+echo "Installed $version from $root: $prefix/bin/vpnd"

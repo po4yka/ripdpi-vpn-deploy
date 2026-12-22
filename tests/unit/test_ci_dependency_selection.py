@@ -36,12 +36,12 @@ def test_selected_engine_checks_run_through_the_required_reusable_workflow():
     [
         (
             "docs/backlog.md",
-            {"vpnd-test", "vpnd-lint", "vpnd-sbom"},
+            {"vpnd-test", "vpnd-lint", "vpnd-install"},
             {"molecule", "tf-test", "go-helper"},
         ),
         (
             "vpnd/src/vpnd/__main__.py",
-            {"vpnd-test", "vpnd-dependency", "vpnd-package"},
+            {"vpnd-test", "vpnd-dependency", "vpnd-install"},
             {"ansible", "tf-policy"},
         ),
         (
@@ -617,12 +617,12 @@ def selective_jobs(*ran):
         for name, prefix in selection.JOB_NAMES.items()]}
 
 
-VPND = ("vpnd-test", "vpnd-lint", "vpnd-package", "vpnd-dependency", "vpnd-sbom")
+VPND = ("vpnd-test", "vpnd-lint", "vpnd-install", "vpnd-dependency")
 
 
 @pytest.mark.parametrize("path,ran,repeated", [
     ("docs/page.md", VPND, set()),
-    ("docs/page.md", VPND[:-1], {"vpnd-sbom"}),
+    ("docs/page.md", VPND[:-1], {"vpnd-dependency"}),
     ("scripts/tool.sh", VPND, FULL - selection.ALWAYS - set(VPND)),
     ("scripts/tool.sh", FULL, set()),
     ("ansible/role.yml", ("ansible", "molecule", "molecule-full-stack", "molecule-failure-scenarios"), NATIVE),

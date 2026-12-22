@@ -1,23 +1,10 @@
-[build-system]
-requires = ["setuptools==84.2.1", "wheel==0.48.0"]
-build-backend = "setuptools.build_meta"
-
 [project]
 name = "vpnd"
-version = "5.0.0" # x-release-please-version
+version = "5.0.0"
 requires-python = ">=3.12,<3.13"
 description = "Convenience CLI wrapping the vpn-deploy Make/Terraform/Ansible/SOPS layers"
 license = "BSD-3-Clause"
 dependencies = ["PyYAML==6.0.4", "Jinja2==3.1.6", "qrcode==8.2", "tomli-w==1.2.0"]
-
-[project.scripts]
-vpnd = "vpnd.__main__:main"
-
-[tool.setuptools.packages.find]
-where = ["src"]
-
-[tool.setuptools.package-data]
-vpnd = ["data/**/*", "data/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

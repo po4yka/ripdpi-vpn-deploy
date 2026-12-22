@@ -44,7 +44,6 @@
 - [Topology-aware multi-protocol probe matrix](/md/how-to/probe-matrix.md)
 - [Build and maintain an operator-owned public site](/md/how-to/public-site.md)
 - [Deploy-side regression baseline](/md/how-to/regression-baseline.md)
-- [Automatic vpnd releases](/md/how-to/release-please.md)
 - [Runbook — disaster recovery / restore](/md/how-to/restore.md)
 - [Runbook — rollback](/md/how-to/rollback.md)
 - [Rotate a node's client IPv4 without replacing the server](/md/how-to/rotate-service-ip.md)
