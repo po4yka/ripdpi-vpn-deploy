@@ -97,6 +97,16 @@ detaching it, and MUST preserve existing server and firewall identities.
 - **THEN** validation refuses it and documentation directs an explicitly reviewed
   disposable-node migration rather than an automatic live resize.
 
+### Requirement: REQ-DAB-OSIMAGE — Refuse an in-place OS change
+
+The Vultr root MUST refuse a plan whose `os_id` differs from the `os_id` of
+the existing node, and MUST NOT plan an in-place update of `os_id`.
+
+#### Scenario: The operator edits os_id for an existing node
+
+- **WHEN** a node exists with `os_id` 2625 and the tfvars set 2284
+- **THEN** `make plan` fails before any change to the node
+
 ### Requirement: REQ-PMI-ADAPTER — Vultr resource inputs follow provider contracts
 
 Vultr firewall resources MUST translate canonical hyphen-separated port ranges

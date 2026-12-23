@@ -14,6 +14,17 @@ import sys
 import threading
 
 
+def report(message):
+    """Print to stderr; replace a closed terminal or pipe so the caller continues."""
+    try:
+        print(message, file=sys.stderr)
+    except OSError:
+        null = os.open(os.devnull, os.O_WRONLY)
+        if null != sys.stderr.fileno():
+            os.dup2(null, sys.stderr.fileno())
+            os.close(null)
+
+
 class CapturePolicy(Enum):
     FOREGROUND = "foreground"
     OWNED_PROCESS_GROUP = "owned_process_group"
@@ -38,6 +49,7 @@ class Cmd:
         self.description = None
         self.secrets = []
         self.policy = CapturePolicy.FOREGROUND
+        self.survives_lost_output = False
 
     @classmethod
     def new(cls, program):
@@ -76,6 +88,12 @@ class Cmd:
         self.policy = CapturePolicy(policy)
         return self
 
+    def for_cleanup(self):
+        """Keep running after a process-group signal or a lost stderr."""
+        self.policy = CapturePolicy.OWNED_PROCESS_GROUP
+        self.survives_lost_output = True
+        return self
+
     def redacted(self, value):
         for secret in self.secrets:
             value = value.replace(secret, "<redacted: secrets file path>")
@@ -97,9 +115,12 @@ class Cmd:
         return self.render(True)
 
     def print_explain(self):
-        if self.description:
-            print("→ " + self.redacted(self.description), file=sys.stderr)
-        print("  $ " + self.redacted_explain(), file=sys.stderr)
+        lines = ["→ " + self.redacted(self.description)] if self.description else []
+        for line in [*lines, "  $ " + self.redacted_explain()]:
+            if self.survives_lost_output:
+                report(line)
+            else:
+                print(line, file=sys.stderr)
 
     def _failure(self, rc):
         return RuntimeError(

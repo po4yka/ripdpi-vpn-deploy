@@ -10,20 +10,6 @@ Behaviour lives in [the living specs](specs/README.md); a pull request that chan
 
 Work that was started. Finish or move it before new work.
 
-### Close second deployment audit secrets and lifecycle gaps
-
-Close the four defects that the second pre-deployment audit found at `03033beb`: plaintext secrets left by an interrupted vpnd pipeline, an in-place Vultr OS reinstall, verification plays without an environment check, and a duplicate Hetzner SSH key for a second environment.
-
-Done when:
-
-- An interrupt of `vpnd deploy` or `vpnd reconverge` at any step after decrypt runs `make clean`, starts no later step and exits with 128 plus the signal.
-- A Vultr plan with a changed `os_id` for an existing node refuses.
-- `smoke-test.yml`, `verify.yml` and `security-verify.yml` refuse a host whose inventory `env` is not `ENV` before any other task.
-- Each Hetzner environment has its own first administrator key: `make blue-green` refuses before the green plan when the green key repeats the blue key in the tfvars or in the blue state, or when a key list cannot be read.
-- Each regression fails on its parent commit; focused and complete local checks pass and an independent review is recorded.
-
-<sub>was `SEC-1792581431602723` · bug · priority high · risk high · history: `openspec/changes/sec-1792581431602723-close-second-deployment-audit-gaps/` at `1b55dc26b65c`</sub>
-
 ### Close UDP transport, firewall and split-hop gaps from the fleet audit
 
 A UDP transport node answers on TCP where it answers on UDP, does not send at a fixed rate, has an explicit connection tracking budget and carries TCP through the AmneziaWG tunnel on a constrained path; split-hop egress works on any provider uplink name and cannot reach private destinations. Source: the 2026-11-20 repository and live fleet audit.
