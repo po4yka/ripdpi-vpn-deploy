@@ -32,7 +32,7 @@ type response struct {
 
 type connector func(context.Context, string, int, []byte) error
 
-const helperVersion = "gotd-v0.179.0"
+const helperVersion = "gotd-v0.180.0"
 
 func decodeSecret(value string) ([]byte, error) {
 	if decoded, err := hex.DecodeString(value); err == nil {
