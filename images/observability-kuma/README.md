@@ -11,10 +11,14 @@ must stay private.
 `cheerio` declares `parse5` 7, which has no fixed release, so the overrides select
 the fixed `parse5` 8 parser, tree adapter and stream together. That line is
 ESM-only: the CommonJS `cheerio` build loads it through `require()` of ES modules,
-which the Node version in the base image supports. The adapter keeps `domhandler` 5
-so that `cheerio` and the parser share one set of node classes. The runtime check
-renders a status page through this path. Remove the overrides when `cheerio`
-accepts a fixed `parse5`.
+which the Node version in the base image supports. The DOM packages move together
+to `domhandler` 6, so that `cheerio` and the parser share one set of node classes.
+`domutils` has no fixed 3.x release, and version 4 does not export `isTag`, which
+`cheerio-select` and `css-select` call. `domutils-adapter` adds that function to the
+fixed release, which stays in the lock as `domutils-esm`, so audits and image scans
+still see its real version. The runtime check renders a status page through this
+path. Remove the overrides and the adapter when a published `cheerio` accepts the
+fixed `parse5` and `domutils`.
 
 The fleet uses only `push` monitors and Telegram notifications. The manifest omits
 seven packages that the server never loads. It replaces the client libraries of

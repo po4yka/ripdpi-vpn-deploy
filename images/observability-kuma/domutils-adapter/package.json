@@ -1,0 +1,11 @@
+{
+  "name": "observability-kuma-domutils-adapter",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "main": "index.js",
+  "dependencies": {
+    "domhandler": "6.0.1",
+    "domutils-esm": "npm:domutils@4.1.2"
+  }
+}
