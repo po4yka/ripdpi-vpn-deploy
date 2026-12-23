@@ -1,6 +1,6 @@
 # operations/deployment-recovery Specification
 
-Covers: `scripts/deploy-controller.py`, `scripts/recovery_provider.py`, `scripts/recovery_runtime.py`, `terraform/providers/upcloud/outputs.tf`, `scripts/recovery_promotion.py`, `scripts/restore-tf-state.py`, `scripts/backup-tf-state.sh`, `scripts/client_payload.py`
+Covers: `scripts/deploy-controller.py`, `scripts/opslib/deploy_inputs.py`, `scripts/recovery_provider.py`, `scripts/recovery_runtime.py`, `terraform/providers/upcloud/outputs.tf`, `scripts/recovery_promotion.py`, `scripts/restore-tf-state.py`, `scripts/backup-tf-state.sh`, `scripts/client_payload.py`
 
 ## Purpose
 Keep deployment phases ordered and retain complete accepted VPN authority when

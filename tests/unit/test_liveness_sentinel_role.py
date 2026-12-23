@@ -79,8 +79,8 @@ def test_awg_admission_precedes_every_host_change_and_uses_the_site_predicate():
     describe = preflight[_index(preflight, "describe")]
     assert describe["check_mode"] is False and describe["delegate_to"] == "localhost"
     guard = yaml.safe_dump(enable[_index(enable, "family amneziawg")])
-    assert "default(true)" in guard and "vpn_subscription_only" in guard
-    assert "vpn.enable_amneziawg | default(true)" in (ROOT / "ansible/playbooks/site.yml").read_text()
+    assert "vpn.enable_amneziawg" in guard and "vpn_subscription_only" in guard
+    assert "vpn.enable_amneziawg and not (vpn_subscription_only" in (ROOT / "ansible/playbooks/site.yml").read_text()
 
 
 def test_awg_task_file_admits_ancestry_and_validates_the_toolchain_id_before_use():

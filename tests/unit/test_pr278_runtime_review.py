@@ -12,6 +12,8 @@ import sys
 import pytest
 import yaml
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 ANSIBLE = ROOT / "ansible"
 
@@ -115,7 +117,7 @@ print("synthetic-private-validator-output")
     result = execute(
         tmp_path,
         [task],
-        {"vpn": {"enable_xray_reality": True}},
+        {"vpn": complete_vpn(enable_xray_reality=True)},
         environment={
             "PATH": str(tmp_path) + os.pathsep + os.environ["PATH"],
             "TEST_UNIT_ENV": unit_environment,
@@ -134,7 +136,7 @@ print("synthetic-private-validator-output")
         assert "changed=0" in result.stdout
 
 
-@pytest.mark.parametrize("awg", [None, False, True])
+@pytest.mark.parametrize("awg", [False, True])
 def test_active_split_hop_requests_forwarding_when_site_toggle_is_false(tmp_path, awg):
     directory = tmp_path / "sysctl.d"
     directory.mkdir()
@@ -174,11 +176,7 @@ def test_active_split_hop_requests_forwarding_when_site_toggle_is_false(tmp_path
         for item in load("roles/split-hop-egress/tasks/enable.yml")
         if item["name"] == "Reconcile the baseline-owned forwarding policy"
     )
-    variables = (
-        {}
-        if awg is None
-        else {"vpn": {"enable_amneziawg": awg, "enable_split_hop_egress": False}}
-    )
+    variables = {"vpn": complete_vpn(enable_amneziawg=awg)}
     result = execute(tmp_path, [invocation], variables)
     assert result.returncode == 0, result.stdout + result.stderr
     override = directory / "91-vpn-forward.conf"

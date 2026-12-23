@@ -14,7 +14,6 @@ from contextlib import contextmanager
 import copy
 import fcntl
 import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -33,7 +32,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 import disposable_liveness_executor as executor  # noqa: E402
 import disposable_promotion as promotion  # noqa: E402
 import tofu_state  # noqa: E402
-from opslib import safe_io  # noqa: E402
+from opslib import safe_io, staging_cleanup_guard  # noqa: E402
 
 MAX_INPUT = 256 * 1024
 HEX64 = re.compile(r"[0-9a-f]{64}\Z")
@@ -76,23 +75,10 @@ _UniqueSafeLoader.add_constructor(
 
 
 def _guard():
-    spec = importlib.util.spec_from_file_location(
-        "retirement_staging_cleanup_guard", ROOT / "scripts/staging-cleanup-guard.py"
-    )
-    if spec is None or spec.loader is None:
-        raise RetirementError("retirement-component")
-    module = importlib.util.module_from_spec(spec)
-    try:
-        spec.loader.exec_module(module)
-    except Exception as exc:
-        raise RetirementError("retirement-component") from exc
-    return module
+    return staging_cleanup_guard
 
 
-def _canonical(value: Any) -> bytes:
-    return (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode(
-        "ascii"
-    )
+_canonical = safe_io.canonical_line
 
 
 def _sha(payload: bytes) -> str:
@@ -116,7 +102,7 @@ def _read_json(
         value = json.loads(payload)
     except (UnicodeError, json.JSONDecodeError, RecursionError) as exc:
         raise RetirementError("retirement-input") from exc
-    if not isinstance(value, dict) or _canonical(value) != payload:
+    if not isinstance(value, dict) or not safe_io.is_canonical_line(payload, value):
         raise RetirementError("retirement-input")
     return value, payload
 

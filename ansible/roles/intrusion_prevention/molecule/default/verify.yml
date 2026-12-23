@@ -2,6 +2,10 @@
 - name: Verify intrusion_prevention role
   hosts: all
   become: true
+  vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
+  vars:
+    vpn: "{{ vpn_fixture_toggles }}"
   tasks:
     - name: Fail2Ban package installed
       ansible.builtin.command:

@@ -2,14 +2,14 @@
 - name: Verify disabled REALITY self-steal role
   hosts: all
   become: true
+  vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
   tasks:
     - name: Default-off steady state is a no-op
       ansible.builtin.include_role:
         name: reality-self-steal
       vars:
-        vpn:
-          enable_xray_reality: true
-          enable_reality_self_steal: false
+        vpn: "{{ vpn_fixture_toggles | combine({'enable_xray_reality': true}) }}"
 
     - name: Managed files must be absent
       ansible.builtin.stat:

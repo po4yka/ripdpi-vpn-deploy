@@ -26,6 +26,8 @@ from test_subscription_delivery_urls import (
     prepare_subscription,
 )
 
+from vpn_maps import complete_vpn
+
 service = test_subscription_retention.service
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -100,7 +102,7 @@ def nginx_server(*, routes_enabled=True, upstream=None, rate="5r/m", burst=1, ne
         "subscription_port": port,
         "subscription_field_report": field_report,
         "nginx_xhttp": {"server_name": "unused.example.test"},
-        "vpn": {"share_bundles": [{"token": "synthetic"}] if routes_enabled else []},
+        "vpn": complete_vpn(share_bundles=[{"token": "synthetic"}] if routes_enabled else []),
     }
     site = render_template(
         ROOT / "ansible/roles/subscription-host/templates/subscription.conf.j2",

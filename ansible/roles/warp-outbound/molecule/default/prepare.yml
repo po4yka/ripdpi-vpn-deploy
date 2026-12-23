@@ -3,7 +3,10 @@
   hosts: all
   become: true
   vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
     - ../../../../molecule/vars/transport-native.yml
+  vars:
+    vpn: "{{ vpn_fixture_toggles }}"
   tasks:
     - name: Inspect owned fixture run mount propagation
       ansible.builtin.command:

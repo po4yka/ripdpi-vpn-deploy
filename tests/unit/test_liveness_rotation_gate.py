@@ -36,6 +36,8 @@ def _setup(tmp_path: Path) -> tuple[dict[str, str], Path, Path]:
     env = os.environ.copy()
     env.update(
         {
+            "DEPLOY_UNVERIFIED_SOURCE": subprocess.run(
+                ["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, check=True, capture_output=True, text=True).stdout.strip(),
             "LIVENESS_CONFIG": str(config),
             "PROTOCOL_LIVENESS": str(evaluator),
             "FAKE_DECISION": str(decision),

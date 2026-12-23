@@ -20,7 +20,7 @@ table inet vpn_failsafe {
     meta l4proto ipv6-icmp icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } ip6 hoplimit 255 accept
     udp sport 67 udp dport 68 accept
     ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept
-{% if vpn.enable_tailnet_management | default(false) %}
+{% if vpn.enable_tailnet_management %}
     iifname "tailscale0" tcp dport {{ ssh_port }} ip saddr 100.64.0.0/10 accept
     iifname "tailscale0" tcp dport {{ ssh_port }} ip6 saddr fd7a:115c:a1e0::/48 accept
 {% endif %}

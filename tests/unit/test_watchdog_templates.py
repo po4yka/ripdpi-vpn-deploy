@@ -227,7 +227,7 @@ def test_failure_fixture_provisions_xray_sandbox_path_before_canonical_unit():
         (REPO_ROOT / "ansible/roles/watchdog/molecule/failure/converge.yml").read_text()
     )[0]
     variables = _multi_cohort_vars()
-    variables.update(scenario["vars"])
+    variables.update({key: value for key, value in scenario["vars"].items() if key != "vpn"})
     unit = render_template(TEMPLATES / "vpn-watchdog.service.j2", variables)
     writable = shlex.split(
         next(

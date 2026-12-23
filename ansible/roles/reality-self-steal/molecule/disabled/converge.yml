@@ -2,6 +2,8 @@
 - name: Enable and then disable REALITY self-steal role
   hosts: all
   become: true
+  vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
   vars:
     xray_port: 443
     xray_fallback_port: 0
@@ -47,9 +49,10 @@
       ansible.builtin.include_role:
         name: reality-self-steal
       vars:
-        vpn:
-          enable_xray_reality: true
-          enable_reality_self_steal: true
+        vpn: >-
+          {{ vpn_fixture_toggles | combine({
+               'enable_xray_reality': true,
+               'enable_reality_self_steal': true}) }}
 
     - name: Simulate interrupted cleanup by deleting config without reload
       ansible.builtin.file:
@@ -71,6 +74,4 @@
       ansible.builtin.include_role:
         name: reality-self-steal
       vars:
-        vpn:
-          enable_xray_reality: true
-          enable_reality_self_steal: false
+        vpn: "{{ vpn_fixture_toggles | combine({'enable_xray_reality': true}) }}"

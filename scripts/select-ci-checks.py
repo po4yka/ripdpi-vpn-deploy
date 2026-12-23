@@ -62,6 +62,7 @@ COMMON_ONLY = {"README.md", "CHANGELOG.md", "CONTRIBUTING.md", "LICENSE", "AGENT
 NATIVE_TEST_INPUTS = {"tests/conftest.py", "tests/pytest-durations.json.gz"}
 INSTRUCTION_NAMES = {"AGENTS.md", "CLAUDE.md"}
 ALL_CHECKS = ALWAYS | set().union(*CHECKS.values())
+AFTER_MERGE = CHECKS["native"] | {"molecule", "molecule-full-stack", "molecule-failure-scenarios"}
 JOB_NAMES = {
     "ansible": "ansible-lint + syntax-check", "molecule": "molecule (",
     "molecule-full-stack": "molecule full-stack (", "molecule-failure-scenarios": "molecule failure (",
@@ -333,18 +334,51 @@ def github_api(path):
         return json.load(response)
 
 
-def reused_plan(repo, sha, api):
-    """Reuse a successful PR run when main received exactly its tested tree.
+def run_jobs(run_id, api, attempts="latest"):
+    """Return the jobs of the latest attempt or of all attempts, or None when the list is incomplete."""
+    listed, total = [], None
+    for page in range(1, 6):
+        jobs = api(f"actions/runs/{run_id}/jobs?filter={attempts}&per_page=100&page={page}")
+        total = jobs.get("total_count")
+        listed += jobs.get("jobs", [])
+        if not jobs.get("jobs") or len(listed) >= (total or 0):
+            break
+    return listed if total == len(listed) else None
+
+
+def last_verified_main(repo, sha, api):
+    """Return the newest earlier verified main commit and the checks that failed after it.
+
+    A main run can execute more than the diff since the verified commit selects,
+    so a check that failed or stopped in a later run must repeat until it passes.
+    """
+    unresolved = set()
+    for run in api("actions/workflows/ci.yml/runs?branch=main&per_page=100").get("workflow_runs", []):
+        commit = run.get("head_sha") or ""
+        if (run.get("event") not in {"push", "workflow_dispatch"} or run.get("head_branch") != "main"
+                or run.get("status") != "completed" or not re.fullmatch(r"[0-9a-f]{40}", commit)):
+            continue
+        if run.get("conclusion") != "success":
+            jobs = run_jobs(run["id"], api, "all")
+            if jobs is None:
+                return None, set()
+            unresolved |= {name for name, prefix in JOB_NAMES.items() for job in jobs
+                           if (str(job.get("name", "")).startswith(prefix) or job.get("name") == prefix.rstrip(" (/"))
+                           and job.get("conclusion") not in {"success", "skipped"}}
+        elif commit != sha and subprocess.run(["git", "merge-base", "--is-ancestor", commit, sha], cwd=repo,
+                                              capture_output=True, timeout=30).returncode == 0:
+            return commit, unresolved
+    return None, set()
+
+
+def pull_request_coverage(repo, sha, api):
+    """Return the successful PR run of exactly the pushed tree and the checks it passed, or None.
 
     The pushed tree must equal the PR head tree, and the previous main tip must
-    be an ancestor of that head. A run without skipped jobs is reused as is.
-    Otherwise the push repeats every check that its own diff selects, unless
-    that check has jobs in the run and all of them succeeded. The push diff is
-    planned without the script graph and with native lanes, so main runs what
-    the PR skipped. Anything else returns None and keeps full CI.
+    be an ancestor of that head. A PR that merges behind main has another tree,
+    so its run proves nothing about main. Neither does a run that tested the
+    head against another base branch.
     """
-    if re.fullmatch(r"[0-9a-f]{40}", sha) is None:
-        return None
     pulls = [pull for pull in api(f"commits/{sha}/pulls")
              if pull.get("merged_at") and pull.get("merge_commit_sha") == sha
              and pull.get("base", {}).get("ref") == "main"]
@@ -352,6 +386,11 @@ def reused_plan(repo, sha, api):
         return None
     head = pulls[0]["head"]["sha"]
     if re.fullmatch(r"[0-9a-f]{40}", head) is None:
+        return None
+    if any(pull["base"]["ref"] != "main" for pull in api(f"commits/{head}/pulls")):
+        return None
+    events = api(f"issues/{pulls[0]['number']}/events?per_page=100")
+    if len(events) == 100 or any(event["event"] == "base_ref_changed" for event in events):
         return None
 
     def git(*args):
@@ -368,49 +407,82 @@ def reused_plan(repo, sha, api):
     for run in runs.get("workflow_runs", []):
         if run.get("head_sha") != head or run.get("conclusion") != "success":
             continue
-        listed, total = [], None
-        for page in range(1, 6):
-            jobs = api(f"actions/runs/{run['id']}/jobs?filter=latest&per_page=100&page={page}")
-            total = jobs.get("total_count")
-            listed += jobs.get("jobs", [])
-            if not jobs.get("jobs") or len(listed) >= (total or 0):
-                break
-        if not listed or total != len(listed):
+        listed = run_jobs(run["id"], api)
+        if not listed or any(job.get("conclusion") not in {"success", "skipped"} for job in listed):
             continue
-        covered, missing = all(job.get("conclusion") == "success" for job in listed), set()
-        if not covered and all(job.get("conclusion") in {"success", "skipped"} for job in listed):
-            try:
-                portable = portable_unit_tests(repo)
-            except OSError:
-                portable = frozenset()
-            changed = git("diff", "--name-only", "--no-renames", "-z", f"{sha}^", sha, "--")
-            needed = plan([path for path in changed.split("\0") if path], portable)["checks"]
-            results = {name: {job.get("conclusion") for job in listed
-                              if str(job.get("name", "")).startswith(prefix)}
-                       for name, prefix in JOB_NAMES.items()}
-            missing = {name for name, on in needed.items()
-                       if on and name not in ALWAYS and results[name] != {"success"}}
-            covered = not missing >= ALL_CHECKS - ALWAYS - CHECKS["images"]
-        if covered:
-            return {
-                "mode": "reused", "reason": f"Main tree matches successful PR CI run {run['id']}",
-                "changed_files": None, "components": [],
-                "checks": {name: name in ALWAYS | missing for name in sorted(ALL_CHECKS)},
-            }
+        return run["id"], {
+            name for name, prefix in JOB_NAMES.items()
+            if {job["conclusion"] for job in listed if str(job.get("name", "")).startswith(prefix)} == {"success"}}
     return None
+
+
+API_ERRORS = (OSError, ValueError, KeyError, TypeError, AttributeError, http.client.HTTPException,
+              subprocess.SubprocessError)
+
+
+def main_push_plan(repo, sha, api):
+    """Plan the unconditional checks and every check that main has not passed yet.
+
+    These are the checks that the diff since the last successful main run
+    selects, and those that did not pass in a main run since then. So a
+    cancelled or failed main run hands its checks to the next push, and PRs that
+    pass alone but break together fail here. A check that passed in a PR run of
+    the identical tree does not repeat. The diff is planned without the script
+    graph, so main runs what the PR skipped. Without a verified main commit,
+    return None and keep full CI. A repeated run also gets full CI, because it
+    cannot see what failed in its earlier attempts.
+    """
+    if re.fullmatch(r"[0-9a-f]{40}", sha) is None:
+        return None
+    verified, unresolved = last_verified_main(repo, sha, api)
+    if verified is None:
+        return None
+    changed = subprocess.run(["git", "diff", "--name-only", "--no-renames", "-z", verified, sha, "--"], cwd=repo,
+                             check=True, capture_output=True, timeout=60).stdout
+    try:
+        portable = portable_unit_tests(repo)
+    except OSError:
+        portable = frozenset()
+    result = plan([os.fsdecode(path) for path in changed.split(b"\0") if path], portable)
+    needed = {name for name, on in result["checks"].items() if on} | unresolved
+    try:
+        coverage = pull_request_coverage(repo, sha, api)
+    except API_ERRORS:
+        coverage = None
+    if coverage:
+        run, passed = coverage
+        mode, reason = "reused", f"Main tree matches successful PR CI run {run}"
+    else:
+        passed = CHECKS["images"]
+        mode, reason = "unverified", f"{result['reason']} since verified main commit {verified}"
+    return {
+        **result, "mode": mode, "reason": reason,
+        "checks": {name: name in ALWAYS | (needed - passed) for name in sorted(ALL_CHECKS)},
+    }
 
 
 def plan_from_git(repo, event, base, sha="", api=None):
     if event == "push" and api is not None:
         try:
-            reused = reused_plan(repo, sha, api)
-        except (OSError, ValueError, KeyError, TypeError, AttributeError, http.client.HTTPException,
-                subprocess.SubprocessError):
-            reused = None
-        if reused:
-            return reused
+            result = main_push_plan(repo, sha, api)
+        except API_ERRORS:
+            result = None
+        if result:
+            return result
     if event != "pull_request":
         return full_plan("Main pushes and manual runs execute full CI")
+    return defer_slow_checks(pull_request_plan(repo, base))
+
+
+def defer_slow_checks(result):
+    """Leave the slow checks of a PR plan to the main run that follows its merge."""
+    return {
+        **result, "deferred": sorted(name for name in AFTER_MERGE if result["checks"][name]),
+        "checks": {name: on and name not in AFTER_MERGE for name, on in result["checks"].items()},
+    }
+
+
+def pull_request_plan(repo, base):
     if re.fullmatch(r"[0-9a-f]{40}", base) is None or base == "0" * 40:
         return full_plan("Missing or invalid PR base revision", images=True)
     try:
@@ -439,7 +511,8 @@ def plan_from_git(repo, event, base, sha="", api=None):
 
 
 def main():
-    api = github_api if os.environ.get("GITHUB_TOKEN") and os.environ.get("GITHUB_REPOSITORY") else None
+    first = os.environ.get("GITHUB_RUN_ATTEMPT", "1") == "1"
+    api = github_api if first and os.environ.get("GITHUB_TOKEN") and os.environ.get("GITHUB_REPOSITORY") else None
     result = plan_from_git(Path.cwd(), os.environ.get("GITHUB_EVENT_NAME", ""), os.environ.get("PR_BASE_SHA", ""),
                            os.environ.get("GITHUB_SHA", ""), api)
     print(json.dumps(result, sort_keys=True))
@@ -453,7 +526,8 @@ def main():
             stream.write(f"## {title}\n\n{result['reason']}. Changed paths: {count}.\n\n")
             stream.write("| Check group | Decision |\n|---|---|\n")
             for name, selected in result["checks"].items():
-                stream.write(f"| `{name}` | {'Run' if selected else 'Not affected'} |\n")
+                decision = "Run" if selected else "After merge" if name in result.get("deferred", ()) else "Not affected"
+                stream.write(f"| `{name}` | {decision} |\n")
 
 
 if __name__ == "__main__":

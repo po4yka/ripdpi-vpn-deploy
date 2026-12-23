@@ -16,6 +16,7 @@ from pathlib import Path
 
 import yaml
 import pytest
+from vpn_maps import complete_vpn
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RENDERER = REPO_ROOT / "scripts" / "check-templates-render.py"
@@ -787,49 +788,42 @@ def test_nginx_role_activates_validated_site_immediately() -> None:
     helper = (
         REPO_ROOT / "ansible/roles/nginx-xhttp/files/nginx_transaction.py"
     ).read_text()
-    publication_source = next(
-        node
+    functions = {
+        node.name: node
         for node in ast.parse(helper).body
-        if isinstance(node, ast.FunctionDef) and node.name == "publish"
-    )
-    calls = [
-        node
-        for node in ast.walk(publication_source)
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Name)
-        and node.func.id == "command"
-        and node.args
-        and isinstance(node.args[0], ast.List)
-    ]
-    validation = next(
-        node
-        for node in calls
-        if node.args[0].elts
-        and isinstance(node.args[0].elts[0], ast.Constant)
-        and node.args[0].elts[0].value == "unshare"
-    )
-    assert [element.value for element in validation.args[0].elts[:4]] == [
+        if isinstance(node, ast.FunctionDef)
+    }
+
+    def calls(function: str, callee: str) -> list[ast.Call]:
+        return [
+            node
+            for node in ast.walk(functions[function])
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == callee
+        ]
+
+    [validator] = calls("validate_candidate", "command")
+    assert isinstance(validator.args[0], ast.List)
+    assert [ast.literal_eval(value) for value in validator.args[0].elts[:4]] == [
         "unshare",
         "--mount",
         "--propagation",
         "private",
     ]
-    commit_boundary = next(
+    [validation] = calls("publish", "validate_candidate")
+    [commit_boundary] = [
         node
-        for node in ast.walk(publication_source)
+        for node in ast.walk(functions["publish"])
         if isinstance(node, ast.Assign)
-        and any(
-            isinstance(target, ast.Name)
-            and target.id == "publication_may_have_occurred"
-            for target in node.targets
-        )
-        and isinstance(node.value, ast.Constant)
-        and node.value.value is True
-    )
-    activation = next(
+        and ast.unparse(node) == "snapshot['phase'] = 'publishing'"
+    ]
+    [live_write] = calls("publish", "apply")
+    [activation] = [
         node
-        for node in calls
-        if any(
+        for node in calls("publish", "command")
+        if isinstance(node.args[0], ast.List)
+        and any(
             isinstance(value, ast.IfExp)
             and isinstance(value.body, ast.Subscript)
             and isinstance(value.body.slice, ast.Constant)
@@ -838,8 +832,13 @@ def test_nginx_role_activates_validated_site_immediately() -> None:
             and value.orelse.value == "start"
             for value in node.args[0].elts
         )
+    ]
+    assert (
+        validation.lineno
+        < commit_boundary.lineno
+        < live_write.lineno
+        < activation.lineno
     )
-    assert validation.lineno < commit_boundary.lineno < activation.lineno
 
 
 def test_transport_profiles_share_one_canonical_site_identity() -> None:
@@ -1109,7 +1108,7 @@ def _run_preflight(tmp_path: Path, variables: dict, *, check: bool = False) -> s
     play = plays / "preflight.yml"
     play.write_text(yaml.safe_dump([{
         "hosts": "localhost", "connection": "local", "gather_facts": False, "become": False,
-        "vars": {"ansible_python_interpreter": sys.executable, "vpn": {"enable_nginx_xhttp": True}, **variables},
+        "vars": {"ansible_python_interpreter": sys.executable, "vpn": complete_vpn(enable_nginx_xhttp=True), **variables},
         "tasks": [{"name": "Preflight", "ansible.builtin.import_tasks": str(PREFLIGHT)}],
     }]))
     return subprocess.run(["ansible-playbook", "-i", "localhost,", str(play), *(["--check"] if check else [])],
@@ -1133,7 +1132,7 @@ def _bundled_copy(tmp_path: Path) -> Path:
 def test_production_preflight_refuses_a_bundle_that_copies_the_bundled_site(
         tmp_path: Path, check: bool, key: str, vpn: dict) -> None:
     result = _run_preflight(tmp_path, {
-        "env": "prod", key: str(_bundled_copy(tmp_path)), "vpn": vpn,
+        "env": "prod", key: str(_bundled_copy(tmp_path)), "vpn": complete_vpn(**vpn),
         "public_site_canonical_url": "https://notes.example.org"}, check=check)
     assert result.returncode != 0
     assert "byte-identical to a file of the bundled site" in result.stdout
@@ -1199,7 +1198,7 @@ def test_routing_list_base_url_omits_the_default_https_port(tmp_path: Path, port
     play.write_text(yaml.safe_dump([{
         "hosts": "localhost", "connection": "local", "gather_facts": False, "become": False,
         "vars": {"nginx_xhttp": {"server_name": "vpn.example.com"}, "nginx_xhttp_public_port": port,
-                 "vpn": {}, "ansible_python_interpreter": sys.executable,
+                 "vpn": complete_vpn(), "ansible_python_interpreter": sys.executable,
                  "nginx_xhttp_routing_lists": {"token": "t" * 16, "geosite_url": "", "geoip_url": "",
                                                "profile": {}, "policy": {}}},
         "tasks": [{"name": "Render", "ansible.builtin.copy": {

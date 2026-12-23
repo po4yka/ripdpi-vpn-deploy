@@ -1,9 +1,8 @@
 # Changelog
 
-This file is managed by [release-please](https://github.com/googleapis/release-please).
-Do not edit by hand — write [Conventional Commits](https://www.conventionalcommits.org/)
-on `main` and the next merge of the auto-generated release PR will populate
-this file.
+This file is the record of the `vpnd` releases up to 5.0.0. It gets no new entries.
+For later changes, read the [Conventional Commits](https://www.conventionalcommits.org/)
+on `main`. [Decision 0033](docs/decisions/0033-vpnd-cli-and-unit-test-decisions.md) gives the reason.
 
 ## [5.0.0](https://github.com/po4yka/ripdpi-vpn-deploy/compare/vpnd-v4.0.0...vpnd-v5.0.0) (2026-12-12)
 

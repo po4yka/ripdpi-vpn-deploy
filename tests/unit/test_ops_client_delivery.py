@@ -145,7 +145,7 @@ def test_encryption_failure_is_refused_without_output(ops, tmp_path, capsys):
         artifacts.encrypt("age1notarecipient", b"plain")
 
 
-@pytest.mark.parametrize("cohort", ["p1-web", "p2-udp", "fullstack"])
+@pytest.mark.parametrize("cohort", ["p1-web", "p2-udp", "device-full"])
 def test_issuance_and_rotation_deliver_each_enabled_transport(ops, device, tmp_path, capsys, cohort):
     inventory = ops / "config/inventories/current.ini"
     inventory.write_text(inventory.read_text().replace("p0-minimal", cohort))

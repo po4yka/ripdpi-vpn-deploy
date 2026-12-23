@@ -21,6 +21,8 @@ import yaml
 
 from scripts.template_render import render_template
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -657,7 +659,7 @@ def test_actual_independent_policy_role_provisions_reader_group_without_gid_drif
     defaults["policy_ratelimit"]["textfile_dir"] = str(base / "metrics")
     defaults.update(
         xray_runtime_group=name,
-        vpn={"enable_policy_ratelimit": False, "enable_xray_reality": False},
+        vpn=complete_vpn(enable_policy_ratelimit=False, enable_xray_reality=False),
     )
     play = [
         {

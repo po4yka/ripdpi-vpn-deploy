@@ -2,7 +2,10 @@
 - name: Converge intrusion_prevention role
   hosts: all
   become: true
+  vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
   vars:
+    vpn: "{{ vpn_fixture_toggles }}"
     allowed_ssh_cidrs:
       - 198.51.100.42/32
       - 2001:db8::/32

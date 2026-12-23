@@ -3,24 +3,24 @@
   ansible.builtin.set_fact:
     transport_egress_role_enabled: >-
       {{ not (vpn_subscription_only | default(false) | bool) and
-         ((vpn.enable_xray_reality | default(true) | bool) or
-          (vpn.enable_nginx_xhttp | default(true) | bool) or
-          (vpn.enable_hysteria | default(true) | bool)) }}
+         ((vpn.enable_xray_reality | bool) or
+          (vpn.enable_nginx_xhttp | bool) or
+          (vpn.enable_hysteria | bool)) }}
     transport_egress_frontend_users: >-
-      {{ (['xray'] if ((vpn.enable_xray_reality | default(true) | bool) or
-                       (vpn.enable_nginx_xhttp | default(true) | bool)) else [])
-         + (['hysteria'] if (vpn.enable_hysteria | default(true) | bool) else []) }}
+      {{ (['xray'] if ((vpn.enable_xray_reality | bool) or
+                       (vpn.enable_nginx_xhttp | bool)) else [])
+         + (['hysteria'] if (vpn.enable_hysteria | bool) else []) }}
 
 - name: Admit owned transport probe inputs before host mutation
   ansible.builtin.assert:
     that:
       - _transport_acceptance_url is match('^https?://[^@\\s]+$')
       - >-
-        not ((vpn.enable_xray_reality | default(true) | bool) or
-             (vpn.enable_nginx_xhttp | default(true) | bool)) or
+        not ((vpn.enable_xray_reality | bool) or
+             (vpn.enable_nginx_xhttp | bool)) or
         (_transport_acceptance_clients.xray in (xray.clients | default([]) | map(attribute='name') | list))
       - >-
-        not (vpn.enable_hysteria | default(true) | bool) or
+        not (vpn.enable_hysteria | bool) or
         (_transport_acceptance_clients.hysteria in (hysteria.clients | default([]) | map(attribute='name') | list))
     fail_msg: Every enabled transport requires its configured probe client and an owned HTTP canary before mutation.
   vars:
@@ -42,15 +42,15 @@
       {{ (transport_runtime_probe_clients | default({'xray': watchdog.reality_probe_client | default('watchdog')})).xray }}
   when:
     - transport_egress_role_enabled | bool
-    - vpn.enable_xray_reality | default(true) | bool
+    - vpn.enable_xray_reality | bool
   no_log: true
 
 - name: Require the fixed protected Xray identity before host mutation
   ansible.builtin.assert:
     that:
       - >-
-        not ((vpn.enable_xray_reality | default(true) | bool) or
-             (vpn.enable_nginx_xhttp | default(true) | bool)) or
+        not ((vpn.enable_xray_reality | bool) or
+             (vpn.enable_nginx_xhttp | bool)) or
         ((xray_runtime_user | default('xray')) == 'xray' and
          (xray_runtime_group | default('xray')) == 'xray')
     fail_msg: Protected Xray runtime user and group must both be xray.

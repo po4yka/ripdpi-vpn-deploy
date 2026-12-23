@@ -12,6 +12,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from vpn_maps import complete_vpn
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PLAYBOOK = REPO_ROOT / "ansible" / "playbooks" / "security-verify.yml"
 VERIFIER = REPO_ROOT / "scripts" / "verify-public-listeners.py"
@@ -292,7 +294,7 @@ def test_security_playbook_declares_transience_only_for_enabled_native_acme(
     command = render_fragment('security-command.sh.j2', task['ansible.builtin.script']['cmd'], {
         'playbook_dir': str(playbook_dir), 'terraform_public_listeners_b64': 'W10=',
         'security_effective_ssh_ports': [2202],
-        'vpn': {'enable_hysteria': enabled, 'enable_tailnet_management': tailnet_enabled},
+        'vpn': complete_vpn(enable_hysteria=enabled, enable_tailnet_management=tailnet_enabled),
         'tailnet_management': {'approved_sources': ['100.64.0.2']},
         'firewall_effective_dhcpv6_uplink_interface': 'uplink0',
         'firewall_effective_dhcpv6_server_addresses': ['2001:db8::20'],

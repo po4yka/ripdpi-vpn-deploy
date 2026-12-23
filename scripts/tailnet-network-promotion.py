@@ -27,7 +27,7 @@ import time
 import uuid
 
 import fleet_inspection
-from opslib.safe_io import unique_object
+from opslib.safe_io import canonical_line, unique_object
 from sshd_contexts import ContextError, bind_contexts
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -336,12 +336,7 @@ class TerraformConfigSnapshot:
         self.data_dir = self.root / "terraform-data"
         self.verify()
 
-    @staticmethod
-    def _canonical(value):
-        return (
-            json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
-            + "\n"
-        ).encode()
+    _canonical = staticmethod(canonical_line)
 
     @staticmethod
     def _safe_source_file(path: Path):

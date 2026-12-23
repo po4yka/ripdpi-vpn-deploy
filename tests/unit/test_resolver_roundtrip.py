@@ -12,6 +12,8 @@ import pytest
 import yaml
 from test_runtime_audit_regressions import relocate, tasks
 
+from vpn_maps import complete_vpn
+
 
 @pytest.fixture
 def resolver_host():
@@ -57,7 +59,7 @@ def resolver_host():
             play.write_text(yaml.safe_dump([{
                 "hosts": "localhost", "gather_facts": False, "become": False,
                 "vars": {"ansible_python_interpreter": sys.executable,
-                         "vpn": {"enable_dns_morph_bridge": enabled},
+                         "vpn": complete_vpn(enable_dns_morph_bridge=enabled),
                          "baseline_defer_resolver_restore": deferred},
                 "tasks": selected_tasks,
             }]))

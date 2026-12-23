@@ -7,7 +7,6 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
-from types import SimpleNamespace
 
 import pytest
 import cloud_promotion_scope as scope
@@ -120,9 +119,7 @@ def cloud(tmp_path, monkeypatch):
     path.write_bytes(canonical(manifest))
     path.chmod(0o600)
     identity = {'DEPLOY_SOURCE_REVISION': 'a' * 40, 'DEPLOYABLE_SOURCE_DIGEST': 'b' * 64}
-    original_module = scope.module
-    monkeypatch.setattr(scope, 'module', lambda name: SimpleNamespace(source_identity=lambda *a, **kw: identity)
-                        if name == 'deploy-controller' else original_module(name))
+    monkeypatch.setattr(scope.deploy_inputs, 'source_identity', lambda *a, **kw: identity)
     value = {'host': 'upcloud:p0-node', 'target_identity': {'inventory_alias': 'node-a',
              'public_service_address_sha256': hashlib.sha256(b'1.1.1.1').hexdigest(), 'deployable_digest': 'b' * 64},
              'inputs': {'provisioning_manifest': str(path), 'sops_file': manifest['sops_file'],
@@ -283,13 +280,9 @@ def test_tailnet_route_on_a_nondefault_port_checks_the_bracketed_pins(cloud):
 
 def test_source_errors_are_categorical_before_any_ssh(cloud, monkeypatch):
     value, _, _, _, _, calls = cloud
-    class SourceError(Exception):
-        pass
     def fail(*a, **kw):
-        raise SourceError('private-path-and-diagnostic')
-    original = scope.module
-    monkeypatch.setattr(scope, 'module', lambda name: SimpleNamespace(source_identity=fail, DeployError=SourceError)
-                        if name == 'deploy-controller' else original(name))
+        raise scope.deploy_inputs.DeployError('private-path-and-diagnostic')
+    monkeypatch.setattr(scope.deploy_inputs, 'source_identity', fail)
     with pytest.raises(ValueError, match='cloud-source-identity-refused') as error:
         scope.scope(value, {})
     assert error.value.__cause__ is None and calls == []

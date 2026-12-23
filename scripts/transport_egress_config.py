@@ -24,9 +24,9 @@ def destination_filter(raw, vpn):
 
 def build(context, input_only=False):
     vpn, secrets = context['vpn'], context['secrets']
-    xray = bool(vpn.get('enable_xray_reality', True) or vpn.get('enable_nginx_xhttp', True))
-    hysteria = bool(vpn.get('enable_hysteria', True))
-    warp = bool(vpn.get('enable_warp_outbound', False) and xray)
+    xray = bool(vpn['enable_xray_reality'] or vpn['enable_nginx_xhttp'])
+    hysteria = bool(vpn['enable_hysteria'])
+    warp = bool(vpn['enable_warp_outbound'] and xray)
     if not xray and not hysteria:
         raise ValueError('no-enabled-frontend')
     backends = {'direct': {'address': '127.0.0.55', 'port': 12090, 'username': 'gateway-direct', 'password': secrets['direct_gateway_password'], 'udp_source_port_min': 16000, 'udp_source_port_max': 17999}}
@@ -39,12 +39,12 @@ def build(context, input_only=False):
             listeners.append(listener)
     if warp:
         backends['warp'] = {'address': '10.250.254.2', 'port': 12091, 'username': 'gateway-warp', 'password': secrets['warp_gateway_password'], 'udp_source_port_min': 18000, 'udp_source_port_max': 18999}
-    nameservers = ['1.1.1.1', '8.8.8.8'] if vpn.get('enable_dns_morph_bridge', False) else [LOCAL_DNS_FORWARDER]
+    nameservers = ['1.1.1.1', '8.8.8.8'] if vpn['enable_dns_morph_bridge'] else [LOCAL_DNS_FORWARDER]
     config = {'schema_version': 1, 'backends': backends, 'listeners': listeners,
               'resolver': {'nameservers': nameservers, 'timeout_seconds': 1 if len(nameservers) > 1 else 2, 'attempts': 1, 'lookup_timeout_seconds': 5, 'workers': 4},
               'policy': {'owned_addresses': sorted(set(context['owned_addresses'])), 'management_tcp_ports': sorted(set(context['management_tcp_ports'])), 'management_udp_ports': sorted(set(context['management_udp_ports']))},
               'limits': {'max_connections': 256, 'max_associations': 128, 'max_pending_packets': 256, 'max_datagram_bytes': 65507, 'handshake_seconds': 5, 'connect_seconds': 5, 'idle_seconds': 300, 'udp_quarantine_seconds': 240, 'max_bindings_per_association': 128}}
-    if vpn.get('enable_destination_filter', False):
+    if vpn['enable_destination_filter']:
         config['destination_filter'] = destination_filter(context.get('destination_filter'), vpn)
     if not input_only:
         config['runtime_uid'] = context['normalizer_uid']

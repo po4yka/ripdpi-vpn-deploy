@@ -33,7 +33,7 @@ def migration_inputs(tmp_path, root, source, provider="upcloud", blue="prod", gr
     plan.write_text(json.dumps({
         "schema_version": 1, "id": "11111111-2222-4333-8444-555555555555",
         "inventory": str(root / "ansible/inventory/generated.ini"), "known_hosts": str(tmp_path / "known_hosts"),
-        "source": {"host": provider + ":" + blue, "alias": blue_alias, "cohort": "fullstack", "secrets_file": str(source)},
+        "source": {"host": provider + ":" + blue, "alias": blue_alias, "cohort": "device-full", "secrets_file": str(source)},
         "target": {"host": provider + ":" + green, "alias": green_alias, "cohort": "device-full-tailnet",
                    "secrets_file": str(target), "awg_instances": {}},
         "publication": {"source_alias": "publisher", "target_alias": "publisher", "directory": "/var/lib/vpn-subscription",
@@ -48,6 +48,9 @@ def run_blue_green(tmp_path, failed_phase=None, answers=APPROVE_ALL, provider="u
     scripts.mkdir(parents=True)
     shutil.copy2(ROOT / "scripts/blue-green.sh", scripts / "blue-green.sh")
     shutil.copy2(ROOT / "scripts/tofu_tfvars.py", scripts)
+    (scripts / "check-verified-source.py").write_text(
+        "import os, sys\nassert os.environ['VERIFIED_SOURCE_ENV'].split() == [os.environ['BLUE_ENV'], os.environ['GREEN_ENV']]\n"
+        "sys.exit(int(os.environ.get('UNVERIFIED', '0')))\n")
     (scripts / "device_migration_inventory.py").write_text("import sys\nassert sys.argv[1] in ('check', 'render')\n")
     environments = root / f"terraform/providers/{provider}/environments"
     environments.mkdir(parents=True)
@@ -257,6 +260,7 @@ def test_child_make_does_not_load_inherited_makefiles(tmp_path):
     scripts.mkdir(parents=True)
     shutil.copy2(ROOT / "scripts/blue-green.sh", scripts / "blue-green.sh")
     shutil.copy2(ROOT / "scripts/tofu_tfvars.py", scripts)
+    (scripts / "check-verified-source.py").write_text("")
     binary = tmp_path / "bin"
     executable(binary / "sops", "#!/bin/sh\nprintf 'synthetic: true\\n'\n")
     executable(binary / "ansible-inventory", "#!/bin/sh\n"
@@ -365,3 +369,8 @@ def test_fleet_uses_existing_green_for_separate_migration_approval(tmp_path):
     assert calls.count(["green", "migration-plan"]) == 2
     assert calls.count(["green", "migration-prepare"]) == 1
     assert calls[-1] == ["green", "migration-ready"]
+
+
+def test_unverified_source_stops_before_any_phase(tmp_path):
+    run_blue_green(tmp_path, extra_environment={"UNVERIFIED": "1"})
+    assert not (tmp_path / "repo/calls").exists()

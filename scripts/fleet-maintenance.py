@@ -27,7 +27,8 @@ import yaml
 from operator_maintenance_io import (MaintenanceError, ROOT, command_environment, digest_file,
                                     encrypted_command, private_directory,
                                     new_file, read_bytes, require_success, write_document)
-from recovery_io import Journal, RecoveryError, digest, unique, module, document
+from opslib import ansible_extra_vars
+from recovery_io import Journal, RecoveryError, digest, unique, document
 
 FIELDS = {'schema_version', 'id', 'expires_at', 'state_directory', 'runtime_parent',
           'log_recipient', 'age_identity', 'nodes', 'liveness_config', 'liveness_inputs', 'catalog'}
@@ -302,7 +303,7 @@ def cleanup_retained(plan, journal):
 def require_deployed_source(plan, node):
     """Fresh read-only proof that the live node manifest reports the plan source."""
     hosts = fleet_inspection.select_hosts(ROOT / 'ansible/inventory/generated.ini', [node['host']])
-    module('validate-ansible-extra-vars').validate(Path(node['extra_vars']))
+    ansible_extra_vars.validate(Path(node['extra_vars']))
     values = yaml.load(read_bytes(node['extra_vars']), Loader=UniqueLoader)
     hosts[0]['transport'] = values.get('ansible_host', hosts[0]['transport'])
     hosts[0]['port'] = values.get('ansible_port', hosts[0]['port'])

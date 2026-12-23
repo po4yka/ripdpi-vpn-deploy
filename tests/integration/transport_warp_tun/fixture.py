@@ -204,7 +204,8 @@ def main():
                         for ns,name,address in [(gateway_ns,'CloudflareWARP','192.0.2.2/24'),(peer_ns,'rdb-peer-tun','192.0.2.80/24')]:
                             run('ip','-n',ns,'address','add',address,'dev',name);run('ip','-n',ns,'link','set',name,'up')
                         secret = {name+'_password': 'owned-tun-'+name+'-'+uuid.uuid4().hex for name in ('direct_xray','direct_gateway','warp_xray','warp_gateway')}
-                        context = {'vpn':{'enable_xray_reality':True,'enable_nginx_xhttp':False,'enable_hysteria':False,'enable_warp_outbound':True},
+                        context = {'vpn':{'enable_xray_reality':True,'enable_nginx_xhttp':False,'enable_hysteria':False,'enable_warp_outbound':True,
+                                          'enable_dns_morph_bridge':False,'enable_destination_filter':False},
                                    'secrets':secret,'normalizer_uid':uids['n'],'gateway_uid':uids['g'],'warp_gateway_uid':uids['w'],
                                    'frontend_uids':{'xray':uids['x']},'owned_addresses':['192.0.2.2'],'management_tcp_ports':[22],'management_udp_ports':[]}
                         policy = build(context)['policy']

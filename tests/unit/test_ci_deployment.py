@@ -111,7 +111,7 @@ def test_confirmed_sources_are_derived_only_from_exact_bound_handoff(binding):
 def test_confirmed_sources_refuse_cross_scope_or_unproven_context(binding, case):
     if case == 'prod': binding['metadata']['env'] = 'prod'
     elif case == 'provider': binding['metadata']['provider'] = 'vultr'
-    elif case == 'cohort': binding['memberships'] = ['vpn-fullstack']
+    elif case == 'cohort': binding['memberships'] = ['vpn-device-full']
     elif case == 'multi': binding['memberships'].append('vpn-ci-p0p1')
     elif case == 'revision': binding['identity']['DEPLOY_SOURCE_REVISION'] = 'f' * 40
     elif case == 'digest': binding['identity']['DEPLOYABLE_SOURCE_DIGEST'] = 'f' * 64

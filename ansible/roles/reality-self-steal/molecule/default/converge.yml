@@ -2,10 +2,13 @@
 - name: Converge REALITY self-steal role
   hosts: all
   become: true
+  vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
   vars:
-    vpn:
-      enable_xray_reality: true
-      enable_reality_self_steal: true
+    vpn: >-
+      {{ vpn_fixture_toggles | combine({
+           'enable_xray_reality': true,
+           'enable_reality_self_steal': true}) }}
     xray_port: 443
     xray_fallback_port: 0
     nginx_xhttp_port: 10085

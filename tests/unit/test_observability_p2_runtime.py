@@ -14,6 +14,8 @@ import sys
 import pytest
 import yaml
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 ROLES = ROOT / "ansible/roles"
 TLS = ROLES / "observability_control_plane/files/observability-tls-preflight.py"
@@ -367,7 +369,7 @@ def test_real_policy_daemon_idle_heartbeat_and_enabled_disabled_idempotence(tmp_
     values = yaml.safe_load((ROLES / "policy-ratelimit/defaults/main.yml").read_text())
     values.update(
         ansible_python_interpreter=sys.executable,
-        vpn={"enable_policy_ratelimit": False},
+        vpn=complete_vpn(enable_policy_ratelimit=False),
     )
     play = tmp_path / "policy.yml"
     environment = dict(

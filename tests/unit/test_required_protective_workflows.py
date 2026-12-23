@@ -115,7 +115,7 @@ def test_successful_ci_emits_the_existing_branch_required_context():
     assert gate["name"] == "required checks"
     policy = json.loads((ROOT / '.github/repository-policy.json').read_text())
     assert 'required checks' in {c['context'] for c in policy['rulesets'][1]['rules'][0]['parameters']['required_status_checks']}
-    assert set(gate["needs"]) == set(ci["jobs"]) - {"required"}
+    assert set(gate["needs"]) == set(ci["jobs"]) - {"required", "main-alert"}
     assert _run_gate(gate, ["success"] * len(gate["needs"])).returncode == 0
     assert set(ci[True]) == {"push", "pull_request", "workflow_dispatch"}
     assert set(ci[True]["pull_request"]) == {"types"}

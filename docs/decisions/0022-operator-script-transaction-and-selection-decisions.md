@@ -262,9 +262,9 @@ Applies to: `scripts/rotate-cohort-token.sh`.
 
 #### Job names are matched as prefixes
 
-`JOB_NAMES` maps each selectable check to the job name prefix that the GitHub Actions API reports, and the selector matches with `startswith`. A matrix or reusable workflow appends its own suffix, so an exact match would mark those jobs missing. The map is used only to decide whether a main push may reuse a selective PR run.
+`JOB_NAMES` maps each selectable check to the job name prefix that the GitHub Actions API reports, and the selector matches with `startswith`. A matrix or reusable workflow appends its own suffix, so an exact match would mark those jobs missing. The map decides which checks a main push can reuse from a PR run and which checks failed in earlier main runs.
 
-Applies to: `scripts/select-ci-checks.py` (`JOB_NAMES`, `reused_plan`).
+Applies to: `scripts/select-ci-checks.py` (`JOB_NAMES`, `main_push_plan`).
 
 #### Inert paths and root files are not script consumers
 

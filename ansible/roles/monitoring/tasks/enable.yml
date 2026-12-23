@@ -58,7 +58,7 @@
     database: passwd
     key: honeypot
     fail_key: false
-  when: vpn.enable_honeypot | default(false)
+  when: vpn.enable_honeypot
 
 - name: Ensure existing honeypot joins textfile writer group
   ansible.builtin.user:
@@ -67,7 +67,7 @@
     append: true
   register: _monitoring_honeypot_writer_group
   when:
-    - vpn.enable_honeypot | default(false)
+    - vpn.enable_honeypot
     - ansible_facts.getent_passwd.honeypot is defined
 
 - name: Restart honeypot after textfile writer group change # noqa no-handler
@@ -95,9 +95,9 @@
         not (vpn_subscription_only | default(false) | bool)
         and
         (
-          (vpn.enable_xray_reality | default(true) | bool)
+          (vpn.enable_xray_reality | bool)
           or
-          (vpn.enable_nginx_xhttp | default(true) | bool)
+          (vpn.enable_nginx_xhttp | bool)
         )
       }}
 
@@ -270,7 +270,7 @@
     tasks_from: handshake-exporter
   vars:
     amneziawg_role_enabled: >-
-      {{ (vpn.enable_amneziawg | default(true)) and not (vpn_subscription_only | default(false)) }}
+      {{ vpn.enable_amneziawg and not (vpn_subscription_only | default(false)) }}
 
 - name: Ensure node_exporter enabled
   ansible.builtin.systemd_service:
@@ -339,18 +339,18 @@
     group: root
     mode: "0644"
   when: >-
-    (vpn.enable_nginx_xhttp | default(true)) or
-    (vpn.enable_cdn_front | default(false)) or
-    (vpn.enable_subscription_host | default(false))
+    vpn.enable_nginx_xhttp or
+    vpn.enable_cdn_front or
+    vpn.enable_subscription_host
 
 - name: Remove overlapping legacy nginx logrotate config
   ansible.builtin.file:
     path: /etc/logrotate.d/nginx-vpn
     state: absent
   when: >-
-    (vpn.enable_nginx_xhttp | default(true)) or
-    (vpn.enable_cdn_front | default(false)) or
-    (vpn.enable_subscription_host | default(false))
+    vpn.enable_nginx_xhttp or
+    vpn.enable_cdn_front or
+    vpn.enable_subscription_host
 
 - name: Validate the complete logrotate configuration
   ansible.builtin.command:

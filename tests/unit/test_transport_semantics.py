@@ -162,11 +162,13 @@ def test_early_controller_preflight_precedes_every_mutation_boundary(tmp_path):
     assert task["check_mode"] is False and task["no_log"] is True
     assert "always" in task["tags"] and "stdin" in task["ansible.builtin.command"]
     site = yaml.safe_load((ROOT / "ansible/playbooks/site.yml").read_text())[0]
-    first_import = next(task for task in site["pre_tasks"] if "ansible.builtin.assert" not in task)
-    assert first_import["ansible.builtin.import_tasks"] == "tasks/transport-input-preflight.yml"
+    toggles, inputs = [task for task in site["pre_tasks"] if "ansible.builtin.assert" not in task][:2]
+    assert toggles["ansible.builtin.import_tasks"] == "tasks/vpn-toggle-preflight.yml"
+    assert inputs["ansible.builtin.import_tasks"] == "tasks/transport-input-preflight.yml"
     rotation = yaml.safe_load((ROOT / "ansible/playbooks/rotate-credentials.yml").read_text())[0]
     assert rotation["pre_tasks"][0]["ansible.builtin.import_tasks"] == "tasks/exact-node.yml"
-    assert all(task.get("ansible.builtin.import_tasks") == "tasks/exact-node.yml" or "ansible.builtin.assert" in task
+    assert all(task.get("ansible.builtin.import_tasks") in {"tasks/exact-node.yml", "tasks/vpn-toggle-preflight.yml"}
+               or "ansible.builtin.assert" in task
                for task in rotation["pre_tasks"])
     assert not rotation.get("roles")
     assert rotation["tasks"][0]["ansible.builtin.import_tasks"] == "tasks/transport-input-preflight.yml"

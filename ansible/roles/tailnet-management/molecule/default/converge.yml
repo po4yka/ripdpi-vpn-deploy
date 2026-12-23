@@ -2,11 +2,12 @@
 - name: Converge Tailnet management role
   hosts: all
   become: true
+  vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
   vars:
     vpn_host_address: 192.0.2.10
     ansible_port: 22
-    vpn:
-      enable_tailnet_management: true
+    vpn: "{{ vpn_fixture_toggles | combine({'enable_tailnet_management': true}) }}"
     tailnet_management:
       approved_sources:
         - 100.64.10.20

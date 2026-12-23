@@ -4,6 +4,8 @@ from pathlib import Path
 
 from scripts.template_render import merge_render_vars, render_fragment, render_template
 
+from vpn_maps import complete_vpn
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 ROLE = REPO_ROOT / "ansible" / "roles" / "monitoring"
 
@@ -79,7 +81,7 @@ def test_xhttp_only_retains_xray_logs_and_subscription_only_has_no_xray_policy()
     selector = next(task for task in tasks if task["name"] == "Resolve whether Xray diagnostics are enabled")["ansible.builtin.set_fact"]["_monitoring_xray_stats_enabled"]
     policy = next(task for task in tasks if task["name"] == "Drop logrotate config for xray")
     assert policy["when"] == "_monitoring_xray_stats_enabled | bool"
-    variables = {"vpn": {"enable_xray_reality": False, "enable_nginx_xhttp": True}, "vpn_subscription_only": False}
+    variables = {"vpn": complete_vpn(enable_xray_reality=False, enable_nginx_xhttp=True), "vpn_subscription_only": False}
     assert render_fragment("xray-diagnostics-selector.txt.j2", selector, variables).strip() == "True"
     variables["vpn_subscription_only"] = True
     assert render_fragment("xray-diagnostics-selector.txt.j2", selector, variables).strip() == "False"

@@ -255,17 +255,17 @@ Applies to: `tests/unit/test_cloud_init_restart_acceptance.py`.
 
 A higher-precedence mapping replaces the earlier one as a whole; it is not deep-merged. This mirrors the Ansible replace hash behaviour for `group_vars`.
 
-- Every `vpn.enable_* | default(...)` expression in the ordinary playbooks must evaluate to the `ansible/group_vars/all.yml` default when the key is absent, and must keep an explicit `true` or `false`. A cohort's `vpn` mapping replaces the `all.yml` mapping, so an omitted key reaches only the expression's own default.
-- A missing `vpn.enable_hysteria` key means Hysteria is on. A cohort that must have no listener sets `enable_hysteria: false` explicitly, and the no-listener promotion gate refuses a cohort that only omits the key. Otherwise the source default converges a Hysteria listener on a host that the gate takes as egress-only.
+- A cohort's `vpn` mapping replaces the `all.yml` mapping, so it must set every known toggle. A reader has no default of its own: the deploy-profile guard, the deployment controller and the playbook preflight refuse an incomplete mapping.
+- A cohort that must have no listener sets `enable_hysteria: false` explicitly. The deployment controller refuses a cohort that omits the key before the no-listener promotion gate evaluates it.
 - The bootstrap grant policy replaces the earlier `subscription` mapping, so the default lifetime of 604800 seconds applies when the override omits it. Merging would make the grant differ from the grant of the deployed host.
 
-Applies to: `tests/unit/test_deploy_profile_guard.py`, `tests/unit/test_deploy_controller.py`, `tests/unit/test_client_registry.py`.
+Applies to: `tests/unit/test_deploy_profile_guard.py`, `tests/unit/test_vpn_toggle_preflight.py`, `tests/unit/test_deploy_controller.py`, `tests/unit/test_client_registry.py`.
 
 #### The `backup-configure` assertion stays fail-closed
 
-The `backup-configure` playbook asserts `vpn.enable_backup | default(false)`. This is a fail-closed prerequisite, not a transport selector, so the toggle-default guard leaves it out. Do not relax its rejection of missing input to the source default. That would let a run continue without the required backup configuration.
+The `backup-configure` playbook asserts `vpn.enable_backup` after the toggle preflight. This is a fail-closed prerequisite, not a transport selector. Do not give it a default. That would let a run continue without the required backup configuration.
 
-Applies to: `tests/unit/test_deploy_profile_guard.py`, `ansible/playbooks/backup-configure.yml`.
+Applies to: `tests/unit/test_vpn_toggle_preflight.py`, `ansible/playbooks/backup-configure.yml`.
 
 #### The deploy controller checks the inventory environment before it reads secrets
 

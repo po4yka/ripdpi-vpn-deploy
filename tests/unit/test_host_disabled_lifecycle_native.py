@@ -1,12 +1,15 @@
 """Actual Ansible disabled entrypoints need no enabled-role inputs or package writes."""
 
 from __future__ import annotations
+import json
 import os
 from pathlib import Path
 import re
 import subprocess
 import tempfile
 import pytest
+
+from vpn_maps import complete_vpn
 
 ROOT = Path(__file__).resolve().parents[2]
 pytestmark = pytest.mark.native_runtime
@@ -47,10 +50,11 @@ def test_absent_host_web_roles_check_and_repeated_retirement_preserve_shared_ngi
         check=True,
     ).stdout
     apt_before = Path("/var/lib/dpkg/status").read_bytes()
-    template = """- hosts: localhost
+    template = f"""- hosts: localhost
   connection: local
   become: false
   gather_facts: false
+  vars: {json.dumps({"vpn": complete_vpn()})}
   roles:
     - role: nginx-xhttp
       nginx_xhttp_role_enabled: false

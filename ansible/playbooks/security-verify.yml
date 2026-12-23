@@ -19,6 +19,10 @@
       ansible.builtin.import_tasks: tasks/selected-env.yml
       tags: [always]
 
+    - name: Require explicit transport toggles
+      ansible.builtin.import_tasks: tasks/vpn-toggle-preflight.yml
+      tags: [always]
+
   tasks:
     - name: Verify the baseline unused kernel module policy
       ansible.builtin.import_role:
@@ -236,15 +240,15 @@
               '--tailnet-sources-b64',
               (
                 tailnet_management.approved_sources | default([])
-                if vpn.enable_tailnet_management | default(false) | bool
+                if vpn.enable_tailnet_management | bool
                 else []
               ) | to_json | b64encode
             ] + (
-              ['--native-acme'] if (vpn.enable_hysteria | default(false) | bool)
+              ['--native-acme'] if (vpn.enable_hysteria | bool)
               and not (vpn_subscription_only | default(false) | bool)
               and hysteria is defined and hysteria.acme is defined else []
             ) + (
-              ['--tailnet-ssh-range'] if (vpn.enable_tailnet_management | default(false) | bool)
+              ['--tailnet-ssh-range'] if (vpn.enable_tailnet_management | bool)
               and (firewall_tailnet_ssh_admit_range | default(false) | bool) else []
             ) + (
               ['--hopping-uplink', ansible_facts.get('default_ipv4', {}).get('interface', 'eth0'),
@@ -270,7 +274,7 @@
       environment:
         PATH: /usr/sbin:/usr/bin:/sbin:/bin
       changed_when: false
-      when: vpn.enable_tailnet_management | default(false) | bool
+      when: vpn.enable_tailnet_management | bool
       no_log: true
 
     - name: Honeypot IPv4 listener is active
@@ -282,7 +286,7 @@
       register: security_honeypot_ipv4_listener
       changed_when: false
       failed_when: security_honeypot_ipv4_listener.rc != 0
-      when: vpn.enable_honeypot | default(false)
+      when: vpn.enable_honeypot
 
     - name: Honeypot IPv6 listener is active
       ansible.builtin.shell:
@@ -294,7 +298,7 @@
       changed_when: false
       failed_when: security_honeypot_ipv6_listener.rc != 0
       when:
-        - vpn.enable_honeypot | default(false)
+        - vpn.enable_honeypot
         - (server_ipv6 | default('') | length) > 0
 
     - name: unattended-upgrades timers are enabled

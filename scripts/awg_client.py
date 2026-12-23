@@ -5,7 +5,6 @@ import base64
 import copy
 from datetime import datetime, timezone
 import hashlib
-import importlib.util
 import ipaddress
 from pathlib import Path
 import re
@@ -15,6 +14,8 @@ import uuid
 import yaml
 
 from awg_device_binding import BindingError, public_key, registry_errors, resolve_binding
+from opslib import naive_client
+from opslib.vpn_profile import refuse_retired
 from ripdpi_cohort_fingerprint import cohort_fingerprint
 from transport_semantics import transport_errors, selected_context
 
@@ -36,8 +37,12 @@ def host_context(cohort=''):
     for name in ('all', 'vpn', *([f'vpn-{cohort}'] if cohort else [])):
         path = ROOT / 'ansible/group_vars' / (name + '.yml')
         if path.exists():
-            merge(context, yaml.safe_load(path.read_text()) or {})
+            document = yaml.safe_load(path.read_text()) or {}
+            if 'vpn' in document:
+                context.pop('vpn', None)
+            merge(context, document)
         elif cohort:
+            refuse_retired(cohort)
             raise BindingError('missing-profile-cohort')
     context.pop("public_site_canonical_url", None)
     return selected_context(context, ['awg'])
@@ -83,10 +88,7 @@ def enroll(document, context, name, host, instance=None, *, all_profiles=False, 
             generated = secrets.token_urlsafe(24)
             variant['users'].append({'name': name, 'userkey': generated})
         if 'naive_secrets' in document:
-            spec = importlib.util.spec_from_file_location('naive_client', ROOT / 'scripts/naive-client.py')
-            module = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(module)
-            document['naive_secrets']['clients'] = module.update_clients(document['naive_secrets'].get('clients'), 'issue', name)
+            document['naive_secrets']['clients'] = naive_client.update_clients(document['naive_secrets'].get('clients'), 'issue', name)
     registry[name] = {'status': 'issued', 'issued_at': datetime.now(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
                       'formats': [], 'hosts': [host], 'cohorts': [], 'token_hash_prefix': '', 'token_expires': '',
                       'awg_public_key_fingerprint': 'sha256:' + hashlib.sha256(public.encode()).hexdigest()[:16],

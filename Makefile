@@ -1189,6 +1189,7 @@ deploy dry-run: export DEPLOY_PROMOTION_CONFIG_FILE := $(DEPLOY_PROMOTION_CONFIG
 deploy dry-run: export DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE := $(DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE)
 deploy dry-run: export DEPLOY_ENV = $(ENV)
 deploy dry-run: export DEPLOY_PROVIDER = $(PROVIDER)
+deploy: export VERIFIED_SOURCE_ENV = $(ENV)
 dry-run: export DEPLOY_REVIEW_FILE := $(DEPLOY_REVIEW_FILE)
 deploy: export DEPLOY_REVIEW_SHA256 := $(DEPLOY_REVIEW_SHA256)
 deploy: export DEPLOY_RECOVERY_APPROVAL := $(DEPLOY_RECOVERY_APPROVAL)
@@ -1200,6 +1201,7 @@ dry-run:
 	@python3 scripts/deploy-controller.py dry-run
 
 deploy:
+	@python3 scripts/check-verified-source.py
 	@python3 scripts/deploy-controller.py deploy
 
 tailnet-network-promote:
@@ -2128,7 +2130,9 @@ observability-drill:
 	  --confirm-notification --silence-owner "$${OBSERVABILITY_SILENCE_OWNER_LITERAL}" \
 	  $${OBSERVABILITY_DRILL_RECEIPT_LITERAL:+--receipt "$${OBSERVABILITY_DRILL_RECEIPT_LITERAL}"}
 
+observability-deploy: export VERIFIED_SOURCE_ENV = $(OBSERVABILITY_ENVIRONMENT)
 observability-deploy:
+	@python3 scripts/check-verified-source.py
 	@python3 scripts/observability-operator.py deploy $(observability_common) \
 	  --secrets "$${OBSERVABILITY_SECRETS_LITERAL}" --vars "$${OBSERVABILITY_VARS_LITERAL}" \
 	  --confirm

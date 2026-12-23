@@ -20,6 +20,8 @@ import yaml
 
 from transport_semantics import served_origin
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 pytestmark = pytest.mark.native_runtime
 
@@ -256,7 +258,7 @@ def test_actual_disabled_self_steal_then_enabled_xhttp_converges_twice():
             port = reserve.getsockname()[1]
         values = yaml.safe_load((ROOT / "ansible/group_vars/all.yml").read_text())
         values.update(
-            vpn={"enable_xray_reality": False, "enable_snell": False},
+            vpn=complete_vpn(enable_xray_reality=False, enable_snell=False),
             vpn_service_address="127.0.0.1",
             nginx_xhttp_public_port=port,
             public_site_canonical_url=served_origin(hostname, port),

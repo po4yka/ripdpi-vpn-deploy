@@ -2,6 +2,15 @@
 - name: Exercise expected-target true to false lifecycle after enabled convergence
   hosts: all
   become: true
+  vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
+  vars:
+    vpn: >-
+      {{ vpn_fixture_toggles | combine({
+           'enable_xray_reality': true,
+           'enable_nginx_xhttp': true,
+           'enable_hysteria': true,
+           'enable_watchdog': true}) }}
   pre_tasks:
     - name: Reload complete enabled control-plane fixture contract
       ansible.builtin.include_tasks: tasks/fixture-contract.yml

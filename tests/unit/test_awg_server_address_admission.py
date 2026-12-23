@@ -17,6 +17,8 @@ from awg_device_binding import BindingError, resolve_binding
 from test_awg_device_binding import document, key, public_key
 from transport_semantics import awg_errors, transport_errors
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -105,7 +107,7 @@ def test_actual_ansible_preflight_refuses_collision_before_publication(tmp_path,
                  "role_path": str(ROOT / "ansible/roles/amneziawg"),
                  "transport_input_sections": ["awg"],
                  "amneziawg_secrets": source["amneziawg_secrets"],
-                 "vpn": {"enable_xray_reality": False, "enable_hysteria": False, "enable_amneziawg": True}},
+                 "vpn": complete_vpn(enable_xray_reality=False, enable_hysteria=False, enable_amneziawg=True)},
         "tasks": [{"ansible.builtin.import_tasks": str(ROOT / "ansible/playbooks/tasks/transport-input-preflight.yml")},
                   {"name": "Publish synthetic authority", "ansible.builtin.copy": {"dest": str(marker), "content": "published"}}],
     }]))

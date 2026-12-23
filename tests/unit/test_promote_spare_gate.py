@@ -11,6 +11,8 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "scripts" / "promote-spare.sh"
+HEAD = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, check=True, capture_output=True,
+                      text=True).stdout.strip()
 
 
 def _setup(tmp_path: Path) -> tuple[Path, Path]:
@@ -42,6 +44,7 @@ def _run(stubs: Path, state: Path, *args: str, env_extra: dict[str, str] | None 
             "ANSIBLE_SSH_PRIVATE_KEY_FILE": str(state / "key"),
             "GREEN_SOPS_FILE": str(state / "green.sops.yaml"),
             "DEVICE_MIGRATION_PLAN": str(state / "plan.json"),
+            "DEPLOY_UNVERIFIED_SOURCE": HEAD,
         }
     )
     if env_extra:
@@ -151,3 +154,14 @@ def test_diff_secrets_gates_fail_closed_without_network(tmp_path: Path) -> None:
     )
     assert result.returncode == 1
     assert "make decrypt" in result.stderr
+
+
+def test_unverified_source_keeps_the_otp_pending(tmp_path: Path) -> None:
+    state, stubs = _setup(tmp_path)
+    gh = stubs / "gh"
+    gh.write_text("#!/bin/sh\nexit 1\n")
+    gh.chmod(0o700)
+    _issue_otp(state, "123456")
+    result = _run(stubs, state, "123456", env_extra={"DEPLOY_UNVERIFIED_SOURCE": ""})
+    assert result.returncode == 1 and "refused" in result.stderr
+    assert "blue-green ran" not in result.stdout and (state / "pending-otp").exists()

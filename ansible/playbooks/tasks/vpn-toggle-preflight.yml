@@ -1,0 +1,32 @@
+---
+- name: Load the known vpn toggles and the removed cohort names
+  ansible.builtin.include_vars:
+    file: "{{ playbook_dir }}/../role-tiers.yml"
+    name: _vpn_toggle_manifest
+  tags: [always]
+
+- name: Refuse a removed cohort before host changes
+  vars:
+    _retired_cohorts: >-
+      {{ _vpn_toggle_manifest.retired_profiles | dict2items
+         | selectattr('key', 'in', group_names | map('regex_replace', '^vpn-', '') | list) | list }}
+  ansible.builtin.assert:
+    that:
+      - _retired_cohorts | length == 0
+    fail_msg: >-
+      vpn-cohort-removed: host {{ inventory_hostname }} is in a removed cohort.
+      {% for item in _retired_cohorts %}Replace vpn-{{ item.key }} with vpn-{{ item.value }}. {% endfor %}
+  tags: [always]
+
+- name: Require an explicit value for every vpn toggle before host changes
+  vars:
+    _missing_vpn_toggles: >-
+      {{ _vpn_toggle_manifest.toggle_role_map | list | difference(vpn | default({}) | list) | sort }}
+  ansible.builtin.assert:
+    that:
+      - _missing_vpn_toggles | length == 0
+    fail_msg: >-
+      vpn-toggles-incomplete: the vpn map of host {{ inventory_hostname }} does not set {{ _missing_vpn_toggles | join(', ') }}.
+      The vpn map of a profile, a host or an operator override replaces the earlier map; Ansible does not merge them.
+      Set each listed toggle to true or false in the map that this host uses.
+  tags: [always]

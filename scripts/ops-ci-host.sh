@@ -71,12 +71,10 @@ fi
 export PATH="$work/bin:$PATH" TF_BACKEND_ROOT="$GITHUB_WORKSPACE/ops/config/backend"
 node_ssh() {
   ANSIBLE_SSH_ARGS="$(PYTHONPATH=public/scripts "$python" - "$work/inventory.ini" "$target" "$GITHUB_WORKSPACE/ops/config/known_hosts" <<'PY'
-import importlib.util, sys, fleet_inspection
-spec = importlib.util.spec_from_file_location("deploy_controller", "public/scripts/deploy-controller.py")
-controller = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(controller)
+import sys, fleet_inspection
+from opslib.deploy_inputs import portable_ssh_arguments
 host = fleet_inspection.select_hosts(sys.argv[1], [sys.argv[2]])[0]
-print(controller.portable_ssh_arguments(fleet_inspection.ssh_command(host, sys.argv[3])))
+print(portable_ssh_arguments(fleet_inspection.ssh_command(host, sys.argv[3])))
 PY
 )"
   export ANSIBLE_SSH_ARGS ANSIBLE_SSH_COMMON_ARGS='' ANSIBLE_SSH_EXTRA_ARGS=''

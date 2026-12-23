@@ -3,11 +3,10 @@
   hosts: all
   become: true
 
+  vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
   vars:
-    vpn:
-      enable_xray_reality: false
-      enable_nginx_xhttp: false
-      enable_hysteria: false
+    vpn: "{{ vpn_fixture_toggles }}"
 
   pre_tasks:
     - name: Read fixture checksums from prepare.yml

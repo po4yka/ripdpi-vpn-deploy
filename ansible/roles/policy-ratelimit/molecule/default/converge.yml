@@ -2,14 +2,18 @@
 - name: Converge policy-ratelimit role
   hosts: all
   become: true
+  vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
   vars:
     xray_port: 443
     xray_fallback_port: 2053
     nginx_xhttp_public_port: 8443
     allowed_ssh_cidrs:
       - "10.0.0.0/8"
-    vpn:
-      enable_policy_ratelimit: true
+    vpn: >-
+      {{ vpn_fixture_toggles | combine({
+           'enable_policy_ratelimit': true,
+           'enable_xray_reality': true}) }}
   pre_tasks:
     - name: Provide the private shared textfile export foundation
       ansible.builtin.file:

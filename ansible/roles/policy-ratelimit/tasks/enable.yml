@@ -19,7 +19,7 @@
     - policy_offenders
     - policy_offenders6
   changed_when: false
-  when: vpn.enable_policy_ratelimit | default(false)
+  when: vpn.enable_policy_ratelimit
 
 - name: Ensure explicit Xray log reader group before service activation
   ansible.builtin.group:

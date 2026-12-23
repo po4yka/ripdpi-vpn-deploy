@@ -10,6 +10,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
 
+from opslib import deploy_inputs  # noqa: E402
+
 
 def load(name):
     spec = importlib.util.spec_from_file_location(name.replace("-", "_"), ROOT / "scripts" / (name + ".py"))
@@ -21,7 +23,6 @@ def load(name):
 @pytest.fixture(params=["vpn", "observability-kuma", "egress"])
 def configured(tmp_path, monkeypatch, request):
     operator = load("ssh-ownership")
-    deploy = load("deploy-controller")
     controller = load("sshd-baseline-controller")
     key = tmp_path / "key"
     key.write_text("fixture")
@@ -52,9 +53,9 @@ def configured(tmp_path, monkeypatch, request):
             "deployable_digest": "b" * 64}
     config.write_text(json.dumps(data))
     config.chmod(0o600)
-    monkeypatch.setattr(deploy, "source_identity", lambda *args, **kwargs: {
+    monkeypatch.setattr(deploy_inputs, "source_identity", lambda *args, **kwargs: {
         "DEPLOY_SOURCE_REVISION": "a" * 40, "DEPLOYABLE_SOURCE_DIGEST": "b" * 64})
-    monkeypatch.setattr(operator, "_module", lambda name: deploy if name == "deploy-controller" else controller)
+    monkeypatch.setattr(operator, "_module", lambda name: controller)
     monkeypatch.setattr(operator, "bundle_manifest", lambda: ("c" * 64, ""))
     return operator, controller, config, data, contexts
 
@@ -131,7 +132,6 @@ def test_source_drift_after_prepare_rolls_back_without_apply(configured, monkeyp
     operator, controller, config, data, _ = configured
     data["mode"] = "deploy"
     config.write_text(json.dumps(data))
-    deploy = operator._module("deploy-controller")
     calls = []
     source_calls = 0
     receipt = {"generation": "00000000-0000-4000-8000-000000000001",
@@ -150,7 +150,7 @@ def test_source_drift_after_prepare_rolls_back_without_apply(configured, monkeyp
         calls.append(action)
         return receipt | {"status": {"prepare": "prepared", "rollback": "rolled_back"}[action]}
 
-    monkeypatch.setattr(deploy, "source_identity", source)
+    monkeypatch.setattr(deploy_inputs, "source_identity", source)
     monkeypatch.setattr(controller, "transaction_rpc", rpc)
     with pytest.raises(operator.OwnershipControllerError, match="source-changed"):
         operator.execute(config)
@@ -162,7 +162,6 @@ def test_source_drift_before_confirm_rolls_back_without_confirm(configured, monk
     operator, controller, config, data, _ = configured
     data["mode"] = "deploy"
     config.write_text(json.dumps(data))
-    deploy = operator._module("deploy-controller")
     calls = []
     source_calls = 0
     receipt = {"generation": "00000000-0000-4000-8000-000000000001",
@@ -182,7 +181,7 @@ def test_source_drift_before_confirm_rolls_back_without_confirm(configured, monk
         return receipt | {"status": {"prepare": "prepared", "apply": "applied",
                                     "status": "applied", "rollback": "rolled_back"}[action]}
 
-    monkeypatch.setattr(deploy, "source_identity", source)
+    monkeypatch.setattr(deploy_inputs, "source_identity", source)
     monkeypatch.setattr(controller, "transaction_rpc", rpc)
     monkeypatch.setattr(controller, "fresh_sftp", lambda *args: None)
     with pytest.raises(operator.OwnershipControllerError, match="source-changed"):
@@ -212,13 +211,12 @@ def test_mutation_requires_clean_exact_source(configured, monkeypatch):
     operator, controller, config, data, _ = configured
     data["mode"] = "deploy"
     config.write_text(json.dumps(data))
-    deploy = operator._module("deploy-controller")
     def source(root, environment, *, require_clean):
         assert require_clean is True
-        raise deploy.DeployError("clean source required")
-    monkeypatch.setattr(deploy, "source_identity", source)
+        raise deploy_inputs.DeployError("clean source required")
+    monkeypatch.setattr(deploy_inputs, "source_identity", source)
     monkeypatch.setattr(controller, "transaction_rpc", lambda *args, **kwargs: pytest.fail("RPC before source check"))
-    with pytest.raises(deploy.DeployError, match="clean source required"):
+    with pytest.raises(deploy_inputs.DeployError, match="clean source required"):
         operator.execute(config)
 
 

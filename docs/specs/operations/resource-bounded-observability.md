@@ -49,6 +49,14 @@ The implementation MUST provide a pinned private Uptime Kuma container with boun
 - **THEN** the runtime compatibility check MUST render a status page through the application's own code, with an escaped title and preload data, before publication.
 - Test: images/observability-kuma/runtime-compatibility.cjs
 
+#### Scenario: Refuse a monitor type without a client library
+
+- **GIVEN** the Kuma image replaces the client library of a monitor or notification type that the observer contract does not use
+- **WHEN** the application loads that type and then runs it
+- **THEN** the load MUST succeed, the run MUST fail with a message that names the missing client library, and the publisher MUST confirm both before publication.
+- Test: images/observability-kuma/runtime-compatibility.cjs
+- Test: tests/unit/test_observability_kuma.py::test_image_lock_replaces_only_unused_clients
+
 #### Scenario: Select a scanned Kuma image by architecture
 
 - **WHEN** the observer role renders the service for `x86_64` or `aarch64`

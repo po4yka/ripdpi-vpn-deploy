@@ -14,6 +14,8 @@ import sys
 
 import yaml
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -51,7 +53,7 @@ def test_actual_share_copy_repairs_modes_preserves_bytes_and_converges(tmp_path)
     play = [{'hosts': 'localhost', 'connection': 'local', 'gather_facts': False,
              'become': False, 'vars': {'ansible_become': False, 'ansible_python_interpreter': sys.executable,
              'subscription': {'revoked_tokens': []},
-             'vpn': {'share_bundles': [{'token': 'synthetic-token-01', 'client': 'synthetic', 'local_path': str(bundle)}]}},
+             'vpn': complete_vpn(share_bundles=[{'token': 'synthetic-token-01', 'client': 'synthetic', 'local_path': str(bundle)}])},
              'tasks': tasks, 'handlers': [{'name': 'Reload nginx', 'ansible.builtin.debug': {'msg': 'synthetic handler'}}]}]
     playbook = tmp_path / 'play.json'
     playbook.write_text(json.dumps(play))

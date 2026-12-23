@@ -2,6 +2,10 @@
 - name: Verify the liveness sentinel prefix, refusals and absence of listeners
   hosts: all
   become: true
+  vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
+  vars:
+    vpn: "{{ vpn_fixture_toggles | combine({'enable_amneziawg': true}) }}"
   tasks:
     - name: Read the fixture pins and the published expected_runtime
       ansible.builtin.slurp:
@@ -98,7 +102,7 @@
     - name: Refuse unsafe AWG configurations before any host change
       ansible.builtin.include_tasks: tasks/preflight.yml
       loop:
-        - {name: family-amneziawg, expect: amneziawg, vpn: {}}
+        - {name: family-amneziawg, expect: amneziawg, vpn: {enable_amneziawg: true}}
         - {name: missing-inputs, expect: Supply the AWG source bundles, vpn: {enable_amneziawg: false}}
       loop_control:
         loop_var: _case

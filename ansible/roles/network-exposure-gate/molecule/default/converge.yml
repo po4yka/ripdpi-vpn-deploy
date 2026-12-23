@@ -3,15 +3,13 @@
   hosts: all
   become: true
   vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
     - "{{ lookup('env', 'MOLECULE_EPHEMERAL_DIRECTORY') }}/exposure-fixture/vars.json"
   vars:
     xray_port: 443
     xray_fallback_port: 2053
     allowed_ssh_cidrs: "{{ exposure_test_ssh_cidrs }}"
-    vpn:
-      enable_amneziawg: false
-      enable_xray_reality: false
-      enable_hysteria: false
+    vpn: "{{ vpn_fixture_toggles }}"
     public_listener_contract: []
     network_exposure_gate:
       mode: disabled
