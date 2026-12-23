@@ -226,6 +226,14 @@ Why: the publisher runs the check before it publishes, so the check must not tou
 
 Applies to: `images/observability-kuma/runtime-compatibility.cjs`, `.github/workflows/publish-observability-kuma.yml`.
 
+#### A local adapter restores the one function that `domutils` 4 removed
+
+`domutils-adapter` replaces the `domutils` package in the image. It exports the fixed `domutils` 4 release together with `isTag` from `domhandler`. The fixed release is installed under the alias `domutils-esm`, and its own manifest keeps the name `domutils` and the real version.
+
+Why: the CVE-2026-145164 and CVE-2026-145165 fixes exist only in `domutils` 4.1.0 and later. The published `cheerio-select` 2.1.0 and `css-select` 5.2.2 read `isTag` from `domutils`, and version 4 does not export it, so an override alone stops every selector and the status page with a `TypeError`. The upstream `cheerio` and `cheerio-select` repositories use version 4, but no release contains that change. The alias keeps the real package visible to `npm audit` and Trivy, so a later finding is not hidden. The adapter is temporary: remove it when a published `cheerio` accepts `domutils` 4.
+
+Applies to: `images/observability-kuma/package.json`, `images/observability-kuma/domutils-adapter/`.
+
 #### Clients of unused monitor types are replaced, not patched
 
 The image manifest points the client libraries of monitor and notification types outside the observer contract to one local package, `unavailable-client`. The package loads, and it throws when a caller uses it. `.npmrc` sets `install-links=true`, so that npm installs the package as a directory.

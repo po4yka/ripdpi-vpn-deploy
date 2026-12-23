@@ -492,6 +492,13 @@ def test_image_lock_replaces_only_unused_clients():
     assert '.npmrc' in (image / 'Dockerfile').read_text()
 
 
+def test_image_lock_keeps_the_real_domutils_visible_to_scanners():
+    locked = json.loads((ROOT / 'images/observability-kuma/package-lock.json').read_text())['packages']
+    names = {path: entry.get('name', path.rsplit('node_modules/', 1)[-1]) for path, entry in locked.items()}
+    assert [path for path, name in names.items() if name == 'domutils'] == ['node_modules/domutils-esm']
+    assert names['node_modules/domutils'] == 'observability-kuma-domutils-adapter'
+
+
 def test_private_ingress_exposes_no_admin_and_logs_no_push_url():
     config = render('observability-kuma.conf.j2')
     assert 'listen 100.64.0.8:9444 ssl;' in config

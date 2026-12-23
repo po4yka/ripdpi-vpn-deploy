@@ -9,6 +9,7 @@ FROM louislam/uptime-kuma:2.5.9-slim-rootless@sha256:053a48927ee714b1da78c681004
 USER root
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
+COPY domutils-adapter ./domutils-adapter
 COPY unavailable-client ./unavailable-client
 RUN cp -a node_modules/@louislam/sqlite3/lib/binding /tmp/sqlite3-binding \
     && npm ci --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund \
