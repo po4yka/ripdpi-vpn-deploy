@@ -1,6 +1,6 @@
 # operations/deployment-readiness-followups Specification
 
-Covers: `scripts/blue-green.sh`, `scripts/destroy.sh`, `scripts/deploy-controller.py`, `ansible/roles/nginx-xhttp/templates/site.conf.j2`
+Covers: `vpnd/src/vpnd/commands/__init__.py`, `vpnd/src/vpnd/commands/deploy.py`, `vpnd/src/vpnd/commands/reconverge.py`, `ansible/playbooks/tasks/selected-env.yml`, `scripts/decrypt-secrets.sh`, `scripts/blue-green.sh`, `scripts/destroy.sh`, `scripts/deploy-controller.py`, `ansible/roles/nginx-xhttp/templates/site.conf.j2`
 
 ## Purpose
 Keep every operator deploy path reviewable and bound to the intended
@@ -64,6 +64,76 @@ it changes credentials. It MUST NOT provision a second green server.
 
 - **WHEN** a review starts with an ignored terminal signal, including SIGHUP under nohup
 - **THEN** that signal MUST remain ignored throughout the review and subsequent Make steps
+
+### Requirement: REQ-DAB-SIGNAL — Clean plaintext after an interrupt
+
+`vpnd deploy` and `vpnd reconverge` MUST run `make clean` after SIGINT,
+SIGQUIT, SIGTERM or SIGHUP arrives at any time from the decrypt step until
+cleanup ends. They MUST NOT start another pipeline step after they receive the signal, and
+they MUST exit with 128 plus the signal number. A repeated signal to the
+process group or a lost standard error stream MUST NOT stop the cleanup. A
+signal that was inherited as ignored stays ignored.
+
+#### Scenario: A stop request arrives during a step
+
+- **WHEN** vpnd receives SIGTERM while `make plan` runs
+- **THEN** no later step starts
+- **AND** `make clean` runs and the decrypted secrets file is absent
+- **AND** vpnd exits with 143
+
+#### Scenario: A terminal interrupt arrives during cleanup
+
+- **WHEN** the terminal sends SIGINT to the process group while `make clean` runs
+- **THEN** the decrypted secrets file is absent and vpnd exits with 130
+- Test: `vpnd/tests/test_deploy_lifecycle.py::test_signal_during_cleanup_reports_the_signal`
+
+#### Scenario: The terminal closes
+
+- **WHEN** the terminal or pipe that receives the vpnd output closes and a signal stops the pipeline
+- **THEN** `make clean` still runs and vpnd exits with 128 plus the signal number
+- Test: `vpnd/tests/test_deploy_lifecycle.py::test_lost_output_does_not_stop_cleanup`
+
+### Requirement: REQ-DAB-SHAREDKEY — One operator key per Hetzner environment
+
+Blue-green on Hetzner MUST evaluate the first entry of `admin_ssh_public_keys`
+in both tfvars files with OpenTofu. It MUST refuse before the green plan if
+either entry cannot be evaluated or the entries have the same key type and body.
+Green's first key MUST also differ from the registered Blue key in state.
+The apply gate MUST repeat both comparisons against the saved per-run plan
+and require that its key list authorizes the selected management identity.
+
+#### Scenario: The green tfvars copy the blue key
+
+- **WHEN** blue-green runs with `PROVIDER=hetzner` and both tfvars hold the
+  same key with different comments
+- **THEN** the script exits non-zero before any green Make phase
+
+#### Scenario: The green environment has its own key
+
+- **WHEN** Green has a distinct first key and its planned key list includes the
+  shared inventory management identity
+- **THEN** blue-green can provision Green
+
+#### Scenario: The selected SSH key is absent
+
+- **WHEN** the saved Hetzner provisioning plan omits the selected management
+  public key or cannot identify a new or retained Green server
+- **THEN** the apply policy refuses that snapshot before OpenTofu can apply it
+
+### Requirement: REQ-DAB-PLAYENV — Bind verification plays to ENV
+
+Through their Make targets, `smoke-test.yml`, `verify.yml` and
+`security-verify.yml` MUST refuse, before any other task, a selected host whose
+inventory `env` is not `ENV`, and MUST refuse an empty `ENV`. The Make targets
+MUST drop inherited Ansible tag selection, so that it cannot skip this check.
+
+#### Scenario: The inventory holds two environments
+
+- **WHEN** the operator runs `make smoke-test ENV=staging` and the inventory
+  also holds a `prod` host
+- **THEN** the play fails for the `prod` host before it writes any client
+  credential
+- Test: `tests/unit/test_operator_verb_scope.py::test_verification_play_binds_its_environment_before_any_other_task`
 
 ### Requirement: REQ-DRF-BLUEENV — Honor the selected blue environment
 

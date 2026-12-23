@@ -8,6 +8,7 @@ import selectors
 import sys
 from .cli import parse_args
 from .config import Context
+from .runner.process import report
 
 
 async def execute(args):
@@ -73,7 +74,7 @@ def main(argv=None):
     except KeyboardInterrupt:
         return 130
     except Exception as error:
-        print(f"Error: {error}", file=sys.stderr)
+        report(f"Error: {error}")
         code = getattr(error, "exit_code", None)
         return code() if callable(code) else code if isinstance(code, int) else 1
     finally:

@@ -19,7 +19,9 @@ import pytest
 from artifact_helpers import SHARE_TOKEN, with_grant
 from vpnd.config import Context
 from vpnd import commands
-from vpnd.commands import deploy, reconverge, preflight, fleet, finish_with_cleanup, ensure_host_in_registry
+from vpnd.commands import (
+    OperationInterrupted, StopSignals, deploy, reconverge, preflight, fleet, finish_with_cleanup, ensure_host_in_registry,
+)
 from vpnd.runner import Cmd
 from vpnd.state import Registry, Host
 
@@ -113,8 +115,8 @@ case "$target" in
       immutable) /usr/bin/chflags uchg "$secret" ;;
     esac ;;
   clean)
+    if [ "${SLOW_TARGET:-none}" = clean ]; then : > "$FIXTURE_ROOT/started"; sleep 1; fi
     rm -f "$secret"
-    if [ "${SLOW_TARGET:-none}" = clean ]; then : > "$FIXTURE_ROOT/started"; sleep 2; fi
     exit "${CLEAN_EXIT:-0}" ;;
   test-tls-policing) test "$host" = 203.0.113.5 ;;
   emit-singbox) printf '%s\n' '{"outbounds":[]}' ;;
@@ -692,13 +694,64 @@ def test_signal_during_a_step_still_cleans_plaintext(tmp_path, name, reviewed, g
 
 
 @pytest.mark.parametrize("args", (["reconverge", "--dry-run"], ["deploy"]), ids=("success", "failure"))
-@pytest.mark.parametrize("number", (signal.SIGINT, signal.SIGTERM))
+@pytest.mark.parametrize("number", (signal.SIGINT, signal.SIGQUIT, signal.SIGTERM, signal.SIGHUP))
 @pytest.mark.parametrize("group", (False, True), ids=("vpnd", "group"))
 def test_signal_during_cleanup_reports_the_signal(tmp_path, args, number, group):
     fixture = Fixture(tmp_path)
     returncode, stderr = fixture.signalled(args, "clean", int(number), group)
     assert returncode == 128 + number, stderr
     assert fixture.calls().endswith("make clean\n") and not fixture.secrets().exists()
+
+
+@pytest.mark.parametrize("number", (signal.SIGINT, signal.SIGQUIT, signal.SIGTERM, signal.SIGHUP))
+def test_group_signal_during_decrypt_removes_partial_plaintext(tmp_path, number):
+    fixture = Fixture(tmp_path)
+    fixture.executable("sops", '#!/bin/sh\nprintf "partial\\n"\n: > "$FIXTURE_ROOT/started"\nsleep 2\n')
+    source = tmp_path / "source.yaml"
+    source.write_text("encrypted fixture\n")
+    extra = {"SOPS_FIXTURE": source, "SCRIPT_DECRYPT": ROOT / "scripts/decrypt-secrets.sh"}
+    returncode, stderr = fixture.signalled(["reconverge", "--dry-run"], "none", int(number), True, extra)
+    assert returncode == 128 + number, stderr
+    assert fixture.calls().endswith("make decrypt\nmake clean\n")
+    assert not list((tmp_path / "runtime").iterdir())
+
+
+@pytest.mark.parametrize("number", (signal.SIGINT, signal.SIGHUP))
+def test_lost_output_does_not_stop_cleanup(tmp_path, number):
+    fixture = Fixture(tmp_path)
+    reader, writer = os.pipe()
+    child = subprocess.Popen(
+        fixture.argv(["reconverge", "--dry-run"], True), stdin=subprocess.DEVNULL, stdout=writer, stderr=writer,
+        env=fixture.environment({"SLOW_TARGET": "plan"}), start_new_session=True,
+    )
+    os.close(writer)
+    try:
+        deadline = time.monotonic() + 15
+        while not (fixture.root / "started").exists():
+            assert time.monotonic() < deadline and child.poll() is None
+            time.sleep(0.02)
+        os.close(reader)
+        reader = None
+        os.killpg(child.pid, number)
+        assert child.wait(timeout=20) == 128 + number
+    finally:
+        if reader is not None:
+            os.close(reader)
+        if child.poll() is None:
+            os.killpg(child.pid, signal.SIGKILL)
+            child.wait()
+    assert fixture.calls().endswith("make plan\nmake clean\n") and not fixture.secrets().exists()
+
+
+def test_a_signal_is_visible_before_the_event_loop_runs():
+    async def exercise():
+        with StopSignals() as stop:
+            os.kill(os.getpid(), signal.SIGTERM)
+            with pytest.raises(OperationInterrupted) as interrupted:
+                stop.check()
+            assert interrupted.value.exit_code == 143
+
+    asyncio.run(exercise())
 
 
 def test_an_ignored_hangup_stays_ignored_for_every_step(tmp_path):
@@ -903,6 +956,7 @@ def test_pipeline_retains_cleanup_through_repeated_cancellation(tmp_path, monkey
             return "fixture-node"
 
         monkeypatch.setattr(Cmd, "run", run)
+        monkeypatch.setattr(Cmd, "capture", run)
         monkeypatch.setattr(reconverge.ansible, "scoped_limit", limit)
         args = Namespace(skip_precheck=False, tag_on_success=False, host=None, dry_run=False)
         task = asyncio.create_task(module.run(ctx, args))

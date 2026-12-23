@@ -5,6 +5,7 @@ import os
 import signal
 import sys
 from ..runner.make import target
+from ..runner.process import report
 from ..wizard import confirm, confirm_async
 
 __all__ = [
@@ -48,7 +49,7 @@ def require_deploy_inputs(ctx, names=DEPLOY_INPUTS):
 
 
 async def finish_with_cleanup(ctx, outcome=None):
-    cleanup_task = asyncio.create_task(target(ctx, "clean").run(ctx.explain))
+    cleanup_task = asyncio.create_task(target(ctx, "clean").for_cleanup().capture(ctx.explain))
     while not cleanup_task.done():
         try:
             await asyncio.shield(cleanup_task)
@@ -62,9 +63,9 @@ async def finish_with_cleanup(ctx, outcome=None):
     except Exception as cleanup:
         if outcome is None:
             raise
-        print(f"warn: cleanup also failed: {cleanup}", file=sys.stderr)
+        report(f"warn: cleanup also failed: {cleanup}")
     if outcome is not None:
-        print("error: pipeline failed — attempted secrets cleanup (make clean)", file=sys.stderr)
+        report("error: pipeline failed — attempted secrets cleanup (make clean)")
         raise outcome
 
 
@@ -84,10 +85,12 @@ class StopSignals:
     """Turn REVIEW_SIGNALS into a stop at the next pipeline step boundary.
 
     Dispatch keeps default terminal signals, which would end vpnd before its
-    cleanup boundary. While active, the event loop only records the first
-    signal. vpnd does not kill the running Make step: terminal signals reach
-    it directly, and a killed Make could leave a child that writes plaintext
-    after `make clean`. Run cleanup through `cleanup` so it stays guarded.
+    cleanup boundary. While active, the first signal is only recorded: at once
+    for `check`, and through the event loop for `wait`. vpnd does not kill the
+    running Make step: terminal signals reach it directly, and a killed Make
+    could leave a child that writes plaintext after `make clean`. Run cleanup
+    through `cleanup` so it stays guarded; it has its own process group, so a
+    repeated terminal signal cannot stop it.
 
     An ignored signal (for example SIGHUP under nohup) stays ignored: a caught
     signal resets to the default action in every Make child, so guarding it
@@ -106,6 +109,7 @@ class StopSignals:
             if previous == signal.SIG_IGN:
                 continue
             loop.add_signal_handler(number, self._record, number)
+            signal.signal(number, self._mark)
             self._previous[number] = previous
         return self
 
@@ -116,10 +120,13 @@ class StopSignals:
             loop.remove_signal_handler(number)
             signal.signal(number, previous)
 
-    def _record(self, number):
+    def _mark(self, number, _frame=None):
         if self.received is None:
             self.received = number
-            self._stopped.set()
+
+    def _record(self, number):
+        self._mark(number)
+        self._stopped.set()
 
     async def wait(self):
         await self._stopped.wait()
