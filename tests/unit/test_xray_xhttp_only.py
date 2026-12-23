@@ -18,6 +18,8 @@ import yaml
 from tests.site_role_graph import site_roles
 from transport_fixtures import guarded_xray_bytes
 
+from vpn_maps import complete_vpn
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RENDERER = REPO_ROOT / "scripts" / "check-templates-render.py"
 TEMPLATE = REPO_ROOT / "ansible" / "roles" / "xray" / "templates" / "config.json.j2"
@@ -116,7 +118,7 @@ def test_installed_ansible_smoke_client_uses_the_shared_mux_and_finalmask_shape(
     copy_args.pop("mode", None)
     clients = [{"name": "chosen", "uuid": "fixture-uuid", "short_id": "abcd"}]
     cohorts: list[dict] = []
-    vpn = {"xray_flow_mode": "mux-masked"}
+    vpn = complete_vpn(enable_xray_reality=True, xray_flow_mode="mux-masked")
     if scenario == "cohort":
         clients.insert(0, {"name": "other", "uuid": "other-uuid", "short_id": "dead"})
         cohorts = [
@@ -128,7 +130,7 @@ def test_installed_ansible_smoke_client_uses_the_shared_mux_and_finalmask_shape(
                 "clients": ["chosen"],
             },
         ]
-        vpn = {"xray_flow_mode": "vision", "xray_finalmask": False}
+        vpn = complete_vpn(enable_xray_reality=True, xray_flow_mode="vision", xray_finalmask=False)
 
     play = [
         {
@@ -278,7 +280,7 @@ def test_installed_ansible_cohort_without_flow_inherits_profile_shape(
         tmp_path,
         "vpn-p0-minimal",
         cohorts=[{"name": "implicit", "port": 443, "clients": []}],
-        vpn_override={"xray_flow_mode": "mux"},
+        vpn_override=complete_vpn(enable_xray_reality=True, xray_flow_mode="mux"),
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "P0_SHAPE=mux" in result.stdout
@@ -293,7 +295,7 @@ def test_site_playbook_runs_xray_for_reality_or_xhttp() -> None:
         for reality, xhttp, subscription in [(False, False, False), (True, False, False),
                                              (False, True, False), (True, True, False), (True, True, True)]:
             selected = render_fragment('selected.txt', enabled, {
-                'vpn': {'enable_xray_reality': reality, 'enable_nginx_xhttp': xhttp, 'enable_geodata': True},
+                'vpn': complete_vpn(enable_xray_reality=reality, enable_nginx_xhttp=xhttp, enable_geodata=True),
                 'vpn_subscription_only': subscription,
             })
             assert selected == str((reality or xhttp) and not subscription), name
@@ -525,10 +527,10 @@ def test_rotation_preserves_immediate_restore_point(
             "transport_egress_frontend_gids": {"xray": os.getgid()},
             "xray_runtime_binary": str(binary), "xray_asset_dir": str(tmp_path / "runtime assets"),
             "xray_runtime_bundled_asset_dir": str(tmp_path / "runtime assets"),
-            "vpn": {
+            "vpn": complete_vpn(**{
                 "enable_xray_reality": scenario not in {"disabled", "xhttp-only"},
                 "enable_nginx_xhttp": scenario == "xhttp-only",
-            }
+            })
         },
     }
     result = _run_xray_tasks(
@@ -593,7 +595,7 @@ def test_geodata_check_mode_reports_unverified_future_assets_without_publication
     play = {'tasks':tasks, 'vars':{'role_path':str(tmp_path/'roles/xray'),
         'xray_etc_dir':str(tmp_path), 'xray_runtime_group':str(os.getgid()),
         'xray_runtime_binary':str(tmp_path/'missing-future-runtime'), 'xray_asset_dir':str(assets),
-        'vpn':{'enable_geodata':True}}}
+        'vpn':complete_vpn(enable_geodata=True)}}
     result = _run_xray_tasks(tmp_path, play, check=True)
     assert result.returncode == 0, result.stdout+result.stderr
     assert 'remain unverified until ordinary convergence' in result.stdout

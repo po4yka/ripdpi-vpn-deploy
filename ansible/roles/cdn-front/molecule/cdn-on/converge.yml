@@ -2,6 +2,8 @@
 - name: Converge cdn-front cdn-on scenario
   hosts: all
   become: true
+  vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
   vars:
     xray_port: 443
     xray_fallback_port: 2053
@@ -9,12 +11,7 @@
       - "10.0.0.0/8"
       - "2001:db8:100::/48"
     nginx_xhttp_port: 10085
-    vpn:
-      enable_xray_reality: false
-      enable_nginx_xhttp: false
-      enable_hysteria: false
-      enable_amneziawg: false
-      enable_cdn_front: true
+    vpn: "{{ vpn_fixture_toggles | combine({'enable_cdn_front': true}) }}"
     cdn_front:
       port: 8443
       server_name: cdn.example.test

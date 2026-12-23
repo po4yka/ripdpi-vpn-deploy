@@ -2,7 +2,7 @@
 transport_egress_role_enabled: true
 transport_egress_frontend_users: []
 transport_egress_frontend_units: []
-transport_egress_warp_enabled: "{{ vpn.enable_warp_outbound | default(false) | bool }}"
+transport_egress_warp_enabled: "{{ vpn.enable_warp_outbound | bool }}"
 transport_egress_config_dir: /etc/ripdpi/transport-egress
 transport_egress_state_dir: /var/lib/ripdpi/transport-egress
 transport_egress_libexec_dir: /usr/local/libexec/ripdpi-transport-egress
@@ -70,4 +70,4 @@ transport_runtime_probe_clients:
 transport_runtime_frontend_clients: >-
   {{ transport_runtime_probe_clients | combine(
      {'hysteria_sni': hysteria.server_name | default(hysteria.ech.inner_name | default(nginx_xhttp.server_name | default(''), true), true)}
-     if (vpn.enable_hysteria | default(false) | bool) and hysteria.acme is not defined else {}) }}
+     if (vpn.enable_hysteria | bool) and hysteria.acme is not defined else {}) }}

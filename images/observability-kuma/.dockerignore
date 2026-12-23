@@ -1,5 +1,10 @@
 *
+!.npmrc
 !Dockerfile
 !package.json
 !package-lock.json
 !healthcheck.go
+!domutils-adapter/
+!domutils-adapter/**
+!unavailable-client/
+!unavailable-client/**

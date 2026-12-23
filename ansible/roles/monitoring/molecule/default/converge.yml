@@ -2,14 +2,18 @@
 - name: Converge monitoring role
   hosts: all
   become: true
+  vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
   vars:
     honeypot_port: 4443
     xray_log_dir: /var/lib/vpn-xray-logs
     xray_api_listen: 127.0.0.1:10086
-    vpn:
-      enable_xray_reality: "{{ not ansible_check_mode }}"
-      enable_nginx_xhttp: "{{ not ansible_check_mode }}"
-      enable_honeypot: "{{ not ansible_check_mode }}"
+    vpn: >-
+      {{ vpn_fixture_toggles | combine({
+           'enable_xray_reality': not ansible_check_mode,
+           'enable_nginx_xhttp': not ansible_check_mode,
+           'enable_honeypot': not ansible_check_mode,
+           'enable_amneziawg': true}) }}
   pre_tasks:
     - name: Create synthetic Xray runtime account
       ansible.builtin.user:

@@ -2,13 +2,10 @@
 - name: Converge backup role
   hosts: all
   become: true
+  vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
   vars:
-    vpn:
-      enable_xray_reality: true
-      enable_nginx_xhttp: false
-      enable_hysteria: false
-      enable_amneziawg: false
-      enable_watchdog: false
+    vpn: "{{ vpn_fixture_toggles | combine({'enable_xray_reality': true}) }}"
   pre_tasks:
     - name: Read rclone package state before fresh check mode
       ansible.builtin.command:

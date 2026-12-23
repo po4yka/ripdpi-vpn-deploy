@@ -154,6 +154,8 @@ def test_old_generations_are_bounded_without_touching_the_active_one(feed, confi
     ({'ips': {**GOOD_IPS, 'allow': GOOD_IPS['allow'] + [('2001:db8::', 16)]}}, 'feed-broad-network'),
     ({'ips': {**GOOD_IPS, 'allow': GOOD_IPS['allow'] + [('::ffff:0:0', 96)]}}, 'feed-broad-network'),
     ({'sites': {**GOOD_SITES, 'allow': GOOD_SITES['allow'] + [(DOMAIN, 'com.')]}}, 'feed-broad-domain'),
+    ({'sites': {**GOOD_SITES, 'allow': GOOD_SITES['allow'] + [(DOMAIN, 'local')]}}, 'feed-broad-domain'),
+    ({'ips': {**GOOD_IPS, 'allow': GOOD_IPS['allow'] + [('100.64.0.0', 10)]}}, 'feed-broad-network'),
 ])
 def test_unsafe_candidate_keeps_the_previous_generation(feed, config, change, category):
     refresh_module.refresh(config, now=1000)
@@ -174,6 +176,8 @@ def test_unsafe_candidate_keeps_the_previous_generation(feed, config, change, ca
     ('DirectIp', '192.0.2.0/24', 'feed-direct-canary'),
     ('DirectIp', '192.0.2.1', 'feed-direct-canary'),
     ('DirectIp', '10.0.0.0/7', 'feed-broad-network'),
+    ('DirectIp', '224.0.0.0/3', 'feed-broad-network'),
+    ('DirectIp', 'fe00::/8', 'feed-broad-network'),
     ('DirectIp', '::ffff:0:0/96', 'feed-broad-network'),
     ('DirectIp', 'invalid', 'feed-malformed'),
 ])
@@ -193,9 +197,20 @@ def test_literal_direct_names_obey_exact_and_suffix_matching(feed, config):
     assert 'full:example.org' in published_profile(config)['DirectSites']
 
 
-@pytest.mark.parametrize('address', ['10.1.1.1', 'fd00::1', '2001:db8::1'])
+def test_literal_local_names_and_ranges_are_admitted(feed, config):
+    names = ['domain:localhost', 'domain:local', 'domain:lan', 'full:internal']
+    ranges = ['127.0.0.0/8', '169.254.0.0/16', '100.64.0.0/10', '224.0.0.0/4', '::1/128', 'fe80::/10', 'ff00::/8']
+    config['profile']['DirectSites'].extend(names)
+    config['profile']['DirectIp'].extend(ranges)
+    refresh_module.refresh(config, now=1000)
+    profile = published_profile(config)
+    assert set(names) <= set(profile['DirectSites'])
+    assert set(ranges) <= set(profile['DirectIp'])
+
+
+@pytest.mark.parametrize('address', ['10.1.1.1', '100.64.1.1', 'fd00::1', '2001:db8::1'])
 def test_local_and_public_literals_always_check_canaries(feed, config, address):
-    config['profile']['DirectIp'].extend(['fc00::/7', '2001:db8::/32'])
+    config['profile']['DirectIp'].extend(['100.64.0.0/10', 'fc00::/7', '2001:db8::/32'])
     config['policy']['must_not_direct_ips'].append(address)
     with pytest.raises(Refused, match='feed-direct-canary'):
         refresh_module.refresh(config, now=1000)

@@ -10,6 +10,8 @@ import yaml
 
 from template_render import merge_render_vars, render_template
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 ROLE = ROOT / 'ansible/roles/firewall'
 POLICY = {'address': '100.64.0.2', 'sources': ['100.64.0.3', '100.64.0.4']}
@@ -43,7 +45,7 @@ def test_real_admission_refuses_unsafe_scope_before_mutation(tmp_path, policy, e
             'role_path': str(ROLE),
             'ansible_python_interpreter': sys.executable,
             'ansible_facts': {'tailscale0': {'ipv4': {'address': address}}},
-            'vpn': {'enable_tailnet_management': enabled},
+            'vpn': complete_vpn(enable_tailnet_management=enabled),
             'firewall_tailnet_collector_ingress': policy,
         },
         'tasks': [

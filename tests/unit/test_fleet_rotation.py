@@ -469,7 +469,7 @@ def test_execute_real_child_forces_real_mode_and_propagates_failure(rotation, tm
         rotation.execute_rotation(entry, tmp_path, journal.lock, admitted, review)
         assert json.loads(output.read_text()) == {"PROVIDER": "upcloud", "ENV": "blue", "BLUE_ENV": "blue",
                                                  "GREEN_ENV": "green", "GREEN_ZONE": "", "DRY_RUN": "0",
-                                                 "SOPS_FILE": str(tmp_path / "source.sops.yaml"), "BLUE_COHORT": "fullstack",
+                                                 "SOPS_FILE": str(tmp_path / "source.sops.yaml"), "BLUE_COHORT": "device-full",
                                                  "GREEN_COHORT": "device-full-tailnet", **inputs}
         script.write_text("#!/bin/sh\nexit 9\n")
         with pytest.raises(rotation.RotationError, match="rotation-failed"):
@@ -523,7 +523,7 @@ def cli_fixture(tmp_path, plan, liveness):
                          "node-green provider=upcloud env=green ansible_host=192.0.2.2 ansible_user=deploy ansible_port=2223 "
                          f"vpn_instance_sha256={'b' * 64}\n"
                          "publisher provider=vultr env=publisher ansible_host=192.0.2.3 ansible_user=deploy ansible_port=22\n"
-                         "[vpn-fullstack]\nnode-a\n[vpn-device-full-tailnet]\nnode-green\n"
+                         "[vpn-device-full]\nnode-a\n[vpn-device-full-tailnet]\nnode-green\n"
                          f"[vpn:vars]\nansible_ssh_private_key_file={tmp_path / 'key'}\nansible_python_interpreter=/usr/bin/python3\n")
     value["rotations"][0].update(green_sops_file=inputs["GREEN_SOPS_FILE"],
                                   migration_plan=inputs["DEVICE_MIGRATION_PLAN"])
@@ -535,6 +535,7 @@ def cli_fixture(tmp_path, plan, liveness):
     ssh.chmod(0o700)
     scripts = tmp_path / "scripts"
     scripts.mkdir()
+    (scripts / "check-verified-source.py").write_text("")
     provider = scripts / "terraform-env.sh"
     provider.write_text("#!/bin/sh\n"
                         'test "$PROVIDER" = upcloud && test "$*" = "output -raw server_instance_sha256" || exit 1\n'
@@ -683,6 +684,19 @@ def test_rotation_identity_refusal_precedes_flight_and_provisioning(plan, livene
     assert not marker.exists()
     saved = json.loads(journal_path(tmp_path).read_text())
     assert saved["in_flight"] is None and saved["next_idx"] == 0 and saved["migration_review"] is None
+
+
+def test_unverified_source_stops_before_a_rotation_is_in_flight(plan, liveness, tmp_path):
+    child, program, environment = cli_fixture(tmp_path, plan, liveness)
+    marker = tmp_path / "unexpected-child"
+    child.write_text(f"#!/bin/sh\ntouch '{marker}'\n")
+    (tmp_path / "scripts/check-verified-source.py").write_text(
+        "import os\nraise SystemExit(os.environ['VERIFIED_SOURCE_ENV'] == 'blue green')\n")
+    result = subprocess.run([sys.executable, "-c", program], input="yes\n", text=True, capture_output=True,
+                            env=environment, timeout=60)
+    assert result.returncode == 1 and "source-not-verified" in result.stderr, result.stderr
+    assert not marker.exists()
+    assert json.loads(journal_path(tmp_path).read_text())["in_flight"] is None
 
 
 def test_rotation_parent_alias_resolves_but_resumed_target_replacement_is_refused(plan, liveness, tmp_path):

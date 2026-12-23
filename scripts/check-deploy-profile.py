@@ -5,27 +5,38 @@ Fails if a role tagged `research` in ansible/role-tiers.yml is enabled without i
 
 Checks performed:
   1. Manifest integrity — every role under ansible/roles/ has a tier; every tier is one of {core,tactical,research}; every toggle in toggle_role_map resolves to a known role; no manifest role is unknown.
-  2. Family profiles — for each file in `family_profiles`, the EFFECTIVE vpn.enable_* values (all.yml merged with the profile, profile wins) must not enable any research role, and the file must not carry an allowlist override.
+  2. Family profiles — a file in `family_profiles` must not enable any research role and must not carry an allowlist override.
   3. Other files — RESEARCH requires a matching same-file allowlist. Unknown enable_* toggles fail closed.
   4. Toggle types — every vpn.enable_* value in a scanned file must be a YAML boolean.
-  5. Role reviews — each `role_reviews` entry names a research role, a review_by date and both outcomes; a passed date fails until the role is promoted, deleted or given a new date.
+  5. Complete maps — every `vpn:` map in group_vars, host_vars and playbooks sets every known toggle, because Ansible replaces an earlier map with a later one and does not merge them.
+  6. No fallbacks — no file under ansible/ gives a `vpn.enable_*` read its own `default(...)`; the toggle preflight guarantees the key.
+  7. Removed profiles — each `retired_profiles` entry names a missing profile and an existing replacement.
+  8. Role reviews — each `role_reviews` entry names a research role, a review_by date and both outcomes; a passed date fails until the role is promoted, deleted or given a new date.
 
 Exit 0 clean, 1 on findings, 2 on usage/IO error.
 
 Usage:
   scripts/check-deploy-profile.py            # uses repo layout
   scripts/check-deploy-profile.py --root DIR # alternate repo root (tests)
+  scripts/check-deploy-profile.py --retired-cohort NAME # print the refusal for a removed cohort, if NAME is one
 """
 from __future__ import annotations
 
 import argparse
 import datetime as dt
+import re
 import sys
 from pathlib import Path
 
 import yaml
 
+from opslib.vpn_profile import missing_toggles, retired_refusal
+
 VALID_TIERS = {"core", "tactical", "research"}
+TOGGLE_FALLBACK = re.compile(
+    r"(?:\.(enable_\w+)|\[\s*['\"](enable_\w*)[^\]]*\])\s*\)*\s*(?:\|\s*bool\s*\)*\s*)?(?:\|\s*(?:default|d)\b|is\s+(?:not\s+)?defined\b)"
+    r"|\bvpn\.get\(\s*['\"](enable_\w*)")
+TOGGLE_READER_SUFFIXES = {".yml", ".yaml", ".j2"}
 
 
 def _load_yaml(path: Path) -> dict:
@@ -75,6 +86,21 @@ def _review_findings(reviews: object, tiers: dict, today: dt.date) -> list[str]:
     return findings
 
 
+def _fallback_findings(ansible: Path, known_toggles: set[str]) -> list[str]:
+    findings: list[str] = []
+    for path in sorted(ansible.rglob("*")):
+        if path.suffix not in TOGGLE_READER_SUFFIXES or not path.is_file():
+            continue
+        text = path.read_text(encoding="utf-8")
+        for match in TOGGLE_FALLBACK.finditer(text):
+            name = match[1] or match[2] or match[3]
+            if name != "enable_" and name not in known_toggles:
+                continue
+            findings.append(f"{path.relative_to(ansible)}:{text.count(chr(10), 0, match.start()) + 1}: a vpn toggle "
+                            f"has an inline fallback — read the toggle directly and set it in every vpn map")
+    return findings
+
+
 def check(root: Path, today: dt.date | None = None) -> list[str]:
     findings: list[str] = []
     ansible = root / "ansible"
@@ -101,6 +127,12 @@ def check(root: Path, today: dt.date | None = None) -> list[str]:
         if role not in tiers:
             findings.append(f"manifest: toggle '{toggle}' maps to unknown role '{role}'")
 
+    for cohort, replacement in sorted((manifest.get("retired_profiles") or {}).items()):
+        if (ansible / f"group_vars/vpn-{cohort}.yml").exists():
+            findings.append(f"manifest: retired profile '{cohort}' still exists")
+        if not (ansible / f"group_vars/vpn-{replacement}.yml").is_file():
+            findings.append(f"manifest: retired profile '{cohort}' names missing replacement '{replacement}'")
+
     findings += _review_findings(manifest.get("role_reviews", {}), tiers,
                                  today or dt.datetime.now(dt.timezone.utc).date())
 
@@ -109,12 +141,10 @@ def check(root: Path, today: dt.date | None = None) -> list[str]:
     known_toggles = set(toggle_map)
 
     gv = ansible / "group_vars"
-    all_yml = _load_yaml(gv / "all.yml")
-    base_enables = _vpn_enables(all_yml)
 
-    def enabled_research(effective: dict) -> list[str]:
+    def enabled_research(enables: dict) -> list[str]:
         out = []
-        for toggle, on in effective.items():
+        for toggle, on in enables.items():
             if on is True and role_by_toggle.get(toggle) in research_roles:
                 out.append(role_by_toggle[toggle])
         return sorted(set(out))
@@ -126,6 +156,11 @@ def check(root: Path, today: dt.date | None = None) -> list[str]:
         return [f"{rel}: enable toggle '{t}' is {v!r}, not a YAML boolean (true/false)"
                 for t, v in sorted(enables.items()) if not isinstance(v, bool)]
 
+    def incomplete_map_findings(rel: str, data: dict) -> list[str]:
+        missing = missing_toggles(data["vpn"] or {}, root) if "vpn" in data else []
+        return [f"{rel}: the vpn map does not set {', '.join(missing)} — Ansible replaces the earlier map, "
+                f"so set each toggle to true or false"] if missing else []
+
     family_set = set(family_profiles)
 
     for rel in family_profiles:
@@ -134,11 +169,9 @@ def check(root: Path, today: dt.date | None = None) -> list[str]:
             findings.append(f"family profile '{rel}' listed in manifest is missing")
             continue
         data = _load_yaml(path)
-        effective = {**base_enables, **_vpn_enables(data)}
-        for role in enabled_research(effective):
+        for role in enabled_research(_vpn_enables(data)):
             findings.append(
-                f"{rel}: RESEARCH role '{role}' is enabled in a family profile "
-                f"(effective enable true) — research roles must never ship in the "
+                f"{rel}: RESEARCH role '{role}' is enabled in a family profile — research roles must never ship in the "
                 f"default P0/P1/P2 deploy")
         if "allow_research_roles" in data:
             findings.append(
@@ -172,6 +205,13 @@ def check(root: Path, today: dt.date | None = None) -> list[str]:
             findings.append(f"{rel}: unknown enable toggle '{t}' not in toggle_role_map")
         findings += non_boolean_findings(rel, enables)
 
+    for path in scan_files:
+        findings += incomplete_map_findings(str(path.relative_to(ansible)), _load_yaml(path))
+    for path in sorted((ansible / "playbooks").glob("*.yml")):
+        for play in _load_yaml(path) or []:
+            findings += incomplete_map_findings(str(path.relative_to(ansible)), play.get("vars") or {})
+    findings += _fallback_findings(ansible, known_toggles)
+
     return findings
 
 
@@ -179,12 +219,16 @@ def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--root", default=None,
                     help="repo root (defaults to the repo this script lives in)")
+    ap.add_argument("--retired-cohort", metavar="NAME", help="print the refusal for a removed cohort, if NAME is one")
     args = ap.parse_args(argv)
 
     root = Path(args.root).resolve() if args.root else Path(__file__).resolve().parent.parent
     if not (root / "ansible" / "role-tiers.yml").is_file():
         print(f"no ansible/role-tiers.yml under {root}", file=sys.stderr)
         return 2
+    if args.retired_cohort is not None:
+        print(retired_refusal(args.retired_cohort, root))
+        return 0
 
     findings = check(root)
     if not findings:

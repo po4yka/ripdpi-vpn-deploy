@@ -12,7 +12,7 @@
     that:
       - >-
         not (
-          (vpn.enable_xray_reality | default(true) | bool)
+          (vpn.enable_xray_reality | bool)
           and ((nginx_xhttp_public_port | int) == (xray_port | int))
         )
     fail_msg: |
@@ -331,7 +331,7 @@
       - nginx_xhttp_routing_lists.profile.DirectIp is defined
       - nginx_xhttp_routing_lists.profile.ProxySites is defined
       - nginx_xhttp_routing_lists.profile.ProxyIp is defined
-      - not (vpn.enable_destination_filter | default(false) | bool)
+      - not (vpn.enable_destination_filter | bool)
         or (nginx_xhttp_routing_lists.profile.RouteOrder | default('')) is match('block')
       - nginx_xhttp_routing_lists.policy.must_direct | length > 0
       - nginx_xhttp_routing_lists.policy.must_not_direct | length > 0

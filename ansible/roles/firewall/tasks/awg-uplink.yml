@@ -13,7 +13,7 @@
   vars:
     _awg_uplink: "{{ firewall_awg_uplink_interface | default(ansible_facts.get('default_ipv4', {}).get('interface', '')) }}"
     _awg_uplink6: "{{ firewall_awg_uplink6_interface | default('', true) or _awg_uplink }}"
-  when: awg_uplink_required | default(vpn.enable_amneziawg | default(false)) | bool
+  when: awg_uplink_required | default(vpn.enable_amneziawg) | bool
 
 - name: Require public IPv4 and IPv6 routes on the exact AmneziaWG uplinks
   ansible.builtin.script:
@@ -26,4 +26,4 @@
     _awg_uplink6: "{{ firewall_awg_uplink6_interface | default('', true) or _awg_uplink }}"
   changed_when: false
   check_mode: false
-  when: awg_uplink_required | default(vpn.enable_amneziawg | default(false)) | bool
+  when: awg_uplink_required | default(vpn.enable_amneziawg) | bool

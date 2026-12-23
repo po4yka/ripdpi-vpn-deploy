@@ -5,6 +5,8 @@
   module_defaults:
     ansible.builtin.get_url:
       timeout: 60
+  vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
   pre_tasks:
     - name: Read fixture observability credentials
       ansible.builtin.slurp:
@@ -47,6 +49,12 @@
       ansible.builtin.include_tasks: tasks/failed-activation.yml
       when: _previous_sender_owner.stdout == 'previous'
   vars:
+    vpn: >-
+      {{ vpn_fixture_toggles | combine({
+           'enable_xray_reality': true,
+           'enable_nginx_xhttp': true,
+           'enable_hysteria': true,
+           'enable_watchdog': true}) }}
     observability_push:
       node_id: node-fixture
       origin: https://10.23.0.2:9444

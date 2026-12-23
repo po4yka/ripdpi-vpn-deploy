@@ -6,6 +6,8 @@ import sys
 import pytest
 import yaml
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 PREPARE = ROOT / 'ansible/playbooks/tasks/transport-egress-prepare.yml'
 
@@ -16,7 +18,7 @@ def test_probe_admission_precedes_any_mutation(tmp_path, case):
     tasks.append({'name':'Observe admitted inputs', 'ansible.builtin.copy':{
         'dest':str(tmp_path/'admitted'), 'content':'admitted'}})
     variables = {
-        'vpn':{'enable_xray_reality':True, 'enable_nginx_xhttp':False, 'enable_hysteria':False},
+        'vpn':complete_vpn(enable_xray_reality=True, enable_nginx_xhttp=False, enable_hysteria=False),
         'transport_runtime_probe_url':'http://owned.example/healthz',
         'transport_runtime_probe_clients':{'xray':'acceptance','hysteria':'acceptance-h'},
         'xray':{'clients':[{'name':'acceptance','uuid':'synthetic-private-uuid'}], 'cohorts':[]},

@@ -2,8 +2,10 @@
 - name: Prepare enabled control-plane receiver fixture
   hosts: all
   become: true
+  vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
   vars:
-    vpn: {enable_xray_reality: false, enable_nginx_xhttp: false}
+    vpn: "{{ vpn_fixture_toggles | combine({'enable_amneziawg': true}) }}"
     vpn_subscription_only: true
     monitoring:
       node_exporter_listen: 127.0.0.1:9100

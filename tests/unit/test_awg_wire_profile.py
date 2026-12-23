@@ -4,6 +4,8 @@ import pytest
 from transport_semantics import (RANGE_SOURCE, RANGE_TOOLS, WIRE_PROFILE, header_range,
                               profile_errors, signature_size, source_errors)
 
+from vpn_maps import complete_vpn
+
 
 def profile():
     return {"wire_profile": WIRE_PROFILE, "h1": "11-99", "h2": "100-199",
@@ -115,7 +117,7 @@ def test_actual_role_admission_preserves_signature_render(tmp_path, reviewed):
     rendered = tmp_path / "awg.conf"
     play = tmp_path / "admission.yml"
     variables = {
-        "ansible_python_interpreter": sys.executable, "role_path": str(role), "vpn": {},
+        "ansible_python_interpreter": sys.executable, "role_path": str(role), "vpn": complete_vpn(),
         "amneziawg": {}, "amneziawg_cohort": {},
         "amneziawg_secrets": source["amneziawg_secrets"],
         "amneziawg_go_commit": RANGE_SOURCE,

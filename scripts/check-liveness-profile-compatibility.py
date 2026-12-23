@@ -53,7 +53,7 @@ def render_profiles(directory: Path, *, document: dict | None = None) -> dict[st
     for name in ("SOPS_FILE", "SOPS_FILES", "PROVIDER", "ENV", "HOSTS", "COHORTS", "VPN_SECRETS_FILE"):
         environment.pop(name, None)
     environment.update(PATH=f"{ROOT / 'tests/stubs/bin'}:{environment.get('PATH', '')}",
-                       VPN_SECRETS_FILE=str(secrets), HOSTS="upcloud:fixture", COHORTS="fullstack",
+                       VPN_SECRETS_FILE=str(secrets), HOSTS="upcloud:fixture", COHORTS="device-full",
                        STUB_LOG=str(directory / "stub.log"), TF_BACKEND_ROOT=module.fixture_backend(directory))
     outputs = []
     for profile_format in ("sing-box", "ripdpi"):

@@ -6,6 +6,8 @@ import json
 import sys
 from pathlib import Path
 
+from vpn_maps import complete_vpn
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 CTR = REPO_ROOT / "scripts" / "check-templates-render.py"
 LISTENER_TEMPLATE = REPO_ROOT / "ansible" / "templates" / "listener-manifest.json.j2"
@@ -82,13 +84,13 @@ def test_default_manifest_contract():
 def test_subscription_only_manifest_skips_transport_roles():
     manifest = _render_manifest({
         "vpn_subscription_only": True,
-        "vpn": {
+        "vpn": complete_vpn(**{
             "enable_xray_reality": True,
             "enable_nginx_xhttp": True,
             "enable_hysteria": True,
             "enable_amneziawg": True,
             "enable_subscription_host": False,
-        },
+        }),
     })
     assert manifest["enabled_transports"] == ["subscription-host"]
     assert manifest["public_listeners"] == [{"proto": "tcp", "port": 8444, "role": "subscription-host"}]
@@ -98,13 +100,13 @@ def test_observability_host_manifest_records_class_without_vpn_transports():
     manifest = _render_manifest(
         {
             "node_manifest_host_class": "control-plane",
-            "vpn": {
+            "vpn": complete_vpn(**{
                 "enable_xray_reality": False,
                 "enable_nginx_xhttp": False,
                 "enable_hysteria": False,
                 "enable_amneziawg": False,
                 "enable_subscription_host": False,
-            },
+            }),
             "public_listener_manifest": [
                 {
                     "role": "observability-ingest",

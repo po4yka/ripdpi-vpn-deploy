@@ -74,7 +74,7 @@ Delete the temporary key files after both encrypted files have been verified.
 
 Assign each node to a tracked cohort profile through `COHORTS` when you render its inventory. The deployment controller reads the per-host `vpn` map only from `ansible/group_vars/vpn-*.yml`: it does not read `host_vars`, and `ANSIBLE_EXTRA_VARS_FILE` refuses `vpn` and `allow_research_roles`. Each profile holds a complete `vpn` map, because the controller replaces the canonical map instead of merging it.
 
-For disposable staging, Node B uses `vpn-split-hop-egress-staging`. A lab cohort for another environment needs at least:
+For disposable staging, Node B uses `vpn-split-hop-egress-staging`. For a lab cohort in another environment, copy that profile, which sets every toggle; the profile guard refuses an incomplete map. It differs from an ordinary profile in these values:
 
 ```yaml
 allow_research_roles: [split-hop-egress]
@@ -109,7 +109,7 @@ Node B must have no client-facing transport listener. Its `shop0` peer has Node 
 
 ## 3. Configure Node A (ingress)
 
-For disposable staging, Node A uses `vpn-split-hop-ingress-staging`: the `device-full-staging` transports plus the responder, without a probe target. The first deployment of a fresh staging node must still use `device-full-staging` alone, because the [disposable onboarding intent](../reference/protocol-liveness.md#first-onboarding-during-a-disposable-staging-deployment) admits only that cohort. UpCloud attaches IPv6 to a second interface, so a Node A with AmneziaWG needs `firewall_awg_uplink6_interface: eth1` in its private `ANSIBLE_EXTRA_VARS_FILE`. The deployment controller requires the provider listener contract to equal the runtime contract, so the first `device-full-staging` deployment refuses while Node A's private tfvars already list the `split-hop-ingress` UDP listener. Keep that entry out of `public_listeners` for the first deployment, then add it with a reviewed `plan`/`apply`, reissue the cleanup manifest and render the inventory again with the split-hop cohort before the next dry-run. A lab cohort that runs the probe matrix needs at least:
+For disposable staging, Node A uses `vpn-split-hop-ingress-staging`: the `device-full-staging` transports plus the responder, without a probe target. The first deployment of a fresh staging node must still use `device-full-staging` alone, because the [disposable onboarding intent](../reference/protocol-liveness.md#first-onboarding-during-a-disposable-staging-deployment) admits only that cohort. UpCloud attaches IPv6 to a second interface, so a Node A with AmneziaWG needs `firewall_awg_uplink6_interface: eth1` in its private `ANSIBLE_EXTRA_VARS_FILE`. The deployment controller requires the provider listener contract to equal the runtime contract, so the first `device-full-staging` deployment refuses while Node A's private tfvars already list the `split-hop-ingress` UDP listener. Keep that entry out of `public_listeners` for the first deployment, then add it with a reviewed `plan`/`apply`, reissue the cleanup manifest and render the inventory again with the split-hop cohort before the next dry-run. For a lab cohort that runs the probe matrix, copy that profile and change these values:
 
 ```yaml
 allow_research_roles: [split-hop-ingress, probe-matrix-target]
@@ -171,7 +171,7 @@ Store only redacted evidence. Do not commit endpoints, provider account data, ke
 
 ## 6. Family egress scope
 
-Family scope sends recipient traffic of every family transport on Node A through Node B: the `transport-normalizer` and `transport-gateway` users (all Xray and Hysteria recipient egress, including DoH lookups) and forwarded AmneziaWG originals. Node B needs no change. Enable it on Node A only, after steps 1-4 pass. For disposable staging, render Node A with the `vpn-split-hop-family-egress-staging` cohort. A long-lived live research pair uses the `vpn-split-hop-*-live` cohorts instead: they keep monitoring, watchdog and backup on Node A and stay outside the family profiles, and the liveness policy for Node A sets `awg_ipv6: ipv4-only`. A lab cohort sets:
+Family scope sends recipient traffic of every family transport on Node A through Node B: the `transport-normalizer` and `transport-gateway` users (all Xray and Hysteria recipient egress, including DoH lookups) and forwarded AmneziaWG originals. Node B needs no change. Enable it on Node A only, after steps 1-4 pass. For disposable staging, render Node A with the `vpn-split-hop-family-egress-staging` cohort. A long-lived live research pair uses the `vpn-split-hop-*-live` cohorts instead: they keep monitoring, watchdog and backup on Node A and stay outside the family profiles, and the liveness policy for Node A sets `awg_ipv6: ipv4-only`. A lab cohort copies the complete ingress profile and sets:
 
 ```yaml
 vpn:

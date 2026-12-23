@@ -32,7 +32,7 @@
 - name: Pre-flight — evaluation endpoint requires nginx-xhttp
   ansible.builtin.assert:
     that:
-      - vpn.enable_nginx_xhttp | default(false) | bool
+      - vpn.enable_nginx_xhttp | bool
     fail_msg: "Snell evaluation requires the same-node nginx-xhttp control endpoint."
   when: snell.evaluation_enabled | bool
 

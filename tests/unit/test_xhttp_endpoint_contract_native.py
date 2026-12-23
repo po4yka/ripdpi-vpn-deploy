@@ -19,6 +19,8 @@ import yaml
 
 from liveness_profiles import build_profiles
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 pytestmark = [pytest.mark.native_runtime, pytest.mark.usefixtures("stub_tofu_backend")]
 spec = importlib.util.spec_from_file_location(
@@ -74,8 +76,8 @@ def exported_outbound(stack, endpoint="primary", *, native=False):
     private = stack.file("emission.yaml", yaml.safe_dump(document))
     try:
         profile.write_text(yaml.safe_dump({
-            "vpn": {"enable_xray_reality": False, "enable_nginx_xhttp": True, "enable_hysteria": False,
-                    "enable_amneziawg": False, "enable_snell": False, "enable_naive": False},
+            "vpn": complete_vpn(**{"enable_xray_reality": False, "enable_nginx_xhttp": True, "enable_hysteria": False,
+                    "enable_amneziawg": False, "enable_snell": False, "enable_naive": False}),
             "nginx_xhttp_public_port": stack.values["nginx_xhttp_public_port"],
             "nginx_xhttp_fallback_port": stack.values["nginx_xhttp_fallback_port"],
             "nginx_xhttp": {"fallback_enabled": stack.values["nginx_xhttp"].get("fallback_enabled", False)},

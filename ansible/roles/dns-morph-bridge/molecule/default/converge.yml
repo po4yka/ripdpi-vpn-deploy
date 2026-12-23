@@ -2,9 +2,10 @@
 - name: Converge dns-morph-bridge role (config-render only, stubbed binary)
   hosts: all
   become: true
+  vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
   vars:
-    vpn:
-      enable_dns_morph_bridge: true
+    vpn: "{{ vpn_fixture_toggles | combine({'enable_dns_morph_bridge': true}) }}"
 
     dns_morph_bridge:
       install_root: /opt/dns-morph-bridge

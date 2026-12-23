@@ -6,6 +6,8 @@
     GIT_CONFIG_GLOBAL: /opt/molecule-awg-fixture/gitconfig
     GIT_CONFIG_NOSYSTEM: "1"
     GIT_ALLOW_PROTOCOL: file
+  vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
   vars:
     amneziawg_go_version: molecule-fixture-v1
     amneziawg_go_commit: "{{ molecule_awg_go_head.stdout | trim }}"
@@ -18,8 +20,10 @@
       interface: awg0
       address_v4: "10.66.66.1/24"
       address_v6: "fd42:42:42::1/64"
-    vpn:
-      awg_cohort: narrow-junk-sequential
+    vpn: >-
+      {{ vpn_fixture_toggles | combine({
+           'awg_cohort': 'narrow-junk-sequential',
+           'enable_xray_reality': true}) }}
     amneziawg_secrets:
       instances:
         - name: awg0

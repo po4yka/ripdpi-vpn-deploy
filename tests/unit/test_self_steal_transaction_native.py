@@ -18,6 +18,8 @@ import uuid
 import pytest
 import yaml
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 pytestmark = pytest.mark.native_runtime
 
@@ -70,7 +72,7 @@ def test_actual_role_rotation_and_prebuilt_disable_collect_latest_tls_under_lock
         )
         pairs.append((certificate.read_text(), key.read_text()))
     variables = {
-        "vpn": {"enable_xray_reality": True, "enable_reality_self_steal": True},
+        "vpn": complete_vpn(enable_xray_reality=True, enable_reality_self_steal=True),
         "xray": {"target": f"127.0.0.1:{port}", "server_names": ["edge.example.test"]},
         "xray_port": 443,
         "xray_fallback_port": 8080,

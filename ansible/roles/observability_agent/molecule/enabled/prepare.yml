@@ -5,6 +5,15 @@
   module_defaults:
     ansible.builtin.get_url:
       timeout: 60
+  vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
+  vars:
+    vpn: >-
+      {{ vpn_fixture_toggles | combine({
+           'enable_xray_reality': true,
+           'enable_nginx_xhttp': true,
+           'enable_hysteria': true,
+           'enable_watchdog': true}) }}
   tasks:
     - name: Assign isolated private fixture receiver address
       ansible.builtin.command:

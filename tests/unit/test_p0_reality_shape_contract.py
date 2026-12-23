@@ -16,6 +16,8 @@ from jinja2 import UndefinedError
 
 from scripts.template_render import merge_render_vars, render_template
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 SHARED = ROOT / "ansible/templates/p0-reality-shape.json.j2"
 XRAY = ROOT / "ansible/roles/xray/templates/config.json.j2"
@@ -114,10 +116,10 @@ def test_installed_ansible_nested_lookup_uses_raw_input_precedence(
                             "flow_mode": "vision",
                             "finalmask": False,
                         },
-                        "vpn": {
+                        "vpn": complete_vpn(**{
                             "xray_flow_mode": "mux",
                             "xray_finalmask": True,
-                        },
+                        }),
                         "p0_reality_flow_mode": "vision",
                         "p0_reality_shapes": {
                             "vision": {
@@ -246,12 +248,12 @@ def test_installed_ansible_rotation_uses_shared_shape_from_playbook_context(
                                 "finalmask": False,
                             },
                         },
-                        "vpn": {
+                        "vpn": complete_vpn(**{
                             "enable_xray_reality": True,
                             "enable_nginx_xhttp": False,
                             "xray_flow_mode": "mux",
                             "xray_finalmask": True,
-                        },
+                        }),
                         "xray": {
                             "target": "fixture.example:443",
                             "server_names": ["fixture.example"],

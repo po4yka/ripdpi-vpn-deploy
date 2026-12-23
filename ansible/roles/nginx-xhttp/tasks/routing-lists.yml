@@ -55,7 +55,7 @@
                      'ranges_url': destination_filter.ranges_url,
                      'ranges_sha256': destination_filter.ranges_sha256,
                      'allow_domains': destination_filter.allow_domains | default([])}
-                    if vpn.enable_destination_filter | default(false) | bool else none)}
+                    if vpn.enable_destination_filter | bool else none)}
          | to_json(ensure_ascii=false) }}
     dest: /etc/vpn-routing-lists.json
     owner: root

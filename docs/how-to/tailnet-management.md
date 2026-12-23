@@ -6,7 +6,7 @@ This opt-in role adds a second path to the existing OpenSSH listener. It does no
 
 ## Configure source policy
 
-Enable the role and list exact approved Tailnet device addresses in the reviewed host or cohort variables:
+Set the toggle in the complete `vpn` map of the reviewed cohort profile, and list the exact approved Tailnet device addresses. Do not add a `vpn` map with this toggle alone: a later map replaces the profile map, so the deployment refuses it as incomplete.
 
 ```yaml
 vpn:

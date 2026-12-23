@@ -142,9 +142,9 @@ Only a vantage point with a non-null result whose first entry has no address, or
 
 Applies to: `scripts/burn-check.sh`.
 
-#### Hoster placement uses the bundle materializer's toggle defaults
+#### Hoster placement uses the bundle materializer's toggles
 
-The placement check treats `enable_xray_reality` and `enable_nginx_xhttp` as true and `enable_hysteria` and `enable_amneziawg` as false unless a profile sets them. These defaults must match the bundle materializer; otherwise the check judges a different transport set than clients receive.
+The placement check reads the toggles through `client_payload.context`, which refuses a profile that omits one. It has no defaults of its own; otherwise the check could judge a different transport set than clients receive.
 
 Applies to: `scripts/check-hoster-placement.py`.
 

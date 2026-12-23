@@ -16,6 +16,8 @@ from transport_fixtures import guarded_xray_bytes
 
 from scripts.template_render import merge_render_vars, render_template
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 ANSIBLE = ROOT / "ansible"
 VALIDATOR = ANSIBLE / "roles/xray/files/xray_validate.py"
@@ -103,7 +105,7 @@ def test_awg_normalization_never_prints_private_material_under_verbose_callback(
     private = instance["server_private_key"]
     preshared_material = instance["peers"][0]["preshared_key"]
     result = run_play(tmp_path, tasks("roles/amneziawg/tasks/instances.yml"), {
-        "vpn": {"awg_cohort": ""}, "amneziawg_listen_port": 51820,
+        "vpn": complete_vpn(awg_cohort=""), "amneziawg_listen_port": 51820,
         "amneziawg": {"listen_port": 51820}, "amneziawg_cohort": {},
         "amneziawg_secrets": {"instances": [instance]},
         "role_path": str(ROOT / "ansible/roles/amneziawg"),
@@ -195,7 +197,7 @@ def test_dns_stub_transition_preserves_or_migrates_resolver_before_restart(
             ]
         }
         restart["changed_when"] = True
-    result = run_play(tmp_path, selected, {"vpn": {"enable_dns_morph_bridge": enabled}})
+    result = run_play(tmp_path, selected, {"vpn": complete_vpn(enable_dns_morph_bridge=enabled)})
     assert (result.returncode == 0) is success, result.stdout + result.stderr
     if not success:
         assert managed.exists()
@@ -252,10 +254,10 @@ def test_forwarding_contract_applies_after_baseline_and_removes_legacy_override(
         tmp_path,
         selected,
         {
-            "vpn": {
+            "vpn": complete_vpn(**{
                 "enable_amneziawg": awg,
                 "enable_split_hop_egress": split,
-            }
+            })
         },
     )
     assert result.returncode == 0, result.stdout + result.stderr
@@ -273,11 +275,11 @@ def test_forwarding_contract_applies_after_baseline_and_removes_legacy_override(
 def test_hysteria_hopping_keeps_daemon_unprivileged_and_redirects_both_families():
     variables = merge_render_vars()
     variables["hysteria_port_range"] = "20000-40000"
-    variables["vpn"] = {
+    variables["vpn"] = complete_vpn(**{
         **variables["vpn"],
         "enable_hysteria": True,
         "enable_amneziawg": False,
-    }
+    })
     firewall = render_template(
         ANSIBLE / "roles/firewall/templates/nftables.conf.j2", variables
     )
@@ -516,13 +518,13 @@ def test_maintenance_selects_effective_services_and_every_awg_instance(
             },
         ],
         {
-            "vpn": {
+            "vpn": complete_vpn(**{
                 "enable_monitoring": monitoring,
                 "enable_amneziawg": True,
                 "enable_xray_reality": True,
                 "enable_nginx_xhttp": False,
                 "enable_hysteria": False,
-            },
+            }),
             "_awg_instances": [{"name": name} for name in instances],
             "expected_services": expected,
             "expected_instances": instances,
@@ -871,7 +873,7 @@ def test_split_hop_molecule_verifies_the_production_forwarding_file(tmp_path):
                 "/etc/sysctl.d/": str(directory) + "/",
             },
         ),
-        {"vpn": {"enable_split_hop_egress": True, "enable_amneziawg": False}},
+        {"vpn": complete_vpn(enable_split_hop_egress=True, enable_amneziawg=False)},
     )
     assert result.returncode == 0, result.stdout + result.stderr
 

@@ -30,6 +30,9 @@
       enable_split_hop_ingress: false
       enable_probe_matrix_target: false
       enable_snell: false
+      enable_transport_egress: false
+      enable_destination_filter: false
+      enable_liveness_sentinel: false
     security_controls:
       ssh_strict: true
       ssh_allow_tcp_forwarding: false

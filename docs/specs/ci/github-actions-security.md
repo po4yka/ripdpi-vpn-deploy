@@ -129,7 +129,7 @@ changing runtime infrastructure, secrets, or deployment state.
 
 The default branch protection MUST allow the sole maintainer to merge a pull
 request without an approving review while retaining required status checks,
-strict up-to-date branches, admin enforcement, linear history, conversation
+admin enforcement, linear history, conversation
 resolution, and force-push and deletion protection.
 
 #### Scenario: Sole maintainer merges a validated pull request

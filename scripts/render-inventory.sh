@@ -102,7 +102,8 @@ for cohort in "${cohort_list[@]}"; do
   [[ "$cohort" == "-" ]] && continue
   if [[ ! "$cohort" =~ ^[a-z0-9][a-z0-9-]*$ ]] || \
       [[ ! -f "${REPO_ROOT}/ansible/group_vars/vpn-${cohort}.yml" ]]; then
-    echo "unknown or invalid cohort: ${cohort}" >&2
+    refusal="$(python3 "${REPO_ROOT}/scripts/check-deploy-profile.py" --retired-cohort "$cohort")" || refusal=""
+    echo "${refusal:-unknown or invalid cohort: ${cohort}}" >&2
     exit 1
   fi
 done

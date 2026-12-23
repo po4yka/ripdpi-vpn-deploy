@@ -19,7 +19,7 @@
 - name: Validate the enabled self-steal transport contract
   ansible.builtin.assert:
     that:
-      - vpn.enable_xray_reality | default(false) | bool
+      - vpn.enable_xray_reality | bool
       - reality_self_steal_listen_address == '127.0.0.1'
       - >-
         xray.target ==
@@ -36,7 +36,7 @@
   ansible.builtin.assert:
     that:
       - >-
-        not (vpn.enable_nginx_xhttp | default(false) | bool)
+        not (vpn.enable_nginx_xhttp | bool)
         or ((nginx_xhttp.server_name | default('')) | lower) != (reality_self_steal.server_name | lower)
         or (nginx_xhttp.cert_pem | default('')) == reality_self_steal.cert_pem
     quiet: true

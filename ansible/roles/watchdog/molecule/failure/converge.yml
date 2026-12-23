@@ -2,15 +2,13 @@
 - name: Converge watchdog role under simulated xray outage
   hosts: all
   become: true
+  vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
   vars:
     xray_log_dir: /var/lib/vpn-xray-logs
     xray_api_listen: 127.0.0.1:10086
     vpn_service_address: 127.0.0.1
-    vpn:
-      enable_xray_reality: true
-      enable_nginx_xhttp: false
-      enable_hysteria: false
-      enable_amneziawg: false
+    vpn: "{{ vpn_fixture_toggles | combine({'enable_xray_reality': true}) }}"
     amneziawg:
       interface: awg0
     xray:

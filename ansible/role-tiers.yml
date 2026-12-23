@@ -85,7 +85,9 @@ family_profiles:
   - group_vars/vpn-prod-hardened.yml
   - group_vars/vpn-p0.yml
   - group_vars/vpn-p1p2.yml
-  - group_vars/vpn-fullstack.yml
+
+retired_profiles:
+  fullstack: device-full
 
 role_reviews:
   snell:

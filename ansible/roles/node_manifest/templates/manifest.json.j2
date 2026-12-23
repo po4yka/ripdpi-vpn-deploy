@@ -1,34 +1,34 @@
 {% set subscription_only = vpn_subscription_only | default(false) -%}
 {% set listeners = public_listener_manifest | default([]) -%}
 {% set ns = namespace(transports=[], public_listeners=[]) -%}
-{% if (vpn.enable_xray_reality | default(true)) and not subscription_only -%}
+{% if vpn.enable_xray_reality and not subscription_only -%}
 {% set _ = ns.transports.append("xray-reality") -%}
 {% endif -%}
-{% if (vpn.enable_nginx_xhttp | default(true)) and not subscription_only -%}
+{% if vpn.enable_nginx_xhttp and not subscription_only -%}
 {% set _ = ns.transports.append("nginx-xhttp") -%}
 {% endif -%}
-{% if (vpn.enable_hysteria | default(false)) and not subscription_only -%}
+{% if vpn.enable_hysteria and not subscription_only -%}
 {% set _ = ns.transports.append("hysteria2") -%}
 {% endif -%}
-{% if (vpn.enable_amneziawg | default(false)) and not subscription_only -%}
+{% if vpn.enable_amneziawg and not subscription_only -%}
 {% set _ = ns.transports.append("amneziawg") -%}
 {% endif -%}
-{% if (vpn.enable_cdn_front | default(false)) and not subscription_only -%}
+{% if vpn.enable_cdn_front and not subscription_only -%}
 {% set _ = ns.transports.append("cdn-front") -%}
 {% endif -%}
-{% if (vpn.enable_naive | default(false)) and not subscription_only -%}
+{% if vpn.enable_naive and not subscription_only -%}
 {% set _ = ns.transports.append("naive") -%}
 {% endif -%}
-{% if (vpn.enable_dns_morph_bridge | default(false)) and not subscription_only -%}
+{% if vpn.enable_dns_morph_bridge and not subscription_only -%}
 {% set _ = ns.transports.append("dns-morph-bridge") -%}
 {% endif -%}
-{% if (vpn.enable_hysteria_realm | default(false)) and not subscription_only -%}
+{% if vpn.enable_hysteria_realm and not subscription_only -%}
 {% set _ = ns.transports.append("hysteria-realm") -%}
 {% endif -%}
-{% if (vpn.enable_snell | default(false)) and not subscription_only -%}
+{% if vpn.enable_snell and not subscription_only -%}
 {% set _ = ns.transports.append("snell") -%}
 {% endif -%}
-{% if (vpn.enable_subscription_host | default(false)) or subscription_only -%}
+{% if vpn.enable_subscription_host or subscription_only -%}
 {% set _ = ns.transports.append("subscription-host") -%}
 {% endif -%}
 {% for listener in listeners if listener.enabled | default(false) -%}
@@ -63,16 +63,16 @@
   },
   "recovery": {
     "backup": {
-      "enabled": {{ vpn.enable_backup | default(true) | to_json }},
+      "enabled": {{ vpn.enable_backup | to_json }},
       "local_repo": {{ restic_repo_dir | default('/var/backups/vpn-restic') | to_json }},
       "remote_sync": {{ (backup | default({})).remote.enabled | default(false) | to_json }}
     },
     "watchdog": {
-      "enabled": {{ vpn.enable_watchdog | default(true) | to_json }},
+      "enabled": {{ vpn.enable_watchdog | to_json }},
       "state_file": {{ (watchdog | default({})).state_file | default('/var/lib/vpn-watchdog/state') | to_json }}
     },
     "monitoring": {
-      "enabled": {{ vpn.enable_monitoring | default(true) | to_json }},
+      "enabled": {{ vpn.enable_monitoring | to_json }},
       "node_exporter_listen": {{ (monitoring | default({})).node_exporter_listen | default('127.0.0.1:9100') | to_json }}
     },
     "rollback_artifacts": {{ node_manifest.rollback_artifacts | default([]) | to_json }}

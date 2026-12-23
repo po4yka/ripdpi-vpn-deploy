@@ -1265,6 +1265,8 @@ def test_make_deploy_forwards_exact_scope_and_private_inputs(
     common = operator["common"]
     assert isinstance(common, list)
     values = dict(zip(common[::2], common[1::2]))
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, check=True, capture_output=True,
+                          text=True).stdout.strip()
     result = subprocess.run(
         [
             "make",
@@ -1278,7 +1280,7 @@ def test_make_deploy_forwards_exact_scope_and_private_inputs(
             f"OBSERVABILITY_VARS={operator['vars']}",
         ],
         cwd=ROOT,
-        env=operator["env"],
+        env={**operator["env"], "DEPLOY_UNVERIFIED_SOURCE": head},
         text=True,
         capture_output=True,
         timeout=20,

@@ -9,6 +9,8 @@ import yaml
 from ansible.parsing.dataloader import DataLoader
 from ansible.template import Templar, trust_as_template
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 ANSIBLE = ROOT / "ansible"
 GUARD = "Guard — split-hop family egress leaves no recipient path on Node A"
@@ -42,7 +44,7 @@ def test_family_scope_requires_the_ingress_responder():
     "enable_warp_outbound", "enable_split_hop_egress",
 ])
 def test_family_scope_refuses_transports_with_their_own_direct_egress(toggle):
-    vpn = {"split_hop_family_egress": True, "enable_split_hop_ingress": True, toggle: True}
+    vpn = complete_vpn(**{"split_hop_family_egress": True, "enable_split_hop_ingress": True, toggle: True})
     assert _admitted(vpn) == (False, [toggle])
     assert _admitted({**vpn, "split_hop_family_egress": False}) == (True, [])
 
@@ -104,8 +106,8 @@ def test_firewall_loads_the_ingress_interface_when_the_play_did_not_import_its_r
 
     ingress = {"enable_split_hop_ingress": True}
     for variables, expected in (({"vpn": ingress}, True),
-                                ({"vpn": {**ingress, "split_hop_family_egress": True}}, True),
-                                ({"vpn": {}}, False),
+                                ({"vpn": complete_vpn(**{**ingress, "split_hop_family_egress": True})}, True),
+                                ({"vpn": complete_vpn()}, False),
                                 ({"vpn": ingress, "split_hop_ingress_role_enabled": False}, False),
                                 ({"vpn": ingress, "split_hop_ingress": {"wg_interface": "wg9"}}, False)):
         assert runs(load, variables) is expected and runs(resolve, variables) is expected, variables

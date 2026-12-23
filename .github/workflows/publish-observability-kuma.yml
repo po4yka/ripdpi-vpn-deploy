@@ -48,7 +48,7 @@ jobs:
           load: true
           tags: ${{ env.IMAGE }}:${{ env.IMAGE_TAG }}
           labels: org.opencontainers.image.source=https://github.com/po4yka/ripdpi-vpn-deploy
-      - name: Verify SQLite, model loading and MQTT consumer compatibility
+      - name: Verify SQLite, model loading and unavailable client compatibility
         run: >-
           docker run --rm --network none --read-only --cap-drop ALL
           --security-opt no-new-privileges --memory 512m --pids-limit 128

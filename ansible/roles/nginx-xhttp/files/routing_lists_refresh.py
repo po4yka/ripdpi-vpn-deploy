@@ -29,7 +29,10 @@ MANIFEST = 'manifest.json'
 PLAIN, REGEX, DOMAIN, FULL = 0, 1, 2, 3
 INVERSE_MATCH = 3
 MAPPED_IPV4 = ipaddress.ip_network('::ffff:0:0/96')
-LOCAL_RANGES = tuple(map(ipaddress.ip_network, ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', 'fc00::/7')))
+LOCAL_RANGES = tuple(map(ipaddress.ip_network, (
+    '10.0.0.0/8', '100.64.0.0/10', '127.0.0.0/8', '169.254.0.0/16', '172.16.0.0/12', '192.168.0.0/16',
+    '224.0.0.0/4', '::1/128', 'fc00::/7', 'fe80::/10', 'ff00::/8')))
+LOCAL_NAMES = frozenset(('internal', 'lan', 'local', 'localhost'))
 BLOCK_MAX_BYTES = 32 << 20
 MAX_BLOCK_RULES = 10000
 BLOCK_NAME = re.compile(r'[a-z0-9_-]+(\.[a-z0-9_-]+)*')
@@ -154,12 +157,13 @@ def _direct_sites(config, sites):
     for rule in config['profile']['DirectSites']:
         scheme, _, value = rule.partition(':')
         if scheme == 'geosite':
-            yield from sites[value.lower()]
+            for kind, name in sites[value.lower()]:
+                yield kind, name, False
         elif scheme in ('domain', 'full'):
             name = _host(value)
             if not BLOCK_NAME.fullmatch(name):
                 raise Refused('feed-broad-domain')
-            yield DOMAIN if scheme == 'domain' else FULL, name
+            yield DOMAIN if scheme == 'domain' else FULL, name, name in LOCAL_NAMES
         else:
             raise Refused('block-unbounded-direct' if config.get('block') else 'feed-unbounded-rule')
 
@@ -198,11 +202,11 @@ def admit(config, sites, addresses):
 
     allowed_labels = set(policy['single_label_allow'])
     domains, exact = set(), set()
-    for kind, value in _direct_sites(config, sites):
+    for kind, value, local in _direct_sites(config, sites):
         if kind not in (DOMAIN, FULL):
             raise Refused('feed-unbounded-rule')
         labels = value.split('.')
-        if not all(labels) or (len(labels) < 2 and value not in allowed_labels):
+        if not all(labels) or (len(labels) < 2 and not local and value not in allowed_labels):
             raise Refused('feed-broad-domain')
         (domains if kind == DOMAIN else exact).add(value)
     canaries = [ipaddress.ip_address(value) for value in policy['must_not_direct_ips']]
@@ -269,7 +273,7 @@ def block_rules(config, sites, addresses):
     if not profile.get('RouteOrder', '').startswith('block'):
         raise Refused('block-order')
     domains, exact = set(), set()
-    for kind, value in _direct_sites(config, sites):
+    for kind, value, _ in _direct_sites(config, sites):
         (domains if kind == DOMAIN else exact).add(value)
 
     deny = set(_deny_lines(block, 'domains'))

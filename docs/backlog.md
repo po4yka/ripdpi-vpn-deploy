@@ -1402,6 +1402,12 @@ The netfilter table dump parser in `scripts/tailnet_bootstrap_probe.py` compares
 
 <sub>was `SCR-1796397563019963` · chore · priority low · risk standard · history: `docs/tasks/issues/netlink-message-constants.md`, `docs/tasks/work/SCR-1796397563019963.md` at `1b55dc26b65c`</sub>
 
+### Remove the domutils adapter from the Kuma image
+
+The image replaces `domutils` with `images/observability-kuma/domutils-adapter`, because no published `cheerio` works with the fixed `domutils` 4. The item is done when the lock contains a published `cheerio` that accepts the fixed `parse5` and `domutils`, the adapter and the related overrides are gone, and the runtime compatibility check passes on both architectures.
+
+<sub>chore · priority low · risk standard</sub>
+
 ### Remove the ignored subscription bootstrap directory setting
 
 `ansible/roles/subscription-host/defaults/main.yml` keeps `subscription.bootstrap_dir: ""` only for backward compatibility; no task, template, script or `vpnd` code reads it. An inventory that still sets it believes it chooses the bootstrap payload path while the value is ignored. The key leaves the role defaults, and the role refuses a non-empty `subscription.bootstrap_dir` with a message that points at `subscription.subscription_dir`.
