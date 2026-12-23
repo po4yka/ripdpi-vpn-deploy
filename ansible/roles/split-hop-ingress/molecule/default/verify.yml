@@ -47,3 +47,13 @@
         executable: /bin/bash
       loop: [/etc/wireguard/split-hop-ingress.nft, /tmp/split-hop-family.nft]
       changed_when: false
+    - name: Read the effective systemd-networkd configuration
+      ansible.builtin.command:
+        argv: [systemd-analyze, cat-config, systemd/networkd.conf]
+      register: networkd_config
+      changed_when: false
+    - name: Assert that systemd-networkd keeps foreign rules and routes
+      ansible.builtin.assert:
+        that:
+          - networkd_config.stdout is search('(?m)^ManageForeignRoutingPolicyRules=no$')
+          - networkd_config.stdout is search('(?m)^ManageForeignRoutes=no$')
