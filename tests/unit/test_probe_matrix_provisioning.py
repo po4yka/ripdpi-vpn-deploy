@@ -97,7 +97,7 @@ def test_profile_emitter_writes_atomic_owner_only_driver_profile(tmp_path: Path)
     document = json.loads(output.read_text())
     assert document["target_id"] == "generic-dual"
     assert document["expected_mtg_version"] == "v2.2.8"
-    assert document["expected_mtproto_helper_version"] == "gotd-v0.179.0"
+    assert document["expected_mtproto_helper_version"] == "gotd-v0.180.0"
     assert document["protocols"]["mtproto"]["secret"] == "ee" + "aa" * 16 + "example.com".encode().hex()
 
 

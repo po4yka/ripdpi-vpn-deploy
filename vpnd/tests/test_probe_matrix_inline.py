@@ -150,7 +150,7 @@ def test_paired_profiles_require_matching_transport_parameters(tmp_path):
                     endpoint="192.0.2.1",
                     expected_xray_version="v26.3.27",
                     expected_mtg_version="v2.2.8",
-                    expected_mtproto_helper_version="gotd-v0.179.0",
+                    expected_mtproto_helper_version="gotd-v0.180.0",
                     protocols={"mtproto": {"port": port, "secret": id}},
                 )
             ),

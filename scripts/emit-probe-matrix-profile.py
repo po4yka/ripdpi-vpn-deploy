@@ -45,7 +45,7 @@ def build(target_id: str, endpoint: str, variables: dict, secrets: dict) -> dict
         "endpoint": endpoint,
         "expected_xray_version": xray.get("version"),
         "expected_mtg_version": protected.get("mtg_version"),
-        "expected_mtproto_helper_version": "gotd-v0.179.0",
+        "expected_mtproto_helper_version": "gotd-v0.180.0",
         "protocols": {
             "mtproto": {"port": ports["mtproto"], "secret": protected.get("mtproto_secret")},
             "xhttp-vless": {"port": ports["xhttp_vless"], "server_name": server_name, "path": paths.get("xhttp_vless"), "uuid": protected.get("vless_uuid")},
