@@ -235,25 +235,6 @@ Done when:
 
 <sub>was `SCR-1795584057908911` · bug · priority medium · risk high · history: `openspec/changes/scr-1795584057908911-warp-namespace-daemon-socket-owner/` at `1b55dc26b65c`</sub>
 
-### Align the repository policy spec with the separate PR title check
-
-Describe the observable outcome.
-
-<sub>was `CIC-1793627867470408` · bug · priority medium · risk standard · history: `openspec/changes/cic-1793627867470408-align-the-repository-policy-spec-with-the-separate-pr-title-check/` at `1b55dc26b65c`</sub>
-
-### Align the RIPDPI bundle latency probe cadence with the standard artifact
-
-The RIPDPI bundle's `auto` outbound probes latency every 30 minutes like the standard sing-box artifact, the two bundle contract examples carry that interval, and the client's vendored copies (`po4yka/RIPDPI#DAT-1793428393229398`) stay byte-identical so `contract-sync` passes.
-
-Done when:
-
-- `scripts/client_payload.py` emits `interval: 30m` for every format with no format conditional.
-- `contract/ripdpi-bundle.payload-failover.json` and `contract/ripdpi-bundle.hysteria-port-hopping.json` differ only in that scalar, and the byte-compare tests in `tests/unit/test_client_payload_recipient_boundaries.py` pass.
-- `docs/reference/client-notes.md` and `REQ-TMD-CLIENT-CADENCE` describe one cadence for both formats.
-- `contract-sync` passes after both repositories merge.
-
-<sub>was `SEC-1793428392418058` · bug · priority medium · risk standard · related: `po4yka/RIPDPI#DAT-1793428393229398` · history: `openspec/changes/sec-1793428392418058-align-the-ripdpi-bundle-latency-probe-cadence-with-the-standard-artifact/` at `1b55dc26b65c`</sub>
-
 ### Bound the capabilities of the transport generation controller
 
 `ripdpi-transport-generation.service` keeps only the root capabilities that its operations need, so a defect in the controller cannot use the rest, and frontend control and recovery still work. Follow-up of the fleet audit change `ANS-1795163654691828`, which declined the bound because a wrong set stops every frontend and only native lanes can prove it.
@@ -353,18 +334,6 @@ Done when:
 
 <sub>was `ANS-1795162466557355` · feature · priority medium · risk high · history: `openspec/changes/ans-1795162466557355-operator-generated-public-site/` at `1b55dc26b65c`</sub>
 
-### Generate complete disposable staging secrets for full-transport cohorts
-
-Observed on staging Node A for `ANS-1794231660855533`: secrets from `scripts/ci-bootstrap-secrets.sh` failed `device-full-staging` dry-runs twice. The geodata section held `example.invalid` placeholders although that cohort enables geodata, and the Hysteria clients lacked the dedicated `runtime-acceptance-hysteria` probe that the transport preflight requires ("Every enabled transport requires its configured probe client"). The generator now creates that probe with its own password and accepts pinned geodata through `GEODATA_*` inputs.
-
-Done when:
-
-- Generated Hysteria clients are the device client plus `runtime-acceptance-hysteria`, with distinct passwords.
-- `GEODATA_GEOSITE_URL`, `GEODATA_GEOIP_URL` and their sha256 values pass through as a set; a partial or unsafe set refuses before any work; without them the placeholders remain.
-- The disposable staging recipe names both inputs.
-
-<sub>was `SCR-1794414233838729` · bug · priority medium · risk standard · history: `docs/tasks/issues/staging-secrets-acceptance-inputs.md`, `docs/tasks/work/SCR-1794414233838729.md` at `1b55dc26b65c`</sub>
-
 ### Host and refresh client routing lists on the subscription plane
 
 A delivery host refreshes client routing lists daily from operator-configured feeds and serves them, with the operator profile, through one stable INCY Autorouting link. A feed update that fails admission never reaches clients.
@@ -378,69 +347,6 @@ Done when:
 - A client imports the Autorouting link on a deployed host and receives a later list update.
 
 <sub>was `ANS-1794214330785468` · feature · priority medium · risk high · history: `openspec/changes/ans-1794214330785468-client-routing-lists/` at `1b55dc26b65c`</sub>
-
-### Keep bundle export test decryption faithful to streamed input
-
-Keep bundle-export regression tests faithful to the streamed SOPS interface so scheduler timing cannot turn valid host selection into a decryption refusal.
-
-Done when:
-
-- A valid bundle exports with a private input larger than a pipe buffer.
-- The test adapter reads the input source selected by each SOPS invocation.
-- The existing invalid-AWG consumer cases still refuse without changing authority or generating credentials.
-- Relevant tests pass; remaining main CI outcomes are recorded without claiming unobserved results.
-
-<sub>was `TST-1792926788036937` · bug · priority medium · risk standard · history: `docs/tasks/issues/keep-bundle-export-test-decryption-faithful-to-streamed-input.md`, `docs/tasks/work/TST-1792926788036937.md` at `1b55dc26b65c`</sub>
-
-### Keep the shared split-hop tunnel when the paired role is enabled
-
-Both split-hop roles use the `shop0` tunnel, and each role's `disable.yml` retired `wg-quick@shop0` and `/etc/wireguard/shop0.conf`. Observed on staging Node B: the disabled ingress role stopped the egress tunnel and deleted its config in the same run that started it, and the `Restart wg-quick` handler then failed with "/etc/wireguard/shop0.conf does not exist". On Node A the disabled egress role would flap the ingress tunnel on every deploy.
-
-Done when:
-
-- A role's retirement leaves `wg-quick@shop0` and `/etc/wireguard/shop0.conf` alone when the paired role is enabled on the host, and still retires them when it is not (including subscription-only hosts).
-- Each role still retires its own policy unit, nft file and drop-in.
-- A regression test evaluates the real retirement lists and fails without the fix.
-
-<sub>was `ANS-1794373808075617` · bug · priority medium · risk standard · history: `docs/tasks/issues/split-hop-shared-tunnel-retirement.md`, `docs/tasks/work/ANS-1794373808075617.md` at `1b55dc26b65c`</sub>
-
-### Keep the Xray semantic validator available after transient downloads
-
-Keep checksum-pinned Xray semantic validation available when an upstream download has a transient timeout. The release commit failed before validation because its only download attempt timed out.
-
-Done when:
-
-- A transient download timeout recovers within a fixed retry limit.
-- Persistent download failure remains fatal and leaves the installed runtime unchanged.
-- A corrupt archive remains fatal after a recovered timeout and is never executed or installed.
-- The installer tests, template render check, and required local gate pass.
-- Hosted CI remains unverified until the fix reaches a reviewed revision.
-
-<sub>was `CIC-1792922556845690` · bug · priority medium · risk standard · history: `docs/tasks/issues/keep-the-xray-semantic-validator-available-after-transient-downloads.md`, `docs/tasks/work/CIC-1792922556845690.md` at `1b55dc26b65c`</sub>
-
-### Let a fresh disposable staging node pass its first deploy inputs
-
-Observed on staging Node A for `ANS-1794231660855533`: the first `device-full-staging` dry-run refused because `public_site_canonical_url` kept the `all.yml` placeholder while `scripts/ci-bootstrap-secrets.sh` writes `hysteria.masquerade_url` for the node's own XHTTP origin; the CI profile already derives it from `nginx_xhttp.server_name`. The same run then refused on the listener contract because Node A's tfvars listed the split-hop ingress UDP listener before the ingress phase, and an earlier Node B deploy rolled back with `status-rpc-failed` after the operator's public address changed. The guides did not name either step.
-
-Done when:
-
-- The three disposable staging cohorts derive `public_site_canonical_url` from `nginx_xhttp.server_name` and the public XHTTP port, so the served origin equals the generated masquerade origin; a regression test renders it.
-- `split-hop-pilot.md` states that Node A's first deploy runs without the ingress listener and how to add it before the ingress phase.
-- The disposable staging recipe states the operator-address rollback and its recovery.
-
-<sub>was `ANS-1794394899306893` · bug · priority medium · risk standard · history: `docs/tasks/issues/staging-first-deploy-inputs.md`, `docs/tasks/work/ANS-1794394899306893.md` at `1b55dc26b65c`</sub>
-
-### Let a fresh split-hop node pass the check-mode dry-run
-
-A fresh split-hop node passes its first check-mode dry-run. Observed on staging Node B: `Enable split-hop egress boot policy loader` failed with "Could not find the requested service split-hop-egress-policy.service", because check mode only planned the unit and the `wireguard-tools` package that ships `wg-quick@`. Node A's `Enable split-hop ingress` task and its restart handler had the same gap.
-
-Done when:
-
-- In check mode, both roles skip enabling or restarting a unit whose package or unit file the run only plans; ordinary runs and check mode on a configured host still enable the units.
-- A regression test evaluates the real task conditions and fails without the fix.
-- Both roles pass Molecule.
-
-<sub>was `ANS-1794336591509212` · bug · priority medium · risk standard · history: `docs/tasks/issues/split-hop-fresh-check-mode.md`, `docs/tasks/work/ANS-1794336591509212.md` at `1b55dc26b65c`</sub>
 
 ### Let AmneziaWG use separate IPv4 and IPv6 uplinks
 
@@ -631,31 +537,6 @@ Done when:
 - `tests/unit/test_deploy_controller.py` covers the options, the timeout and every gate decision, and `docs/how-to/deploy.md` documents the refusals.
 
 <sub>was `SCR-1795082568279731` · feature · priority medium · risk high · history: `openspec/changes/scr-1795082568279731-deploy-slow-channel-tolerance/` at `1b55dc26b65c`</sub>
-
-### Assess TLS-in-TLS classifier exposure of the XHTTP transport
-
-A short written assessment says whether the XHTTP transport (P1) is exposed to a TLS-in-TLS traffic classifier and what shaping options exist. Research tier only. No delivery commitment.
-
-Done when:
-
-- The assessment states which TLS-in-TLS features apply to P1 and which Vision already covers for P0.
-- Each claim names its source class and confidence. Abstract-only evidence stays marked as such.
-- The assessment lists shaping options as design-level notes, with no concrete evasion parameters.
-- The assessment ends with a go or no-go suggestion for a follow-up feature task. Filing that task is a separate decision.
-
-<sub>was `SEC-1795706124070316` · research · priority low · risk standard · related: `po4yka/RIPDPI#TRN-1795705033979683` · history: `docs/tasks/issues/xhttp-tls-in-tls-classifier-exposure.md`, `docs/tasks/work/SEC-1795706124070316.md` at `1b55dc26b65c`</sub>
-
-### Retire the vpnd Rust test-transfer gate
-
-The Rust-to-Python test-transfer gate of `vpnd` is gone: no manifest, baseline inventory, `# Rust test:` annotations, checker, `vpnd-parity-check` target, CI step or agent rule remains, and `make vpnd-test` still fails on a skipped case.
-
-Done when:
-
-- `git grep` finds no `vpnd-parity-check`, `test-transfer`, `test-inventory` or `# Rust test:` outside archived changes, task history, `CHANGELOG.md`, the linked change itself and the frozen `scripts/` inventory snapshot of `scr-1796032247444463-package-operator-scripts-safe-io`.
-- The linked change removes REQ-PYDELIVERY-TESTS and adds REQ-PYDELIVERY-SUITE, which keeps its no-skip, property, snapshot, mutation and platform rules.
-- `make vpnd-test vpnd-lint`, `make docs-check` and the Make, CI and agent instruction contract tests pass.
-
-<sub>was `VPD-1796125571763781` · chore · priority low · risk standard · history: `openspec/changes/vpd-1796125571763781-retire-the-vpnd-rust-test-transfer-gate/` at `1b55dc26b65c`</sub>
 
 ## Awaiting acceptance
 
@@ -1250,7 +1131,7 @@ Done when:
 - The procedure that replaces a blocked Node B egress address (`OPS-1796188499111983`) is a prerequisite and is linked from the runbook.
 - Production enablement of each pair stays an operator-authorized live action.
 
-<sub>was `OPS-1796187101182362` · feature · priority medium · risk high · after: Route family transport egress through the split-hop exit node; Deploy a split-hop egress node that publishes no client listener; Make split-hop ingress flows fail fast after the tunnel stops; Add split-hop staging cohort profiles for Node A and Node B; Ship long-lived split-hop research cohorts for a live pair; Let a fresh split-hop node pass the check-mode dry-run; Keep the shared split-hop tunnel when the paired role is enabled; Close UDP transport, firewall and split-hop gaps from the fleet audit; Rotate a blocked split-hop egress address without client reissue · history: `openspec/changes/ops-1796187101182362-split-hop-production-promotion/` at `1b55dc26b65c`</sub>
+<sub>was `OPS-1796187101182362` · feature · priority medium · risk high · after: Route family transport egress through the split-hop exit node; Deploy a split-hop egress node that publishes no client listener; Make split-hop ingress flows fail fast after the tunnel stops; Add split-hop staging cohort profiles for Node A and Node B; Ship long-lived split-hop research cohorts for a live pair; Close UDP transport, firewall and split-hop gaps from the fleet audit; Rotate a blocked split-hop egress address without client reissue · history: `openspec/changes/ops-1796187101182362-split-hop-production-promotion/` at `1b55dc26b65c`</sub>
 
 ### Refuse AmneziaWG signature packets that repeat across nodes or match a public default
 
