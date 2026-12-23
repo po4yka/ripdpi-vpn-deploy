@@ -2,7 +2,15 @@
 - name: Converge observability-agent disable contract
   hosts: all
   become: true
+  vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
   vars:
+    vpn: >-
+      {{ vpn_fixture_toggles | combine({
+           'enable_xray_reality': true,
+           'enable_nginx_xhttp': true,
+           'enable_hysteria': true,
+           'enable_watchdog': true}) }}
     observability_agent:
       enabled: false
       config_dir: /etc/observability-agent

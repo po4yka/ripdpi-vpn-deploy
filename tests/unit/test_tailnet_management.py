@@ -20,6 +20,8 @@ from tests.site_role_graph import site_roles
 
 from template_render import merge_render_vars, render_template
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "tailnet_management.py"
 ROLE = ROOT / "ansible" / "roles" / "tailnet-management"
@@ -99,7 +101,7 @@ def test_split_hop_node_a_profiles_keep_the_staging_transports(name, toggles) ->
     document = yaml.safe_load((group_vars / name).read_text())
     origin = yaml.safe_load((group_vars / "vpn-device-full-staging.yml").read_text())["public_site_canonical_url"]
     assert document == {"allow_research_roles": ["split-hop-ingress"], "public_site_canonical_url": origin,
-                        "vpn": {**staging, **toggles}}
+                        "vpn": complete_vpn(**{**staging, **toggles})}
 
 
 @pytest.mark.parametrize(("name", "toggles", "extra"), [
@@ -139,14 +141,14 @@ def test_staging_profile_preserves_transports_and_limits_rehearsal_services(
 ) -> None:
     group_vars = ROOT / "ansible" / "group_vars"
     baseline = yaml.safe_load((group_vars / "all.yml").read_text())["vpn"]
-    fullstack = yaml.safe_load((group_vars / "vpn-fullstack.yml").read_text())["vpn"]
+    device_full = yaml.safe_load((group_vars / "vpn-device-full.yml").read_text())["vpn"]
     profile = group_vars / "vpn-device-full-staging.yml"
     assert profile.is_file()
     document = yaml.safe_load(profile.read_text())
     assert set(document) == {"public_site_canonical_url", "vpn"}
     assert document["vpn"] == {
         **baseline,
-        **fullstack,
+        **device_full,
         "enable_tailnet_management": True,
         "enable_monitoring": False,
         "enable_watchdog": False,

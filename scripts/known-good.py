@@ -17,9 +17,10 @@ import os
 import re
 import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
+
+from opslib.safe_io import write_private
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 TAG_PREFIX = "vpn-deploy-known-good-"
@@ -95,15 +96,7 @@ def record(args):
     for alias in hosts:
         body = {"schema_version": SCHEMA_VERSION, "alias": alias, "source_revision": revision,
                 "deployable_digest": digest, "verified_at": now, "node_sha256": hosts[alias]}
-        fd, tmp = tempfile.mkstemp(dir=folder, prefix=f".{alias}.")
-        try:
-            with os.fdopen(fd, "w") as handle:
-                json.dump(body, handle, sort_keys=True)
-                handle.write("\n")
-            os.replace(tmp, receipt_path(args.receipts, revision, alias))
-        except BaseException:
-            Path(tmp).unlink(missing_ok=True)
-            raise
+        write_private(receipt_path(args.receipts, revision, alias), (json.dumps(body, sort_keys=True) + "\n").encode())
         print(f"known-good receipt: {alias} at {revision[:12]}")
 
 

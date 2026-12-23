@@ -65,13 +65,13 @@ Applies to: `scripts/validate-ops-environments.py` (`triggers`).
 
 The controller-side AWG source bundles, the vendor archive and their SHA-256 digests for the `liveness-sentinel` role are accepted only together, and each file must match its digest. A partial set would build the sentinel from unverified or mismatched sources.
 
-Applies to: `scripts/validate-ansible-extra-vars.py` (`LIVENESS_SENTINEL_AWG_FILES`).
+Applies to: `scripts/opslib/ansible_extra_vars.py` (`LIVENESS_SENTINEL_AWG_FILES`).
 
 #### Tailnet approved sources come from the operator deploy
 
 The tracked `tailnet_management.approved_sources` list is empty. An operator deploy supplies the exact reviewed sources as extra vars, and the validator admits only that key under `tailnet_management`. Approved controller addresses are operator-private and must not be committed.
 
-Applies to: `scripts/validate-ansible-extra-vars.py`, `ansible/group_vars/all.yml`.
+Applies to: `scripts/opslib/ansible_extra_vars.py`, `ansible/group_vars/all.yml`.
 
 ### Firewall address families
 

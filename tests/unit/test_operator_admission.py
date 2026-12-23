@@ -43,7 +43,7 @@ def test_rotation_lock_admits_next_private_writer_under_public_umask(tmp_path, e
     )
     assert result.returncode == 0, result.stderr
     assert stat.S_IMODE(lock.stat().st_mode) == 0o600
-    spec = importlib.util.spec_from_file_location("private_naive_writer", ROOT / "scripts/naive-client.py")
+    spec = importlib.util.spec_from_file_location("private_naive_writer", ROOT / "scripts/opslib/naive_client.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     with lock.open("r+") as stream:

@@ -10,9 +10,7 @@ from __future__ import annotations
 import datetime as dt
 import importlib.util
 from pathlib import Path
-import re
 
-from jinja2 import Environment, StrictUndefined
 import pytest
 import yaml
 
@@ -26,39 +24,6 @@ _spec.loader.exec_module(guard)
 
 def test_live_repo_is_clean():
     assert guard.check(REPO_ROOT) == []
-
-
-def test_ordinary_playbook_toggle_defaults_match_declared_surface():
-    defaults = yaml.safe_load((REPO_ROOT / "ansible/group_vars/all.yml").read_text())["vpn"]
-    pattern = re.compile(r"vpn\.(enable_\w+)\s*\|\s*default\(\s*(true|false)\s*\)")
-    environment = Environment(undefined=StrictUndefined, autoescape=True)
-
-    def scalars(value):
-        if isinstance(value, str):
-            yield value
-        elif isinstance(value, dict):
-            for item in value.values():
-                yield from scalars(item)
-        elif isinstance(value, list):
-            for item in value:
-                yield from scalars(item)
-
-    failures = []
-    for name in ("site", "verify", "smoke-test", "os-maintenance", "rotate-credentials", "diff-secrets"):
-        source = yaml.safe_load((REPO_ROOT / f"ansible/playbooks/{name}.yml").read_text())
-        matches = [match for text in scalars(source) for match in pattern.finditer(text)]
-        assert matches, name
-        for match in matches:
-            key = match[1]
-            if key not in defaults:
-                failures.append(f"{name}: undeclared {key}")
-                continue
-            evaluate = environment.compile_expression(match[0])
-            if evaluate(vpn={}) is not defaults[key]:
-                failures.append(f"{name}: {match[0]} disagrees with {defaults[key]}")
-            for explicit in (False, True):
-                assert evaluate(vpn={key: explicit}) is explicit, (name, key, explicit)
-    assert failures == []
 
 
 def test_live_manifest_covers_every_role():
@@ -82,7 +47,6 @@ def test_live_family_profile_list_includes_explicit_profiles():
         "group_vars/vpn-device-full-warp-staging.yml",
         "group_vars/vpn-p0.yml",
         "group_vars/vpn-p1p2.yml",
-        "group_vars/vpn-fullstack.yml",
     }.issubset(family_profiles)
     assert "group_vars/vpn-lab.yml" not in family_profiles
 
@@ -176,7 +140,7 @@ MANIFEST = {
         "group_vars/vpn-p0-minimal.yml",
         "group_vars/vpn-family-standard.yml",
         "group_vars/vpn-device-full.yml",
-        "group_vars/vpn-fullstack.yml",
+        "group_vars/vpn-prod-hardened.yml",
     ],
 }
 
@@ -214,7 +178,7 @@ def test_clean_synthetic_repo_passes(tmp_path):
 
 def test_security_controls_do_not_participate_in_role_tier_guard(tmp_path):
     root = _make_repo(tmp_path, extra={
-        "group_vars/vpn-fullstack.yml": {
+        "group_vars/vpn-prod-hardened.yml": {
             "vpn": ALL_OFF,
             "security_controls": {
                 "ssh_strict": True,
@@ -228,7 +192,7 @@ def test_security_controls_do_not_participate_in_role_tier_guard(tmp_path):
 
 def test_research_role_enabled_in_family_profile_fails(tmp_path):
     root = _make_repo(tmp_path, extra={
-        "group_vars/vpn-fullstack.yml": {"vpn": {**ALL_OFF, "enable_split_hop_egress": True}},
+        "group_vars/vpn-prod-hardened.yml": {"vpn": {**ALL_OFF, "enable_split_hop_egress": True}},
     })
     findings = guard.check(root)
     assert any("split-hop-egress" in f and "family profile" in f for f in findings)
@@ -272,7 +236,7 @@ def test_allowlist_does_not_cover_a_second_research_role(tmp_path):
 
 def test_override_forbidden_in_family_profile(tmp_path):
     root = _make_repo(tmp_path, extra={
-        "group_vars/vpn-fullstack.yml": {
+        "group_vars/vpn-prod-hardened.yml": {
             "vpn": ALL_OFF,
             "allow_research_roles": ["split-hop-egress"],
         },
@@ -300,7 +264,7 @@ def test_manifest_missing_tier_for_ondisk_role_fails(tmp_path):
 
 def test_unknown_toggle_fails(tmp_path):
     root = _make_repo(tmp_path, extra={
-        "group_vars/vpn-fullstack.yml": {"vpn": {**ALL_OFF, "enable_quantum_tunnel": True}},
+        "group_vars/vpn-prod-hardened.yml": {"vpn": {**ALL_OFF, "enable_quantum_tunnel": True}},
     })
     findings = guard.check(root)
     assert any("enable_quantum_tunnel" in f for f in findings)
@@ -367,3 +331,60 @@ def test_role_review_entry_must_match_a_research_role(tmp_path, role):
 ])
 def test_incomplete_role_review_fails(tmp_path, reviews):
     assert len(guard.check(_reviewed(tmp_path, reviews), dt.date(2027, 1, 1))) == 1
+
+
+@pytest.mark.parametrize("rel", ["group_vars/all.yml", "group_vars/vpn-lab.yml", "host_vars/node-b.yml"])
+def test_vpn_map_that_omits_a_known_toggle_fails(tmp_path, rel):
+    partial = {toggle: value for toggle, value in ALL_OFF.items() if toggle != "enable_honeypot"}
+    root = _make_repo(tmp_path, extra={rel: {"vpn": partial}})
+    assert [f for f in guard.check(root) if f.startswith(f"{rel}: the vpn map does not set enable_honeypot ")]
+
+
+def test_variables_without_a_vpn_map_need_no_toggles(tmp_path):
+    root = _make_repo(tmp_path, extra={"host_vars/node-b.yml": {"xray_port": 443}})
+    assert guard.check(root) == []
+
+
+def test_playbook_vpn_map_that_omits_a_known_toggle_fails(tmp_path):
+    root = _make_repo(tmp_path)
+    playbook = root / "ansible/playbooks/origin.yml"
+    playbook.parent.mkdir()
+    playbook.write_text(yaml.safe_dump([{"hosts": "origin", "vars": {"vpn": {"enable_xray_reality": False}}}]))
+    assert any(f.startswith("playbooks/origin.yml: the vpn map does not set ") for f in guard.check(root))
+
+
+@pytest.mark.parametrize("read, refused", [
+    ("vpn.enable_honeypot | default(false)", True),
+    ("(vpn | default({})).enable_honeypot|default(true) | bool", True),
+    ("(vpn.enable_honeypot) | d(true)", True),
+    ("vpn['enable_' ~ flag] | default(false)", True),
+    ('vpn["enable_honeypot"] | default(true)', True),
+    ("vpn.get('enable_honeypot', true)", True),
+    ("vpn.enable_honeypot | bool | default(true)", True),
+    ("vpn.enable_honeypot is not defined", True),
+    ("vpn.enable_honeypot | bool", False),
+    ("subscription.enable_bootstrap | default(false)", False),
+])
+def test_inline_toggle_fallback_fails(tmp_path, read, refused):
+    root = _make_repo(tmp_path)
+    template = root / "ansible/roles/honeypot/templates/unit.j2"
+    template.parent.mkdir()
+    template.write_text("first\n{{ " + read + " }}\n")
+    findings = [f for f in guard.check(root) if f.startswith("roles/honeypot/templates/unit.j2:2: ")]
+    assert bool(findings) is refused
+
+
+@pytest.mark.parametrize("retired, expected", [
+    ({"lab": "device-full"}, "manifest: retired profile 'lab' still exists"),
+    ({"gone": "absent"}, "manifest: retired profile 'gone' names missing replacement 'absent'"),
+])
+def test_retired_profile_entry_must_be_accurate(tmp_path, retired, expected):
+    root = _make_repo(tmp_path, manifest={**MANIFEST, "retired_profiles": retired},
+                      extra={"group_vars/vpn-lab.yml": {"vpn": ALL_OFF}})
+    assert guard.check(root) == [expected]
+
+
+def test_retired_cohort_option_prints_the_replacement(capsys):
+    assert guard.main(["--retired-cohort", "fullstack"]) == 0
+    assert guard.main(["--retired-cohort", "device-full"]) == 0
+    assert capsys.readouterr().out == "cohort fullstack was removed; use device-full\n\n"

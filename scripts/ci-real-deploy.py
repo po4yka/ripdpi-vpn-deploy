@@ -24,6 +24,7 @@ import yaml
 from bootstrap_readiness import ReadinessError, run_command
 from ci_deployment import CI_PROFILES
 from ci_tailnet_api import Enrollment, EnrollmentError
+from opslib.safe_io import create_private
 import tofu_state
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,9 +38,7 @@ class DeploymentError(ValueError):
 
 
 def private(path, data):
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(fd, "wb") as stream:
-        stream.write(data if isinstance(data, bytes) else data.encode())
+    create_private(path, data if isinstance(data, bytes) else data.encode())
     return Path(path)
 
 

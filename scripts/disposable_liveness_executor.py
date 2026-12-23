@@ -35,6 +35,7 @@ import yaml
 
 from awg_device_binding import BindingError, ENVIRONMENT, host_identity
 import staging_lifecycle as lifecycle
+from opslib import safe_io
 
 LIMIT = 256 * 1024
 REPO = Path(__file__).resolve().parents[1]
@@ -98,10 +99,7 @@ def _exclusive_locks(paths: tuple[Path, ...]):
             os.close(descriptor)
 
 
-def _canonical(value: Any) -> bytes:
-    return (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode(
-        "ascii"
-    )
+_canonical = safe_io.canonical_line
 
 
 def _profile_record_path(home: Path, profile: str) -> Path:
@@ -199,33 +197,7 @@ def _write_new(path: Path, value: dict[str, Any]) -> None:
     payload = _canonical(value)
     if len(payload) > LIMIT:
         raise ExecutorError("evidence-size")
-    fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
-    identity = os.fstat(fd)
-    complete = False
-    try:
-        offset = 0
-        while offset < len(payload):
-            written = os.write(fd, payload[offset:])
-            if written <= 0:
-                raise ExecutorError("evidence-write")
-            offset += written
-        os.fsync(fd)
-        complete = True
-    finally:
-        os.close(fd)
-        if not complete:
-            with suppress(FileNotFoundError):
-                current = path.lstat()
-                if (current.st_dev, current.st_ino) == (
-                    identity.st_dev,
-                    identity.st_ino,
-                ):
-                    path.unlink()
-    parent = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-    try:
-        os.fsync(parent)
-    finally:
-        os.close(parent)
+    safe_io.create_private(path, payload)
 
 
 def _read_raw_private(path: Path) -> bytes:
@@ -278,7 +250,7 @@ def _read_private(path: Path) -> tuple[dict[str, Any], bytes]:
         value = json.loads(payload)
     except (ValueError, UnicodeError) as exc:
         raise ExecutorError("private-input") from exc
-    if not isinstance(value, dict) or _canonical(value) != payload:
+    if not isinstance(value, dict) or not safe_io.is_canonical_line(payload, value):
         raise ExecutorError("private-input")
     return value, payload
 
@@ -1367,18 +1339,7 @@ def _fsync_dir(path: Path) -> None:
 
 
 def _replace_private(path: Path, payload: bytes) -> None:
-    descriptor, name = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
-    temporary = Path(name)
-    try:
-        with os.fdopen(descriptor, "wb") as handle:
-            os.fchmod(handle.fileno(), 0o600)
-            handle.write(payload)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(temporary, path)
-        _fsync_dir(path.parent)
-    finally:
-        temporary.unlink(missing_ok=True)
+    safe_io.write_private(path, payload)
 
 
 def _unlink_exact(path: Path, expected: bytes, category: str) -> None:

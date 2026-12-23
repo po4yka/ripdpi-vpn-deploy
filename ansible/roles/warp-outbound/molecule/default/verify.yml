@@ -2,6 +2,10 @@
 - name: Verify actual namespace ownership and TUN readiness boundary
   hosts: all
   become: true
+  vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
+  vars:
+    vpn: "{{ vpn_fixture_toggles }}"
   tasks:
     - name: Require actual owned namespace authority
       ansible.builtin.command:

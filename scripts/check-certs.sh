@@ -43,6 +43,7 @@ import yaml
 try:
     source, temporary, root = map(Path, sys.argv[1:])
     sys.path.insert(0, str(root / 'scripts'))
+    from opslib.vpn_profile import refuse_retired, require_toggles
     from transport_semantics import managed_http_acme
     temporary = temporary.resolve()
     def load(paths):
@@ -59,6 +60,8 @@ try:
     def canonical(groups):
         if any(not re.fullmatch(r'all|vpn|vpn-[a-z0-9][a-z0-9-]*', group) for group in groups):
             raise ValueError
+        for group in groups:
+            refuse_retired(group.removeprefix('vpn-'), root)
         return [root / 'ansible/group_vars' / (group + '.yml') for group in groups]
     extra = os.environ.get('VPN_CERT_EXTRA_VARS_FILE')
     raw = os.environ.get('VPN_CERT_VARS_FILES')
@@ -107,13 +110,14 @@ try:
             return value
         selected = {}
         if not boolean(effective, 'vpn_subscription_only'):
-            for block, toggle, default in (
-                ('nginx_xhttp', 'enable_nginx_xhttp', True),
-                ('hysteria', 'enable_hysteria', True),
-                ('naive_secrets', 'enable_naive', False),
-                ('reality_self_steal', 'enable_reality_self_steal', False),
+            require_toggles(vpn, root)
+            for block, toggle in (
+                ('nginx_xhttp', 'enable_nginx_xhttp'),
+                ('hysteria', 'enable_hysteria'),
+                ('naive_secrets', 'enable_naive'),
+                ('reality_self_steal', 'enable_reality_self_steal'),
             ):
-                if not boolean(vpn, toggle, default):
+                if not boolean(vpn, toggle):
                     continue
                 material = effective.get(block, {})
                 if not isinstance(material, dict):
@@ -148,7 +152,9 @@ try:
             selected[(f'profile_{index + 1}_' if len(contexts) > 1 else '') + name] = material
     (temporary / 'selected.yaml').write_text(yaml.safe_dump(selected))
     (temporary / 'blocks').write_text(''.join(name + '\n' for name in selected))
-except (OSError, ValueError, TypeError, ImportError, yaml.YAMLError):
+except (OSError, ValueError, TypeError, ImportError, yaml.YAMLError) as error:
+    if type(error).__name__ == 'ProfileRefused':
+        print(error, file=sys.stderr)
     print('certificate profile selection failed; provide one explicit effective profile', file=sys.stderr)
     raise SystemExit(1) from None
 PYSELECT

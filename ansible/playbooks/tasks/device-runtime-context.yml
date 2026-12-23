@@ -22,7 +22,7 @@
     stdin: >-
       {{ {'secrets': {'xray': xray | default({}), 'hysteria': hysteria | default({}),
                       'snell_secrets': snell_secrets | default({})},
-          'context': {'vpn': vpn | default({}), 'snell': _device_snell_context}} | to_json }}
+          'context': {'vpn': vpn, 'snell': _device_snell_context}} | to_json }}
     stdin_add_newline: false
   register: _device_runtime_projection
   delegate_to: localhost

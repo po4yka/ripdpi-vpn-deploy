@@ -122,8 +122,8 @@ def rewrite(root, mutate):
 
 
 def git(root, *args):
-    return subprocess.run(["git", "-C", str(root), "-c", "user.email=t@example.com", "-c", "user.name=t", *args],
-                          check=True, capture_output=True, text=True).stdout.strip()
+    return subprocess.run(["git", "-C", str(root), "-c", "user.email=t@example.com", "-c", "user.name=t",
+                           "-c", "maintenance.auto=false", *args], check=True, capture_output=True, text=True).stdout.strip()
 
 
 @pytest.mark.parametrize("name", ["req-one", "issue-a-phone-with-a-36-char-request"])

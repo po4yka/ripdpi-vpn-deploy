@@ -32,12 +32,12 @@ def profile(cohort):
 
 
 def enabled(resolved):
-    vpn = resolved.get('vpn', {})
+    vpn = resolved['vpn']
     for flags in FLAGS.values():
-        if any(type(vpn.get(flag, flag == 'enable_xray_reality')) is not bool for flag in flags):
+        if any(type(vpn[flag]) is not bool for flag in flags):
             raise ValueError('invalid-device-profile')
     return {kind for kind, flags in FLAGS.items()
-            if any(vpn.get(flag, flag == 'enable_xray_reality') for flag in flags)}
+            if any(vpn[flag] for flag in flags)}
 
 
 def collections(document):

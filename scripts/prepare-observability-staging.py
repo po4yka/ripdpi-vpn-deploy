@@ -142,8 +142,7 @@ class PreparationError(Exception):
     """A categorical, non-sensitive preparation failure."""
 
 
-def _canonical(value: object) -> bytes:
-    return (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode()
+_canonical = safe_io.canonical_line
 
 
 def _absolute_parts(path: Path, category: str) -> tuple[Path, tuple[str, ...]]:

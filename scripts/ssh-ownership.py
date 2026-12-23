@@ -11,6 +11,7 @@ import re
 import tempfile
 
 import fleet_inspection
+from opslib import deploy_inputs
 from opslib.safe_io import unique_object
 from sshd_bundle_source import bundle_manifest
 from sshd_contexts import bind_contexts
@@ -75,35 +76,34 @@ def _transport_status(controller, host, pin, environment, identity, status):
         controller.fresh_sftp(transport, pin, environment)
 
 
-def _require_source_identity(deploy, config, environment):
-    source = deploy.source_identity(ROOT, environment, require_clean=config["mode"] == "deploy")
+def _require_source_identity(config, environment):
+    source = deploy_inputs.source_identity(ROOT, environment, require_clean=config["mode"] == "deploy")
     if (source["DEPLOY_SOURCE_REVISION"] != config["source_revision"]
             or source["DEPLOYABLE_SOURCE_DIGEST"] != config["deployable_digest"]):
         raise OwnershipControllerError("source-changed")
 
 
 def execute(config_path, *, controller=None):
-    deploy = _module("deploy-controller")
     controller = controller or _module("sshd-baseline-controller")
-    config = _document(deploy.read_input(config_path, private=True, exact_mode=0o600, limit=8192))
+    config = _document(deploy_inputs.read_input(config_path, private=True, exact_mode=0o600, limit=8192))
     environment = {key: os.environ[key] for key in ("PATH", "HOME", "LANG", "LC_ALL", "LC_CTYPE")
                    if key in os.environ}
-    _require_source_identity(deploy, config, environment)
-    inventory, inventory_fence = deploy.read_fenced_input(config["inventory_path"])
-    pin, pin_fence = deploy.read_fenced_input(config["known_hosts_path"])
-    contexts_raw, contexts_fence = deploy.read_fenced_input(
+    _require_source_identity(config, environment)
+    inventory, inventory_fence = deploy_inputs.read_fenced_input(config["inventory_path"])
+    pin, pin_fence = deploy_inputs.read_fenced_input(config["known_hosts_path"])
+    contexts_raw, contexts_fence = deploy_inputs.read_fenced_input(
         config["contexts_path"], private=True, exact_mode=0o600, limit=32768)
     contexts = _contexts(contexts_raw, config["inventory_alias"])
     generation, _ = bundle_manifest()
     with tempfile.TemporaryDirectory(prefix=".vpn-ssh-ownership-", dir=Path.home()) as directory:
         directory = Path(directory)
-        inventory_path = deploy.private_file(directory / "inventory.ini", inventory)
-        pin_path = deploy.private_file(directory / "known_hosts", pin)
+        inventory_path = deploy_inputs.private_file(directory / "inventory.ini", inventory)
+        pin_path = deploy_inputs.private_file(directory / "known_hosts", pin)
         host = fleet_inspection.select_hosts(
             inventory_path, [config["inventory_alias"]], primary_section=config["inventory_section"])[0]
         bind_contexts(contexts, host["address"], host["transport"], host["port"])
         for fence in (inventory_fence, pin_fence, contexts_fence):
-            deploy.verify_input_fence(fence)
+            deploy_inputs.verify_input_fence(fence)
         prepare = {"intent": "sshd-ownership", "contexts": contexts, "timeout": 180,
                    "check_mode": config["mode"] == "check", "bundle_generation": generation}
         if config["intent"] == "observer-dashboard":
@@ -126,14 +126,14 @@ def execute(config_path, *, controller=None):
         identity = controller._identity(receipt)
         controller._same_identity(receipt, identity, "prepared")
         try:
-            _require_source_identity(deploy, config, environment)
+            _require_source_identity(config, environment)
             applied = controller.transaction_rpc(host, pin_path, "apply", {
                 "generation": identity["generation"], "nonce": identity["nonce"]}, environment)
             controller._same_identity(applied, identity, "applied")
             _transport_status(controller, host, pin_path, environment, identity, "applied")
             current = controller.transaction_rpc(host, pin_path, "status", None, environment)
             controller._same_identity(current, identity, "applied")
-            _require_source_identity(deploy, config, environment)
+            _require_source_identity(config, environment)
             confirmed = controller.transaction_rpc(host, pin_path, "confirm", identity, environment)
             controller._same_identity(confirmed, identity, "committed")
         except BaseException:

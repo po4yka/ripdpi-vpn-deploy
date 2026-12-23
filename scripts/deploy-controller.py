@@ -3,7 +3,6 @@
 
 import ast
 from contextlib import ExitStack, contextmanager, nullcontext, suppress
-from contextvars import ContextVar
 import fcntl
 import hashlib
 import ipaddress
@@ -23,7 +22,10 @@ import yaml
 
 import deployment_silence
 import fleet_inspection
+from opslib.deploy_inputs import (APPROVED_INPUTS, DeployError, checked, private_file, read_fenced_input,
+                                  read_input, source_identity, transport_variables, verify_input_fence)
 from opslib.safe_io import create_private, unique_object
+from opslib.vpn_profile import ProfileRefused, refuse_retired, require_toggles
 from public_site_inputs import SiteInputError, read_site
 from bootstrap_readiness import (CommandTimeout, ReadinessError, SshTransportError,
                                  cancellation, run_command, wait_for_bootstrap)
@@ -32,11 +34,6 @@ from sshd_contexts import ContextError, bind_contexts
 from sshd_transaction_limits import TRANSACTION_TIMEOUT_SECONDS
 
 
-class DeployError(Exception):
-    """Categorical public errors; never include inputs or subprocess output."""
-
-
-APPROVED_INPUTS = ContextVar('approved_deploy_inputs', default=None)
 SECRETS_LIMIT = 4_194_304
 
 
@@ -164,13 +161,6 @@ def validate_discovery_paths(root):
         raise DeployError("unsupported Ansible discovery path")
 
 
-def private_file(path, data):
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(fd, "wb") as stream:
-        stream.write(data)
-    return path
-
-
 def validate_yaml(data, *, empty=False):
     try:
         value = yaml.safe_load(data)
@@ -183,57 +173,6 @@ def validate_yaml(data, *, empty=False):
 
 
 INVENTORY_MISSING = "generated-inventory-missing: run make inventory PROVIDER=<provider> ENV=<env>"
-
-
-def read_input(path, *, private=False, exact_mode=None, limit=fleet_inspection.LIMIT, allow_empty=False):
-    """Allow trusted macOS directory aliases, but never follow the final file."""
-    if type(allow_empty) is not bool:
-        raise DeployError('invalid empty-input policy')
-    original = Path(path).expanduser().absolute()
-    try:
-        for parent in reversed(original.parents):
-            info = parent.lstat()
-            sticky_root = info.st_uid == 0 and info.st_mode & stat.S_ISVTX
-            if (info.st_uid not in (0, os.geteuid()) or
-                    (not stat.S_ISLNK(info.st_mode) and info.st_mode & 0o022 and not sticky_root)):
-                raise DeployError("unsafe input directory")
-        fd = os.open(original, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-        with os.fdopen(fd, "rb") as stream:
-            info = os.fstat(stream.fileno())
-            if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid()
-                    or info.st_nlink != 1 or info.st_mode & 0o022
-                    or (private and info.st_mode & 0o077)
-                    or (exact_mode is not None and stat.S_IMODE(info.st_mode) != exact_mode)):
-                raise DeployError("unsafe input file")
-            canonical = fleet_inspection._open_local_file(original.resolve(strict=True), private=private)
-            try:
-                other = os.fstat(canonical)
-                if (info.st_dev, info.st_ino) != (other.st_dev, other.st_ino):
-                    raise DeployError("input changed during validation")
-            finally:
-                os.close(canonical)
-            data = stream.read(limit + 1)
-            if (not data and not allow_empty) or len(data) > limit:
-                raise DeployError("empty or oversized input")
-            approved = APPROVED_INPUTS.get()
-            expected = approved['files'].get(str(original)) if approved is not None else None
-            if expected is not None and hashlib.sha256(data).hexdigest() != expected['sha256']:
-                raise DeployError('approved deployment input changed')
-            return data
-    except (OSError, fleet_inspection.InspectionError):
-        raise DeployError("unreadable or unsafe input") from None
-
-
-def read_fenced_input(path, *, private=False, exact_mode=None, limit=fleet_inspection.LIMIT):
-    original = Path(path).expanduser().absolute()
-    data = read_input(original, private=private, exact_mode=exact_mode, limit=limit)
-    try:
-        info = original.lstat()
-    except OSError:
-        raise DeployError("unreadable or unsafe input") from None
-    fingerprint = (info.st_dev, info.st_ino, info.st_mode, info.st_uid, info.st_nlink,
-                   info.st_size, hashlib.sha256(data).digest())
-    return data, (original, private, exact_mode, limit, fingerprint)
 
 
 def fresh_private_output(value):
@@ -271,19 +210,6 @@ def recheck_private_output(path, expected_identity):
     if current_identity != expected_identity:
         raise DeployError("SSH failure receipt directory changed")
     return current_path
-
-
-def verify_input_fence(fence):
-    path, private, exact_mode, limit, expected = fence
-    data = read_input(path, private=private, exact_mode=exact_mode, limit=limit)
-    try:
-        info = path.lstat()
-    except OSError:
-        raise DeployError("input changed during validation") from None
-    actual = (info.st_dev, info.st_ino, info.st_mode, info.st_uid, info.st_nlink,
-              info.st_size, hashlib.sha256(data).digest())
-    if actual != expected:
-        raise DeployError("input changed during validation")
 
 
 def execution_environment(root, directory):
@@ -395,8 +321,7 @@ def tailnet_enabled_for_selection(root, hosts, memberships, metadata, override_v
     """Resolve the effective replace-semantics Tailnet toggle for selected hosts."""
     enabled = []
     for host in hosts:
-        value = effective_vpn(root, host, memberships, metadata, override_values).get(
-            "enable_tailnet_management", False)
+        value = effective_vpn(root, host, memberships, metadata, override_values)["enable_tailnet_management"]
         if not isinstance(value, bool):
             raise DeployError("Tailnet management toggle invalid")
         if value:
@@ -410,6 +335,10 @@ def effective_vpn(root, host, memberships, metadata, override_values):
     for group in ("all", "vpn", *memberships[host["name"]]):
         if not re.fullmatch(r"all|vpn|vpn-[a-z0-9][a-z0-9-]*", group):
             raise DeployError("unsupported canonical cohort")
+        try:
+            refuse_retired(group.removeprefix("vpn-"))
+        except ProfileRefused as error:
+            raise DeployError(str(error)) from None
         document = yaml.safe_load(read_input(root / "ansible/group_vars" / (group + ".yml")))
         if document is None:
             document = {}
@@ -430,6 +359,10 @@ def effective_vpn(root, host, memberships, metadata, override_values):
         vpn = override_values["vpn"]
         if not isinstance(vpn, dict):
             raise DeployError("operator vpn variables invalid")
+    try:
+        require_toggles(vpn)
+    except ProfileRefused as error:
+        raise DeployError(str(error)) from None
     return vpn
 
 
@@ -444,14 +377,6 @@ def listener_free_hosts(root, hosts, memberships, metadata, override_values, glo
         if no_listener_promotion.listener_free(
             metadata[host["name"]], effective_vpn(root, host, memberships, metadata, override_values),
             shadowing))
-
-
-def checked(command, *, environment, cwd, timeout=15, capture=False, stream=False):
-    status, output = run_command(command, environment=environment, cwd=cwd, timeout=timeout,
-                                 capture=capture, stream=stream)
-    if status:
-        raise DeployError("local command failed")
-    return output
 
 
 def finish_local_promotion(path, transaction, host, inventory, known_hosts, environment, root):
@@ -501,28 +426,6 @@ def require_recovery_foundation(command, generation, environment):
         raise SshTransportError("SSH recovery foundation transport failure")
     if status:
         raise DeployError("SSH recovery foundation unavailable")
-
-
-def source_identity(root, environment, *, require_clean):
-    """Return the committed source identity; a dirty tree refuses or carries a marker.
-
-    The revision and digest describe HEAD only. Ansible reads the working tree,
-    so a dirty tree adds DEPLOY_SOURCE_DIRTY and the identity no longer equals
-    any clean identity.
-    """
-    dirty = checked(["git", "-C", str(root), "status", "--porcelain", "--untracked-files=normal"],
-                    environment=environment, cwd=root, capture=True).strip()
-    if dirty and require_clean:
-        raise DeployError("clean source required")
-    result = {"DEPLOY_SOURCE_DIRTY": "1"} if dirty else {}
-    for name, flag, size in (("DEPLOY_SOURCE_REVISION", "--revision", 40),
-                             ("DEPLOYABLE_SOURCE_DIGEST", "--digest", 64)):
-        value = checked([str(root / "scripts/deploy-source-identity.sh"), flag],
-                        environment=environment, cwd=root, capture=True).decode().strip()
-        if not re.fullmatch("[0-9a-f]{" + str(size) + "}", value):
-            raise DeployError("source identity unavailable")
-        result[name] = value
-    return result
 
 
 def inventory_selection(inventory, limit, directory):
@@ -603,24 +506,6 @@ def single_inventory(directory, index, host, memberships):
     return private_file(directory / f"{index}-inventory.ini", data.encode())
 
 
-def portable_ssh_arguments(command):
-    options, result = iter(command[1:-2]), []
-    for flag in options:
-        value = next(options)
-        if flag in ("-i", "-l", "-p"):
-            value = {"-i": "IdentityFile", "-l": "User", "-p": "Port"}[flag] + "=" + value
-            flag = "-o"
-        if flag not in ("-F", "-o"):
-            raise DeployError("unsupported SSH option")
-        if flag == "-o" and value.startswith(("IdentityFile=", "UserKnownHostsFile=")):
-            key, value = value.split("=", 1)
-            if any(char in value for char in "\r\n\x00"):
-                raise DeployError("unsafe SSH path")
-            value = key + '="' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
-        result.extend((flag, value))
-    return shlex.join(result)
-
-
 MULTIPLEX_OPTIONS = ("ControlPath=none", "ControlMaster=no", "ControlPersist=no")
 
 
@@ -643,18 +528,6 @@ def close_master(command):
     with suppress(OSError, subprocess.SubprocessError):
         subprocess.run(["/usr/bin/ssh", *command[1:-2], "-O", "exit", command[-2]], stdin=subprocess.DEVNULL,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10, check=False)
-
-
-def transport_variables(host, command):
-    return {"ansible_host": host["transport"], "ansible_port": host["port"],
-            "ansible_user": host["user"], "ansible_ssh_private_key_file": host["key"],
-            "ansible_ssh_args": portable_ssh_arguments(command), "ansible_ssh_common_args": "",
-            "ansible_ssh_extra_args": "", "ansible_ssh_executable": "/usr/bin/ssh",
-            "ansible_scp_executable": "/usr/bin/scp", "ansible_sftp_executable": "/usr/bin/sftp",
-            "ansible_connection": "ssh", "ansible_python_interpreter": "/usr/bin/python3",
-            "ansible_become": True, "ansible_become_user": "root", "ansible_become_method": "sudo",
-            "ansible_become_flags": "-n",
-            "ansible_ssh_timeout": 90}
 
 
 TAILNET_NETWORKS = (ipaddress.ip_network("100.64.0.0/10"), ipaddress.ip_network("fd7a:115c:a1e0::/48"))

@@ -10,6 +10,8 @@ import sys
 import pytest
 import yaml
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 TASKS = yaml.safe_load((ROOT / 'ansible/roles/baseline/tasks/forwarding.yml').read_text())
 ACCEPTED = b'net.ipv4.ip_forward = 1\nnet.ipv6.conf.all.forwarding = 1\n'
@@ -79,7 +81,7 @@ def test_forwarding_removal_waits_for_selected_awg_completion(tmp_path, outcome)
     if outcome == 'subscription-retired':
         tasks[-1]['vars']['baseline_forwarding_amneziawg_active'] = False
     play = [{'hosts': 'localhost', 'connection': 'local', 'gather_facts': False, 'become': False,
-             'vars': {'ansible_python_interpreter': sys.executable, 'vpn': {'enable_amneziawg': outcome == 'subscription-retired'}}, 'tasks': tasks}]
+             'vars': {'ansible_python_interpreter': sys.executable, 'vpn': complete_vpn(enable_amneziawg=outcome == 'subscription-retired')}, 'tasks': tasks}]
     path = tmp_path / 'play.yml'
     path.write_text(yaml.safe_dump(play))
     result = subprocess.run(['ansible-playbook', '-i', 'localhost,', str(path)],

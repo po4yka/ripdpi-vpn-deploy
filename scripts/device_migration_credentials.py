@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import copy
-import importlib.util
 import re
 from pathlib import Path
 
@@ -14,12 +13,12 @@ from awg_device_binding import (
     resolve_binding,
 )
 from client_delivery_identity import validate_options
-from client_payload import ROOT, context
+from client_payload import context
+from opslib import naive_client
 from transport_semantics import transport_errors
 
-BASELINE = {'enable_xray_reality': True, 'enable_nginx_xhttp': True,
-            'enable_hysteria': False, 'enable_amneziawg': False,
-            'enable_snell': False, 'enable_naive': False}
+MIGRATED_TOGGLES = ('enable_xray_reality', 'enable_nginx_xhttp', 'enable_hysteria', 'enable_amneziawg',
+                    'enable_snell', 'enable_naive')
 ACTIVE = {'issued', 'delivered', 'active', 'stale'}
 
 
@@ -194,8 +193,8 @@ def _prepare_credentials(source, target, clients, source_node, target_node):
             if key in awg:
                 full[key] = awg[key]
     enabled = {}
-    for flag, default in BASELINE.items():
-        before, after = source_context.get('vpn', {}).get(flag, default), target_context.get('vpn', {}).get(flag, default)
+    for flag in MIGRATED_TOGGLES:
+        before, after = source_context['vpn'][flag], target_context['vpn'][flag]
         if type(before) is not bool or type(after) is not bool or before != after:
             raise ValueError('unsupported-migration-transport-profile')
         enabled[flag] = after
@@ -223,12 +222,9 @@ def _prepare_credentials(source, target, clients, source_node, target_node):
         if enabled['enable_snell']:
             _snell(source, result, name, source_context, target_context)
         if enabled['enable_naive']:
-            spec = importlib.util.spec_from_file_location('migration_naive', ROOT / 'scripts/naive-client.py')
-            naive = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(naive)
-            naive.validate_clients(source['naive_secrets']['clients'])
+            naive_client.validate_clients(source['naive_secrets']['clients'])
             _copy_client(source['naive_secrets'], result['naive_secrets'], name, unique=('name', 'username', 'password'))
-            naive.validate_clients(result['naive_secrets']['clients'])
+            naive_client.validate_clients(result['naive_secrets']['clients'])
         if enabled['enable_amneziawg']:
             _awg(source, result, name, source_node, target_node, source_awg, target_awg, entry)
         elif existing is None:

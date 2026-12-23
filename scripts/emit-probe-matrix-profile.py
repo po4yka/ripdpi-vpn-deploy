@@ -9,12 +9,13 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
-import tempfile
+import sys
 from pathlib import Path
 
 import yaml
+
+from opslib.safe_io import write_private
 
 
 TECHNICAL_ID = re.compile(r"^[a-z][a-z0-9-]{0,63}$")
@@ -70,20 +71,9 @@ def main() -> int:
     try:
         document = build(args.target_id, args.endpoint, load(args.vars_file), load(args.secrets_file))
         args.output.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        descriptor, temporary_name = tempfile.mkstemp(prefix=f".{args.output.name}.", dir=args.output.parent)
-        try:
-            os.fchmod(descriptor, 0o600)
-            with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-                json.dump(document, handle, separators=(",", ":"))
-                handle.write("\n")
-                handle.flush()
-                os.fsync(handle.fileno())
-            os.replace(temporary_name, args.output)
-        finally:
-            if os.path.exists(temporary_name):
-                os.unlink(temporary_name)
+        write_private(args.output.parent.resolve(strict=True) / args.output.name, (json.dumps(document, separators=(",", ":")) + "\n").encode())
     except (OSError, ValueError, yaml.YAMLError) as exc:
-        print(f"emit-probe-matrix-profile: {exc}", file=os.sys.stderr)
+        print(f"emit-probe-matrix-profile: {exc}", file=sys.stderr)
         return 1
     print(f"wrote {args.output}")
     return 0

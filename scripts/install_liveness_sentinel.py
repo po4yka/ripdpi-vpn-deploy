@@ -36,7 +36,7 @@ from liveness_generation import JOB_TIMEOUT_SECONDS, RECEIPT_TIMEOUT
 from liveness_profiles import ProfileError, build_profiles
 from disposable_liveness_executor import (ExecutorError, bind_executor, binding_digest,
                                            executor_command, load_bound_executor, load_live_executor)
-from opslib.safe_io import unique_object
+from opslib.safe_io import unique_object, write_private
 
 REPO = Path(__file__).resolve().parents[1]
 LIMIT = 1024 * 1024
@@ -158,17 +158,7 @@ def _private_parent(path):
 
 def _write(path, content):
     _private_parent(path.parent)
-    fd, temporary = tempfile.mkstemp(prefix=".liveness-", dir=path.parent)
-    try:
-        with os.fdopen(fd, "wb") as stream:
-            os.fchmod(stream.fileno(), 0o600)
-            stream.write(content)
-            stream.flush()
-            os.fsync(stream.fileno())
-        os.replace(temporary, path)
-        _sync(path.parent)
-    finally:
-        Path(temporary).unlink(missing_ok=True)
+    write_private(path, content)
 
 
 def _save(path, value):
@@ -353,7 +343,10 @@ def _awg_context(secrets, sentinel, mapping, environment, endpoint=None):
         path = REPO / "ansible/group_vars" / (group + ".yml")
         if group == "vpn" and not path.exists():
             continue
-        _merge(merged, _yaml(path, allow_empty=True))
+        document = _yaml(path, allow_empty=True)
+        if "vpn" in document:
+            merged.pop("vpn", None)
+        _merge(merged, document)
     if merged.get("amneziawg", {}).get("listen_port") == "{{ amneziawg_listen_port }}":
         merged["amneziawg"]["listen_port"] = merged.get("amneziawg_listen_port")
     if merged.get("vpn", {}).get("enable_amneziawg") is not True:

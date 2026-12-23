@@ -9,6 +9,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -225,6 +227,7 @@ if 'deploy' in args and os.environ['DEPLOY_FAILURE']=='1': sys.exit(23)
     from test_blue_green_lifecycle import migration_inputs
     inputs = migration_inputs(tmp_path, tmp_path, sops)
     (scripts / 'device-migration.py').write_text('import sys\n')
+    (scripts / 'check-verified-source.py').write_text('')
     (scripts / 'device_migration_inventory.py').write_text(
         "import os, pathlib, subprocess, sys\n"
         "if sys.argv[1] == 'render': subprocess.run([str(pathlib.Path(__file__).with_name('render-inventory.sh'))], check=True)\n")
@@ -347,7 +350,7 @@ def test_drift_shared_nginx_and_subscription_service_ownership(tmp_path, profile
         tasks.insert(0, next(t for t in play['tasks'] if t['name']=='Compare canonical Xray configuration and version'))
     path = tmp_path / 'ownership.yml'
     path.write_text(yaml.safe_dump([{'hosts': 'localhost', 'gather_facts': False, 'connection': 'local',
-        'vars': {'vpn': toggles, 'vpn_subscription_only': profile=='subscription-only',
+        'vars': {'vpn': complete_vpn(**toggles), 'vpn_subscription_only': profile=='subscription-only',
                  'ansible_facts': {'services': {'nginx.service': {'state': 'running'}}}}, 'tasks': tasks}]))
     result = subprocess.run(['ansible-playbook', '-i', 'localhost,', str(path)], capture_output=True, text=True,
                             env={**os.environ, 'ANSIBLE_ROLES_PATH': str(ROOT / 'ansible/roles')})

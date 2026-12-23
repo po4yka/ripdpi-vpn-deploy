@@ -1,0 +1,27 @@
+---
+vpn_fixture_toggles:
+  enable_transport_egress: true
+  enable_destination_filter: false
+  enable_xray_reality: false
+  enable_reality_self_steal: false
+  enable_nginx_xhttp: false
+  enable_naive: false
+  enable_hysteria: false
+  enable_amneziawg: false
+  enable_geodata: false
+  enable_monitoring: false
+  enable_watchdog: false
+  enable_backup: false
+  enable_subscription_host: false
+  enable_tailnet_management: false
+  enable_policy_ratelimit: false
+  enable_cdn_front: false
+  enable_honeypot: false
+  enable_warp_outbound: false
+  enable_dns_morph_bridge: false
+  enable_hysteria_realm: false
+  enable_split_hop_egress: false
+  enable_probe_matrix_target: false
+  enable_split_hop_ingress: false
+  enable_snell: false
+  enable_liveness_sentinel: false

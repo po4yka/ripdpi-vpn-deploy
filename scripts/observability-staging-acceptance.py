@@ -177,8 +177,7 @@ class ManualRestoreRequired(AcceptanceError):
         super().__init__(f"{step}: no automatic restore; node needs manual restore")
 
 
-def _canonical(value: object) -> bytes:
-    return (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode()
+_canonical = safe_io.canonical_line
 
 
 def _safe_parent(path: Path) -> None:
@@ -241,7 +240,7 @@ def _private_json(path: Path, category: str) -> tuple[dict[str, Any], bytes]:
         value = json.loads(raw.decode("utf-8"))
     except (UnicodeError, json.JSONDecodeError):
         raise AcceptanceError(category) from None
-    if not isinstance(value, dict) or raw != _canonical(value):
+    if not isinstance(value, dict) or not safe_io.is_canonical_line(raw, value):
         raise AcceptanceError(category)
     return value, raw
 

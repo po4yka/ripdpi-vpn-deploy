@@ -8,7 +8,9 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -p 4 -trimpath -ldf
 FROM louislam/uptime-kuma:2.5.9-slim-rootless@sha256:053a48927ee714b1da78c6810041a44a266bd8c06dc30ead5b3f459d0f219fb0
 USER root
 WORKDIR /app
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json .npmrc ./
+COPY domutils-adapter ./domutils-adapter
+COPY unavailable-client ./unavailable-client
 RUN cp -a node_modules/@louislam/sqlite3/lib/binding /tmp/sqlite3-binding \
     && npm ci --omit=dev --omit=optional --ignore-scripts --no-audit --no-fund \
     && rm -rf node_modules/@louislam/sqlite3/lib/binding \

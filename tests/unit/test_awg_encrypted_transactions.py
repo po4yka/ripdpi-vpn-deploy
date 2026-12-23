@@ -203,7 +203,7 @@ def test_uri_issuance_publishes_complete_private_links_and_only_metadata(encrypt
     output = directory / 'uris.txt'
     script = Path(__file__).resolve().parents[2] / 'scripts/new-client.sh'
     result = subprocess.run(['bash', str(script), '--emit-uri', 'uri-device'],
-                            env={**os.environ, 'SOPS_FILE': str(path), 'AWG_INSTANCE': 'awg0', 'OUTPUT': str(output), 'SERVER_IPV4': '192.0.2.1', 'COHORT': 'fullstack',
+                            env={**os.environ, 'SOPS_FILE': str(path), 'AWG_INSTANCE': 'awg0', 'OUTPUT': str(output), 'SERVER_IPV4': '192.0.2.1', 'COHORT': 'device-full',
                                  'HOME': str(path.parent), 'PROVIDER': 'upcloud', 'ENV': 'fixture'},
                             capture_output=True, timeout=30)
     assert result.returncode == 0, result.stderr
@@ -223,7 +223,7 @@ def test_unsafe_uri_destination_refuses_before_enrollment(encrypted):
     before = path.read_bytes()
     script = Path(__file__).resolve().parents[2] / 'scripts/new-client.sh'
     result = subprocess.run(['bash', str(script), '--emit-uri', 'uri-device'],
-                            env={**os.environ, 'SOPS_FILE': str(path), 'AWG_INSTANCE': 'awg0', 'OUTPUT': str(output), 'SERVER_IPV4': '192.0.2.1', 'COHORT': 'fullstack'},
+                            env={**os.environ, 'SOPS_FILE': str(path), 'AWG_INSTANCE': 'awg0', 'OUTPUT': str(output), 'SERVER_IPV4': '192.0.2.1', 'COHORT': 'device-full'},
                             capture_output=True, timeout=30)
     assert result.returncode != 0 and result.stdout == b''
     assert path.read_bytes() == before and output.read_text() == 'prior recipient'
@@ -315,7 +315,7 @@ def test_cli_recipient_close_failure_reports_committed_state(encrypted, monkeypa
 
     monkeypatch.setattr(os, 'close', close)
     monkeypatch.setattr(sys, 'argv', ['awg_client_cli.py', 'enroll', 'uri-device', '--host', 'upcloud:fixture',
-                                     '--instance', 'awg0', '--file', str(path), '--all-profiles', '--emit-uri', '--endpoint', '192.0.2.1', '--cohort', 'fullstack', '--output', str(output)])
+                                     '--instance', 'awg0', '--file', str(path), '--all-profiles', '--emit-uri', '--endpoint', '192.0.2.1', '--cohort', 'device-full', '--output', str(output)])
     assert main() == 3
     observed = capsys.readouterr()
     assert json.loads(observed.out)['publication'] == 'committed-durability-uncertain'
@@ -515,7 +515,7 @@ def test_all_profile_issuance_requires_explicit_membership_before_publication(en
     before = path.read_bytes()
     script = Path(__file__).resolve().parents[2] / 'scripts/new-client.sh'
     env = {**os.environ, 'SOPS_FILE': str(path), 'AWG_INSTANCE': 'awg0', 'ENV': 'fixture',
-           'COHORT': 'fullstack', 'PROVIDER': 'upcloud', 'SERVER_IPV4': '192.0.2.1', 'OUTPUT': str(path.parent / 'links')}
+           'COHORT': 'device-full', 'PROVIDER': 'upcloud', 'SERVER_IPV4': '192.0.2.1', 'OUTPUT': str(path.parent / 'links')}
     for selection in ['', 'absent', 'first,first', 'first,']:
         result = subprocess.run(['bash', str(script), '--emit-uri', 'tablet'], capture_output=True,
                                 env={**env, 'XRAY_COHORTS': selection}, timeout=30)

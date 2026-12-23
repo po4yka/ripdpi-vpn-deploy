@@ -17,7 +17,7 @@ import tempfile
 
 import yaml
 
-from opslib.safe_io import unique_object
+from opslib.safe_io import create_private, unique_object
 
 
 EVALUATOR = Path(__file__).with_name("protocol-liveness.py")
@@ -173,20 +173,12 @@ def evaluate(liveness: bytes, *, executor: dict[str, bytes] | None = None) -> di
         root = Path(directory).resolve(strict=True)
         root.chmod(0o700)
         config = root / "liveness.yaml"
-        fd = os.open(config, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
-        with os.fdopen(fd, "wb") as handle:
-            handle.write(liveness)
-            handle.flush()
-            os.fsync(handle.fileno())
+        create_private(config, liveness)
         arguments = [sys.executable, str(EVALUATOR), "--config", str(config)]
         if executor is not None:
             for name in ("manifest", "binding"):
                 snapshot = root / (name + ".json")
-                fd = os.open(snapshot, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
-                with os.fdopen(fd, "wb") as handle:
-                    handle.write(executor[name])
-                    handle.flush()
-                    os.fsync(handle.fileno())
+                create_private(snapshot, executor[name])
                 arguments += ["--executor-" + name, str(snapshot)]
         environment = {"PATH": EXECUTOR_PATH, "LANG": "C", "LC_ALL": "C"}
         if "HOME" in os.environ:

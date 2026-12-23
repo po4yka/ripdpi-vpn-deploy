@@ -29,6 +29,7 @@ def tree(tmp_path):
     """A copy of the scripts and profile inputs, so a test profile can carry a failover policy."""
     shutil.copytree(ROOT / 'scripts', tmp_path / 'scripts', ignore=shutil.ignore_patterns('tests', '__pycache__'))
     shutil.copytree(ROOT / 'ansible/group_vars', tmp_path / 'ansible/group_vars')
+    shutil.copy2(ROOT / 'ansible/role-tiers.yml', tmp_path / 'ansible/role-tiers.yml')
     (tmp_path / 'ansible/roles/snell/defaults').mkdir(parents=True)
     shutil.copy2(ROOT / 'ansible/roles/snell/defaults/main.yml', tmp_path / 'ansible/roles/snell/defaults/main.yml')
     return tmp_path

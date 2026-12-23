@@ -13,4 +13,4 @@ reality_self_steal_worker_connections: 8192
 # listener contract and the firewall first; the role refuses it otherwise.
 reality_self_steal_http_redirect: false
 
-reality_self_steal_role_enabled: "{{ vpn.enable_reality_self_steal | default(false) | bool }}"
+reality_self_steal_role_enabled: "{{ vpn.enable_reality_self_steal | bool }}"

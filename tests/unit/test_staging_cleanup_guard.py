@@ -13,8 +13,9 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-SCRIPT = REPO_ROOT / "scripts/staging-cleanup-guard.py"
-SPEC = importlib.util.spec_from_file_location("staging_cleanup_guard", SCRIPT)
+SCRIPTS = REPO_ROOT / "scripts"
+MODULE = SCRIPTS / "opslib/staging_cleanup_guard.py"
+SPEC = importlib.util.spec_from_file_location("staging_cleanup_guard", MODULE)
 assert SPEC and SPEC.loader
 guard = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(guard)
@@ -1845,7 +1846,7 @@ def test_registry_lock_serializes_another_controller_process(tmp_path: Path) -> 
     script = """import runpy, sys
 from pathlib import Path
 from datetime import datetime
-sys.path.insert(0, str(Path(sys.argv[1]).parent))
+sys.path.insert(0, str(Path(sys.argv[1]).parents[1]))
 g = runpy.run_path(sys.argv[1])
 g['reserve_evidence'](Path(sys.argv[2]), Path(sys.argv[3]), now=datetime.fromisoformat(sys.argv[4]))
 """
@@ -1856,7 +1857,7 @@ g['reserve_evidence'](Path(sys.argv[2]), Path(sys.argv[3]), now=datetime.fromiso
                 sys.executable,
                 "-c",
                 script,
-                str(SCRIPT),
+                str(MODULE),
                 str(previous),
                 str(evidence),
                 CREATED.isoformat(),
@@ -1880,7 +1881,7 @@ def test_process_loss_before_evidence_write_releases_only_registered_intent(
     script = """import importlib.util, os, sys
 from pathlib import Path
 from datetime import datetime
-sys.path.insert(0, str(Path(sys.argv[1]).parent))
+sys.path.insert(0, str(Path(sys.argv[1]).parents[1]))
 spec = importlib.util.spec_from_file_location('guard', sys.argv[1])
 g = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(g)
@@ -1894,7 +1895,7 @@ g.reserve_evidence(Path(sys.argv[2]), Path(sys.argv[3]), now=datetime.fromisofor
             sys.executable,
             "-c",
             script,
-            str(SCRIPT),
+            str(MODULE),
             str(previous),
             str(evidence),
             CREATED.isoformat(),
@@ -1927,7 +1928,7 @@ def test_outer_destroy_controller_passes_one_real_lock_to_guard_children(
     script = """import importlib.util, sys
 from pathlib import Path
 from datetime import datetime
-sys.path.insert(0, str(Path(sys.argv[1]).parent))
+sys.path.insert(0, str(Path(sys.argv[1]).parents[1]))
 spec = importlib.util.spec_from_file_location('guard', sys.argv[1])
 g = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(g)
@@ -1940,7 +1941,7 @@ g.reserve_evidence(Path(sys.argv[2]), Path(sys.argv[3]), now=datetime.fromisofor
     def child(command, *, env, pass_fds, check):
         assert command == [
             "bash",
-            str(SCRIPT.with_name("destroy.sh")),
+            str(SCRIPTS / "destroy.sh"),
             "--non-interactive",
         ]
         assert int(env["VPN_STAGING_LOCK_FD"]) == pass_fds[0]
@@ -1948,7 +1949,7 @@ g.reserve_evidence(Path(sys.argv[2]), Path(sys.argv[3]), now=datetime.fromisofor
             sys.executable,
             "-c",
             script,
-            str(SCRIPT),
+            str(MODULE),
             str(previous),
             str(evidence),
             CREATED.isoformat(),

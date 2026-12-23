@@ -12,6 +12,7 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
+from vpn_maps import complete_vpn
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -152,9 +153,13 @@ def issue_leaf(authority, authority_key, *, hostname="node.example.test", dns_na
         serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()).decode()}
 
 
+def certificate_vpn(**values):
+    return complete_vpn(**{"enable_nginx_xhttp": True, "enable_hysteria": True, **values})
+
+
 def run_check(tmp_path, document, authority, *, environment=None, script=None, command=None, cwd=None):
     secrets = tmp_path / "synthetic-certificates.yaml"
-    secrets.write_text(yaml.safe_dump(document))
+    secrets.write_text(yaml.safe_dump({**document, "vpn": certificate_vpn(**document["vpn"])} if "vpn" in document else document))
     secrets.chmod(0o600)
     trust = tmp_path / "root.pem"
     trust.write_text(pem(authority))
@@ -254,9 +259,9 @@ def test_check_certs_uses_exact_ordered_deployment_variables(tmp_path):
     root, key = issue_ca()
     material = issue_leaf(root, key)
     profile = tmp_path / "profile.yaml"
-    profile.write_text(yaml.safe_dump({"vpn": {"enable_nginx_xhttp": True, "enable_hysteria": False}}))
+    profile.write_text(yaml.safe_dump({"vpn": certificate_vpn(enable_hysteria=False)}))
     override = tmp_path / "override.yaml"
-    override.write_text(yaml.safe_dump({"vpn": {"enable_nginx_xhttp": False, "enable_hysteria": False}}))
+    override.write_text(yaml.safe_dump({"vpn": certificate_vpn(enable_nginx_xhttp=False, enable_hysteria=False)}))
     source = tmp_path / "synthetic-certificates.yaml"
     environment = {"VPN_CERT_VARS_FILES": json.dumps([str(profile), str(source), str(override)])}
     result = run_check(tmp_path, {"nginx_xhttp": material}, root, environment=environment)
@@ -294,12 +299,13 @@ def test_check_certs_resolves_exact_inventory_profiles_without_cohort_flags(
     group_vars = repo / "ansible/group_vars"
     group_vars.mkdir(parents=True)
     for name, value in {
-        "all": {"vpn": {"enable_nginx_xhttp": True, "enable_hysteria": True}},
+        "all": {"vpn": certificate_vpn()},
         "vpn": {},
-        "vpn-direct-only": {"vpn": {"enable_nginx_xhttp": False, "enable_hysteria": False}},
-        "vpn-web-only": {"vpn": {"enable_nginx_xhttp": True, "enable_hysteria": False}},
+        "vpn-direct-only": {"vpn": certificate_vpn(enable_nginx_xhttp=False, enable_hysteria=False)},
+        "vpn-web-only": {"vpn": certificate_vpn(enable_hysteria=False)},
     }.items():
         (group_vars / (name + ".yml")).write_text(yaml.safe_dump(value))
+    shutil.copy2(ROOT / "ansible/role-tiers.yml", repo / "ansible/role-tiers.yml")
     private_key = tmp_path / "inventory-key"
     private_key.write_text("synthetic-private-key-path-fixture")
     private_key.chmod(0o600)

@@ -241,7 +241,7 @@ def test_pr_selection_skips_native_lanes_for_a_portable_test_edit(repo):
     git(repo, "commit", "-qam", "edit portable test")
     result = selection.plan_from_git(repo, "pull_request", base)
     assert result["mode"] == "selected" and result["checks"]["unit-tests"]
-    assert not result["checks"]["native-runtime"]
+    assert not planned(result) & NATIVE
 
 
 def test_an_unknown_path_after_300_files_cannot_be_truncated_away():
@@ -257,16 +257,24 @@ def selected(result):
     return {name for name, on in result["checks"].items() if on}
 
 
+def planned(result):
+    """Checks that a PR runs or leaves to the main run after its merge; they never overlap."""
+    deferred = set(result.get("deferred", ()))
+    assert deferred <= selection.AFTER_MERGE and not selected(result) & deferred
+    return selected(result) | deferred
+
+
 NATIVE = {"native-runtime", "transport-runtime-acceptance", "transport-native-acceptance"}
 
 
-def test_pull_request_runs_all_affected_native_lanes(repo):
+def test_pull_request_defers_all_affected_slow_checks(repo):
     base = git(repo, "rev-parse", "HEAD")
     (repo / "ansible/input.yml").write_text("changed\n")
     git(repo, "commit", "-qam", "role change")
     assert selection.plan(["ansible/input.yml"])["checks"]["native-runtime"]
     result = selection.plan_from_git(repo, "pull_request", base)
-    assert result["checks"]["molecule"] and NATIVE <= selected(result)
+    assert result["checks"]["ansible"] and not selected(result) & selection.AFTER_MERGE
+    assert set(result["deferred"]) == selection.AFTER_MERGE
 
 
 def script_repo(repo):
@@ -347,7 +355,7 @@ def test_pull_request_uses_the_script_graph_and_main_does_not(repo):
     git(repo, "add", ".")
     git(repo, "commit", "-qm", "script")
     result = selection.plan_from_git(repo, "pull_request", base)
-    assert result["mode"] == "selected" and result["checks"]["molecule"] and not result["checks"]["tf-test"]
+    assert result["mode"] == "selected" and "molecule" in result["deferred"] and not result["checks"]["tf-test"]
     assert selected(selection.plan_from_git(repo, "push", base)) == FULL
 
 
@@ -380,8 +388,8 @@ def test_git_range_covers_all_commits_renames_and_deleted_paths(repo):
     git(repo, "commit", "-qm", "docs")
     result = selection.plan_from_git(repo, "pull_request", base)
     assert result["changed_files"] == 3
-    assert result["checks"]["molecule"] and result["checks"]["vpnd-test"]
-    assert not result["checks"]["go-helper"]
+    assert {"molecule", "vpnd-test"} <= planned(result)
+    assert "go-helper" not in planned(result)
 
 
 @pytest.mark.parametrize(
@@ -397,18 +405,18 @@ def test_git_range_covers_all_commits_renames_and_deleted_paths(repo):
 )
 def test_full_run_when_event_or_history_cannot_authorize_selection(repo, event, base):
     unknown_change = event == "pull_request"
-    assert selected(selection.plan_from_git(repo, event, base)) == (selection.ALL_CHECKS if unknown_change else FULL)
+    assert planned(selection.plan_from_git(repo, event, base)) == (selection.ALL_CHECKS if unknown_change else FULL)
 
 
 def test_empty_diff_and_nonancestor_base_force_full_run(repo):
     base = git(repo, "rev-parse", "HEAD")
-    assert selected(selection.plan_from_git(repo, "pull_request", base)) == FULL
+    assert planned(selection.plan_from_git(repo, "pull_request", base)) == FULL
     (repo / "README.md").write_text("other branch\n")
     git(repo, "add", ".")
     git(repo, "commit", "-qm", "other branch")
     unrelated = git(repo, "rev-parse", "HEAD")
     git(repo, "checkout", "--detach", base)
-    assert selected(selection.plan_from_git(repo, "pull_request", unrelated)) == selection.ALL_CHECKS
+    assert planned(selection.plan_from_git(repo, "pull_request", unrelated)) == selection.ALL_CHECKS
 
 
 def test_merge_checkout_compares_with_advanced_base_without_losing_pr_changes(repo):
@@ -516,8 +524,8 @@ def test_malformed_or_inconsistent_plan_never_passes(mutation):
 
 def test_workflow_and_planner_cover_the_same_complete_graph():
     checks = selection.plan([".github/workflows/ci.yml"])["checks"]
-    assert set(checks) == set(JOBS) - {"required", "selection"}
-    assert set(JOBS["required"]["needs"]) == set(JOBS) - {"required"}
+    assert set(checks) == set(JOBS) - {"required", "selection", "main-alert"}
+    assert set(JOBS["required"]["needs"]) == set(JOBS) - {"required", "main-alert"}
     for name in set(checks) - set(selection.ALWAYS):
         assert JOBS[name]["needs"] == "selection"
         assert (
@@ -576,31 +584,51 @@ def merged_history(repo, shape="same", path="pr.txt"):
         git(repo, "add", "pr.txt")
         tree = git(repo, "write-tree")
     pushed = git(repo, "commit-tree", tree, "-p", parent, "-m", "squash merge")
+    PARENTS[pushed] = parent
     return pushed, head
 
 
-def fake_api(sha, head, pulls=None, pages=None, conclusion="success"):
+PARENTS = {}
+MAIN_TIP = "parent of the pushed commit"
+
+
+def main_run(commit, **changes):
+    return {"head_sha": commit, "event": "push", "head_branch": "main", "status": "completed",
+            "conclusion": "success", **changes}
+
+
+def fake_api(sha, head, pulls=None, pages=None, conclusion="success", verified=None):
     """Answer the GitHub REST reads with one merged PR and one full run by default."""
-    default = {"total_count": 2, "jobs": [{"name": "a", "conclusion": "success"},
-                                          {"name": "b", "conclusion": "success"}]}
+    merged = {"number": 5, "merged_at": "2026-10-24T00:00:00Z", "merge_commit_sha": sha,
+              "base": {"ref": "main"}, "head": {"sha": head}}
     responses = {
-        f"commits/{sha}/pulls": pulls if pulls is not None else [
-            {"merged_at": "2026-10-24T00:00:00Z", "merge_commit_sha": sha,
-             "base": {"ref": "main"}, "head": {"sha": head}}],
+        f"commits/{head}/pulls": [merged], "issues/5/events?per_page=100": [{"event": "merged"}],
+        f"commits/{sha}/pulls": pulls if pulls is not None else [merged],
         f"actions/workflows/ci.yml/runs?event=pull_request&head_sha={head}&status=success&per_page=20":
             {"workflow_runs": [{"id": 7, "head_sha": head, "conclusion": conclusion}]},
+        "actions/workflows/ci.yml/runs?branch=main&per_page=100":
+            {"workflow_runs": [main_run(verified or MAIN_TIP)]},
     }
-    for page, body in (pages or {1: default}).items():
+    for page, body in (pages or {1: selective_jobs(*selection.JOB_NAMES)}).items():
         responses[f"actions/runs/7/jobs?filter=latest&per_page=100&page={page}"] = body
-    return lambda path: responses[path]
+    def answer(path):
+        body = json.loads(json.dumps(responses[path]))
+        for run in body.get("workflow_runs", []) if isinstance(body, dict) else ():
+            if run["head_sha"] == MAIN_TIP:
+                run["head_sha"] = PARENTS[sha]
+        return body
+    return answer
 
 
 def full_page(count, total):
     return {"total_count": total, "jobs": [{"name": f"job-{n}", "conclusion": "success"} for n in range(count)]}
 
 
-@pytest.mark.parametrize("pages", [None, {1: full_page(100, 150), 2: full_page(50, 150)}])
+@pytest.mark.parametrize("pages", ["one", "two"])
 def test_main_push_reuses_a_full_successful_run_of_the_identical_tree(repo, pages):
+    jobs = selective_jobs(*selection.JOB_NAMES)["jobs"]
+    total = 100 + len(jobs)
+    pages = None if pages == "one" else {1: full_page(100, total), 2: {"total_count": total, "jobs": jobs}}
     sha, head = merged_history(repo)
     result = selection.plan_from_git(repo, "push", "", sha=sha, api=fake_api(sha, head, pages=pages))
     assert result["mode"] == "reused"
@@ -623,6 +651,7 @@ VPND = ("vpnd-test", "vpnd-lint", "vpnd-install", "vpnd-dependency")
 @pytest.mark.parametrize("path,ran,repeated", [
     ("docs/page.md", VPND, set()),
     ("docs/page.md", VPND[:-1], {"vpnd-dependency"}),
+    ("ansible/role.yml", ("ansible",), selection.AFTER_MERGE),
     ("scripts/tool.sh", VPND, FULL - selection.ALWAYS - set(VPND)),
     ("scripts/tool.sh", FULL, set()),
     ("ansible/role.yml", ("ansible", "molecule", "molecule-full-stack", "molecule-failure-scenarios"), NATIVE),
@@ -647,15 +676,18 @@ def test_reuse_job_names_match_the_workflow():
     assert set(selection.JOB_NAMES) == selection.ALL_CHECKS - selection.ALWAYS
 
 
+AFFECTED_BY_ROLE = {name for name, on in selection.plan(["ansible/role.yml"])["checks"].items() if on}
+
+
 @pytest.mark.parametrize("case", ["tree", "stale", "no-pr", "two-prs", "unmerged", "other-base",
-                                  "skipped-job", "failed-job", "partial-jobs", "no-run", "api-error",
+                                  "skipped-job", "failed-job", "partial-jobs", "no-run", "api-error", "retargeted", "other-base-run",
                                   "http-error", "unknown-head", "bad-sha", "dispatch"])
-def test_main_push_keeps_full_ci_when_reuse_is_uncertain(repo, case):
+def test_main_push_repeats_every_affected_check_when_reuse_is_uncertain(repo, case):
     import http.client
     shape = case if case in {"tree", "stale"} else "same"
-    sha, head = merged_history(repo, shape)
-    merged = {"merged_at": "2026-10-24T00:00:00Z", "merge_commit_sha": sha, "base": {"ref": "main"},
-              "head": {"sha": head}}
+    sha, head = merged_history(repo, shape, "ansible/role.yml")
+    merged = {"number": 5, "merged_at": "2026-10-24T00:00:00Z", "merge_commit_sha": sha,
+              "base": {"ref": "main"}, "head": {"sha": head}}
     event, api = "push", fake_api(sha, head)
     if case == "no-pr":
         api = fake_api(sha, head, pulls=[])
@@ -671,6 +703,13 @@ def test_main_push_keeps_full_ci_when_reuse_is_uncertain(repo, case):
             {"name": "a", "conclusion": "success"}, {"name": "b", "conclusion": outcome}]}})
     elif case == "partial-jobs":
         api = fake_api(sha, head, pages={1: full_page(1, 120), 2: full_page(0, 120)})
+    elif case in {"retargeted", "other-base-run"}:
+        answer = api
+        changed = {"issues/5/events?per_page=100": [{"event": "base_ref_changed"}]} if case == "retargeted" else {
+            f"commits/{head}/pulls": [merged, {**merged, "base": {"ref": "topic"}}]}
+
+        def api(path):
+            return changed.get(path) or answer(path)
     elif case == "no-run":
         api = fake_api(sha, head, conclusion="failure")
     elif case in {"api-error", "http-error"}:
@@ -685,7 +724,29 @@ def test_main_push_keeps_full_ci_when_reuse_is_uncertain(repo, case):
     elif case == "dispatch":
         event = "workflow_dispatch"
     result = selection.plan_from_git(repo, event, "", sha=sha, api=api)
-    assert result["mode"] == "full" and selected(result) == FULL
+    if case in {"api-error", "http-error", "bad-sha", "dispatch", "tree", "stale"}:
+        assert selected(result) == FULL
+        assert result["mode"] == ("unverified" if case in {"tree", "stale"} else "full")
+    elif case == "skipped-job":
+        assert result["mode"] == "reused" and selected(result) == AFFECTED_BY_ROLE
+    else:
+        assert result["mode"] == "unverified" and selected(result) == AFFECTED_BY_ROLE
+
+
+def test_changes_that_pass_alone_are_tested_together_on_main(repo):
+    base = git(repo, "rev-parse", "HEAD")
+    first = add_commit(repo, base, "ansible/role.yml", "first PR\n")
+    git(repo, "checkout", "-q", "-B", "base")
+    sha, head = merged_history(repo, "stale", "docs/page.md")
+    result = selection.plan_from_git(repo, "push", "", sha=sha, api=fake_api(sha, head, verified=base))
+    assert first != sha and result["mode"] == "unverified"
+    assert AFFECTED_BY_ROLE | set(VPND) <= selected(result)
+
+
+def test_main_push_without_a_reusable_run_leaves_the_image_scan_to_its_pull_request(repo):
+    sha, head = merged_history(repo, path="images/x/Dockerfile")
+    result = selection.plan_from_git(repo, "push", "", sha=sha, api=fake_api(sha, head, conclusion="failure"))
+    assert result["mode"] == "unverified" and "image-scan" not in selected(result)
 
 
 def test_unknown_pr_path_cannot_suppress_native_checks(repo):
@@ -693,4 +754,142 @@ def test_unknown_pr_path_cannot_suppress_native_checks(repo):
     (repo / "unclassified").write_text("changed\n")
     git(repo, "add", "unclassified")
     git(repo, "commit", "-qm", "unknown path")
-    assert selected(selection.plan_from_git(repo, "pull_request", base)) == FULL
+    assert planned(selection.plan_from_git(repo, "pull_request", base)) == FULL
+
+
+def test_slow_checks_are_the_native_and_molecule_lanes():
+    assert selection.AFTER_MERGE == NATIVE | {
+        "molecule", "molecule-full-stack", "molecule-failure-scenarios"}
+    assert not selection.AFTER_MERGE & selection.ALWAYS
+    reusable = yaml.load((ROOT / ".github/workflows/_python-vpnd.yml").read_text(), Loader=yaml.BaseLoader)
+    macos, linux = reusable["jobs"]["python"]["strategy"]["matrix"].split("||", 1)
+    assert "inputs.macos && " in macos and "macos-15" in macos and "ubuntu" not in macos
+    assert "macos" not in linux
+    assert not [name for name, job in JOBS.items() if "macos" in name or job.get("with", {}).get("macos")]
+
+
+def test_macos_lane_runs_outside_the_main_gate_and_reports_its_result():
+    workflow = yaml.safe_load((ROOT / ".github/workflows/vpnd-macos.yml").read_text())
+    triggers = workflow[True]
+    assert set(triggers) == {"push", "schedule", "workflow_dispatch"} and triggers["push"]["branches"] == ["main"]
+    for pattern in triggers["push"]["paths"]:
+        assert (ROOT / pattern.removesuffix("/**")).exists(), pattern
+    assert workflow["concurrency"]["cancel-in-progress"] is False
+    lane, alert = workflow["jobs"]["vpnd"], workflow["jobs"]["alert"]
+    assert lane["strategy"] == {"fail-fast": False, "matrix": {"command": ["test", "install"]}}
+    assert lane["with"] == {"command": "${{ matrix.command }}", "macos": True}
+    assert alert["needs"] == ["vpnd"] and alert["if"] == "${{ always() && github.ref == 'refs/heads/main' }}"
+    assert alert["permissions"] == {"actions": "read", "contents": "read", "issues": "write"}
+    assert alert["steps"][-1]["env"] == {"VPND_RESULT": "${{ needs.vpnd.result }}"}
+    assert "lane: 'vpnd-macos'" in alert["steps"][-1]["with"]["script"]
+    components, checks = selection.script_graph(ROOT)("scripts/install-vpnd.sh")
+    assert "python-vpnd" in components and "terraform" not in components and not checks & {"tf-test", "contract-sync"}
+
+
+def test_slow_linux_matrices_leave_runner_slots_for_pull_requests():
+    slots = 0
+    for name in selection.AFTER_MERGE - {"vpnd-macos"}:
+        strategy = JOBS[name]["strategy"]
+        (rows,) = strategy["matrix"].values()
+        slots += min(len(rows), int(strategy.get("max-parallel", len(rows))))
+    assert slots <= 14
+
+
+def add_commit(repo, parent, path, content):
+    """Commit one file on parent without a branch, as a merge to main does."""
+    git(repo, "checkout", "-q", "--detach", parent)
+    (repo / path).parent.mkdir(parents=True, exist_ok=True)
+    (repo / path).write_text(content)
+    git(repo, "add", path)
+    git(repo, "commit", "-qm", path)
+    return git(repo, "rev-parse", "HEAD")
+
+
+@pytest.mark.parametrize("outcome", ["failure", "cancelled"])
+def test_an_unverified_merge_hands_its_slow_checks_to_the_next_push(repo, outcome):
+    verified = git(repo, "rev-parse", "HEAD")
+    add_commit(repo, verified, "ansible/broken.yml", outcome)
+    git(repo, "checkout", "-q", "-B", "base")
+    sha, head = merged_history(repo, path="docs/page.md")
+    pages = {1: selective_jobs(*VPND)}
+    later = selection.plan_from_git(repo, "push", "", sha=sha, api=fake_api(sha, head, pages=pages, verified=verified))
+    assert later["mode"] == "reused" and selection.AFTER_MERGE <= selected(later)
+    alone = selection.plan_from_git(repo, "push", "", sha=sha, api=fake_api(sha, head, pages=pages))
+    assert selected(alone) == selection.ALWAYS
+
+
+@pytest.mark.parametrize("changes", [
+    {"event": "pull_request"}, {"event": "schedule"}, {"head_branch": "topic"}, {"conclusion": "failure"},
+    {"head_sha": "f" * 40}, {"head_sha": None}, {"head_sha": "self"},
+])
+def test_only_an_earlier_successful_main_run_verifies_history(repo, changes):
+    sha, head = merged_history(repo)
+    answer = fake_api(sha, head)
+    run = main_run(PARENTS[sha], id=9, **changes)
+    run["head_sha"] = sha if run["head_sha"] == "self" else run["head_sha"]
+
+    def api(path):
+        if "branch=main" in path:
+            return {"workflow_runs": [run]}
+        return {"total_count": 0, "jobs": []} if "/runs/9/" in path else answer(path)
+
+    assert selection.last_verified_main(repo, sha, api)[0] is None
+    assert selected(selection.plan_from_git(repo, "push", "", sha=sha, api=api)) == FULL
+
+
+@pytest.mark.parametrize("outcome", ["failure", "cancelled", None])
+def test_a_check_that_failed_outside_the_diff_repeats_until_it_passes(repo, outcome):
+    sha, head = merged_history(repo, path="docs/page.md")
+    answer = fake_api(sha, head, pages={1: selective_jobs(*VPND)})
+    jobs = [{"name": selection.JOB_NAMES["molecule"] + "x)", "conclusion": outcome},
+            {"name": selection.JOB_NAMES["go-helper"] + "x)", "conclusion": "success"}]
+
+    def planned_with(runs, total=len(jobs)):
+        def api(path):
+            if "branch=main" in path:
+                return {"workflow_runs": runs}
+            return {"total_count": total, "jobs": jobs} if "/runs/9/" in path else answer(path)
+        return selected(selection.plan_from_git(repo, "push", "", sha=sha, api=api))
+
+    failed, verified = main_run("e" * 40, id=9, conclusion="failure"), main_run(PARENTS[sha])
+    assert planned_with([failed, verified]) == selection.ALWAYS | {"molecule"}
+    assert planned_with([verified, failed]) == selection.ALWAYS
+    assert planned_with([failed, verified], total=3) == FULL
+    jobs[0]["name"] = "contract-sync"
+    assert "contract-sync" in planned_with([failed, verified])
+
+
+def test_failed_main_runs_are_read_with_all_their_attempts():
+    requested = []
+
+    def api(path):
+        requested.append(path)
+        return {"workflow_runs": [main_run("e" * 40, id=9, conclusion="failure")], "total_count": 0, "jobs": []}
+
+    selection.last_verified_main(ROOT, "f" * 40, api)
+    assert "filter=all" in requested[1]
+
+
+@pytest.mark.parametrize("attempt,reads", [("1", True), ("2", False)])
+def test_a_repeated_main_run_gets_full_ci(monkeypatch, attempt, reads):
+    seen = []
+    monkeypatch.setattr(selection, "plan_from_git", lambda *args: seen.append(args[-1]) or selection.full_plan("x"))
+    for name, value in {"GITHUB_TOKEN": "t", "GITHUB_REPOSITORY": "o/r", "GITHUB_RUN_ATTEMPT": attempt}.items():
+        monkeypatch.setenv(name, value)
+    for name in ("GITHUB_OUTPUT", "GITHUB_STEP_SUMMARY"):
+        monkeypatch.delenv(name, raising=False)
+    selection.main()
+    assert (seen[0] is not None) is reads
+
+
+def test_summary_names_the_checks_that_run_after_merge(repo, tmp_path):
+    base = git(repo, "rev-parse", "HEAD")
+    add_commit(repo, base, "ansible/role.yml", "changed\n")
+    summary = tmp_path / "summary"
+    subprocess.run([sys.executable, str(ROOT / "scripts/select-ci-checks.py")], cwd=repo, check=True,
+                   capture_output=True, timeout=30,
+                   env={**os.environ, "GITHUB_EVENT_NAME": "pull_request", "PR_BASE_SHA": base,
+                        "GITHUB_OUTPUT": str(tmp_path / "output"), "GITHUB_STEP_SUMMARY": str(summary)})
+    assert "| `molecule` | After merge |" in summary.read_text()
+    assert "| `ansible` | Run |" in summary.read_text()
+    assert "| `tf-test` | Not affected |" in summary.read_text()

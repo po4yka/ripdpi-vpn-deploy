@@ -1,4 +1,4 @@
-{% set _family = (vpn | default({})).split_hop_family_egress | default(false) | bool %}
+{% set _family = vpn.split_hop_family_egress | default(false) | bool %}
 {% set _uids = [probe_matrix_runtime_users.xray_uid, probe_matrix_runtime_users.mtg_uid] + (split_hop_ingress_family_uids if _family else []) %}
 {% set _forwarded = split_hop_ingress_family_interfaces if _family else [] %}
 {% set _wg = split_hop_ingress.wg_interface %}

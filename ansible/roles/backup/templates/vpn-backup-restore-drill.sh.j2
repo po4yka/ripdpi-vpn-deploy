@@ -168,11 +168,11 @@ require_file "etc/nftables.conf"
 require_file "etc/ssh/sshd_config.d/20-ansible-hardening.conf"
 require_file "etc/sysctl.d/90-vpn.conf"
 require_nonempty_directory "etc/systemd/system"
-{% if not (vpn_subscription_only | default(false)) and ((vpn.enable_xray_reality | default(true)) or (vpn.enable_nginx_xhttp | default(true))) %}
+{% if not (vpn_subscription_only | default(false)) and (vpn.enable_xray_reality or vpn.enable_nginx_xhttp) %}
 require_file "{{ xray_etc_dir | default(xray_config_dir | default('/etc/xray')) | regex_replace('^/', '') }}/config.json"
 validate_json "{{ xray_etc_dir | default(xray_config_dir | default('/etc/xray')) | regex_replace('^/', '') }}/config.json"
 {% endif %}
-{% if not (vpn_subscription_only | default(false)) and (vpn.enable_nginx_xhttp | default(true)) %}
+{% if not (vpn_subscription_only | default(false)) and vpn.enable_nginx_xhttp %}
 require_file "etc/nginx/sites-available/vpn-xhttp.conf"
 require_file "etc/nginx/tls/{{ nginx_xhttp.server_name }}.fullchain.pem"
 require_file "etc/nginx/tls/{{ nginx_xhttp.server_name }}.key"
@@ -193,7 +193,7 @@ require_file "etc/nginx/tls/{{ nginx_xhttp.fallback_server_name }}.fullchain.pem
 require_file "etc/nginx/tls/{{ nginx_xhttp.fallback_server_name }}.key"
 {% endif %}
 {% endif %}
-{% if not (vpn_subscription_only | default(false)) and (vpn.enable_hysteria | default(true)) %}
+{% if not (vpn_subscription_only | default(false)) and vpn.enable_hysteria %}
 require_file "{{ hysteria_config_dir | default('/etc/hysteria') | regex_replace('^/', '') }}/config.yaml"
 {% if hysteria.acme is defined %}
 python3 -Es /usr/local/libexec/ripdpi-transport-egress/transport_runtime_validate.py \
@@ -204,43 +204,43 @@ require_file "{{ hysteria_config_dir | default('/etc/hysteria') | regex_replace(
 require_file "{{ hysteria_config_dir | default('/etc/hysteria') | regex_replace('^/', '') }}/server.key"
 {% endif %}
 {% endif %}
-{% if not (vpn_subscription_only | default(false)) and (vpn.enable_snell | default(false)) %}
+{% if not (vpn_subscription_only | default(false)) and vpn.enable_snell %}
 require_file "etc/snell/config.json"
 validate_json "etc/snell/config.json"
 {% endif %}
-{% if not (vpn_subscription_only | default(false)) and (vpn.enable_amneziawg | default(true)) %}
+{% if not (vpn_subscription_only | default(false)) and vpn.enable_amneziawg %}
 {% for instance in amneziawg_secrets.instances %}
 require_file "{{ amneziawg_config_dir | regex_replace('^/', '') }}/{{ instance.name }}.conf"
 {% endfor %}
 {% endif %}
 
 {% set primary = not (vpn_subscription_only | default(false)) %}
-{% if (primary and ((vpn.enable_nginx_xhttp | default(true)) or (vpn.enable_cdn_front | default(false)) or (vpn.enable_probe_matrix_target | default(false)))) or (vpn.enable_subscription_host | default(false)) or (vpn_subscription_only | default(false)) %}
+{% if (primary and (vpn.enable_nginx_xhttp or vpn.enable_cdn_front or vpn.enable_probe_matrix_target)) or vpn.enable_subscription_host or (vpn_subscription_only | default(false)) %}
 require_nonempty_directory "etc/nginx"
 {% endif %}
-{% if primary and vpn.enable_naive | default(false) %}
+{% if primary and vpn.enable_naive %}
 require_file "{{ (naive | default({})).config_dir | default('/etc/naive') | regex_replace('^/', '') }}/Caddyfile"
 require_file "{{ (naive | default({})).config_dir | default('/etc/naive') | regex_replace('^/', '') }}/server.fullchain.pem"
 require_file "{{ (naive | default({})).config_dir | default('/etc/naive') | regex_replace('^/', '') }}/server.key"
 {% endif %}
-{% if primary and vpn.enable_hysteria_realm | default(false) %}
+{% if primary and vpn.enable_hysteria_realm %}
 require_file "{{ (hysteria_realm | default({})).config_dir | default('/etc/hysteria-realm') | regex_replace('^/', '') }}/config.json"
 validate_json "{{ (hysteria_realm | default({})).config_dir | default('/etc/hysteria-realm') | regex_replace('^/', '') }}/config.json"
 require_file "{{ (hysteria_realm | default({})).tls_cert_path | default(((hysteria_realm | default({})).config_dir | default('/etc/hysteria-realm')) ~ '/server.fullchain.pem') | regex_replace('^/', '') }}"
 require_file "{{ (hysteria_realm | default({})).tls_key_path | default(((hysteria_realm | default({})).config_dir | default('/etc/hysteria-realm')) ~ '/server.key') | regex_replace('^/', '') }}"
 {% endif %}
-{% if primary and vpn.enable_dns_morph_bridge | default(false) %}
+{% if primary and vpn.enable_dns_morph_bridge %}
 require_file "{{ (dns_morph_bridge | default({})).config_dir | default('/etc/dns-morph-bridge') | regex_replace('^/', '') }}/dns-morph-bridge.yaml"
 require_file "etc/unbound/unbound.conf.d/dns-morph-bridge-fwd.conf"
 {% endif %}
 {% for flag, settings in [
     ('split_hop_ingress', split_hop_ingress | default({})),
     ('split_hop_egress', split_hop_egress | default({}))] %}
-{% if primary and vpn['enable_' ~ flag] | default(false) %}
+{% if primary and vpn['enable_' ~ flag] %}
 require_file "etc/wireguard/{{ settings.wg_interface | default('shop0') }}.conf"
 {% endif %}
 {% endfor %}
-{% if primary and vpn.enable_probe_matrix_target | default(false) %}
+{% if primary and vpn.enable_probe_matrix_target %}
 require_file "etc/probe-matrix/xray.json"
 validate_json "etc/probe-matrix/xray.json"
 require_file "etc/probe-matrix/mtg.toml"
@@ -249,7 +249,7 @@ require_file "etc/probe-matrix/tls.key"
 require_file "etc/nginx/sites-available/probe-matrix-tls.conf"
 require_file "etc/nginx/sites-enabled/probe-matrix-tls.conf"
 {% endif %}
-{% if primary and vpn.enable_cdn_front | default(false) %}
+{% if primary and vpn.enable_cdn_front %}
 require_file "etc/nginx/sites-available/cdn-front.conf"
 require_file "etc/nginx/sites-enabled/cdn-front.conf"
 require_file "etc/nginx/tls/{{ cdn_front.server_name }}.fullchain.pem"
@@ -261,7 +261,7 @@ require_file "{{ cdn_front.cf_prefix_dir | default('/etc/cdn-front') | regex_rep
 require_file "{{ cdn_front.aop_cert_path | regex_replace('^/', '') }}"
 {% endif %}
 {% endif %}
-{% if (vpn.enable_subscription_host | default(false)) or (vpn_subscription_only | default(false)) %}
+{% if vpn.enable_subscription_host or (vpn_subscription_only | default(false)) %}
 require_file "etc/nginx/sites-available/vpn-sub.conf"
 require_file "etc/nginx/sites-enabled/vpn-sub.conf"
 require_file "etc/nginx/conf.d/vpn-sub-ratelimit.conf"
@@ -270,10 +270,10 @@ require_file "etc/nginx/tls/subscription-host/server.fullchain.pem"
 require_directory "{{ (subscription | default({})).subscription_dir | default('/var/lib/vpn-subscription') | regex_replace('^/', '') }}"
 require_regular_file "{{ (subscription | default({})).revoked_file | default('/var/lib/vpn-subscription/revoked') | regex_replace('^/', '') }}"
 {% endif %}
-{% if vpn.enable_watchdog | default(true) %}
+{% if vpn.enable_watchdog %}
 require_file "etc/vpn-watchdog.env"
 require_file "etc/vpn-watchdog-notifications.json"
-{% if primary and vpn.enable_xray_reality | default(true) %}
+{% if primary and vpn.enable_xray_reality %}
 require_file "etc/vpn-watchdog-reality.json"
 {% endif %}
 {% endif %}

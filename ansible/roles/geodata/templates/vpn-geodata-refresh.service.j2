@@ -19,7 +19,7 @@ LockPersonality=true
 RestrictRealtime=true
 RestrictSUIDSGID=true
 ReadWritePaths={{ geodata.install_dir }}
-{% if (vpn.enable_xray_reality | default(true) | bool) or (vpn.enable_nginx_xhttp | default(true) | bool) %}
+{% if (vpn.enable_xray_reality | bool) or (vpn.enable_nginx_xhttp | bool) %}
 ReadWritePaths=/var/lib/ripdpi/transport-runtime
 ReadWritePaths=-{{ xray_log_dir | default('/var/lib/vpn-xray-logs') }}
 CapabilityBoundingSet=CAP_SYS_PTRACE CAP_DAC_OVERRIDE CAP_NET_ADMIN

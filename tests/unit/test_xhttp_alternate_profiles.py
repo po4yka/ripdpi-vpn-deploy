@@ -22,14 +22,14 @@ def inputs(monkeypatch):
     document['client_registry'] = {'laptop': {'status': 'active'}}
     document['nginx_xhttp'].update(fallback_server_name='alternate.example.test',
                                   fallback_cert_pem='synthetic certificate', fallback_key_pem='synthetic key')
-    context = client_payload.context('fullstack')
+    context = client_payload.context('device-full')
     context['vpn'].update(enable_xray_reality=False, enable_hysteria=False,
                           enable_amneziawg=False, enable_snell=False, enable_nginx_xhttp=True)
     context['nginx_xhttp'] = {'fallback_enabled': True}
     context.update(nginx_xhttp_public_port=8443, nginx_xhttp_fallback_port=2083)
     monkeypatch.setattr(client_payload, 'context', lambda _: copy.deepcopy(context))
     monkeypatch.setattr(client_payload, 'command', lambda *a, **k: b'192.0.2.10')
-    options = client_payload.options('ripdpi', hosts=['upcloud:fixture'], cohorts=['fullstack'])
+    options = client_payload.options('ripdpi', hosts=['upcloud:fixture'], cohorts=['device-full'])
     def emit(*, extended=False):
         return client_payload.materialize('laptop', options, documents={str(Path('fixture').absolute()): document}, source_paths=['fixture'], extended=extended)
     return document, context, options, emit
@@ -241,7 +241,7 @@ def test_mixed_payload_policy_exports_tuned_tcp_reserves(inputs):
 def test_alternate_tag_does_not_collide_with_another_primary_name(inputs, extended):
     document, _, options, _ = inputs
     options['hosts'] = ['upcloud:fixture', 'upcloud:fixture-alternate']
-    options['cohorts'] = ['fullstack', 'fullstack']
+    options['cohorts'] = ['device-full', 'device-full']
     source = str(Path('fixture').absolute())
     payload, _ = client_payload.materialize('laptop', options,
         documents={source: document}, source_paths=['fixture', 'fixture'], extended=extended)
@@ -259,7 +259,7 @@ def test_tuning_is_never_normalized_from_invalid_types(inputs, value):
 
 
 def test_native_format_refuses_options_it_cannot_enforce_before_source_reads():
-    options = client_payload.options('xray', hosts=['upcloud:fixture'], cohorts=['fullstack'])
+    options = client_payload.options('xray', hosts=['upcloud:fixture'], cohorts=['device-full'])
     with pytest.raises(ValueError, match='unsupported-native-xhttp-options'):
         client_payload.materialize('laptop', options, per_app_bypass='example.app')
 

@@ -18,15 +18,12 @@
         client_flow: ''
         client_mux: true
         finalmask: false
-    vpn:
-      enable_nginx_xhttp: true
-      xray_flow_mode: mux
-      xray_finalmask: true
-      enable_xray_reality: true
-      enable_hysteria: false
-      enable_warp_outbound: false
-      enable_transport_egress: true
-      enable_geodata: false
+    vpn: >-
+      {{ vpn_fixture_toggles | combine({
+           'enable_nginx_xhttp': true,
+           'xray_flow_mode': 'mux',
+           'xray_finalmask': true,
+           'enable_xray_reality': true}) }}
     xray:
       version: v26.10.31
       linux_amd64_sha256: e4bd9119f50ae7c41658b1abd0679ae06f98bd864a2907ff33f2f2cf7081b214
@@ -85,4 +82,5 @@
   roles:
     - role: xray
   vars_files:
+    - ../../../../molecule/vars/vpn-toggles.yml
     - ../../../../molecule/vars/transport-native.yml

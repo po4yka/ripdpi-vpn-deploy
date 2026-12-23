@@ -12,6 +12,8 @@ import yaml
 from scripts.template_render import merge_render_vars, render_template
 from tests.unit import test_observability_agent_health_adapter as health
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 tmp_path = health.tmp_path
 
@@ -112,12 +114,12 @@ def test_service_expectations_follow_effective_profile():
     values = merge_render_vars()
     values.update(
         {
-            "vpn": {
+            "vpn": complete_vpn(**{
                 "enable_xray_reality": True,
                 "enable_nginx_xhttp": False,
                 "enable_naive": False,
                 "enable_hysteria": False,
-            },
+            }),
             "observability_agent": {
                 "enabled": True,
                 "credential_dir": "/etc/observability-agent/credentials",
@@ -505,7 +507,7 @@ def test_profile_service_matrix_matches_effective_site_roles(
     values = merge_render_vars()
     values.update(
         {
-            "vpn": flags,
+            "vpn": complete_vpn(**flags),
             "vpn_subscription_only": subscription_only,
             "observability_agent": {
                 "enabled": True,

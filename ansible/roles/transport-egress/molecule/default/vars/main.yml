@@ -1,11 +1,9 @@
 ---
-vpn:
-  enable_xray_reality: true
-  enable_nginx_xhttp: false
-  enable_hysteria: false
-  enable_warp_outbound: false
-  enable_destination_filter: true
-  build_xray_from_source: false
+vpn: >-
+  {{ vpn_fixture_toggles | combine({
+       'enable_xray_reality': true,
+       'enable_destination_filter': true,
+       'build_xray_from_source': false}) }}
 transport_egress_frontend_users:
   - xray
 transport_egress_secrets:

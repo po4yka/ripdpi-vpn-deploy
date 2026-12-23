@@ -13,6 +13,8 @@ import sys
 import pytest
 import yaml
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / 'ansible/playbooks/site.yml'
 BEGIN = ROOT / 'ansible/playbooks/tasks/transport-ingress-begin.yml'
@@ -343,7 +345,8 @@ elif action=='finish': marker.unlink(missing_ok=True)
                       'Restore initial firewall after protected convergence refusal': 'restore'}[name]
             task['ansible.builtin.command']['argv'] = [sys.executable, str(firewall_driver), str(root), action]
     _write(root / 'play.yml', [{'hosts': 'localhost', 'connection': 'local', 'gather_facts': False, 'become': False,
-                              'vars': {'failure': failure, 'vpn': {}, 'vpn_subscription_only': False},
+                              'vars': {'failure': failure, 'vpn': complete_vpn(
+                                  enable_xray_reality=True, enable_nginx_xhttp=True, enable_hysteria=True), 'vpn_subscription_only': False},
                               'pre_tasks': [{'ansible.builtin.assert': {'that': ['xray_parse_visible', 'hysteria_parse_visible']}, 'tags': ['always']}],
                               'tasks': [block, {'ansible.builtin.fail': {'msg': 'controlled unrelated failure'}, 'when': "failure == 'unrelated'", 'tags': ['unrelated']}]}])
     return root, context
@@ -815,7 +818,7 @@ def test_actual_ingress_declaration_has_exact_candidate_paths_and_optional_secre
     shutil.copy(ROOT / 'ansible/roles/reality-self-steal/tasks/operator-site.yml', tasks)
     variables = {'reality_self_steal_public_site_dir': str(root / 'operator-site') if operator else '',
                  'nginx_xhttp_public_site_dir': str(root / 'operator-site') if operator else '',
-                 'vpn': {'enable_nginx_xhttp': mode != 'disabled', 'enable_reality_self_steal': mode != 'disabled'},
+                 'vpn': complete_vpn(enable_nginx_xhttp=mode != 'disabled', enable_reality_self_steal=mode != 'disabled'),
                  'vpn_subscription_only': mode == 'subscription',
                  'reality_self_steal_site_root': '/var/www/reality-self-steal',
                  'reality_self_steal_tls_dir': '/etc/nginx/reality-self-steal'}

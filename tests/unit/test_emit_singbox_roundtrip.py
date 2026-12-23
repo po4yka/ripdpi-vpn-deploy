@@ -21,6 +21,8 @@ from pathlib import Path
 import pytest
 import yaml
 
+from vpn_maps import complete_vpn
+
 pytestmark = pytest.mark.usefixtures("stub_tofu_backend")
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -170,6 +172,7 @@ def _run_snell_only_script(
     for module in ("tofu_backend.py", "client_payload.py", "client_delivery_identity.py", "payload_failover_policy.py", "bundle_health.py", "address_admission.py", "fleet_inspection.py", "awg_client.py", "awg_device_binding.py", "encrypted_client_document.py", "ripdpi_cohort_fingerprint.py"):
         shutil.copy2(REPO_ROOT / "scripts" / module, repo / "scripts" / module)
     shutil.copy2(REPO_ROOT / "scripts/transport_semantics.py", repo / "scripts/transport_semantics.py")
+    shutil.copytree(REPO_ROOT / "scripts/opslib", repo / "scripts/opslib")
     shutil.copy2(
         REPO_ROOT / "scripts/terraform-env.sh", repo / "scripts/terraform-env.sh"
     )
@@ -177,15 +180,16 @@ def _run_snell_only_script(
         REPO_ROOT / "ansible/roles/snell/defaults/main.yml",
         repo / "ansible/roles/snell/defaults/main.yml",
     )
+    shutil.copy2(REPO_ROOT / "ansible/role-tiers.yml", repo / "ansible/role-tiers.yml")
     (repo / "ansible/group_vars/all.yml").write_text(
         yaml.safe_dump(
             {
-                "vpn": {
+                "vpn": complete_vpn(**{
                     "enable_xray_reality": False,
                     "enable_nginx_xhttp": False,
                     "enable_hysteria": False,
                     "enable_snell": True,
-                }
+                })
             }
         )
     )
@@ -267,6 +271,7 @@ def _run_shape_only_emitter(
     for module in ("tofu_backend.py", "client_payload.py", "client_delivery_identity.py", "payload_failover_policy.py", "bundle_health.py", "address_admission.py", "fleet_inspection.py", "awg_client.py", "awg_device_binding.py", "encrypted_client_document.py", "ripdpi_cohort_fingerprint.py"):
         shutil.copy2(REPO_ROOT / "scripts" / module, repo / "scripts" / module)
     shutil.copy2(REPO_ROOT / "scripts/transport_semantics.py", repo / "scripts/transport_semantics.py")
+    shutil.copytree(REPO_ROOT / "scripts/opslib", repo / "scripts/opslib")
     shutil.copy2(
         REPO_ROOT / "scripts/terraform-env.sh", repo / "scripts/terraform-env.sh"
     )
@@ -274,16 +279,17 @@ def _run_shape_only_emitter(
         REPO_ROOT / "ansible/roles/snell/defaults/main.yml",
         repo / "ansible/roles/snell/defaults/main.yml",
     )
+    shutil.copy2(REPO_ROOT / "ansible/role-tiers.yml", repo / "ansible/role-tiers.yml")
     (repo / "ansible/group_vars/all.yml").write_text(
         yaml.safe_dump(
             {
-                "vpn": {
+                "vpn": complete_vpn(**{
                     "enable_xray_reality": True,
                     "enable_nginx_xhttp": False,
                     "enable_hysteria": False,
                     "enable_snell": False,
                     "xray_flow_mode": flow,
-                },
+                }),
                 "p0_reality_flow_mode": "vision",
                 "p0_reality_shapes": {
                     "vision": {
@@ -311,14 +317,14 @@ def _run_shape_only_emitter(
             yaml.safe_dump(
                 {
                     **yaml.safe_load((repo / "ansible/group_vars/all.yml").read_text()),
-                    "vpn": {
+                    "vpn": complete_vpn(**{
                         "enable_xray_reality": True,
                         "enable_nginx_xhttp": False,
                         "enable_hysteria": False,
                         "enable_snell": False,
                         "xray_flow_mode": flow,
                         "xray_finalmask": True,
-                    },
+                    }),
                 }
             )
         )

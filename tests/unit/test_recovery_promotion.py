@@ -372,14 +372,12 @@ def test_scope_binds_real_journal_state_manifest_and_clean_source(cloud, manifes
     monkeypatch.setattr(tofu_state, 'pull', lambda provider, environment: (
         state_path.read_bytes() if (provider, environment) == ('upcloud', 'replacement') else None))
     monkeypatch.setattr(promotion, 'ROOT', root)
-    deploy = promotion.module('deploy-controller')
     identity = {'DEPLOY_SOURCE_REVISION': value['source_revision'], 'DEPLOYABLE_SOURCE_DIGEST': target['deployable_digest']}
     clean = []
     def source(_root, _environment, *, require_clean):
         clean.append(require_clean)
         return identity
-    monkeypatch.setattr(deploy, 'source_identity', source)
-    monkeypatch.setattr(promotion, 'module', lambda name: deploy)
+    monkeypatch.setattr(promotion.deploy_inputs, 'source_identity', source)
     with Journal(value) as journal:
         journal.observe('server', server_identity(server, value))
         selected, observed, outputs = promotion._scope(intent, {})

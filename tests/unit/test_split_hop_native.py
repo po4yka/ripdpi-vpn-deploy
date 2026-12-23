@@ -17,6 +17,8 @@ import yaml
 
 from template_render import merge_render_vars, render_template
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 pytestmark = pytest.mark.native_runtime
 
@@ -216,7 +218,7 @@ server.serve_forever()
         }
         ingress = render_template(
             ROOT / "ansible/roles/split-hop-ingress/templates/policy.nft.j2",
-            dict(**values),
+            dict(values, vpn=complete_vpn()),
         )
         egress = render_template(
             ROOT / "ansible/roles/split-hop-egress/templates/split-hop-egress.nft.j2",
@@ -319,7 +321,7 @@ s.sendall(b'after');assert s.recv(32)==b'after'
         for _ in range(2):
             ns("a", "nft", "-f", "-", data=ingress)
             assert ingress_rules() == accepted_rules, "repeated policy loading must replace rules without duplication"
-        changed_values = {**values, "split_hop_ingress": {
+        changed_values = {**values, "vpn": complete_vpn(), "split_hop_ingress": {
             **values["split_hop_ingress"], "node_a_address": "10.200.0.9/30",
         }}
         changed_policy = render_template(
@@ -519,7 +521,7 @@ s=http.server.HTTPServer((address,int(port)),H);open(ready,'w').close();s.serve_
                                   "listen_port": 51821, "routing_table": 200},
             "split_hop_ingress_secrets": {"node_a_private_key": keys["a"], "node_b_public_key": pubs["b"]},
             "probe_matrix_runtime_users": {"xray_uid": 65532, "mtg_uid": 65533},
-            "vpn": {"split_hop_family_egress": True},
+            "vpn": complete_vpn(split_hop_family_egress=True),
             "split_hop_ingress_family_uids": [normalizer_uid, gateway_uid],
             "split_hop_ingress_family_interfaces": ["awg7"],
         }

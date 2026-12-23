@@ -45,7 +45,7 @@
   check_mode: false
   when:
     - baseline_defer_awg_forwarding | default(false) | bool
-    - not (baseline_forwarding_amneziawg_active | default(vpn.enable_amneziawg | default(false)) | bool)
+    - not (baseline_forwarding_amneziawg_active | default(vpn.enable_amneziawg) | bool)
 
 - name: Remove the superseded split-hop forwarding fragment
   ansible.builtin.file:
@@ -61,14 +61,14 @@
     content: |
       net.ipv4.ip_forward = 1
       net.ipv6.conf.all.forwarding = {{ 1 if (
-         (baseline_forwarding_amneziawg_active | default(vpn.enable_amneziawg | default(false)) | bool) or
+         (baseline_forwarding_amneziawg_active | default(vpn.enable_amneziawg) | bool) or
          (baseline_defer_awg_forwarding | default(false) | bool and
           baseline_retained_awg_forwarding.stdout | default('0') == '1')) else 0 }}
   when: >-
-    (baseline_forwarding_amneziawg_active | default(vpn.enable_amneziawg | default(false)) | bool) or
+    (baseline_forwarding_amneziawg_active | default(vpn.enable_amneziawg) | bool) or
     (baseline_defer_awg_forwarding | default(false) | bool and
      baseline_retained_awg_forwarding.stdout | default('0') == '1') or
-    (vpn.enable_split_hop_egress | default(false) | bool) or
+    (vpn.enable_split_hop_egress | bool) or
     (baseline_forwarding_split_hop_egress_active | default(false) | bool) or
     (baseline_forwarding_tailnet_ssh_relay_active | default(false) | bool)
 
@@ -77,10 +77,10 @@
     path: /etc/sysctl.d/91-vpn-forward.conf
     state: absent
   when: >-
-    not (baseline_forwarding_amneziawg_active | default(vpn.enable_amneziawg | default(false)) | bool) and
+    not (baseline_forwarding_amneziawg_active | default(vpn.enable_amneziawg) | bool) and
     not (baseline_defer_awg_forwarding | default(false) | bool and
          baseline_retained_awg_forwarding.stdout | default('0') == '1') and
-    not (vpn.enable_split_hop_egress | default(false) | bool) and
+    not (vpn.enable_split_hop_egress | bool) and
     not (baseline_forwarding_split_hop_egress_active | default(false) | bool) and
     not (baseline_forwarding_tailnet_ssh_relay_active | default(false) | bool)
 

@@ -10,6 +10,8 @@ import sys
 import pytest
 import yaml
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 ROLE = ROOT / 'ansible/roles/transport-egress'
 
@@ -718,7 +720,7 @@ def _render_gateway(name, backend, nameservers=('127.0.0.2',), vpn=None):
         transport_egress_gateway_user='transport-gateway', transport_egress_warp_gateway_user='transport-warp-gateway',
         transport_egress_config_dir='/etc/ripdpi/transport-egress', transport_egress_namespace='ripdpi-warp',
         transport_egress_policy_loader='/usr/local/libexec/policy-loader.py', transport_egress_policy_config='/etc/policy.json',
-        transport_egress_runtime_binary='/opt/xray/xray', vpn=vpn or {})
+        transport_egress_runtime_binary='/opt/xray/xray', vpn=complete_vpn(**(vpn or {})))
 
 
 def test_direct_gateway_forwards_normalizer_dns_over_https_only():
@@ -764,8 +766,8 @@ def test_native_identity_refusal_fixture_uses_valid_input_only_authority():
     try:
         from transport_egress_config import build
         from transport_egress_normalizer import validate_config, NormalizerError
-        context = {'vpn': {'enable_xray_reality': True, 'enable_nginx_xhttp': False,
-                          'enable_hysteria': False, 'enable_warp_outbound': False},
+        context = {'vpn': complete_vpn(**{'enable_xray_reality': True, 'enable_nginx_xhttp': False,
+                          'enable_hysteria': False, 'enable_warp_outbound': False}),
                    'secrets': {'direct_gateway_password': 'synthetic gateway authority ' + 'a' * 32,
                                'direct_xray_password': 'synthetic frontend authority ' + 'b' * 32},
                    'owned_addresses': [], 'management_tcp_ports': [22], 'management_udp_ports': []}
@@ -781,8 +783,8 @@ def test_native_identity_refusal_fixture_uses_valid_input_only_authority():
 
 
 def _filter_context(toggle, source=None):
-    return {'vpn': {'enable_xray_reality': True, 'enable_nginx_xhttp': False, 'enable_hysteria': False,
-                    'enable_warp_outbound': False, 'enable_destination_filter': toggle},
+    return {'vpn': complete_vpn(**{'enable_xray_reality': True, 'enable_nginx_xhttp': False, 'enable_hysteria': False,
+                    'enable_warp_outbound': False, 'enable_destination_filter': toggle}),
             'secrets': {'direct_gateway_password': 'synthetic gateway authority ' + 'a' * 32,
                         'direct_xray_password': 'synthetic frontend authority ' + 'b' * 32},
             'destination_filter': source, 'owned_addresses': [], 'management_tcp_ports': [22], 'management_udp_ports': []}
@@ -822,8 +824,8 @@ def test_enabled_destination_filter_refuses_unpinned_inputs(source):
 
 def _preflight_errors(destination_filter):
     document = {'secrets': {'transport_egress_secrets': None, 'destination_filter': destination_filter},
-                'context': {'vpn': {'enable_destination_filter': True, 'enable_xray_reality': False, 'enable_nginx_xhttp': False,
-                                    'enable_hysteria': False, 'enable_transport_egress': True}, 'require_transport_egress': True}}
+                'context': {'vpn': complete_vpn(**{'enable_destination_filter': True, 'enable_xray_reality': False, 'enable_nginx_xhttp': False,
+                                    'enable_hysteria': False, 'enable_transport_egress': True}), 'require_transport_egress': True}}
     result = subprocess.run([sys.executable, '-Es', str(ROOT / 'scripts/transport_semantics.py'), '--section=egress'],
                             input=json.dumps(document).encode(), capture_output=True, check=False)
     return result.returncode, result.stdout + result.stderr

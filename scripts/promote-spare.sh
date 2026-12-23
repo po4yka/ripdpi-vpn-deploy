@@ -83,6 +83,8 @@ for required in ANSIBLE_SSH_PRIVATE_KEY_FILE GREEN_SOPS_FILE DEVICE_MIGRATION_PL
   fi
 done
 
+VERIFIED_SOURCE_ENV="$BLUE_ENV $GREEN_ENV" python3 "$REPO_ROOT/scripts/check-verified-source.py"
+
 rm -f "$otp_file" "$context_file"
 
 echo "OTP accepted. Running blue-green.sh ${PROVIDER}:${BLUE_ENV} → ${GREEN_ENV}…"

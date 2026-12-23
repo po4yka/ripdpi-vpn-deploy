@@ -100,13 +100,7 @@ def _configuration(path):
 
 
 def _publish(directory, name, value):
-    fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-                 0o600, dir_fd=directory)
-    with os.fdopen(fd, "wb") as stream:
-        os.fchmod(stream.fileno(), 0o600)
-        stream.write((json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode())
-        stream.flush()
-        os.fsync(stream.fileno())
+    safe_io.create_private(name, safe_io.canonical_line(value), dir_fd=directory)
 
 
 def prepare(environment):

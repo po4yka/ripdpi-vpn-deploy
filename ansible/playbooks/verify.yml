@@ -21,6 +21,10 @@
       ansible.builtin.import_tasks: tasks/selected-env.yml
       tags: [always]
 
+    - name: Require explicit transport toggles
+      ansible.builtin.import_tasks: tasks/vpn-toggle-preflight.yml
+      tags: [always]
+
     - name: Resolve explicit device retirement before service verification
       ansible.builtin.import_tasks: tasks/device-runtime-context.yml
       tags: [always]
@@ -69,8 +73,8 @@
       no_log: true
       when: >-
         not (vpn_subscription_only | default(false)) and
-        ((vpn.enable_xray_reality | default(true)) or
-         (vpn.enable_nginx_xhttp | default(true)))
+        (vpn.enable_xray_reality or
+         vpn.enable_nginx_xhttp)
 
     - name: Xray service active
       ansible.builtin.command:
@@ -80,8 +84,8 @@
       failed_when: xray_status.stdout != "active"
       when: >-
         not (vpn_subscription_only | default(false)) and
-        ((vpn.enable_xray_reality | default(true)) or
-         (vpn.enable_nginx_xhttp | default(true)))
+        (vpn.enable_xray_reality or
+         vpn.enable_nginx_xhttp)
 
     - name: Xray StatsService query succeeds
       ansible.builtin.command:
@@ -92,14 +96,14 @@
       no_log: true
       when: >-
         not (vpn_subscription_only | default(false)) and
-        ((vpn.enable_xray_reality | default(true)) or
-         (vpn.enable_nginx_xhttp | default(true)))
+        (vpn.enable_xray_reality or
+         vpn.enable_nginx_xhttp)
 
     - name: Gather exporter local address facts for private endpoint verification
       ansible.builtin.setup:
         gather_subset: ["!all", "!min", network]
         filter: [ansible_all_ipv4_addresses, ansible_all_ipv6_addresses]
-      when: vpn.enable_monitoring | default(true)
+      when: vpn.enable_monitoring
 
     - name: Validate shared private exporter endpoint before verification
       ansible.builtin.command:
@@ -112,12 +116,12 @@
       register: _verify_exporter_endpoint
       changed_when: false
       check_mode: false
-      when: vpn.enable_monitoring | default(true)
+      when: vpn.enable_monitoring
 
     - name: Retain shared normalized exporter endpoint for verification
       ansible.builtin.set_fact:
         monitoring_node_exporter_endpoint: "{{ (_verify_exporter_endpoint.stdout | from_json).endpoint }}"
-      when: vpn.enable_monitoring | default(true)
+      when: vpn.enable_monitoring
 
     - name: Xray redacted diagnostic metrics are fresh
       ansible.builtin.shell:
@@ -139,10 +143,10 @@
         executable: /bin/bash
       changed_when: false
       when: >-
-        (vpn.enable_monitoring | default(true)) and
+        vpn.enable_monitoring and
         not (vpn_subscription_only | default(false)) and
-        ((vpn.enable_xray_reality | default(true)) or
-         (vpn.enable_nginx_xhttp | default(true)))
+        (vpn.enable_xray_reality or
+         vpn.enable_nginx_xhttp)
 
     - name: Xray effective REALITY listeners active
       ansible.builtin.wait_for:
@@ -155,7 +159,7 @@
            else [xray_port] }}
       when:
         - not (vpn_subscription_only | default(false))
-        - vpn.enable_xray_reality | default(true)
+        - vpn.enable_xray_reality
 
     - name: Xray fallback TCP listener active
       ansible.builtin.shell:
@@ -166,7 +170,7 @@
       changed_when: false
       when:
         - not (vpn_subscription_only | default(false))
-        - vpn.enable_xray_reality | default(true)
+        - vpn.enable_xray_reality
         - (xray.cohorts | default([])) | length == 0
         - xray_fallback_port | int > 0
         - xray_fallback_port | int != xray_port | int
@@ -180,7 +184,7 @@
       changed_when: false
       when:
         - not (vpn_subscription_only | default(false))
-        - vpn.enable_nginx_xhttp | default(true)
+        - vpn.enable_nginx_xhttp
         - nginx_xhttp.fallback_enabled | default(false)
 
     - name: Capture the journal boundary before the credential-bearing probe
@@ -190,8 +194,8 @@
       changed_when: false
       no_log: true
       when:
-        - vpn.enable_watchdog | default(true)
-        - (vpn.enable_xray_reality | default(true)) or (vpn.enable_nginx_xhttp | default(true)) or (vpn.enable_hysteria | default(true))
+        - vpn.enable_watchdog
+        - vpn.enable_xray_reality or vpn.enable_nginx_xhttp or vpn.enable_hysteria
         - not (vpn_subscription_only | default(false))
 
     - name: Run authenticated watchdog through its bounded credential-bearing unit
@@ -199,8 +203,8 @@
         argv: [systemctl, start, "{{ vpn_verify_watchdog_unit }}"]
       changed_when: false
       when:
-        - vpn.enable_watchdog | default(true)
-        - (vpn.enable_xray_reality | default(true)) or (vpn.enable_nginx_xhttp | default(true)) or (vpn.enable_hysteria | default(true))
+        - vpn.enable_watchdog
+        - vpn.enable_xray_reality or vpn.enable_nginx_xhttp or vpn.enable_hysteria
         - not (vpn_subscription_only | default(false))
 
     - name: Verify authenticated round trips from the new watchdog journal records
@@ -215,15 +219,15 @@
       changed_when: false
       failed_when: >-
         'FAIL  ' in watchdog_reality_verify.stdout
-        or ((vpn.enable_xray_reality | default(true)) and
+        or (vpn.enable_xray_reality and
             'OK    xray REALITY' not in watchdog_reality_verify.stdout)
-        or ((vpn.enable_nginx_xhttp | default(true)) and
+        or (vpn.enable_nginx_xhttp and
             'OK    xray XHTTP' not in watchdog_reality_verify.stdout)
-        or ((vpn.enable_hysteria | default(true)) and
+        or (vpn.enable_hysteria and
             'OK    hysteria authenticated round-trip' not in watchdog_reality_verify.stdout)
       when:
-        - vpn.enable_watchdog | default(true)
-        - (vpn.enable_xray_reality | default(true)) or (vpn.enable_nginx_xhttp | default(true)) or (vpn.enable_hysteria | default(true))
+        - vpn.enable_watchdog
+        - vpn.enable_xray_reality or vpn.enable_nginx_xhttp or vpn.enable_hysteria
         - not (vpn_subscription_only | default(false))
 
     - name: nginx-xhttp public TCP listener active
@@ -235,7 +239,7 @@
       changed_when: false
       when:
         - not (vpn_subscription_only | default(false))
-        - vpn.enable_nginx_xhttp | default(true)
+        - vpn.enable_nginx_xhttp
 
     - name: XHTTP owned Xray backend listener active
       ansible.builtin.wait_for:
@@ -244,7 +248,7 @@
         timeout: 5
       when:
         - not (vpn_subscription_only | default(false))
-        - vpn.enable_nginx_xhttp | default(true)
+        - vpn.enable_nginx_xhttp
 
     - name: nginx -t
       ansible.builtin.command:
@@ -252,7 +256,7 @@
       changed_when: false
       when:
         - not (vpn_subscription_only | default(false))
-        - vpn.enable_nginx_xhttp | default(true)
+        - vpn.enable_nginx_xhttp
 
     - name: Verify Hysteria private origin resolution inside its actual mount namespace
       ansible.builtin.command:
@@ -281,8 +285,8 @@
       no_log: true
       when:
         - not (vpn_subscription_only | default(false))
-        - vpn.enable_hysteria | default(true) | bool
-        - vpn.enable_nginx_xhttp | default(true) | bool
+        - vpn.enable_hysteria | bool
+        - vpn.enable_nginx_xhttp | bool
         - hysteria.masquerade_url is match('^https://' ~ (nginx_xhttp.server_name | regex_escape) ~ '(?::[0-9]+)?/?$')
 
     - name: P1 public IPv4 hostname resolves through host NSS
@@ -303,7 +307,7 @@
       no_log: true
       when:
         - not (vpn_subscription_only | default(false))
-        - vpn.enable_nginx_xhttp | default(true)
+        - vpn.enable_nginx_xhttp
 
     - name: P1 public IPv6 service address is available
       ansible.builtin.assert:
@@ -313,7 +317,7 @@
         fail_msg: P1 requires a provider-assigned public IPv6 address.
       when:
         - not (vpn_subscription_only | default(false))
-        - vpn.enable_nginx_xhttp | default(true)
+        - vpn.enable_nginx_xhttp
 
     - name: P1 public IPv6 hostname resolves through host NSS
       ansible.builtin.command:
@@ -338,7 +342,7 @@
       no_log: true
       when:
         - not (vpn_subscription_only | default(false))
-        - vpn.enable_nginx_xhttp | default(true)
+        - vpn.enable_nginx_xhttp
 
     - name: Hysteria service active
       ansible.builtin.command:
@@ -348,7 +352,7 @@
       failed_when: hy_status.stdout != "active"
       when:
         - not (vpn_subscription_only | default(false))
-        - vpn.enable_hysteria | default(true)
+        - vpn.enable_hysteria
 
     - name: Snell configuration is valid
       ansible.builtin.command:
@@ -356,7 +360,7 @@
       changed_when: false
       when:
         - not (vpn_subscription_only | default(false))
-        - vpn.enable_snell | default(false)
+        - vpn.enable_snell
 
     - name: Snell service active
       ansible.builtin.command:
@@ -366,7 +370,7 @@
       failed_when: snell_status.stdout != "active"
       when:
         - not (vpn_subscription_only | default(false))
-        - vpn.enable_snell | default(false)
+        - vpn.enable_snell
 
     - name: Snell TCP listeners active
       ansible.builtin.shell:
@@ -379,7 +383,7 @@
       loop_control: {label: "{{ item.id }}"}
       when:
         - not (vpn_subscription_only | default(false))
-        - vpn.enable_snell | default(false)
+        - vpn.enable_snell
 
     - name: Hysteria UDP listener active
       ansible.builtin.shell:
@@ -390,7 +394,7 @@
       changed_when: false
       when:
         - not (vpn_subscription_only | default(false))
-        - vpn.enable_hysteria | default(true)
+        - vpn.enable_hysteria
 
     - name: Normalize configured AmneziaWG instances for verification
       ansible.builtin.include_role:
@@ -398,7 +402,7 @@
         tasks_from: instances
       when:
         - not (vpn_subscription_only | default(false))
-        - vpn.enable_amneziawg | default(true)
+        - vpn.enable_amneziawg
 
     - name: AmneziaWG interface up
       ansible.builtin.command:
@@ -407,7 +411,7 @@
       changed_when: false
       when:
         - not (vpn_subscription_only | default(false))
-        - vpn.enable_amneziawg | default(true)
+        - vpn.enable_amneziawg
 
     - name: SSH password auth disabled
       ansible.builtin.command:

@@ -14,6 +14,8 @@ import yaml
 
 from scripts.template_render import merge_render_vars, render_template
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 ROLE = ROOT / "ansible/roles/split-hop-egress"
 
@@ -303,7 +305,7 @@ def test_retirement_leaves_the_shared_tunnel_to_an_enabled_paired_role(
     play = [{
         "hosts": "localhost", "connection": "local", "gather_facts": False, "become": False,
         "vars": {**defaults, **retire["vars"], "ansible_python_interpreter": sys.executable,
-                 "vpn": {paired_toggle: paired}, "vpn_subscription_only": subscription_only},
+                 "vpn": complete_vpn(**{paired_toggle: paired}), "vpn_subscription_only": subscription_only},
         "tasks": [{"name": "Require the shared tunnel only when no paired role keeps it",
                    "ansible.builtin.assert": {"that": [
                        f"('wg-quick@shop0.service' in runtime_retire_units) == {not tunnel_kept}",

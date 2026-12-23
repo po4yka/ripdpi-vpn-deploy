@@ -13,6 +13,8 @@ import yaml
 
 from tests.site_role_graph import site_roles
 
+from vpn_maps import complete_vpn
+
 ROOT = Path(__file__).resolve().parents[2]
 ANSIBLE = ROOT / "ansible"
 RENDERER = ROOT / "scripts" / "check-templates-render.py"
@@ -65,7 +67,7 @@ def test_opt_in_port_80_redirects_the_owned_name_and_leaves_one_default_server(x
     rendered = renderer.render_template(NGINX_TEMPLATE, {
         "reality_self_steal_listen_address": "127.0.0.1", "reality_self_steal_port": 8443,
         "reality_self_steal": {"server_name": "edge.example.test"}, "reality_self_steal_http_redirect": True,
-        "vpn": {"enable_nginx_xhttp": xhttp is not None}, "nginx_xhttp": {"server_name": xhttp or ""},
+        "vpn": complete_vpn(enable_nginx_xhttp=xhttp is not None), "nginx_xhttp": {"server_name": xhttp or ""},
     })
     servers = {}
     for block in rendered.split("\nserver {")[1:]:
@@ -96,11 +98,11 @@ def test_self_steal_unknown_paths_use_the_ordinary_site_404() -> None:
 
 def test_xray_public_reality_inbound_targets_the_owned_loopback_site() -> None:
     variables = renderer.merge_render_vars()
-    variables["vpn"] = {
+    variables["vpn"] = complete_vpn(**{
         **variables["vpn"],
         "enable_xray_reality": True,
         "enable_nginx_xhttp": False,
-    }
+    })
     variables["xray"] = {
         **variables["xray"],
         "target": "127.0.0.1:8443",
@@ -139,6 +141,7 @@ def test_enabled_role_rejects_a_non_loopback_xray_target(tmp_path: Path) -> None
   vars:
     vpn:
       enable_xray_reality: true
+      enable_nginx_xhttp: false
       enable_reality_self_steal: true
     xray:
       target: remote.example.test:443
@@ -175,6 +178,7 @@ def test_enabled_role_rejects_missing_self_steal_secrets(tmp_path: Path) -> None
   vars:
     vpn:
       enable_xray_reality: true
+      enable_nginx_xhttp: false
       enable_reality_self_steal: true
     xray:
       target: 127.0.0.1:8443
@@ -232,6 +236,7 @@ def test_enabled_role_rejects_server_names_not_bound_to_owned_identity(
   vars:
     vpn:
       enable_xray_reality: true
+      enable_nginx_xhttp: false
       enable_reality_self_steal: true
     xray:
       target: 127.0.0.1:8443
@@ -271,6 +276,7 @@ def test_enabled_role_rejects_a_public_listener_port_collision(tmp_path: Path) -
     nginx_xhttp_port: 10085
     vpn:
       enable_xray_reality: true
+      enable_nginx_xhttp: false
       enable_reality_self_steal: true
     xray:
       target: 127.0.0.1:8443
@@ -342,6 +348,7 @@ def test_enabled_role_rejects_an_unsafe_server_name(tmp_path: Path) -> None:
   vars:
     vpn:
       enable_xray_reality: true
+      enable_nginx_xhttp: false
       enable_reality_self_steal: true
     reality_self_steal:
       server_name: "edge.example.test; listen 0.0.0.0:8443"

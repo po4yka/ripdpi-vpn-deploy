@@ -5,12 +5,14 @@ import client_payload
 import pytest
 import yaml
 
+from vpn_maps import complete_vpn
+
 
 @pytest.fixture
 def materialization(monkeypatch):
     context = {
-        "vpn": {"enable_xray_reality": False, "enable_nginx_xhttp": False,
-                "enable_hysteria": True, "enable_amneziawg": False, "enable_snell": False},
+        "vpn": complete_vpn(**{"enable_xray_reality": False, "enable_nginx_xhttp": False,
+                "enable_hysteria": True, "enable_amneziawg": False, "enable_snell": False}),
         "hysteria_port": 443,
     }
     document = {"hysteria": {
@@ -123,18 +125,18 @@ def test_placeholder_hysteria_version_is_not_an_upstream_tag(materialization):
 
 @pytest.fixture
 def fullstack(monkeypatch):
-    """The sample authority and the fullstack profile with AWG off, through the real materializer."""
+    """The sample authority and the device-full profile with AWG off, through the real materializer."""
     document = yaml.safe_load((client_payload.ROOT / "tests/fixtures/secrets-sample.yml").read_text())
-    profile = client_payload.context("fullstack")
+    profile = client_payload.context("device-full")
     profile["vpn"]["enable_amneziawg"] = False
-    profiles = {"fullstack": profile}
+    profiles = {"device-full": profile}
     monkeypatch.setattr(client_payload, "context", lambda cohort: deepcopy(profiles[cohort]))
     monkeypatch.setattr(client_payload, "command", lambda *_, **__: b"203.0.113.10")
 
     def render(format_name, *, client="phone", hosts=("upcloud:fixture",), cohorts=None, documents=None,
                awg_host="", **kwargs):
         sources = ["/synthetic-fullstack-" + str(index) for index in range(len(hosts))]
-        options = client_payload.options(format_name, hosts=list(hosts), cohorts=cohorts or ["fullstack"] * len(hosts),
+        options = client_payload.options(format_name, hosts=list(hosts), cohorts=cohorts or ["device-full"] * len(hosts),
                                          awg_host=awg_host, utls="")
         return client_payload.materialize(
             client, options, documents=dict(zip(sources, documents or [document] * len(hosts))),
@@ -153,7 +155,7 @@ def _field_report(per_day):
 
 
 def _native_without_device_transport(document, profiles, render):
-    profiles["fullstack"]["vpn"].update(PROXY_TRANSPORTS_OFF)
+    profiles["device-full"]["vpn"].update(PROXY_TRANSPORTS_OFF)
     render("native", private_only=True)
 
 
@@ -168,15 +170,15 @@ def _unpinned_native_xray(document, profiles, render):
 
 
 def _device_without_hysteria_identity(document, profiles, render):
-    profiles["fullstack"]["vpn"].update(PROXY_TRANSPORTS_OFF, enable_hysteria=True)
+    profiles["device-full"]["vpn"].update(PROXY_TRANSPORTS_OFF, enable_hysteria=True)
     render("singbox", client="laptop")
 
 
 def _hosts_with_different_realms(document, profiles, render):
-    profiles["other"] = deepcopy(profiles["fullstack"])
-    profiles["fullstack"]["vpn"]["hysteria_realm"] = "realm-a"
+    profiles["other"] = deepcopy(profiles["device-full"])
+    profiles["device-full"]["vpn"]["hysteria_realm"] = "realm-a"
     profiles["other"]["vpn"]["hysteria_realm"] = "realm-b"
-    render("ripdpi", hosts=TWO_HOSTS, cohorts=["fullstack", "other"], extended=True)
+    render("ripdpi", hosts=TWO_HOSTS, cohorts=["device-full", "other"], extended=True)
 
 
 def _hosts_with_different_field_reports(document, profiles, render):
@@ -213,8 +215,8 @@ def test_materializer_refusal_messages(fullstack, message):
 
 def test_reality_without_cohorts_adds_the_fallback_port_with_the_profile_flow(fullstack):
     _, profiles, render = fullstack
-    profiles["fullstack"]["vpn"].update(PROXY_TRANSPORTS_OFF, enable_xray_reality=True)
-    profiles["fullstack"]["xray_fallback_port"] = 2053
+    profiles["device-full"]["vpn"].update(PROXY_TRANSPORTS_OFF, enable_xray_reality=True)
+    profiles["device-full"]["xray_fallback_port"] = 2053
     reality = [(outbound["tag"], outbound["server_port"], outbound["flow"])
                for outbound in render("singbox")["outbounds"] if outbound["type"] == "vless"]
     assert reality == [("p0-reality-upcloud-fixture", 443, "xtls-rprx-vision"),

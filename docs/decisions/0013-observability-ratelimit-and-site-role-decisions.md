@@ -56,6 +56,16 @@ Applies to: `ansible/roles/observability_deadman/templates/observability-deadman
 
 ### Independent observer (Uptime Kuma)
 
+#### The dead-man receiver does not replace the observer
+
+Uptime Kuma stays the independent observer. The `observability_deadman` role is not a replacement, and it is not ready to deploy.
+
+Reason: the receiver accepts one pulse from the collector and has no state for each node. A node that stops, while the collector still sends its pulse, gives no signal. No current role sends the pulse, the collector role rejects a dead-man configuration, the topology schema accepts only `uptime-kuma`, and the operator command has no `deadman` component. The receiver reports only through Telegram, and Telegram delivery has no accepted receipt. The observer covers each node and the pipeline with separate monitors.
+
+A replacement must detect the loss of each node and of the pipeline from an independent host, and it must have live acceptance before the observer stops.
+
+Applies to: `ansible/roles/observability_kuma/`, `ansible/roles/observability_deadman/`, `contract/observability-topology.schema.json`.
+
 #### The backup manifest is published only by an atomic rename
 
 `publish_manifest` writes and fsyncs the manifest to a `.pending` staging file, renames it to its final name, and then fsyncs the directory.

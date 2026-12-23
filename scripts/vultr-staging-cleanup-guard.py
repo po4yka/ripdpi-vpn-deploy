@@ -65,8 +65,7 @@ class PlanBinding:
         self.sha256 = sha256
 
 
-def canonical_json(value: Any) -> bytes:
-    return (json.dumps(value, sort_keys=True, separators=(",", ":")) + "\n").encode()
+canonical_json = safe_io.canonical_line
 
 
 def _format_time(value: datetime) -> str:
@@ -990,7 +989,7 @@ def load_manifest(
     )
     manifest = _json(raw, "manifest")
     if (
-        raw != canonical_json(manifest)
+        not safe_io.is_canonical_line(raw, manifest)
         or manifest.get("schema_version") != SCHEMA_VERSION
         or manifest.get("provider") != expected_provider
     ):
