@@ -7,7 +7,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=root
-ExecStart=/usr/bin/docker run --rm --name observability-kuma --label vpn-deploy.owner=observability-kuma --pull=never --user 1000:1000 --read-only --tmpfs /tmp:rw,nosuid,nodev,noexec,size=67108864 --cap-drop ALL --security-opt no-new-privileges --memory 536870912 --memory-swap 536870912 --cpus 0.25 --pids-limit 128 --log-driver none --publish 127.0.0.1:13001:3001 --mount type=bind,src=/var/lib/observability-kuma,dst=/app/data --env UPTIME_KUMA_DB_TYPE=sqlite --env UPTIME_KUMA_HOST=0.0.0.0 ghcr.io/po4yka/ripdpi-vpn-deploy/observability-kuma@sha256:affde20609531e1c64dd921fe4931b16d71ced93b726e384021566a34546c5d9
+ExecStart=/usr/bin/docker run --rm --name observability-kuma --label vpn-deploy.owner=observability-kuma --pull=never --user 1000:1000 --read-only --tmpfs /tmp:rw,nosuid,nodev,noexec,size=67108864 --cap-drop ALL --security-opt no-new-privileges --memory 536870912 --memory-swap 536870912 --cpus 0.25 --pids-limit 128 --log-driver none --publish 127.0.0.1:13001:3001 --mount type=bind,src=/var/lib/observability-kuma,dst=/app/data --env UPTIME_KUMA_DB_TYPE=sqlite --env UPTIME_KUMA_HOST=0.0.0.0 ghcr.io/po4yka/ripdpi-vpn-deploy/observability-kuma@sha256:d907f833df0af01ff8085d878802406908fbe8b57093c97341217014451ca342
 ExecStop=/usr/bin/docker stop --time 30 observability-kuma
 Restart=on-failure
 RestartSec=10
