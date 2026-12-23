@@ -27,24 +27,23 @@ last usable installed command.
 - **WHEN** a dependency fails its hash or the checkout's CLI does not start
 - **THEN** installation fails and the previous launcher and environment stay unchanged
 
-### Requirement: REQ-PYDELIVERY-TESTS — Exhaustive assertion and property transfer
-Every baseline Rust test function, inline module test, property, regression
-seed, snapshot and Rust-dependent Python contract assertion MUST map to an
-executed Python equivalent before Rust removal.
+### Requirement: REQ-PYDELIVERY-SUITE — Complete vpnd test execution
 
-#### Scenario: Reject incomplete transfer and retain every platform check
-- **WHEN** the test transfer is checked before Rust removal
-- **THEN** A checked transfer manifest
-  MUST reject unmapped/new baseline cases, absent target node IDs, skips and
-  weakened assertions. Generated properties and mutation checks MUST continue;
-  compiler checks MUST be replaced by relevant Python validation, not claimed
-  as runtime parity. All four platform test partitions MUST run their relevant
-  positive and failure cases.
+The vpnd test suite MUST run completely and MUST fail when any case fails or is
+skipped. Hypothesis properties MUST keep their explicit regression seeds,
+snapshots MUST keep their machine-contract assertions, and mutation checks MUST
+continue. Every CI platform partition MUST run its relevant positive and
+failure cases.
 
-#### Scenario: A test is lost during migration
+#### Scenario: A skipped case fails the suite
 
-- **WHEN** a baseline case lacks a destination or its destination is skipped
-- **THEN** the transfer gate fails and Rust retirement remains blocked
+- **WHEN** a vpnd test case is skipped in setup, call or teardown during `make vpnd-test`
+- **THEN** the run fails even if every other case passes
+
+#### Scenario: Retain every platform check
+
+- **WHEN** CI runs the vpnd test partitions
+- **THEN** each platform partition runs its relevant positive and failure cases
 
 ### Requirement: REQ-PYDELIVERY-INTEGRITY — Dependency integrity
 

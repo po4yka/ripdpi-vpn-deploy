@@ -65,7 +65,7 @@ Both direct XHTTP locations MUST intercept upstream responses with status 404, 5
 
 ### Requirement: REQ-TMD-CLIENT-CADENCE — Bounded client latency probing
 
-The standard sing-box artifact's `urltest` group MUST use a 30-minute interval. The RIPDPI bundle MUST keep the cadence of the vendored contract fixtures until the paired client change lands.
+Every emitted client document, the standard sing-box artifact and the RIPDPI bundle alike, MUST use a 30-minute `urltest` interval on its `auto` outbound. The bundle contract examples that hold an `auto` outbound MUST carry that interval, so that the client's vendored copies stay byte-identical.
 
 #### Scenario: Standard artifact
 
@@ -74,8 +74,9 @@ The standard sing-box artifact's `urltest` group MUST use a 30-minute interval. 
 
 #### Scenario: RIPDPI bundle
 
-- **WHEN** a RIPDPI bundle is emitted
-- **THEN** it stays byte-identical to the contract examples that the client vendors.
+- **WHEN** a RIPDPI bundle is emitted with at least one proxy outbound
+- **THEN** its `auto` outbound has `interval` equal to `30m`
+- **AND** the document stays byte-identical to the contract example that the client vendors.
 
 ### Requirement: REQ-TMD-DECOY-LOG-ANON — Decoy access logs carry no client identity
 
