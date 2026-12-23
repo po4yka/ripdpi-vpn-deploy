@@ -87,6 +87,25 @@
       ExecStartPost=/usr/sbin/nft flush chain inet split_hop_ingress tunnel_down
       ExecStopPost=/usr/sbin/nft -f /etc/wireguard/split-hop-ingress.nft
 
+- name: Ensure the systemd-networkd drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/networkd.conf.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Keep the ingress policy route when systemd-networkd reconfigures links
+  ansible.builtin.copy:
+    dest: /etc/systemd/networkd.conf.d/50-split-hop-ingress.conf
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Network]
+      ManageForeignRoutingPolicyRules=no
+      ManageForeignRoutes=no
+
 - name: Load and retain the ingress boundary before tunnel activation
   ansible.builtin.systemd_service:
     name: split-hop-ingress-policy.service

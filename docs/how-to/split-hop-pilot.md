@@ -151,7 +151,7 @@ ip rule show
 ip route show table 200
 ```
 
-Table 200 must hold `default dev shop0` and the fallback `unreachable default metric 4294967295`; the fwmark rule and the fallback stay while the tunnel is stopped.
+Table 200 must hold `default dev shop0` and the fallback `unreachable default metric 4294967295`; the fwmark rule and the fallback stay while the tunnel is stopped. The role also installs `/etc/systemd/networkd.conf.d/50-split-hop-ingress.conf`; without it, a restart of systemd-networkd by an automatic update removes both and the boundary then drops all marked traffic.
 
 Without family scope, the nftables rule must mark only new original-direction sockets owned by the dedicated probe runtime UIDs. Do not broaden it by hand; use [family egress scope](#6-family-egress-scope).
 

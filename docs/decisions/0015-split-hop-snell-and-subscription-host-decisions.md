@@ -72,6 +72,14 @@ Reason: at boot, a recipient egress unit that starts before the boundary can sen
 
 Applies to: `ansible/roles/split-hop-ingress/templates/split-hop-ingress-policy.service.j2`.
 
+#### systemd-networkd does not manage foreign rules and routes on Node A
+
+The role installs `/etc/systemd/networkd.conf.d/50-split-hop-ingress.conf` with `ManageForeignRoutingPolicyRules=no` and `ManageForeignRoutes=no`. It does not restart systemd-networkd, because each new start reads the file first.
+
+Reason: the role adds the fwmark rule and the unreachable fallback one time, when the boundary loader starts. On an Ubuntu 24.04 pilot node, automatic updates restarted systemd-networkd on 2026-12-03 and 2026-12-10. By default systemd-networkd deletes rules and routes that it did not create, so the marked traffic no longer reached the tunnel and the egress guard dropped it for 20 days. The rules setting alone keeps the rule but not the fallback route.
+
+Applies to: `ansible/roles/split-hop-ingress/tasks/boundary.yml`.
+
 ### Subscription delivery
 
 #### The delivery backend listens on loopback only

@@ -53,6 +53,15 @@ Family recipient originals MUST NOT leave through any interface other than loopb
 - **WHEN** an AmneziaWG device sends an IPv6 original in family scope
 - **THEN** Node A rejects it before forwarding.
 
+### Requirement: REQ-SHF-POLICY-RETAIN — systemd-networkd keeps the policy route
+
+On Node A the role MUST configure systemd-networkd not to manage foreign routing policy rules and foreign routes, so an automatic update that restarts systemd-networkd keeps the fwmark rule and the unreachable fallback of the split-hop routing table. Retirement MUST remove this configuration.
+
+#### Scenario: Links are reconfigured
+
+- **WHEN** systemd-networkd starts with the role configuration and reconfigures a managed link
+- **THEN** the fwmark rule and the unreachable fallback route are still present.
+
 ### Requirement: REQ-SHF-IPV4 — Direct gateway selects IPv4 only
 
 In family scope the direct gateway MUST resolve with `UseIPv4` and dial with `ForceIPv4`; outside family scope and on the WARP gateway the existing dual-stack strategies MUST remain.
