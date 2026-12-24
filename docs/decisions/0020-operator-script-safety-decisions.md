@@ -97,9 +97,17 @@ Applies to: `scripts/incy_config.py`
 
 #### Notification and resolver destinations have no default
 
-`NTFY_URL` (scheduled alert notifications) and `DOH_URL` (the resolver for the reputation and ASN checks) default to empty. Neither service has a public default; the operator supplies their own. `ntfy-curl-config.sh` requires `NTFY_URL` and `NTFY_TOPIC` and prints a curl configuration with the destination and the optional `NTFY_TOKEN`. Callers pipe it to `curl --config -`, so the topic and the token stay out of every process argument list.
+`NTFY_URL` (scheduled alert notifications) and `DOH_URL` (the resolver for the reputation and ASN checks) default to empty. Neither service has a public default; the operator supplies their own. `ntfy-curl-config.sh` requires `NTFY_URL` and a topic and prints a curl configuration with the destination and the optional token. The topic and the token come from `NTFY_TOPIC` and `NTFY_TOKEN`, or from `watchdog_secrets` in `VPN_SECRETS_FILE` or `SOPS_FILE` when `NTFY_TOPIC` is empty. Callers pipe the output to `curl --config -`, so the topic and the token stay out of every process argument list.
 
-Applies to: `scripts/install-operator-crons.sh`, `scripts/ntfy-curl-config.sh`
+The installer writes the paths `SOPS_FILE` and `SOPS_AGE_KEY_FILE` on the lines of the jobs that send alerts, and never the topic: whoever knows the topic can read or send its alerts, and a crontab is readable in backups. An alerting script tries to send when `NTFY_URL` or `NTFY_TOPIC` is set, so a missing topic is an error in the log and not a silent skip. The installer only warns when it cannot read the topic, because `.fleet.mk` can also export it.
+
+Applies to: `scripts/install-operator-crons.sh`, `scripts/ntfy-curl-config.sh`, `scripts/opslib/ntfy_credentials.py`
+
+#### The warm-spare watcher sends one alert for each state
+
+The watcher runs every two minutes. It sends an alert when the state changes, when a new OTP replaces an expired one, and again after 24 hours, and it sends one message on recovery. `last-notice` in the private state directory holds the last delivered key and time. A failed push is not recorded, so the next run sends it again. Without a notification service the watcher prints the text on each run.
+
+Applies to: `scripts/warm-spare-watcher.sh`
 
 #### Values embedded in cron lines are restricted
 

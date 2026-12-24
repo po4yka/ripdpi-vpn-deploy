@@ -23,6 +23,7 @@ mkdir -p "$STATE_DIR"
   echo 'unsafe promotion state directory' >&2; exit 1;
 }
 chmod 0700 "$STATE_DIR"
+NOTICE_REMINDER_SECONDS=86400
 [[ ! -L "${STATE_DIR}/promotion.lock" ]] || { echo 'unsafe promotion lock' >&2; exit 1; }
 exec 9<> "${STATE_DIR}/promotion.lock"
 lock_status=0
@@ -33,13 +34,45 @@ if (( lock_status == 75 )); then
 fi
 (( lock_status == 0 )) || exit "$lock_status"
 
+notice_file="${STATE_DIR}/last-notice"
+
 notify_operator() {
   local title="$1" priority="$2" tags="$3" body="$4"
-  if [[ -n "${NTFY_TOPIC:-}" ]]; then
-    "${REPO_ROOT}/scripts/ntfy-curl-config.sh" | curl -fsS --connect-timeout 5 --max-time 15 -X POST --config - -H "Title: ${title}" -H "Priority: ${priority}" -H "Tags: ${tags}" --data-raw "$body" >/dev/null || { echo "warm-spare: ntfy push failed (will retry next run)" >&2; return 1; }
+  if [[ -n "${NTFY_URL:-}${NTFY_TOPIC:-}" ]]; then
+    "${REPO_ROOT}/scripts/ntfy-curl-config.sh" | curl -fsS --connect-timeout 5 --max-time 15 -X POST --config - -H "Title: ${title}" -H "Priority: ${priority}" -H "Tags: ${tags}" --data-raw "$body" >/dev/null || {
+      echo "warm-spare: ntfy push failed (will retry next run): ${title}" >&2
+      [[ "$body" == *OTP=* ]] || echo "$body" >&2
+      return 1
+    }
   else
     echo "$body"
   fi
+}
+
+notify_once() {
+  local key="$1" sent_key="" sent_at=0 now
+  shift
+  if [[ -z "${NTFY_URL:-}${NTFY_TOPIC:-}" ]]; then
+    notify_operator "$@"
+    return
+  fi
+  now="$(date +%s)"
+  if [[ -s "$notice_file" ]]; then
+    IFS=$'\t' read -r sent_key sent_at < "$notice_file" || true
+    [[ "$sent_at" =~ ^[1-9][0-9]{0,11}$ ]] || sent_at=0
+  fi
+  if [[ "$sent_key" == "$key" ]] && (( now >= sent_at && now - sent_at < NOTICE_REMINDER_SECONDS )); then
+    echo "warm-spare: ${key%%:*} alert was already sent"
+    return 0
+  fi
+  notify_operator "$@" || return 0
+  printf '%s\t%s\n' "$key" "$now" > "$notice_file"
+}
+
+notify_recovery() {
+  [[ -s "$notice_file" ]] || return 0
+  notify_operator "warm-spare: recovered ${PROVIDER}:${BLUE_ENV}" default "white_check_mark,vpn,warm-spare" "$1" || return 0
+  rm -f "$notice_file"
 }
 
 if [[ -n "${LIVENESS_CONFIG:-}" ]]; then
@@ -54,13 +87,16 @@ if [[ -n "${LIVENESS_CONFIG:-}" ]]; then
   if [[ "$decision" != "rotation_candidate" ]]; then
     rm -f "$otp_file" "$context_file"
     case "$decision" in
-      healthy) echo "warm-spare: protocol liveness healthy" ;;
+      healthy)
+        echo "warm-spare: protocol liveness healthy"
+        notify_recovery "Protocol liveness is healthy again. Evidence: ${evidence}"
+        ;;
       degraded)
-        notify_operator "warm-spare: protocol degraded ${PROVIDER}:${BLUE_ENV}" high "warning,vpn,protocol-degraded" "Protocol liveness is degraded but rotation quorum is not met. Evidence: ${evidence}" || true
+        notify_once degraded "warm-spare: protocol degraded ${PROVIDER}:${BLUE_ENV}" high "warning,vpn,protocol-degraded" "Protocol liveness is degraded but rotation quorum is not met. Evidence: ${evidence}"
         ;;
       unknown)
         errors="$(DECISION_JSON="$decision_json" python3 -c 'import json,os; print("; ".join(json.loads(os.environ["DECISION_JSON"]).get("monitoring_errors",[])) or "unspecified")')"
-        notify_operator "warm-spare: liveness monitoring degraded ${PROVIDER}:${BLUE_ENV}" high "warning,vpn,monitoring-degraded" "Protocol liveness monitoring degraded; rotation is inhibited. Errors: ${errors}. Evidence: ${evidence}" || true
+        notify_once unknown "warm-spare: liveness monitoring degraded ${PROVIDER}:${BLUE_ENV}" high "warning,vpn,monitoring-degraded" "Protocol liveness monitoring degraded; rotation is inhibited. Errors: ${errors}. Evidence: ${evidence}"
         ;;
     esac
     exit 0
@@ -131,7 +167,7 @@ To promote the warm-spare, run from the operator workstation:
 
 The OTP is bound to this environment, policy, and liveness configuration and expires in $((otp_ttl / 60)) min."
   msg+=$'\n'"Evidence: ${evidence}"
-  notify_operator "warm-spare: protocol rotation required ${PROVIDER}:${BLUE_ENV}" urgent "rotating_light,vpn,warm-spare" "$msg" || true
+  notify_once "rotation:${otp}" "warm-spare: protocol rotation required ${PROVIDER}:${BLUE_ENV}" urgent "rotating_light,vpn,warm-spare" "$msg"
   exit 0
 fi
 
@@ -171,6 +207,7 @@ if run_timeout "$PROBE_TIMEOUT" bash -c "</dev/tcp/$blue_ip/443" 2>/dev/null; th
   date +%s > "$last_seen_file"
   echo 0 > "$streak_file"
   echo "watch-spare: blue ok (${blue_ip}:443)"
+  notify_recovery "Blue VPS is reachable again (${blue_ip}:443)."
   exit 0
 fi
 
@@ -204,17 +241,9 @@ To promote the warm-spare, run from the operator workstation:
 
   make promote-spare PROVIDER=${PROVIDER} BLUE_ENV=${BLUE_ENV} GREEN_ENV=${GREEN_ENV} OTP=${otp}
 
+Promotion needs a blue node that still answers on SSH. For a dead node use Path A in docs/how-to/restore.md.
+
 OTP expires in $((OTP_TTL_SECONDS / 60)) min. Re-running watch-spare
 keeps refreshing the OTP until consumed."
 
-if [[ -n "${NTFY_TOPIC:-}" ]]; then
-  "${REPO_ROOT}/scripts/ntfy-curl-config.sh" | curl -fsS --connect-timeout 5 --max-time 15 -X POST \
-    --config - \
-    -H "Title: warm-spare: promote required ${PROVIDER}:${BLUE_ENV}" \
-    -H "Priority: urgent" \
-    -H "Tags: rotating_light,vpn,warm-spare" \
-    --data-raw "$msg" >/dev/null || \
-    echo "warm-spare: ntfy push failed (will retry next run)" >&2
-else
-  echo "$msg"
-fi
+notify_once "unreachable:${otp}" "warm-spare: promote required ${PROVIDER}:${BLUE_ENV}" urgent "rotating_light,vpn,warm-spare" "$msg"

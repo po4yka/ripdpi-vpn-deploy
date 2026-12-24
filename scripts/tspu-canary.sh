@@ -120,7 +120,7 @@ if [[ -f "$yest_file" ]]; then
     echo
     echo "DRIFT — verdicts changed since yesterday:"
     echo "$diff_out"
-    if [[ -n "${NTFY_TOPIC:-}" ]]; then
+    if [[ -n "${NTFY_URL:-}${NTFY_TOPIC:-}" ]]; then
       "$(dirname "$0")/ntfy-curl-config.sh" | curl -fsS --connect-timeout 5 --max-time 15 -X POST \
         --config - \
         -H "Title: DPI canary drift" \

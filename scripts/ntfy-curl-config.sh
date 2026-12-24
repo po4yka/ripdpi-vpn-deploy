@@ -1,8 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [[ -n "${NTFY_URL:-}" && -z "${NTFY_TOPIC:-}" ]]; then
+  credentials="$(python3 "$(dirname "$0")/opslib/ntfy_credentials.py")" || credentials=""
+  NTFY_TOPIC="${credentials%%$'\n'*}"
+  NTFY_TOKEN=""
+  [[ "$credentials" != *$'\n'* ]] || NTFY_TOKEN="${credentials#*$'\n'}"
+fi
+
 if [[ -z "${NTFY_URL:-}" || -z "${NTFY_TOPIC:-}" ]]; then
-  echo "ntfy-curl-config: no alert was sent; set NTFY_URL to your notification service and NTFY_TOPIC to its topic" >&2
+  echo "ntfy-curl-config: no alert was sent; set NTFY_URL to your notification service, and NTFY_TOPIC or watchdog_secrets.ntfy_topic in SOPS_FILE to its topic" >&2
   exit 1
 fi
 

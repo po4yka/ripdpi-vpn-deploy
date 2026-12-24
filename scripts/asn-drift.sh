@@ -49,7 +49,7 @@ send_alert() {
   local msg="$1"
   local title="$2"
   echo "$msg"
-  if [[ -n "${NTFY_TOPIC:-}" ]]; then
+  if [[ -n "${NTFY_URL:-}${NTFY_TOPIC:-}" ]]; then
     "${REPO_ROOT}/scripts/ntfy-curl-config.sh" | curl -fsS --connect-timeout 5 --max-time 15 -X POST \
       --config - \
       -H "Title: ${title}" \

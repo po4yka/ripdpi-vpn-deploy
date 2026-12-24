@@ -57,7 +57,7 @@ def run(command: list[str], doh_url: str, tmp_path: Path, **env: str) -> subproc
     bin_dir, _ = cleartext_stubs(tmp_path) if not (tmp_path / "bin").exists() else (tmp_path / "bin", None)
     return subprocess.run(
         command, capture_output=True, text=True, timeout=20,
-        env={**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "HOME": str(tmp_path), "DOH_URL": doh_url, **env},
+        env={**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}", "HOME": str(tmp_path), "DOH_URL": doh_url, "NTFY_URL": "", **env},
     )
 
 
