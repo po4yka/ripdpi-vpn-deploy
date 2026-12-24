@@ -83,9 +83,9 @@
     state: absent
     purge: true
 
-- name: Clear obsolete VPS hardware management failed units
+- name: Clear failed units left by removed packages
   ansible.builtin.command:
-    cmd: systemctl reset-failed fwupd.service fwupd-refresh.service openipmi.service
+    cmd: systemctl reset-failed fwupd.service fwupd-refresh.service openipmi.service apport.service
   changed_when: false
   failed_when: false
 
