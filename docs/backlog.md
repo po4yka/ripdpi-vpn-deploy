@@ -919,7 +919,7 @@ Done when:
 
 ### Admit only REALITY targets that select X25519MLKEM768
 
-P0 sessions use hybrid key agreement for every client that offers it, because target validation admits only borrowed REALITY targets that select X25519MLKEM768. An authenticated REALITY session mirrors its target's group, so this needs no client field and leaves the ADR 0006 HOLD on VLESS Encryption unchanged. This is the fourth gap in the ranking of `docs/research/pq-key-agreement-inventory-2026-12.md`.
+P0 sessions use hybrid key agreement, because target validation admits only borrowed REALITY targets that select X25519MLKEM768. A client must offer that group: the pinned Xray refuses a REALITY hello without it. An authenticated REALITY session mirrors its target's group, so this needs no client field and leaves the ADR 0006 HOLD on VLESS Encryption unchanged. This is the fourth gap in the ranking of `docs/research/pq-key-agreement-inventory-2026-12.md`.
 
 Done when:
 
@@ -1021,6 +1021,18 @@ Done when:
 - The acceptance evidence is the D7 verification.
 
 <sub>was `EPC-1795085241910080` · epic · priority medium · risk high · related: `po4yka/RIPDPI#DGN-1795085498592630` · history: `openspec/changes/epc-1795085241910080-field-analytics-epic/` at `1b55dc26b65c`</sub>
+
+### Raise the sing-box pin to a version that connects to P0
+
+The repository pins sing-box 1.14.3 for CI, the liveness sentinel, the ECH pair and the Snell role. That version removes the X25519MLKEM768 key share from a REALITY ClientHello, and the pinned Xray refuses such a client, so no CI check or sentinel shows whether a sing-box recipient can use P0. sing-box 1.14.5 is the first version that keeps the share.
+
+Done when:
+
+- Every pin and digest names one version, 1.14.5 or later, and the Hysteria ECH native tests pass with it.
+- `tests/unit/test_p0_client_compatibility_native.py` connects a sing-box recipient to the pinned Xray and fails with 1.14.4.
+- One machine-readable minimum client version feeds the emitter output, the recipient page and `docs/reference/client-notes.md`.
+
+<sub>priority high</sub>
 
 ### Move more than one datagram per turn in the egress normalizer
 
