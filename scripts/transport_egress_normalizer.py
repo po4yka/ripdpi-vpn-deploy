@@ -35,6 +35,7 @@ MAX_CONNECT_CONTROLS = 2
 CONNECT_STAGGER_SECONDS = 0.25
 MAX_PENDING_EVICTIONS = 32
 MAX_UNAUTHENTICATED = 32
+UDP_RECEIVE_BUFFER_BYTES = 262144
 LISTENERS = {"direct_xray": "direct", "direct_hysteria": "direct", "warp_xray": "warp"}
 
 
@@ -422,7 +423,7 @@ class PortPool:
                 port = self.ports.popleft()
                 connection = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
                 try:
-                    connection.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 16384)
+                    connection.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, UDP_RECEIVE_BUFFER_BYTES)
                     connection.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 16384)
                     connection.bind((self.address, port))
                     connection.setblocking(False)

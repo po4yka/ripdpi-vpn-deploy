@@ -941,3 +941,23 @@ def test_candidate_check_resolves_required_names_against_ranges(tmp_path, monkey
             check_deny_data(request)
     else:
         assert check_deny_data(request) == {"names": 1, "ranges": 2}
+
+
+def test_relay_socket_keeps_a_burst_that_arrives_before_the_relay_reads():
+    pool = normalizer.PortPool(41000, 41999)
+    relay, port = pool.acquire()
+    payload = b"x" * 1350
+    received = 0
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender:
+            for _ in range(64):
+                sender.sendto(payload, ("127.0.0.1", port))
+        deadline = time.monotonic() + 5
+        while received < 64 and time.monotonic() < deadline:
+            try:
+                received += relay.recv(2048) == payload
+            except BlockingIOError:
+                time.sleep(0.01)
+    finally:
+        pool.release(relay, port)
+    assert received == 64

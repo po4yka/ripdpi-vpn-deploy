@@ -159,7 +159,7 @@ Malformed policy, unavailable resolution or unsupported runtime semantics MUST r
 
 ### Requirement: REQ-PROTO-RDB-CAPACITY — Full pools serve newcomers
 
-The normalizer MUST keep its configured connection and association ceilings without refusing a new recipient request only because older requests hold every place. When a pool is full, admission MUST shut down the least recently active request in that pool, in any phase, and serve the newcomer. Only a request that has passed frontend authentication MAY displace another; requests that have not yet authenticated hold a separate fixed bound and displace nobody. The number of requests that are still closing MUST be bounded; at that bound admission is refused until one of them has closed. The service task and descriptor limits MUST include both bounds, and a worker that cannot start MUST return its place without stopping the service.
+The normalizer MUST keep its configured connection and association ceilings without refusing a new recipient request only because older requests hold every place. When a pool is full, admission MUST shut down the least recently active request in that pool, in any phase, and serve the newcomer. Only a request that has passed frontend authentication MAY displace another; requests that have not yet authenticated hold a separate fixed bound and displace nobody. The number of requests that are still closing MUST be bounded; at that bound admission is refused until one of them has closed. The service task and descriptor limits MUST include both bounds, and a worker that cannot start MUST return its place without stopping the service. Each UDP relay socket MUST request a receive buffer of 256 KiB, so that a burst that arrives between two turns of the relay loop is kept, and the full association ceiling stays inside a known memory bound.
 
 #### Scenario: Held connections cannot lock out a new request
 
@@ -176,6 +176,11 @@ The normalizer MUST keep its configured connection and association ceilings with
 
 - **WHEN** the number of requests that are still closing reaches the fixed bound
 - **THEN** a further request is refused and no held request is closed for it
+
+#### Scenario: A packet burst waits for the relay
+
+- **WHEN** 64 datagrams with a payload of 1350 bytes arrive at a relay socket before the relay reads it
+- **THEN** the relay reads all 64 datagrams
 
 ### Requirement: REQ-PROTO-RDB-DIRECT — Direct-dialing transports cannot reach hidden local listeners
 

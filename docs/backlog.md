@@ -1022,6 +1022,17 @@ Done when:
 
 <sub>was `EPC-1795085241910080` · epic · priority medium · risk high · related: `po4yka/RIPDPI#DGN-1795085498592630` · history: `openspec/changes/epc-1795085241910080-field-analytics-epic/` at `1b55dc26b65c`</sub>
 
+### Move more than one datagram per turn in the egress normalizer
+
+The UDP relay loop builds a new selector and moves at most one datagram in each direction for each turn. The 256 KiB receive buffer keeps a burst, but the loop still limits sustained UDP throughput for Hysteria2 and for P0 and P1 UDP.
+
+Done when:
+
+- One association keeps one selector and moves a bounded number of datagrams for each turn, with the destination check for each datagram unchanged.
+- A measurement on a Linux staging node records throughput and receive-buffer errors before and after the change.
+
+<sub>priority medium</sub>
+
 ### Give the egress normalizer a per-device connection share
 
 The normalizer sees one SOCKS identity for each frontend, not for each device, so its ceilings are shared by every recipient of a node. `REQ-PROTO-RDB-CAPACITY` lets a full pool serve a new request by displacing the least recently active one, but one credential that keeps many streams active, or opens requests fast enough to hold the displacement bound, can still close other recipients' idle streams and cause refusals. Fast association churn can also still hold the UDP port quarantine. A per-device bound needs the device identity at the normalizer or a bound in each frontend.
