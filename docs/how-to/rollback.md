@@ -62,7 +62,9 @@ To make the rollback permanent, also update `xray.version` and `xray.linux_*_sha
 
 ## Level 3 — blue-green VPS replacement
 
-Use when the host itself is the problem: IP burned, kernel panic loop, hypervisor outage, or you suspect compromise.
+Use when the host is the problem but still answers on SSH: the address is burned, or you suspect compromise. Step 1 runs `make verify` on blue, and the device migration reads grants from its live publisher, so a dead node (kernel panic loop, hypervisor outage) stops the procedure. For a dead node, use [Path A of the restore runbook](restore.md#path-a--full-rebuild-from-scratch-recommended).
+
+`make blue-green`, `make promote-spare` and `make fleet-rotate` create or use the replacement at the same provider. To leave the provider, use [the procedure below](#replace-a-node-at-another-provider).
 
 > [!CAUTION]
 > `make blue-green` creates a billable VPS and later steps destroy resources. It needs live cloud credentials, SSH and decrypted secrets, so it needs operator authorization for the exact environments. Review the green plan and the green dry-run before you type `yes`.
@@ -114,6 +116,14 @@ PROVIDER=upcloud ENV=prod make destroy
 
 If you have a UpCloud floating IP attached to blue, transfer it to green in the UpCloud console (or via API), and the IP-bound clients reconnect without reissuing.
 
+### Replace a node at another provider
+
+No single command moves a node to another provider. Do these steps by hand:
+
+1. Provision the new node at the other provider with [Add a fallback VPS](add-fallback.md#steps). Compare its ASN with the tiers in [the provider notes](../reference/provider-notes.md) before you apply the plan.
+2. Give each device a new artifact that contains the new node, with the [device lifecycle](device-lifecycle.md).
+3. Keep the old node until each device has connected through the new node. Then retire the old node with `make destroy` for its environment.
+
 ## SSH ownership recovery foundation
 
 The separate installer publishes recovery code and persistent systemd units; it does **not** migrate SSH configuration or change listeners, keys, firewall rules or Tailnet policy. From a clean tested checkout, during an exclusive single-node maintenance window:
@@ -138,7 +148,7 @@ Do not delete transaction state, install journals or old code generations to cle
 ## When to skip rollback and rotate instead
 
 - If the failure is "REALITY private key suspected leaked" or "operator workstation compromised", rollback is wrong — you need rotation. See `rotate.md`.
-- If the failure is "IP got blocklisted by ASN", rollback to a previous config doesn't help. Blue-green to a new VPS in a different ASN.
+- If the failure is "IP got blocklisted by ASN", rollback to a previous config doesn't help. [Replace the node at another provider](#replace-a-node-at-another-provider).
 
 ## Verification
 
