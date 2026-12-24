@@ -539,6 +539,7 @@ def test_rules_have_fixed_severity_recovery_and_deadman_boundaries(
     assert {rule["alert"] for rule in alerts} >= {
         "ObservabilityWatchdogEvidenceStale",
         "ObservabilityWatchdogRecoveryUnresolved",
+        "ObservabilityProtocolProbeFailing",
         "ObservabilityBackupEvidenceStale",
         "ObservabilityBackupStageFailed",
         "ObservabilityRestoreReadinessStale",

@@ -263,6 +263,13 @@ groups:
         keep_firing_for: {{ observability_control_plane.alerting.recovery_stability }}
         labels: {severity: "{{ policy.warning_severity }}", component: protocol-probe}
         annotations: {incident_family: protocol-probe, evidence_class: probe-stale, source_generation: "{{ observability_control_plane.alerting.source_generation }}", summary: A protocol probe stopped reporting; health of this protocol is unknown., runbook: docs/how-to/monitoring-alerts.md#protocol-probe, action: "Check the liveness sentinel for this vantage and the published evidence. Do not treat the protocol as healthy."}
+      - alert: ObservabilityProtocolProbeFailing
+        expr: >-
+          max by (environment, node, protocol, vantage) (max_over_time(vpn_protocol_probe_success[{{ (observability_control_plane.protocol_liveness | default({})).stale_after_seconds | default(180) | int }}s])) == 0
+        for: {{ 3 * ((observability_control_plane.protocol_liveness | default({})).stale_after_seconds | default(180) | int) }}s
+        keep_firing_for: {{ observability_control_plane.alerting.recovery_stability }}
+        labels: {severity: "{{ policy.warning_severity }}", component: protocol-probe}
+        annotations: {incident_family: protocol-probe, evidence_class: probe-failing, source_generation: "{{ observability_control_plane.alerting.source_generation }}", summary: An authenticated protocol probe fails in every run from this vantage., runbook: docs/how-to/monitoring-alerts.md#protocol-probe, action: "Read the sentinel verdict for this protocol. If the other protocols pass, run make verify for the node, then use the incident matrix."}
   - name: observability_producer_deadlines
     rules:
 {% for node in observability_push.expected_nodes %}
@@ -333,7 +340,7 @@ groups:
           incident_family: watchdog-recovery
           evidence_class: local-recovery-unresolved
           source_generation: "{{ observability_control_plane.alerting.source_generation }}"
-          summary: Local watchdog recovery did not restore the service.
+          summary: A service still fails its watchdog check and local recovery did not restore it.
           runbook: docs/how-to/monitoring-alerts.md#watchdog-recovery
           action: "Run make verify for this node, then decide to repair or replace it."
       - alert: ObservabilityBackupEvidenceStale

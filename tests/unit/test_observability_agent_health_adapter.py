@@ -333,6 +333,22 @@ def test_watchdog_failure_restart_rate_limit_and_recovery_are_bounded(
 
 
 @pytest.mark.parametrize(
+    ("fails", "outcome"), [(2, "not-attempted"), (3, "unresolved"), (40, "unresolved")]
+)
+def test_watchdog_outage_stays_unresolved_after_the_hourly_restart_counter_resets(
+    tmp_path: Path, fails: int, outcome: str
+) -> None:
+    state = _watchdog_state(consecutive_fails=fails, kicks_this_hour=0)
+    result, metrics, _paths = _run(tmp_path, watchdog=state)
+
+    assert result.returncode == 0, result.stderr
+    assert (
+        f'vpn_watchdog_recovery_outcome{{node="edge-prod",role="watchdog",state="{outcome}"}} 1'
+        in metrics
+    )
+
+
+@pytest.mark.parametrize(
     "watchdog",
     [
         "consecutive_fails=0\n",

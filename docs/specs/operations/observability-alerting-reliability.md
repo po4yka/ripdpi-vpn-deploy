@@ -25,12 +25,17 @@ The relay MUST allow successful Message responses for every accepted rendered me
 
 ### Requirement: REQ-WATCHDOG-PRIVATE — Consume canonical private producer state
 
-The health adapter MUST consume owner-private 0600 watchdog state from the actual producer and retain its ownership, ancestry and link checks.
+The health adapter MUST consume owner-private 0600 watchdog state from the actual producer and retain its ownership, ancestry and link checks. The adapter MUST report the recovery outcome `unresolved` while the consecutive failure count is at or above the watchdog failure threshold, also when the hourly restart counter is 0.
 
 #### Scenario: Normal write and mode migration
 
 - **WHEN** the watchdog writes a fresh normal state or migrates an existing accepted legacy budget
 - **THEN** the resulting private state yields the actual failure/recovery evidence without a collection error; unsafe authority still refuses.
+
+#### Scenario: Outage crosses the hourly counter reset
+
+- **WHEN** a service has 40 consecutive failures, a failure threshold of 3 and an hourly restart counter that returned to 0
+- **THEN** the outcome stays `unresolved` and `ObservabilityWatchdogRecoveryUnresolved` stays active
 
 ### Requirement: REQ-EVIDENCE-TYPED — Replace malformed scalar evidence
 
