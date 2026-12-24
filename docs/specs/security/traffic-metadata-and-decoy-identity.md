@@ -23,7 +23,7 @@ The rendered Xray frontend configuration MUST set `log.access` to `none` unless 
 
 ### Requirement: REQ-TMD-OWNED-DECOY — Production decoy content is operator-owned
 
-The nginx-xhttp role MUST publish the static site from `nginx_xhttp_public_site_dir` when it is set, retiring the bundled pages that the operator tree does not provide, and MUST refuse convergence on a host whose inventory `env` is `prod` when that variable is empty. The committed secrets example MUST carry a `REPLACE_WITH_` placeholder for `xray.xhttp_path`.
+The nginx-xhttp role MUST publish the static site from `nginx_xhttp_public_site_dir` when it is set, retiring the bundled pages that the operator tree does not provide, and MUST refuse convergence on a production host (inventory `env` or `vpn_build_environment` is `prod`) when that variable is empty. The committed secrets example MUST carry a `REPLACE_WITH_` placeholder for `xray.xhttp_path`.
 
 #### Scenario: Production host without an operator tree
 
@@ -32,8 +32,8 @@ The nginx-xhttp role MUST publish the static site from `nginx_xhttp_public_site_
 
 #### Scenario: Operator tree supplied
 
-- **WHEN** `nginx_xhttp_public_site_dir` names a directory containing `404.html`
-- **THEN** every regular file below it is published at the same relative path under `/var/www/public-site` and the bundled pages it does not contain are removed in the same transaction.
+- **WHEN** `nginx_xhttp_public_site_dir` names a site bundle whose `site/` directory contains `index.html` and `404.html`
+- **THEN** every regular file below `site/`, except hidden paths other than `.well-known`, is published at the same relative path under `/var/www/public-site` and the bundled pages it does not contain are removed in the same transaction.
 
 #### Scenario: Example path
 
@@ -42,7 +42,7 @@ The nginx-xhttp role MUST publish the static site from `nginx_xhttp_public_site_
 
 ### Requirement: REQ-TMD-PROBE-CONSISTENT — XHTTP errors look like the decoy
 
-Both direct XHTTP locations MUST intercept upstream responses with status 404, 502, 503 or 504 and answer with HTTP 404 and the decoy's `404.html` body.
+Both direct XHTTP locations MUST intercept upstream responses with status 400, 401, 403, 404, 405, 408, 409, 413, 429, 500, 501, 502, 503 or 504 and answer with HTTP 404 and the decoy's `404.html` body.
 
 #### Scenario: Probe while Xray is down
 
@@ -104,7 +104,7 @@ The rendered nginx-xhttp primary and fallback vhosts and the rendered reality-se
 
 ### Requirement: REQ-TMD-DECOY-LOG-STATUS-FIELD — Status consumers keep reading the anonymous format
 
-The `vpn_public` and `vpn_self_steal` formats MUST keep the `combined` field layout, with the removed fields replaced by `-` placeholders, so that `"$request" $status` stays adjacent and `$status` remains the ninth whitespace-separated field of a well-formed request line. The watchdog `nginx_403_spike` detector MUST count a 403 line written in that format.
+The `vpn_public` and `vpn_self_steal` formats MUST keep the `combined` field layout, with the removed fields replaced by `-` placeholders, so that the quoted request field and `$status` stay adjacent and `$status` remains the ninth whitespace-separated field of a well-formed request line. The watchdog `nginx_403_spike` detector MUST count a 403 line written in that format.
 
 #### Scenario: Watchdog counts a 403 in the anonymous format
 
@@ -113,8 +113,8 @@ The `vpn_public` and `vpn_self_steal` formats MUST keep the `combined` field lay
 
 #### Scenario: Native endpoint check still matches the request line
 
-- **WHEN** a request is served by the rendered vhost
-- **THEN** the log line contains `"<method> <path> <protocol>" <status>` in that order.
+- **WHEN** a request is logged by the rendered vhost
+- **THEN** a `vpn_public` line contains `"<method> - <protocol>" <status>` without the request path, and a `vpn_self_steal` line contains `"<method> <path> <protocol>" <status>`.
 
 ### Requirement: REQ-TMD-NGINX-LOG-RETENTION — Bounded nginx log retention
 
@@ -141,8 +141,8 @@ The self-steal role MUST publish its static site from `reality_self_steal_public
 
 #### Scenario: Operator tree supplied
 
-- **WHEN** the variable names a directory that contains `index.html` and `404.html`
-- **THEN** the files below it are published and no bundled page stays on the host
+- **WHEN** the variable names a site bundle whose `site/` directory contains `index.html` and `404.html`
+- **THEN** the files below `site/` are published and no bundled page stays on the host
 
 #### Scenario: Non-production host
 

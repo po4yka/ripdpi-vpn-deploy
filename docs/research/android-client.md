@@ -121,9 +121,9 @@ promote documented third-party compatibility to fleet acceptance.
 
 Do not reuse a profile from another phone. For a new device, create one named
 client with `scripts/new-client.sh <device>` and converge the updated encrypted
-secrets before distributing any profile. The command prints the AWG private key
-once; handle that terminal output as a secret and do not put it in a shared
-subscription, ticket, screenshot, or tracked file.
+secrets before distributing any profile. The command prints metadata only;
+the AWG private key stays in the encrypted secrets file. Do not put that key in
+a shared subscription, ticket, screenshot, or tracked file.
 
 For an existing, converged client, the repository-native outputs are:
 
@@ -137,8 +137,10 @@ make emit-awg CLIENT=<device>
 ```
 
 Use a local ignored file with mode `0600` only for the short transfer window,
-then delete the transfer copy after the app has imported it. The current
-repository has no INCY, Happ, Hiddify, or v2rayNG exporter; those clients need a
+then delete the transfer copy after the app has imported it. For INCY,
+`make emit-incy` writes the P0, P1 and Hysteria2 links; see
+[INCY share links](../reference/client-notes.md#incy-share-links). The
+repository has no Happ, Hiddify, or v2rayNG exporter; those clients need a
 deliberate client-specific conversion and therefore cannot be configured by
 feeding them `emit-bundle` unchanged.
 

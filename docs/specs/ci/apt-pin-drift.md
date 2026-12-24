@@ -18,11 +18,11 @@ The check MUST discover every exact `name=version` pin in the `ansible.builtin.a
 
 ### Requirement: REQ-APTPIN-CLASSIFY — Every pin has a release or a third-party exemption
 
-A role with a pin MUST be listed in `ROLE_RELEASE` or `THIRD_PARTY_ROLES`; an unlisted role or an unresolvable template MUST stop the check with exit 2 instead of skipping the pin. Pins from third-party repositories MUST NOT be compared with distribution pockets.
+A role with a pin MUST be listed in `ROLE_RELEASE` or `THIRD_PARTY_ROLES`; a pin whose version comes from a map keyed by the distribution release needs no role entry, because the map key names the release. Any other pin in an unlisted role or an unresolvable template MUST stop the check with exit 2 instead of skipping the pin. Pins from third-party repositories MUST NOT be compared with distribution pockets.
 
 #### Scenario: New role adds a pin
 
-- **WHEN** a role absent from both tables adds an exact apt pin
+- **WHEN** a role absent from both tables adds an exact apt pin whose version does not come from a map keyed by the distribution release
 - **THEN** the check exits 2 and names the role
 
 ### Requirement: REQ-APTPIN-SCHEDULE — Run on role changes and daily

@@ -43,7 +43,7 @@ Status: **fixed**. Pin clients at sing-box >= 1.13.8 (2026-04-14) or NaiveProxy-
 
 Older sing-box NaiveProxy implementations allocated padding buffers from a shared pool without zeroing on reuse, leaking domain names and request fragments from previous tunnel users into another user's padding. The privacy and detection consequences are both serious — patterned padding distinguishes sing-box NaiveProxy from genuine Chromium traffic, and on a multi-tenant relay the leak crosses user boundaries. Refs: sing-box PR #4001, issue #4002, cronet-go PR #7.
 
-When emitting client configs via `make emit-singbox`, ensure the target client binary is recent enough. The server bundle does not ship clients, but the QUICKSTART and SUBSCRIPTION-PLANE docs should point operators at the minimum versions.
+When emitting client configs via `make emit-singbox`, ensure the target client binary is recent enough. The server bundle does not ship clients. This section states the minimum version.
 
 ## NaiveProxy v147 preamble injection (use >= v147 for preamble cover)
 

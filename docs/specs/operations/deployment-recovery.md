@@ -120,30 +120,6 @@ MUST require distinct admitted state identities before green provisioning.
 - **WHEN** blue-green selects prod and default as its two environment names
 - **THEN** it refuses before provisioning, decryption or state changes
 
-### Requirement: REQ-DR-UPCLOUD-OUTPUTS — Review the replacement server outputs
-
-The controller MUST check the saved plan against an explicit list of reviewed
-UpCloud output names at plan time and again before apply. The list MUST match
-the provider root. It MUST include `service_ipv4` and `service_ipv4_addresses`
-when the primary address carries client traffic. A computed address can be
-unknown at plan time. The change summary MUST omit output values and no-op
-entries. Output changes alone MUST still require the approved plan.
-
-#### Scenario: Create or reconcile a replacement
-
-- **WHEN** the root reports a computed service address and an empty service address list
-- **THEN** creation can proceed to review, an unchanged plan reports no changes, and an output update remains visible for approval.
-- Test: tests/unit/test_recovery_provider.py::test_recovery_outputs_match_the_reviewed_upcloud_root
-- Test: tests/unit/test_recovery_provider.py::test_recovery_admits_primary_service_outputs_without_exposing_values
-- Test: tests/unit/test_recovery_provider.py::test_output_only_reconciliation_still_requires_saved_plan_apply
-
-#### Scenario: The plan exceeds the replacement scope
-
-- **WHEN** a plan includes an unreviewed output, an unsupported output action or a floating IP resource
-- **THEN** review refuses the plan even if the standard service outputs are present.
-- Test: tests/unit/test_recovery_provider.py::test_service_outputs_do_not_authorize_other_changes
-- Test: tests/unit/test_recovery_provider.py::test_runtime_rechecks_service_outputs_before_applying_saved_plan
-
 ### Requirement: REQ-DR-STATE-ATOMIC — Publish only complete state artifacts
 
 Encrypted backup and state restoration MUST use private owned temporary files.

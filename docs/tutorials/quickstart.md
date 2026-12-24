@@ -54,7 +54,7 @@ cp terraform/providers/upcloud/environments/prod.tfvars.example \
 $EDITOR terraform/providers/upcloud/environments/prod.tfvars
 ```
 
-Required: `zone`, `plan`, `storage_template`, `admin_ssh_public_keys` (a list; put the content of `~/.ssh/vpn_deploy.pub` first), `allowed_ssh_cidrs` (your operator IP, **never** `0.0.0.0/0`). `ssh_port` defaults to `22`; changing it updates cloud-init, the provider firewall, rendered `ansible_port`, wait logic, and the on-host nftables allowlist together. It is a creation-time setting: changing it on an existing node requests replacement and `prevent_destroy` blocks an accidental in-place migration. Use blue-green recreation.
+Required: `server_name`, `zone`, `plan`, `storage_template`, `admin_ssh_public_keys` (a list; put the content of `~/.ssh/vpn_deploy.pub` first), `allowed_ssh_cidrs` (your operator IP, **never** `0.0.0.0/0`). `ssh_port` defaults to `22`; changing it updates cloud-init, the provider firewall, rendered `ansible_port`, wait logic, and the on-host nftables allowlist together. It is a creation-time setting: changing it on an existing node requests replacement and `prevent_destroy` blocks an accidental in-place migration. Use blue-green recreation.
 
 The default full-stack port layout is:
 
@@ -81,14 +81,14 @@ $EDITOR ~/.config/vpn-provision/prod.secrets.yaml
 
 ### 4a. Pick a REALITY target
 
-There is no safe default for `xray.target` — see the inline criteria in the secrets schema and `docs/decisions/0001-cdn-not-filtered-path-baseline.md`. Two helpers narrow the search:
+There is no safe default for `xray.target` — see [the six selection criteria](../decisions/0026-terraform-policy-and-secrets-example-decisions.md#a-borrowed-reality-target-meets-six-selection-criteria). Two helpers narrow the search:
 
 ```bash
 # Discover candidates inside a CIDR or by crawling a public mirror list.
 make scan-targets CIDR=198.51.100.0/24
 make scan-targets CRAWL=https://launchpad.net/ubuntu/+archivemirrors
 
-# Re-validate any candidate end-to-end (9 steps including ASN cross-check).
+# Re-validate any candidate end-to-end. Add NODE_ADDRESS=<node address> to compare its network.
 TARGET=mirror.example.com:443 SERVER_NAMES=mirror.example.com \
   ./scripts/validate-reality-target.sh
 ```
@@ -153,6 +153,8 @@ For disposable `ci-staging-*` nodes, create the UUID-bound cleanup manifest from
 
 Independently verify the exact node's SSH fingerprint before accepting or replacing its pin, then use `make wait` to check cloud-init. Complete the [exact-node prerequisites](../how-to/deploy.md#re-deploy-after-a-config-or-secrets-edit): install SSH recovery, perform the explicit [Tailnet bootstrap](../how-to/tailnet-management.md#bootstrap-one-node), render inventory again with its confirmed `TAILNET_HANDOFFS`, and perform the documented SSH ownership migration when required. Ordinary deploy cannot enroll a fresh node or migrate its ownership and rejects enrollment keys.
 
+Meet every item in [the deploy preconditions](../how-to/deploy.md#preconditions) before the first `dry-run`. A new secrets file does not contain the dedicated watchdog and transport probe identities. A production node also needs its own site trees and a successful `ci` run on `main` for the checked-out revision.
+
 Prepare the observed `DEPLOY_SSH_CONTEXTS_FILE`, `DEPLOY_PROMOTION_CONFIG_FILE` and fresh `DEPLOY_SSH_BASELINE_FAILURE_RECEIPTS_FILE` sinks for the exact alias. First disposable staging deployment uses the [staging intent](../reference/protocol-liveness.md#first-onboarding-during-a-disposable-staging-deployment); that path is restricted to its staging provider/cohort and does not bootstrap a permanent fleet implicitly. Replace the alias below. Use the same shell for both blocks.
 
 ```bash
@@ -192,7 +194,7 @@ Diagnose `dry-run` errors against current source and exact node state. A histori
 
 ## 7. Generate a client config
 
-For an official sing-box JSON with selector + urltest covering the supported P0 REALITY and P2 Hysteria2 profiles:
+For an official sing-box JSON with selector + urltest covering the supported P0 REALITY and P2 Hysteria2 profiles, use the command below. `CLIENT` must be a device that is in the encrypted secrets file and in the last deployment. Step 5 added only `phone`. The examples use `laptop`: enroll it first with the last block of this step, then deploy again.
 
 ```bash
 (
@@ -244,7 +246,7 @@ The new private recipient file contains complete links. Standard output contains
 ```bash
 SNI_TARGET=www.cloudflare.com ./scripts/healthcheck.sh
 
-IP=$(PROVIDER=upcloud ENV=prod ./scripts/terraform-env.sh output -raw server_ipv4)
+IP=$(PROVIDER=upcloud ENV=prod ./scripts/terraform-env.sh output -raw service_ipv4)
 curl -fsS --resolve "vpn.example.com:8443:${IP}" \
   "https://vpn.example.com:8443/"
 ```

@@ -5,8 +5,7 @@ Covers: `vpnd/src/vpnd/cli.py`, `vpnd/src/vpnd/docs_bundle.py`, `vpnd/src/vpnd/c
 ## Purpose
 Every documented element of vpnd's operator surface — help text, man page, global flags — must match actual behavior, and diagnostic exports must survive partial failures.
 
-Keep generated operator documentation aligned with the Python parser after
-retiring clap and the Rust implementation.
+Keep generated operator documentation aligned with the Python parser.
 
 ## Requirements
 ### Requirement: REQ-MANPAGE-SYNC — Man page derived from the real CLI

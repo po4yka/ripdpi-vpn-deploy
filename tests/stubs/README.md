@@ -27,13 +27,13 @@ tail /tmp/stublog
 # STUB: ansible-playbook site.yml
 ```
 
-When `STUB_LOG` is unset, stubs write to `/dev/null` (silent).
+When `STUB_LOG` is unset, the log goes to `/dev/null`. Most stubs also print the `STUB:` line to stderr.
 
 ## Stub behaviours
 
 | Stub | Special behaviour |
 |------|-------------------|
-| `terraform` | `output -json` → cats `tests/fixtures/tf-output-sample.json`; `output -raw <key>` → extracts value from fixture; all other subcommands echo + exit 0 |
+| `tofu` | `output -json` → cats `tests/fixtures/tf-output-sample.json`; `output -raw <key>` → extracts value from fixture; all other subcommands echo + exit 0 |
 | `ansible-playbook` | echo + exit 0 |
 | `sops` | `--decrypt` → copies `tests/fixtures/secrets-sample.yml` to target or stdout; `--encrypt` → no-op; else echo + exit 0 |
 | `curl` | `ifconfig.me` / `ipv4.icanhazip.com` → `198.51.100.10`; else echo + exit 0 |

@@ -1,6 +1,6 @@
 # transports/awg-instance-wire-shape Specification
 
-Covers: `ansible/roles/amneziawg/tasks/guard-wireguard-shape.yml`, `ansible/roles/amneziawg/tasks/guard-s34.yml`, `ansible/roles/amneziawg/templates/awg0.conf.j2`
+Covers: `ansible/roles/amneziawg/tasks/guard-wireguard-shape.yml`, `ansible/roles/amneziawg/tasks/guard-s34.yml`, `ansible/roles/amneziawg/templates/awg0.conf.j2`, `scripts/transport_semantics.py`
 
 ## Purpose
 Every production AmneziaWG instance has its own junk, padding and port values, none of which this repository publishes, and no header value that is a WireGuard message type.
@@ -23,7 +23,7 @@ Instance creation MUST draw `jc`, `jmin`, `jmax`, `s1` and `s2` from a cryptogra
 
 ### Requirement: REQ-PROTO-AWG-SHAPE-EXPLICIT — Refuse implicit and published values on production
 
-Secrets validation MUST refuse, for every environment, an instance that omits any of `jc`, `jmin`, `jmax`, `s1` or `s2`. Strict validation for a production document and transport admission for a production host MUST refuse an instance whose five effective values equal the published value set of the committed secrets example. A staging document MUST still validate with the published value set.
+Secrets validation MUST refuse, for every environment, an instance that omits any of `jc`, `jmin`, `jmax`, `s1` or `s2`. Strict validation for a production document and transport admission for a production host MUST refuse an instance whose effective `jc`, `jmin` and `jmax`, or whose effective `s1` and `s2`, equal those of the published value set of the committed secrets example. A staging document MUST still validate with the published value set.
 
 #### Scenario: Omitted value
 

@@ -12,7 +12,7 @@ detectable without retaining local plaintext copies.
 ## Requirements
 ### Requirement: REQ-REGISTRY-RECORD — Registry entry per issued device
 
-The secrets document MUST contain a `clients` registry section with one entry
+The secrets document MUST contain a `client_registry` section with one entry
 per provisioned device, recording: device name, issued format(s), hosts
 (provider:env pairs), cohorts, token hash prefix, expiry, AWG peer public-key
 fingerprint, issuance timestamp, and lifecycle status.
@@ -53,7 +53,7 @@ fleet IP change, revocation).
 
 ### Requirement: REQ-REFRESH-OPTIONS — Refresh preserves issuance options
 
-`issue-sub-token.sh --refresh-token` MUST read the original issuance options
+`issue-sub-token.sh --refresh-token-stdin` MUST read the original issuance options
 (format, provider/env, hosts, cohorts, SOPS files) from the registry and MUST
 NOT fall back to implicit defaults for an existing token. Operator overrides
 MUST be explicit and MUST be recorded in the registry and audit log.
@@ -62,13 +62,13 @@ MUST be explicit and MUST be recorded in the registry and audit log.
 
 - **WHEN** an operator refreshes a token whose registry entry records
   `--format ripdpi` with two `HOSTS` entries, passing only
-  `--refresh-token <token>`
+  `--refresh-token-stdin` with the token on stdin
 - **THEN** the regenerated payload uses the ripdpi format and both hosts, and
   the audit log entry records the reused options.
 
 #### Scenario: Refresh of an unregistered token fails closed
 
-- **WHEN** `--refresh-token` is passed a token with no registry entry
+- **WHEN** `--refresh-token-stdin` receives a token with no registry entry
 - **THEN** the script exits non-zero without writing any payload, and the
   error names the missing registry entry.
 
@@ -91,7 +91,7 @@ key remains the primary copy; the SOPS entry is the recovery path.
 
 - **WHEN** `new-client.sh` or `issue-sub-token.sh` finishes delivering a
   payload
-- **THEN** the operator guidance (and `make clean`) treats
+- **THEN** the operator guidance treats
   `secrets/local/clients/**` as a disposable cache, and no script requires a
   plaintext local artifact to exist after delivery.
 

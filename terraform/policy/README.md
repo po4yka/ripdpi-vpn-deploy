@@ -7,6 +7,7 @@ Cross-provider policy layer above the per-provider `tofu test` suite. Every prov
 | File | Rule | Deny condition |
 |---|---|---|
 | `server_metadata.rego` | `every_server_has_metadata_enabled` | Any supported server resource has `metadata = false` in the post-apply state. |
+| `server_metadata.rego` | Valid provisioning identity | The plan input `admin_user` is `root` or is not a valid Linux user name, or `server_name` is not a valid host name. |
 | `server_metadata.rego` | `server_is_not_deleted_by_an_ordinary_plan` | A plan deletes or replaces a server resource. `prevent_destroy` stops Terraform from planning that; only the temporary override of `scripts/destroy.sh` lifts it, and a plan made while the override exists is refused here. |
 | `server_metadata.rego` | `active_edge_firewall_stays_active` | An `upcloud_server` plan changes `firewall` from `true` to `false` in place. |
 | `server_metadata.rego` | `existing_server_gets_its_edge_firewall` | A plan changes resources while an existing `upcloud_server` keeps `firewall = false`. Within this rule (`server_is_not_deleted_by_an_ordinary_plan` refuses a replacement), the plan that creates or replaces the server, a plan that still creates its `upcloud_firewall_rules` (an interrupted first apply) and a plan with no resource change are allowed. |
@@ -19,7 +20,7 @@ Cross-provider policy layer above the per-provider `tofu test` suite. Every prov
 | `egress_address.rego` | `retained_primary_ip_is_not_auto_deleted` | An `hcloud_primary_ip` (the egress address in `terraform/ops/egress-proxy`) does not set `auto_delete = false`, so deleting its server would delete the address that provider API allowlists name. |
 | `porkbun_scope.rego` | `record_stays_in_a_managed_domain` | A `porkbun_dns_record` change creates, updates or deletes a record whose domain (before or after) is not in `var.managed_domains` of `terraform/ops/porkbun`. |
 | `porkbun_scope.rego` | `record_ttl_meets_the_minimum` | A changed `porkbun_dns_record` sets a TTL below Porkbun's 600-second minimum. |
-| `no_secrets_in_user_data.rego` | `cloud_init_user_data_contains_no_secrets` | A server resource's `user_data` contains a line-anchored plaintext assignment matching `(password\|token\|api_key\|secret)\s*[:=]\s*[^\s]{6,}`. The bare word `key` is excluded to avoid false-positives on SSH authorized_keys lines. |
+| `no_secrets_in_user_data.rego` | `cloud_init_user_data_contains_no_secrets` | A server resource's `user_data` contains a line-anchored plaintext assignment of six or more characters to a name that ends in `password`, `passwd`, `token`, `api_key`, `auth_key` or `secret`, or it contains a private key block, an age secret key, a Tailscale key or a `vless://` link with credentials. The bare word `key` is excluded to avoid false-positives on SSH authorized_keys lines. |
 
 Fail-on-violation only — no `--warn` flag is passed (Open Question 6 resolution).
 
@@ -27,6 +28,8 @@ Fail-on-violation only — no `--warn` flag is passed (Open Question 6 resolutio
 
 ```sh
 # 1. Run native provider tests; they use mock_provider and do not contact provider APIs.
+# Use a separate shell: these test values replace your real state inputs.
+export TF_VAR_state_passphrase=tf-test-passphrase-not-a-secret TF_VAR_plan_backend_scope=offline-test
 tofu -chdir=terraform/providers/upcloud init -backend=false
 tofu -chdir=terraform/providers/upcloud test
 
@@ -34,12 +37,12 @@ tofu -chdir=terraform/providers/upcloud test
 conftest verify --rego-version v0 -p terraform/policy/
 ```
 
-Repeat the Terraform test step with `hetzner` and `vultr` as the `-chdir` target. Do not run CI policy checks against `environments/prod.tfvars.example`; provider plans require real operator credentials and the UpCloud example intentionally contains a placeholder template UUID.
+Repeat the Terraform test step with `hetzner`, `vultr` and `scaleway` as the `-chdir` target. Do not run CI policy checks against `environments/prod.tfvars.example`; provider plans require real operator credentials and the UpCloud example intentionally contains a placeholder template UUID.
 
 ## Make targets
 
 ```sh
-# native mock_provider tests, all four roots
+# native mock_provider tests, all provider and operations roots
 make tf-test
 # plan the environment and evaluate these policies
 make PROVIDER=<p> ENV=<e> tf-conftest

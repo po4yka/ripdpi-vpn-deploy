@@ -2,7 +2,7 @@
 
 > **Status:** Research · **Type:** research · **Tier:** — · **Reviewed:** 2026-11-15
 
-This page records one measurement, verdict and next step for each network signature that the 2026-11-15 repository audit found to be the same on every node. It is not normative. No default changes in this page; a default changes only through its own spec-required task.
+This page records one measurement, verdict and next step for each network signature that the 2026-11-15 repository audit found to be the same on every node. It is not normative. No default changes in this page; a default changes only through its own spec-required task. File and line references are valid for the commit named below: the nginx group list changed later, and the cascade roles and `scripts/cascade-leg-probe.py` were removed on 2026-12-22 ([decision 0004](../decisions/0004-geoip-split-cascade.md)).
 
 ## Scope and evidence labels
 
@@ -109,7 +109,7 @@ Two results correct the audit wording. First, `ssl_session_tickets off` does not
 
 **Verdict: keep, with these reasons.**
 
-- `max-age=0` is a recorded requirement: `REQ-NPC-HSTS` in `openspec/specs/security/network-protocol-correctness/spec.md` says that a name served only on an alternate port must clear a cached HSTS policy. The header is a fleet-common token on every response of a default node, and a change must go through that requirement.
+- `max-age=0` is a recorded requirement: `REQ-NPC-HSTS` in [the network protocol spec](../specs/security/network-protocol-correctness.md) says that a name served only on an alternate port must clear a cached HSTS policy. The header is a fleet-common token on every response of a default node, and a change must go through that requirement.
 - `ssl_protocols TLSv1.3` and `ssl_ecdh_curve X25519` are deliberate; `ansible/roles/nginx-xhttp/CLAUDE.md` records them as a camouflage choice, and `REQ-TMD-REALITY-CONSISTENCY` requires that a REALITY target can negotiate X25519. The lab shows that the pin is observable against one nginx build. It does not show which behaviour is common among ordinary sites in the networks where nodes run, and that comparison needs probes to hosts that this task may not contact.
 
 Both are candidates, not changes. The related identity work (one TLS identity for each address, behaviour of port 80) is in task `XRY-1794729068388916` and is not repeated here.
@@ -174,7 +174,7 @@ Every keepalive interval was 25.00 to 25.01 seconds. A new handshake started 125
 
 **Verdict: keep.**
 
-- The `urltest` interval is a recorded requirement: `REQ-TMD-CLIENT-CADENCE` in `openspec/specs/security/traffic-metadata-and-decoy-identity/spec.md` pins 30 minutes on purpose to bound client probing. The remaining signature is that one client opens a short flow on every transport of one node at the same moment, twice an hour. A change needs a new requirement and the paired client change that the spec names.
+- The `urltest` interval is a recorded requirement: `REQ-TMD-CLIENT-CADENCE` in [the traffic metadata spec](../specs/security/traffic-metadata-and-decoy-identity.md) pins 30 minutes on purpose to bound client probing. The remaining signature is that one client opens a short flow on every transport of one node at the same moment, twice an hour. A change needs a new requirement and the paired client change that the spec names.
 - The watchdog flow leaves the node toward an operator-owned host; it is not on the client path. Its period is 5 minutes plus up to 10 percent jitter. No evidence here shows that an observer of node egress uses it.
 
 ## 7. `net.ipv4.tcp_fastopen = 3`

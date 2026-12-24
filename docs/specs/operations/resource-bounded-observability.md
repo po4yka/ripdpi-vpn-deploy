@@ -94,4 +94,4 @@ Completion MUST require source gates, exact-revision hosted CI and isolated real
 #### Scenario: Source complete with no external infrastructure
 
 - **WHEN** source, hosted and isolated runtime gates pass without external infrastructure
-- **THEN** completion records that scope, keeps live categories not applicable from task creation and states that external deployment/notification acceptance has not occurred; planning, mocks alone and refusal-only behavior do not satisfy completion.
+- **THEN** completion records that scope and states that external deployment/notification acceptance has not occurred; planning, mocks alone and refusal-only behavior do not satisfy completion.

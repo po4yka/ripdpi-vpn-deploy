@@ -29,7 +29,7 @@ REALITY_TARGET_VANTAGE = filtered-cohort-a
 
 Run `make install-operator-crons DRY_RUN=1 && make install-operator-crons`.
 
-Without `REALITY_TARGET_VANTAGE`, the installer leaves the monitor out of the managed cron block and reports that it was skipped.
+Also set `NTFY_URL` in this file: without it, the installer warns and the monitor records alerts but cannot deliver them. Without `REALITY_TARGET_VANTAGE`, the installer leaves the monitor out of the managed cron block and reports that it was skipped.
 
 ## Incident response
 

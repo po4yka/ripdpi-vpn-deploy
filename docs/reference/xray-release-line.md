@@ -131,7 +131,7 @@ VLESS Encryption over REALITY has additional client-compatibility and evidence g
 
 ## Build-from-source path
 
-Set `vpn.build_xray_from_source: true` in group_vars to switch the xray role from "download a prebuilt release asset" to "git clone the pinned commit and run `go build` on the VPS". Before enabling it, replace the generated `xray.source_commit`, `xray.source_linux_amd64_sha256`, and `xray.source_linux_arm64_sha256` placeholders with the exact reviewed commit and the expected native digest for each supported architecture. The release `xray.version` remains the installation identity.
+Set `vpn.build_xray_from_source: true` in the `vpn` map of the selected deployment profile to switch the xray role from "download a prebuilt release asset" to "git clone the pinned commit and run `go build` on the VPS". Before enabling it, replace the generated `xray.source_commit`, `xray.source_linux_amd64_sha256`, and `xray.source_linux_arm64_sha256` placeholders with the exact reviewed commit and the expected native digest for each supported architecture. The release `xray.version` remains the installation identity.
 
 Trade-offs:
 

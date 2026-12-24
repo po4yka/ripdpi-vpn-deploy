@@ -19,7 +19,7 @@ Lose the secrets file and you must rotate every credential. Lose the Terraform s
 
 ## Why one Terraform root per provider
 
-Terraform module sources cannot be variable-driven, so a clean drop-in is a separate root per provider with identical outputs. The Ansible layer is provider-neutral; only `scripts/render-inventory.sh` reads the provider-specific outputs (`server_ipv4`, `server_ipv6`, `admin_user`, `ssh_port`, `server_hostname`). The SSH port is a single Terraform input that also configures cloud-init, provider-edge rules, the rendered `ansible_port` and the effective nftables allowlist.
+Terraform module sources cannot be variable-driven, so a clean drop-in is a separate root per provider with identical outputs. The Ansible layer is provider-neutral; only `scripts/render-inventory.sh` reads the provider-specific outputs ([required outputs](../reference/provider-notes.md#what-every-provider-root-must-export-for-inventory-compatibility)). The SSH port is a single Terraform input that also configures cloud-init, provider-edge rules, the rendered `ansible_port` and the effective nftables allowlist.
 
 ## Why Ansible and systemd own runtime state
 
@@ -31,7 +31,7 @@ A web panel is a second public surface with its own authentication, and the thre
 
 ## What is intentionally not here
 
-- Multi-region fleet automation. v1 is single-VPS; second-VPS guidance is in [the fallback runbook](../how-to/add-fallback.md).
+- Multi-region fleet automation. Each node has its own Terraform environment, and a deployment changes one node at a time; second-VPS guidance is in [the fallback runbook](../how-to/add-fallback.md).
 - Subscription delivery as a dynamic API service. `subscription-host` ships static token payloads with a revoked-tokens map and a rate-limit zone; there is no application server behind the vhost.
 - P3 reachability-layer automation. The reachability layer is network-specific and operator-judged, not deterministically deployable.
 - Per-role Molecule coverage for every supported role; selected red-path scenarios run in CI and the coverage matrix in [the testing reference](../reference/testing.md) names the gaps.

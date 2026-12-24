@@ -36,7 +36,7 @@ scripts/transport-reachability-matrix.sh --profile p0 \
 
 ```mermaid
 flowchart LR
-  A["fresh node per profile"] --> B["make deploy verify smoke-test"]
+  A["fresh node per profile"] --> B["make dry-run, deploy, verify, smoke-test"]
   B -->|"passed"| C["probe-sni-survival.sh (unfiltered)"]
   C --> D["runner direct URL baseline"]
   D --> E["index.json schema 2"]
@@ -45,7 +45,7 @@ flowchart LR
   F --> G
 ```
 
-`RUN_OUTPUT` must not already exist. The script runs scoped `make deploy verify smoke-test`, then both probes. Missing tools, failed probes and absent/malformed reports fail the run. The schema-2 index is written only after those checks. The workflow retains artifacts and destroys its exact disposable resources even when a deployment or probe fails. Both workflows use the protected reusable `ci-disposable-deploy.yml` job and the configuration documented in `docs/how-to/ci-real-deploy.md`. Each run creates an SSH host key on an encrypted provider seed disk, checks its import hash, and installs it before first SSH. The controller uses that exact pin for bootstrap and recovery. Research profiles additionally require their reviewed artifact hashes in `CI_DEPLOY_CONFIG`.
+`RUN_OUTPUT` must not already exist. `PROVIDER`, `ENV` and `TAILNET_HANDOFFS` must be set. The script renders the inventory with the profile's cohort, runs `make dry-run`, passes the review digest to `make deploy`, runs `make verify smoke-test`, and then runs both probes. Missing tools, failed probes and absent/malformed reports fail the run. The schema-2 index is written only after those checks. The workflow retains artifacts and destroys its exact disposable resources even when a deployment or probe fails. Both workflows use the protected reusable `ci-disposable-deploy.yml` job and the configuration documented in `docs/how-to/ci-real-deploy.md`. Each run creates an SSH host key on an encrypted provider seed disk, checks its import hash, and installs it before first SSH. The controller uses that exact pin for bootstrap and recovery. Research profiles additionally require their reviewed artifact hashes in `CI_DEPLOY_CONFIG`.
 
 ## Operator vantage half (manual)
 
@@ -92,7 +92,7 @@ Each fresh-node output directory contains this schema-2 `index.json`:
 
 The SNI report records its vantage. The URL report is a direct runner control; client-path evidence must be captured and identified separately.
 
-`.transport-reachability/sni-survival.json` (the unfiltered baseline; the operator writes a `filtered` counterpart):
+`sni-survival.json` in `RUN_OUTPUT` (the unfiltered baseline; the operator writes a `filtered` counterpart):
 
 ```jsonc
 {
@@ -150,4 +150,4 @@ Save the consolidated two-vantage table as a dated field report at `docs/measure
 - …
 ```
 
-Do not include operator/carrier/ISP/geographic labels in the table or findings — describe by technical signature (per the hard rules in root `AGENTS.md`). Acceptable: "filtered residential vantage with TLS-cap policing on port 443". Not acceptable: anything naming a carrier or oblast.
+Do not include operator/carrier/ISP/geographic labels in the table or findings — describe by technical signature (per the hard rules in root `AGENTS.md`). Acceptable: "filtered residential vantage with TLS-cap policing on port 443". Not acceptable: anything naming a carrier or a region.

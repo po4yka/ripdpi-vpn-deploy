@@ -23,7 +23,7 @@ The owner can explicitly bypass pending or failed CI from a PR. This exception d
 | `codeql.yml` | `codeql (actions)` | GitHub Actions |
 | `pr-title.yml` | `PR title` | GitHub Actions |
 
-The CI aggregate requires every selected job to pass. It rejects missing jobs, failed selection, malformed plans, failures, cancellations, and unexpected skips. Only planned, unselected jobs can be skipped. It includes secret checks, validators, task contracts, and protective workflows. Do not add those child jobs as duplicate branch requirements. Update the JSON configuration if an aggregate, CodeQL or PR title context is renamed. Keep the GitHub Actions source binding; an identically named result from another app is not enough.
+The CI aggregate requires every selected job to pass. It rejects missing jobs, failed selection, malformed plans, failures, cancellations, and unexpected skips. Only jobs that the plan leaves unselected or defers can be skipped. On a PR, the plan defers the native and Molecule jobs to the `main` run after the merge. The aggregate includes secret checks, validators, and protective workflows. Do not add those child jobs as duplicate branch requirements. Update the JSON configuration if an aggregate, CodeQL or PR title context is renamed. Keep the GitHub Actions source binding; an identically named result from another app is not enough.
 
 The PR title and every commit subject in the PR must use Conventional Commit syntax, for example `ci: improve repository policy`, without `Co-authored-by` trailers. `pr-title.yml` rechecks the title on PR edits and the commit range on every push. It is a separate workflow so that a title or description edit does not cancel and restart the complete CI plan for an unchanged head commit. Dependabot uses the `chore` prefix. Rebase merging lands each PR commit on `main` unchanged, and forms the change record; GitHub removes merged head branches. Auto-merge remains available when requirements pass.
 
@@ -48,13 +48,13 @@ make repository-policy-apply
 make repository-policy-plan
 ```
 
-The second plan must be `[]`. The command verifies repository identity, owner identity, admin access, and the absence of classic `main` protection before any write. It preserves unrelated rulesets and refuses ambiguous managed names or inherited rulesets. Before the first migration, disable the obsolete `branch-protection` workflow with `gh workflow disable branch-protection.yml`. This prevents a manual run from restoring classic protection while its source removal is in review. The command creates integrity protection before converting the old `main` ruleset to `main-ci`; no rule deletion is needed. It reads back every managed setting after apply and fails if any drift remains.
+The second plan must be `[]`. The command verifies repository identity, owner identity, admin access, and the absence of classic `main` protection before any write. It preserves unrelated rulesets and refuses ambiguous managed names or inherited rulesets. The command creates integrity protection before converting the old `main` ruleset to `main-ci`; no rule deletion is needed. It reads back every managed setting after apply and fails if any drift remains.
 
 Policy changes run from an authorized operator session with GitHub CLI access. No administration token is stored in Actions for this feature. The default `GITHUB_TOKEN` does not have repository administration permission. CI validates the checked-in policy and its behavior at the API boundary; it does not modify repository settings. Remove any obsolete protection credential separately only when its owner has confirmed that no other consumer uses it.
 
 ## Releases and recovery
 
-Future published releases are immutable. Release tag creation remains open to the existing release workflow; tag updates and deletion are blocked. Build and upload every asset while the release is a draft, then publish it. The current release chain follows that order and refuses uploads to a published release. Immutability does not retrofit earlier releases.
+Future published releases are immutable. The project publishes no new `vpnd-v*` releases, and the ruleset blocks updates and deletion of the existing tags. For a `runtime-*` release, build and upload every asset while the release is a draft, then publish it. Immutability does not retrofit earlier releases.
 
 GitHub configuration writes are not atomic. If one fails, do not claim success: run a new preview against actual remote state, inspect it, and apply only the remaining authorized operations. To restore a previous ruleset or merge setting, review that policy change and apply it explicitly. The command refuses to disable release immutability. A published immutable asset correction requires a new version.
 

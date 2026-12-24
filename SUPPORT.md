@@ -8,6 +8,8 @@ service-level commitment.
   Read [the documentation index](docs/README.md) first; most answers are in
   [the quickstart](docs/tutorials/quickstart.md), [the deploy guide](docs/how-to/deploy.md)
   or [the incident runbook](docs/how-to/incident.md).
+  The intake policy closes each new issue automatically; a maintainer can still
+  move useful information into [the backlog](docs/backlog.md).
 - **Security problems** (active probing of a live node, a burned address, a
   leaked key): follow [the security policy](.github/SECURITY.md) and report
   privately. Never open a public issue for those.

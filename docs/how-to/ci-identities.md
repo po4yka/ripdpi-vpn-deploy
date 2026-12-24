@@ -10,7 +10,7 @@ CI operates the fleet from the private ops repository with its own identities: a
 |---|---|---|
 | `tofu-plan` | `pull_request_target` preview, schedule, push to `main` (merged `plan` request) | `STATE_PASSPHRASE`, `STATE_ACCESS_KEY_ID`/`STATE_SECRET_ACCESS_KEY` (state bucket `tofu-state-plan`), provider tokens (read-only where the provider offers one) |
 | `tofu-apply` | push to `main` | the same names, with the `tofu-state-apply` identity and write tokens, plus `PLAN_AGE_KEY`, the age identity that decrypts the plans the preview saved (its public key is the `tofu-plan` variable `PLAN_AGE_RECIPIENT`) |
-| `deploy-check` | `pull_request_target` preview, schedule | `SOPS_AGE_KEY_PQ` (CI hybrid age identity), `CI_SSH_PRIVATE_KEY` |
+| `deploy-check` | `pull_request_target` preview, schedule, push to `main` (merged `dry-run` request) | `SOPS_AGE_KEY_PQ` (CI hybrid age identity), `CI_SSH_PRIVATE_KEY` |
 | `deploy` | push to `main` | the same names as `deploy-check`, plus the read-only state identity of `tofu-plan` (`STATE_PASSPHRASE`, `STATE_ACCESS_KEY_ID`/`STATE_SECRET_ACCESS_KEY`): the promotion proof binds target and sentinel to their state digests |
 | `ops-secrets` | push to `main` | `SOPS_AGE_KEY_PQ` only |
 | `tailnet-policy` | push to `main` | `TS_POLICY_OAUTH_*` only |
@@ -43,7 +43,7 @@ A preview job runs default-branch workflow code. Before any secret step it runs:
 python3 scripts/validate-ops-environments.py --root <pr checkout> --pr <base sha> <head sha> --public-repo <public checkout>
 ```
 
-The classifier prints a JSON verdict. `preview` (exit 0) means the diff changes only boolean toggles (`enable_hysteria`, `enable_backups`, `enable_provider_firewall`, `additional_public_ip`) on existing `config/tfvars/<provider>/<workspace>.tfvars` files, or moves exactly one existing `[vpn]` host of `config/inventories/current.ini` from one cohort group to one other (each group named `vpn-<cohort>` with a profile in the public checkout's `ansible/group_vars/`). The job then builds the preview from the trusted tree plus those values. `defer` (exit 1) lists the reasons. The job then loads no credential, and the change gets its first credentialed run after the operator merges it. Additions, deletions, renames, mode or symlink changes, any other inventory change, `known_hosts`, backend files, `.sops.yaml`, workflows, `fleet.mk` and `upstream.lock` always defer.
+The classifier prints a JSON verdict. `preview` (exit 0) means that the diff only adds `requests/<request-id>.yaml` files, changes boolean toggles (`enable_hysteria`, `enable_backups`, `enable_provider_firewall`, `additional_public_ip`) on existing `config/tfvars/<provider>/<workspace>.tfvars` files, or moves exactly one existing `[vpn]` host of `config/inventories/current.ini` from one cohort group to one other (each group named `vpn-<cohort>` with a profile in the public checkout's `ansible/group_vars/`). The job then builds the preview from the trusted tree plus those values. `defer` (exit 1) lists the reasons. The job then loads no credential, and the change gets its first credentialed run after the operator merges it. Other additions, deletions, renames, mode or symlink changes, any other inventory change, `known_hosts`, backend files, `.sops.yaml`, workflows, `fleet.mk` and `upstream.lock` always defer.
 
 ## Live setup order
 

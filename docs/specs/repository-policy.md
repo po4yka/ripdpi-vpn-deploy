@@ -9,7 +9,7 @@ Keep repository changes reviewable while permitting the owner to bypass CI throu
 
 ### Requirement: REQ-RPOL-LAYERS — Separate integrity from CI
 
-The repository MUST enforce PRs, linear history, resolved review threads, no force pushes, and no branch deletion without bypass actors. A separate CI ruleset MUST require `required checks` and both CodeQL contexts from GitHub Actions, strict branch freshness, and only the repository owner as a PR-only bypass actor.
+The repository MUST enforce PRs, linear history, resolved review threads, no force pushes, and no branch deletion without bypass actors. A separate CI ruleset MUST require `required checks`, `PR title` and both CodeQL contexts from GitHub Actions, MUST let a branch merge while it is behind `main`, and MUST have only the repository owner as a PR-only bypass actor.
 
 #### Scenario: Owner merges before CI completes
 
@@ -78,7 +78,7 @@ the required CI aggregate.
 
 ### Requirement: REQ-RPOL-DEPS — Complete update coverage
 
-Dependabot MUST cover all provider roots, root and vpnd Python manifests, tasking npm, Actions, and the Go helper with weekly grouped updates and the existing cooldown.
+Dependabot MUST cover all provider and `terraform/ops` roots, root and vpnd Python manifests, Actions, and the Go helper with weekly grouped updates and the existing cooldown.
 
 #### Scenario: Routine dependency release
 

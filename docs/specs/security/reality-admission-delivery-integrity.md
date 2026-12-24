@@ -23,7 +23,7 @@ Every rendered REALITY inbound MUST set `realitySettings.maxTimeDiff` to a posit
 
 ### Requirement: REQ-XRAY-PRODUCTION-PIN — Admit only reviewed production Xray builds
 
-Xray runtime acquisition for a production environment MUST refuse any `xray.version` outside the reviewed production allowlist, before any download or build. The allowlist MUST contain the release tracker's repository pin. Non-production environments MUST keep their existing staging evaluation path.
+Xray runtime acquisition MUST treat every `env` as production unless it is `staging`, `canary` or `ci`, or starts with one of these names and a hyphen. For a production environment it MUST refuse any `xray.version` outside the reviewed production allowlist, before any download or build. The allowlist MUST contain the release tracker's repository pin. Non-production environments MUST keep their existing staging evaluation path.
 
 #### Scenario: Unreviewed production pin
 
@@ -74,7 +74,7 @@ RIPDPI bundle emission MUST NOT set `topology.split_hop_egress=true` for family 
 
 ### Requirement: REQ-XHTTP-PATH-SECRECY — Keep XHTTP paths unguessable
 
-Bootstrap MUST generate XHTTP paths with at least 128 random bits. Transport admission MUST refuse an absent `xray.xhttp_path` when XHTTP is enabled, and it MUST refuse the published `/app-sync` value. Existing explicit paths that pass syntax validation MUST remain admissible.
+Bootstrap MUST generate XHTTP paths with at least 128 random bits. Transport admission MUST refuse an absent `xray.xhttp_path` when XHTTP is enabled, and it MUST refuse the published `/app-sync` value. Secrets validation MUST refuse a document whose own `xray.xhttp_path` has fewer than 17 characters: a slash and 16 more. This minimum MUST NOT apply to host documents stored in `device_operations` records.
 
 #### Scenario: Published default path
 
@@ -84,4 +84,4 @@ Bootstrap MUST generate XHTTP paths with at least 128 random bits. Transport adm
 #### Scenario: Existing explicit short path
 
 - **WHEN** secrets carry a previously generated eight-hex-digit path
-- **THEN** admission accepts it, and rotation remains an operator decision.
+- **THEN** secrets validation refuses the document until the operator rotates the path, and each device configuration that uses XHTTP changes with it.

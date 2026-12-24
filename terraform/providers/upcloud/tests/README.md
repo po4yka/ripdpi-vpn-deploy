@@ -7,10 +7,13 @@ These `*.tftest.hcl` files exercise the module without contacting UpCloud. `mock
 ```bash
 make tf-test
 # or:
-cd terraform/providers/upcloud && tofu init -backend=false && tofu test
+(
+  export TF_VAR_state_passphrase=tf-test-passphrase-not-a-secret TF_VAR_plan_backend_scope=offline-test
+  cd terraform/providers/upcloud && tofu init -backend=false && tofu test
+)
 ```
 
-Requires Terraform **1.6+** (native test framework). Local boxes on older versions can run the rest of the CI but will skip this layer.
+Requires the exact OpenTofu version that `versions.tf` and `mise.toml` pin; another version is refused.
 
 ## What this covers
 
@@ -23,7 +26,9 @@ Requires Terraform **1.6+** (native test framework). Local boxes on older versio
   * Default-deny rule dropped (silent accept-any regression)
   * `nginx_xhttp_public_port` validation rejecting out-of-range values
 
-`server.tftest.hcl` — cloud-init enablement, single public NIC by default, secondary public NIC only when `additional_public_ip = true`, `storage_template` must be UUID-shaped.
+`server.tftest.hcl` — cloud-init enablement, single public NIC by default, secondary public NIC only when `additional_public_ip = true`, `storage_template` must be UUID-shaped. The file also covers Starter plan storage, observer and split-hop egress node limits, IPv6, movable service addresses and the server identity output.
+
+`admin-keys.tftest.hcl`, `lifecycle.tftest.hcl`, `management.tftest.hcl`, `port-validation.tftest.hcl` and `ssh-seed.tftest.hcl` cover the SSH key list, changes that would replace the node, SSH source and port overlaps, input validation and the CI SSH seed disk.
 
 ## What this does NOT cover
 

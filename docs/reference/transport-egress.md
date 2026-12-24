@@ -25,7 +25,7 @@ Local unit, namespace, native frontend and Molecule evidence is source/runtime v
 
 ## Destination filter
 
-The destination filter is an optional deny policy at the normalizer. It is off by default. Set `vpn.enable_destination_filter: true` in a deployment profile and add the `destination_filter` section to the secrets file:
+The destination filter is an optional deny policy at the normalizer. It is off by default. The `vpn-p0-self-steal`, `vpn-p1-web`, `vpn-p2-udp` and `vpn-p2-udp-staging` profiles enable it. For another host, set `vpn.enable_destination_filter: true` in its deployment profile. In both cases, add the `destination_filter` section to the secrets file:
 
 | Key | Requirement |
 |---|---|

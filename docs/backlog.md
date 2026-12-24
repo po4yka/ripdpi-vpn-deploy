@@ -583,9 +583,9 @@ Source is merged and the spec is updated. Open acceptance: dry_run, staging, liv
 
 Done when:
 
-- Every requirement in `openspec/changes/sec-1793385377599445-reality-admission-delivery-repairs/specs/security/reality-admission-delivery-integrity/spec.md` has passing local evidence.
+- Every requirement in [the REALITY admission and delivery spec](specs/security/reality-admission-delivery-integrity.md) has passing local evidence.
 - `make check` and PR CI pass on the head SHA.
-- Dry-run, staging, live and client evidence are recorded after an authorized deploy before archive.
+- Dry-run, staging, live and client evidence are recorded after an authorized deploy.
 
 <sub>was `SEC-1793385377599445` · feature · priority high · risk high · history: `openspec/changes/sec-1793385377599445-reality-admission-delivery-repairs/` at `1b55dc26b65c`</sub>
 
@@ -778,7 +778,7 @@ Done when:
 
 ### Ingest opt-in client field reports into bounded Prometheus metrics
 
-The subscription host accepts anonymous client field reports on one POST endpoint, validates and rate-limits them, and aggregates them into Prometheus metrics with bounded labels and alerts on failure rate by protocol and ASN.
+The subscription host accepts anonymous client field reports on one POST endpoint, validates and rate-limits them, and aggregates them into Prometheus metrics with bounded labels and alerts on failure rate by protocol and network.
 
 Source is merged and the spec is updated. Open acceptance: remote_ci, dry_run, staging.
 
@@ -786,8 +786,8 @@ Done when:
 
 - POST accepts a schema-valid report with a valid `cohort_token` and rejects invalid schema, bad token, oversize body and over-limit rate with distinct status codes.
 - No request log line contains a client IP beyond the existing categorical log policy.
-- Metrics use only the labels protocol, failure_stage, asn (top-N else "other"), country and server_ref.
-- Alert rules fire on failure rate by protocol and ASN and pass promtool tests.
+- Metrics use only the labels protocol, failure_stage, network (top-N else "other"), country and server_ref.
+- Alert rules fire on failure rate by protocol and network and pass promtool tests.
 - The security-review skill checklist is recorded in verification.
 
 <sub>was `SEC-1795086333272606` · feature · priority medium · risk high · after: Define client field-report v1 and ripdpi-bundle v3 contracts · related: `po4yka/RIPDPI#DGN-1795085498592630` · history: `openspec/changes/sec-1795086333272606-field-report-ingest-d2/` at `1b55dc26b65c`</sub>
@@ -987,7 +987,7 @@ Done when:
 - Hostile spellings (`$(shell touch MARKER)`, `$$(touch MARKER)`, a quote followed by `; touch MARKER`, a backtick) in every declared input never create the marker; migrated goals refuse them before the target program starts.
 - The Makefile refuses GNU Make older than 4.x, and `mise.toml` pins the GNU Make 4.x release that operators, hooks and `vpnd` use.
 - Every existing Make boundary test in `tests/unit` passes unchanged for valid invocations; `make help` and `docs/reference/make-targets.md` show no unplanned change.
-- `make test-unit`, `make docs-check` and `make task-check` pass.
+- `make test-unit` and `make docs-check` pass.
 
 <sub>was `SEC-1796032585822084` · chore · priority medium · risk high · history: `openspec/changes/sec-1796032585822084-make-input-boundary/` at `1b55dc26b65c`</sub>
 
@@ -1078,8 +1078,7 @@ A Claude cloud session with no secrets, the private ops repository CI and one de
 
 Done when:
 
-- W1 to W7 are done with their verification files complete.
-- `./taskctl graph` shows the blocked_by edges of `REQ-WFO-ORDER`.
+- W1 to W7 are done and their acceptance evidence is recorded.
 - A workstation-off drill receipt shows a cloud-session pull request change a non-secret setting and CI plan, apply, dry-run, deploy, verify and issue one device.
 - The MacBook break-glass path works against the same remote state and ops repository.
 
@@ -1217,7 +1216,7 @@ Done when:
 - For every variable named in the Goal, a hostile spelling (`$(shell touch MARKER)`, `$$(touch MARKER)`, an embedded quote followed by `; touch MARKER`, a backtick substitution) never creates the marker and never appears in the printed recipe (`make -n`) for the affected targets, in the style of `tests/unit/test_operator_verb_scope.py`.
 - Values with a grammar (`ENV`, `PROVIDER`, `ROLLBACK_XRAY_VERSION`, `SKIP_PRECHECK`) are refused with a named message when they do not match it, and where a consuming script or play already enforces a grammar, Make uses the same one, with a test that compares the two.
 - Valid spellings, including `SECRETS_FILE` and `ANSIBLE_DIR` paths that contain spaces, still reach the real recipes unchanged: a run against recording stand-ins for `ansible-playbook`, `ansible-inventory` and `audit-log.sh` receives the exact values.
-- `mise exec -- python3 -m pytest tests/unit/test_operator_verb_scope.py -q`, `make shellcheck` and `make task-check` pass.
+- `mise exec -- python3 -m pytest tests/unit/test_operator_verb_scope.py -q` and `make shellcheck` pass.
 
 <sub>was `SCR-1792057680449496` · bug · priority medium · risk standard · history: `docs/tasks/issues/make-variable-literal-capture.md`, `docs/tasks/work/SCR-1792057680449496.md` at `1b55dc26b65c`</sub>
 
@@ -1360,10 +1359,10 @@ Record which exact AmneziaWG server/client versions can use the current paramete
 
 Done when:
 
-- The execution record contains an exact source/build/ABI matrix and a field-by-field comparison of server, emitter and consumer support.
+- A record in `docs/research/` contains an exact source/build/ABI matrix and a field-by-field comparison of server, emitter and consumer support.
 - Native parser and bidirectional TCP/UDP/DNS observations identify each tested tuple; missing cases remain explicitly unverified.
 - Any proposed nonzero S3/S4 safe floor has all physical arm64 evidence required by the existing contract, including three reconnects, sustained transfer and captured H4 bytes. Issue closure alone is insufficient.
-- The record classifies each tuple as supported, rejected or unverified and identifies any required follow-up OpenSpec change before adoption.
+- The record classifies each tuple as supported, rejected or unverified and identifies any required follow-up backlog item before adoption.
 
 <sub>was `TST-1792263206120096` · research · priority medium · risk standard · history: `docs/tasks/issues/awg-wire-version-compatibility.md`, `docs/tasks/work/TST-1792263206120096.md` at `1b55dc26b65c`</sub>
 
@@ -1373,10 +1372,10 @@ Determine which exact peers can use the pinned Realm service, separating authent
 
 Done when:
 
-- The execution record identifies exact tags, commits and binaries for each service/peer tuple; it makes no open-ended minimum-version claim.
+- A record in `docs/research/` identifies exact tags, commits and binaries for each service/peer tuple; it makes no open-ended minimum-version claim.
 - An isolated matrix includes the pinned sing-box control and candidate native/mixed peers, with TLS identity, valid/invalid auth and mismatched protocol outcomes recorded separately.
 - Each positive tuple has authenticated rendezvous and direct bidirectional TCP/UDP observations. A UDP-blocked or failed hole-punch case cannot pass from a successful rendezvous response alone.
-- The record lists tested NAT conditions and unverified cases, and gives a supported/rejected/unverified decision for each tuple. Any proposed pin or peer-contract change is assigned to a separate OpenSpec change.
+- The record lists tested NAT conditions and unverified cases, and gives a supported/rejected/unverified decision for each tuple. Any proposed pin or peer-contract change is assigned to a separate backlog item.
 
 <sub>was `TST-1792263213110841` · research · priority medium · risk standard · history: `docs/tasks/issues/realm-peer-interoperability.md`, `docs/tasks/work/TST-1792263213110841.md` at `1b55dc26b65c`</sub>
 
@@ -1431,21 +1430,21 @@ Determine whether emitted P0 sing-box smux profiles interoperate with the pinned
 
 Done when:
 
-- The execution record maps exact server/client builds and dependencies to the emitted mux shape, with a source-level wire comparison.
+- A record in `docs/research/` maps exact server/client builds and dependencies to the emitted mux shape, with a source-level wire comparison.
 - An isolated native matrix uses the unchanged emitted mux profile and a Vision control; it records authenticated concurrent TCP streams, UDP/DNS traffic, reconnects and primary/fallback listeners when emitted.
 - Wrong credentials, unsupported framing and interrupted sessions have explicit outcomes; no case silently uses a direct or different transport path to turn a failure into success.
-- Each tuple is supported, rejected or unverified with native evidence. Any confirmed incompatibility gets a separate OpenSpec change before server/client contracts or delivery claims change.
+- Each tuple is supported, rejected or unverified with native evidence. Any confirmed incompatibility gets a separate backlog item before server/client contracts or delivery claims change.
 
 <sub>was `TST-1792263213777327` · research · priority medium · risk standard · history: `docs/tasks/issues/p0-multiplexing-compatibility.md`, `docs/tasks/work/TST-1792263213777327.md` at `1b55dc26b65c`</sub>
 
 ### Triage tier-2 and tier-3 findings from 2026-08-23 plumbing audit
 
-Remaining findings from the 2026-08-23 deep audit of scripts/tests/tasking are triaged into planned work or explicit rejections, so no audit finding is lost. Tier-2 candidates: decrypt-secrets.sh zero coverage; blue-green/fleet-rotate happy-path tests; taskctl negative-path test harness; shellcheck gate for root-side .j2 templates; UTF-8 encoding sweep (~40 sites); local validate without terraform init; exception-root local validation; galaxy collections local install; tool-pinning consistency; check-prereqs expansion; ci-fast parallelization. Full list: `plans/README.md` (rejected/deferred section).
+Remaining findings from the 2026-08-23 deep audit of scripts/tests/tasking are triaged into planned work or explicit rejections, so no audit finding is lost. Tier-2 candidates: decrypt-secrets.sh zero coverage; blue-green/fleet-rotate happy-path tests; shellcheck gate for root-side .j2 templates; UTF-8 encoding sweep (~40 sites); local validate without terraform init; exception-root local validation; galaxy collections local install; tool-pinning consistency; check-prereqs expansion; ci-fast parallelization. Full list: the rejected and deferred section of `plans/README.md` at `1b55dc26b65c`.
 
 Done when:
 
-- Every tier-2 finding has either a handoff plan under `plans/` or an explicit rejection rationale in `plans/README.md`.
-- Tier-3 polish items are either folded into tier-2 plans or explicitly rejected with rationale.
-- Decision summary recorded in this task's execution record before any implementation starts.
+- Every tier-2 finding has either a backlog item or a recorded rejection reason.
+- Tier-3 polish items are either folded into tier-2 items or explicitly rejected with rationale.
+- The decision summary is recorded before any implementation starts.
 
 <sub>was `OPS-1787495860232652` · research · priority low · risk standard · history: `docs/tasks/issues/audit-backlog-tier2-tier3-triage.md`, `docs/tasks/work/OPS-1787495860232652.md` at `1b55dc26b65c`</sub>

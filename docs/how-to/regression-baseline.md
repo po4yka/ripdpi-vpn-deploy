@@ -60,7 +60,7 @@ The wrapper exits 0 when no verdict has shifted since the previous run, and non-
 
 The lane takes no inputs and always uses the report key `local`. Dispatch inputs, logs and artifacts of a public repository are world-readable, so an exit IP or proxy URL passed there would publish the node address. Cross-validate a `--proxy` bypass only with the local wrapper above.
 
-The lane uploads the full JSON report + diff as a workflow artifact (`rkn-block-checker-baseline-local`, 90-day retention).
+The lane prints the summary in the job log and uploads the full JSON report as a workflow artifact (`rkn-block-checker-baseline-local`, 90-day retention).
 
 ## URL set
 
@@ -73,7 +73,7 @@ The set drifts as the filtering pipeline changes. Review quarterly and rotate en
 
 1. Run the existing wrapper to capture the current verdict.
 2. Edit the YAML, keeping the 21+15 split.
-3. Run again — the diff will flag every shifted URL, including the ones you intentionally removed/added.
+3. Run again — the diff flags every shifted URL and each URL that you added (`(absent)` as its previous verdict). It does not list a URL that you removed.
 
 ## Interpreting the diff
 

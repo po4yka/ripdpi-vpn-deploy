@@ -3,15 +3,15 @@
 Covers: `vpnd/src/vpnd/cli.py`, `vpnd/src/vpnd/commands/*`
 
 ## Purpose
-Preserve the complete operator interface and its useful behavior when the
-implementation of vpnd changes from Rust to Python.
+Keep the complete operator interface of vpnd stable.
 ## Requirements
 ### Requirement: REQ-PYCLI-SURFACE — Complete command and argument parity
 
-Python vpnd MUST implement deploy, reconverge, share, doctor, probe,
-probe-matrix, preflight, fleet, host, ai-docs and completions, including
-every nested action, argument, short alias, default, environment override and
-argument relationship enumerated in design.md. It MUST retain parser errors,
+Python vpnd MUST implement deploy, reconverge, share, device, operation,
+recovery, doctor, probe, probe-matrix, preflight, fleet, node, host, ai-docs
+and completions, including every nested action, argument, short alias, default,
+environment override and argument relationship listed in
+[the command reference](../../reference/vpnd-commands.md). It MUST retain parser errors,
 runtime failures and signal exit statuses, and scoped JSON support.
 
 #### Scenario: Full interface exercised

@@ -13,7 +13,7 @@ The dedicated host runs **only**:
   * `subscription-host`
   * `monitoring` / `watchdog` / `backup` if you want them
 
-It does NOT run:
+It does NOT run any transport or research role, for example:
 
   * `xray`, `geodata`, `nginx-xhttp`, `naive`
   * `hysteria`, `amneziawg`
@@ -23,19 +23,14 @@ The transport VPS keeps every transport role, drops `subscription-host` (or keep
 
 ## How the site playbook decides
 
-A new inventory variable `vpn_subscription_only` gates every transport-class role. Set it on the subscription host's group / vars in the inventory:
+A new inventory variable `vpn_subscription_only` gates every transport-class role. Set it on the subscription host's line in the `[vpn]` section. `make inventory` does not write this variable, so add it again after each render. The inventory parser accepts only `[vpn:vars]` and `[observability:vars]` as variable sections, and it refuses host variables in a `vpn-*` cohort section:
 
 ```ini
 # ansible/inventory/generated.ini
 
-[vpn-transport]
+[vpn]
 vpn-prod-01 ansible_host=…   # transport VPS
-
-[vpn-subscription-only]
-vpn-sub-01 ansible_host=…    # subscription VPS
-
-[vpn-subscription-only:vars]
-vpn_subscription_only=true
+vpn-sub-01 ansible_host=… vpn_subscription_only=True   # subscription VPS
 ```
 
 `ansible/playbooks/site.yml` reads `vpn_subscription_only` on each host and:
@@ -47,10 +42,10 @@ The transport host plays exactly as it did before — no behaviour change unless
 
 ## Operator workflow
 
-1. Provision two VPSes in separate Terraform roots or as two `upcloud_server` blocks in the same root (different `hostname`).
+1. Provision two VPSes as two separate `PROVIDER`/`ENV` environments, each with its own state. One provider root environment manages one server.
 2. Tag them in the inventory as above.
 3. Use the multi-operator SOPS split from `docs/how-to/multi-operator.md` so the subscription operator only decrypts `subscription.secrets.sops.yaml`. The transport operator sees only `prod.secrets.sops.yaml`.
-4. Run `make deploy` against both — Ansible reads each host's `VPN_SECRETS_FILE` from its inventory variable and applies the right role subset.
+4. Follow [the deploy runbook](deploy.md) one time for each host. Set `ANSIBLE_LIMIT` to the host alias and `SECRETS_FILE` to the decrypted file of that host. One run loads one secrets file for all its hosts and ignores a `vpn_secrets_file` inventory variable.
 5. Operators on `vpn-sub-01` can `make issue-bootstrap` without ever touching the REALITY private key.
 
 ## Bandwidth between hosts

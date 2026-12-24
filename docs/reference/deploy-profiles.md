@@ -8,7 +8,7 @@ Each `vpn` map is complete: it sets every toggle in `toggle_role_map` of `ansibl
 
 ## Family profiles
 
-Family profiles are listed in `ansible/role-tiers.yml` under `family_profiles`. The deploy-profile guard treats them as production-safe surfaces and fails if any RESEARCH-tier role becomes enabled.
+Family profiles are listed in `ansible/role-tiers.yml` under `family_profiles`. The deploy-profile guard treats them as production-safe surfaces and fails if any RESEARCH-tier role becomes enabled. The `vpn-split-hop-*` rows below are research profiles, not family profiles: each one names its research roles in `allow_research_roles`. The list also contains the two older profiles `vpn-p0.yml` and `vpn-p1p2.yml`; see [the architecture page](architecture.md#profile-to-role-mapping).
 
 | Profile | Transport surface | Hardening posture | Use case |
 |---|---|---|---|
@@ -38,9 +38,11 @@ Family profiles are listed in `ansible/role-tiers.yml` under `family_profiles`. 
 
 `vpn-device-full-warp-staging` is the `vpn-device-full-staging` `vpn` map with `enable_warp_outbound: true` and one `warp_outbound_routes` entry; a test keeps the two maps equal otherwise. It also carries the complete `warp_outbound` map with the exact `package_version` pin that the role requires, otherwise equal to the role defaults. Isolated WARP needs systemd 257 or newer, so the node must run Debian 13; Ubuntu 24.04 ships systemd 255 and refuses before any change. A deploy that changes the cohort changes the deployable digest and needs a fresh promotion proof, and only a new disposable onboarding intent binds the executor to the new liveness configuration. So run the switch as a new onboarding: prepare an intent with `PROMOTION_COHORT=device-full-warp-staging` and new output paths, render the inventory with `COHORTS=device-full-warp-staging` and deploy with that intent. The `warp-outbound` role never creates an account, so its first deploy stops at the registration check until the operator registers the vendor client once inside the `ripdpi-warp` namespace (`ip netns exec ripdpi-warp warp-cli registration new`, which accepts the vendor terms); the next deploy then connects the tunnel. Registering creates a vendor account, so it needs the owner's explicit authorization.
 
-`vpn-p2-udp-staging` is the `vpn-p2-udp` `vpn` map with `enable_monitoring`, `enable_watchdog` and `enable_backup` set to `false`; a test keeps the two maps equal otherwise. It needs no watchdog canary, `watchdog` Hysteria client or backup remote, so the secrets that `scripts/ci-bootstrap-secrets.sh` generates are its only secrets input. Its `public_site_canonical_url` is the generated staging origin that the generator also writes to `hysteria.masquerade_url`, so no extra-vars origin is needed. To serve the node's own site bundle, pass `hysteria_public_site_dir` (and the public site inputs it names) in `ANSIBLE_EXTRA_VARS_FILE`. For the dry-run, render the inventory with `COHORTS=p2-udp-staging` and give the staging node's Terraform `public_listeners` the p2-udp entries: `hysteria` UDP/443, `amneziawg` UDP/51820 and `hysteria-masquerade` TCP/443 and TCP/80. `make dry-run` reads no promotion config; a real first deploy of a fresh node still onboards through `device-full-staging`, because the disposable onboarding intent admits only that cohort.
+`vpn-p2-udp-staging` is the `vpn-p2-udp` `vpn` map with `enable_monitoring`, `enable_watchdog` and `enable_backup` set to `false`; a test keeps the two maps equal otherwise. It needs no watchdog canary, `watchdog` Hysteria client or backup remote, but it enables the destination filter: add the pinned [`destination_filter` section](transport-egress.md#destination-filter) to the secrets that `scripts/ci-bootstrap-secrets.sh` generates, because the generator does not write it. Its `public_site_canonical_url` is the generated staging origin that the generator also writes to `hysteria.masquerade_url`, so no extra-vars origin is needed. To serve the node's own site bundle, pass `hysteria_public_site_dir` (and the public site inputs it names) in `ANSIBLE_EXTRA_VARS_FILE`. For the dry-run, render the inventory with `COHORTS=p2-udp-staging` and give the staging node's Terraform `public_listeners` the p2-udp entries: `hysteria` UDP/443, `amneziawg` UDP/51820 and `hysteria-masquerade` TCP/443 and TCP/80. `make dry-run` reads no promotion config; a real first deploy of a fresh node still onboards through `device-full-staging`, because the disposable onboarding intent admits only `device-full-staging` and `device-full-warp-staging`.
 
 The separate `vpn-p0-minimal`, `vpn-p1-web` and `vpn-p2-udp` profiles keep monitoring and backup enabled. `vpn-p1-web` and `vpn-p2-udp` also run the local watchdog, which probes and recovers their transports and, with the default `watchdog.provider: none`, sends nothing off the node; `vpn-p0-minimal` disables it. The watchdog needs an operator-owned HTTPS canary in `watchdog_secrets.reality_probe_url` and a dedicated probe identity named `watchdog`: an `xray.clients` entry on `vpn-p1-web` and a `hysteria.clients` entry on `vpn-p2-udp`. Private panel monitoring and provider notifications do not use ntfy or Pushover.
+
+The `vpn-p0-self-steal`, `vpn-p1-web`, `vpn-p2-udp` and `vpn-p2-udp-staging` profiles enable `vpn.enable_destination_filter`. Before you deploy one of them, add the pinned [`destination_filter` section](transport-egress.md#destination-filter) to the secrets document; without it the deploy refuses the input.
 
 Every fleet profile inherits security-only unattended updates from `all.yml`. Automatic reboot remains disabled; use `make os-maintenance` for a serial full upgrade, conditional reboot, and both verification gates.
 
@@ -63,11 +65,7 @@ Export and validate fresh per-device bundles after selecting these options. The 
 - Stricter SSH posture: `RequiredRSASize 3072`, `MaxSessions 1`, and lower `MaxStartups`.
 - `firewall_egress_policy=logged`, which adds observation counters without default-dropping transport egress.
 
-It deliberately keeps RESEARCH-tier roles disabled:
-
-- `dns-morph-bridge`
-- `hysteria-realm`
-- `split-hop-egress`
+It deliberately keeps every RESEARCH-tier role disabled. The `tiers` map in `ansible/role-tiers.yml` lists these roles.
 
 ## How to use
 
@@ -112,7 +110,7 @@ Remove the private review file and its empty directory after use. If you change 
 
 ## Decoy site identity
 
-Committed profiles carry only the neutral placeholder (`https://vpn.example.com`) for `public_site_canonical_url`. Supply the real decoy origin per deploy through the validated override file (regular, non-symlink, owner-only mode 0600) and deploy only to explicitly limited hosts:
+Committed profiles carry only a neutral `vpn.example.com` placeholder or, in the staging, CI and live split-hop profiles that `tests/unit/test_public_site_contract.py` lists, a template that derives the origin from the encrypted `nginx_xhttp.server_name`. For a profile with the placeholder, supply the real decoy origin per deploy through the validated override file (regular, non-symlink, owner-only mode 0600) and deploy only to explicitly limited hosts:
 
 ```bash
 mkdir -p secrets/local

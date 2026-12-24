@@ -10,16 +10,14 @@ enters git.
 ## Requirements
 ### Requirement: REQ-SITE-OVERRIDE — Decoy origin is operator-supplied at deploy time
 
-Committed group_vars profiles MUST carry only the neutral placeholder for
-`public_site_canonical_url`, and the real decoy origin MUST reach deploys
-exclusively through the validated `ANSIBLE_EXTRA_VARS_FILE` override.
+For `public_site_canonical_url`, committed group_vars profiles MUST carry only a neutral placeholder or the template that derives the origin from the encrypted `nginx_xhttp.server_name`. Only the profiles that `tests/unit/test_public_site_contract.py` lists MAY carry the template. For all other profiles, the real decoy origin MUST reach deploys exclusively through the validated `ANSIBLE_EXTRA_VARS_FILE` override.
 
 #### Scenario: Committed profile is inspected
 
 - **WHEN** any file under `ansible/group_vars/` declares
   `public_site_canonical_url`
-- **THEN** its value is exactly the neutral placeholder origin shared by
-  `group_vars/all.yml` and no registered domain appears anywhere in committed
+- **THEN** its value is a neutral `vpn.example.com` placeholder origin or, in a
+  listed profile, the exact derived-origin template, and no registered domain appears anywhere in committed
   profile defaults
 
 #### Scenario: Production deploy supplies the decoy origin
@@ -32,7 +30,7 @@ exclusively through the validated `ANSIBLE_EXTRA_VARS_FILE` override.
 #### Scenario: Override is forgotten
 
 - **WHEN** a deploy on a cohort profile that enables `nginx-xhttp` or
-  `hysteria` runs without the override
+  `hysteria` and carries the neutral placeholder runs without the override
 - **THEN** convergence fails closed on the existing role asserts before any
   listener configuration changes
 

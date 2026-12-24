@@ -2,7 +2,7 @@
 
 > **Status:** Research · **Type:** research · **Tier:** — · **Reviewed:** 2026-12-03
 
-This page records, for each layer that carries traffic or secrets, the key agreement and authentication algorithms in use, where the repository sets them, and how a record-now, decrypt-later adversary is exposed. It is not normative and changes no default. Each migration goes through its own task. Task: SEC-1796287450681858.
+This page records, for each layer that carries traffic or secrets, the key agreement and authentication algorithms in use, where the repository sets them, and how a record-now, decrypt-later adversary is exposed. It is not normative and changes no default. Each migration goes through its own task. Task: SEC-1796287450681858. Later changes: the cascade roles were removed on 2026-12-22 ([decision 0004](../decisions/0004-geoip-split-cascade.md)), and the SOPS documents of the operator kit and the ops repository moved to a hybrid recipient. Task IDs and the `docs/tasks/` path refer to the removed task tracker; its records are in Git history at `1b55dc26b65c`, and [the backlog](../backlog.md) holds the open items.
 
 ## Why now
 

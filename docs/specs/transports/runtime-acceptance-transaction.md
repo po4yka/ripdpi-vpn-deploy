@@ -7,7 +7,7 @@ Provide observable, testable guarantees for commit transport runtimes only after
 ## Requirements
 ### Requirement: REQ-PROTO-RTA-CANDIDATE — Validate the complete candidate before selecting it
 
-The implementation MUST Transport upgrades MUST stage exact pinned runtime bytes, required assets, configuration and TLS as one complete candidate. Native configuration validation MUST use the staged runtime and asset authority before active runtime links are changed.
+Transport upgrades MUST stage exact pinned runtime bytes, required assets, configuration and TLS as one complete candidate. Native configuration validation MUST use the staged runtime and asset authority before active runtime links are changed.
 
 #### Scenario: Complete candidate is accepted
 
@@ -40,7 +40,7 @@ The accepted generation MUST advance only after the selected process has adopted
 
 ### Requirement: REQ-PROTO-RTA-RECOVERY — Restore complete authority and recover interrupted activation
 
-The implementation MUST Ordinary failed activation MUST restore exact preceding runtime links required assets private config TLS and relevant unit state. Interrupted publication MUST leave durable bounded recovery intent; unchanged retry MUST reconcile only known owned authority and preserve the prior distinct rollback generation.
+Ordinary failed activation MUST restore exact preceding runtime links required assets private config TLS and relevant unit state. Interrupted publication MUST leave durable bounded recovery intent; unchanged retry MUST reconcile only known owned authority and preserve the prior distinct rollback generation.
 
 #### Scenario: Activation failure restores forwarding
 
@@ -54,7 +54,7 @@ The implementation MUST Ordinary failed activation MUST restore exact preceding 
 
 ### Requirement: REQ-PROTO-RTA-AUTHORITY — Keep predictive and private authority boundaries
 
-The implementation MUST Check mode MUST inspect trusted state and report intended work without publishing candidates or starting services. Foreign malformed or unsafe recovery records MUST refuse without destructive cleanup, and all configuration and credential authority MUST stay private in files output and process metadata.
+Check mode MUST inspect trusted state and report intended work without publishing candidates or starting services. Foreign malformed or unsafe recovery records MUST refuse without destructive cleanup, and all configuration and credential authority MUST stay private in files output and process metadata.
 
 #### Scenario: Fresh and existing predictive run
 

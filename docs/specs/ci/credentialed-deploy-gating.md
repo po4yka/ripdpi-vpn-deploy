@@ -75,7 +75,7 @@ step-level `env:` mapping consumed as quoted shell variables; direct
 
 #### Scenario: New secret consumer is added
 
-- **WHEN** a contributor adds a new step that consumes a secret in either
+- **WHEN** a contributor adds a new step that consumes a secret in a
   credentialed workflow
 - **THEN** the contract test fails unless the value flows through `env:`
   indirection
@@ -88,15 +88,14 @@ step-level `env:` mapping consumed as quoted shell variables; direct
 
 ### Requirement: REQ-DEPLOY-GATE-DEFENSE — Fork short-circuit retained
 
-The fork-refusal first steps in both credentialed workflows MUST be preserved
-as defense in depth behind the environment gate.
+The label-triggered callers MUST start no credentialed job for a fork pull request. The fork refusal in the first step after checkout of the shared `ci-disposable-deploy.yml` MUST be preserved as defense in depth behind the environment gate.
 
 #### Scenario: Fork pull request is labeled
 
 - **WHEN** a fork PR receives the `ci-real-deploy` label and a reviewer
   approves its deployment
-- **THEN** the fork short-circuit still fails the job before credentials are
-  exposed to any subsequent step
+- **THEN** the caller starts no credentialed job; if a job starts, the fork short-circuit
+  still fails it before credentials are exposed to any subsequent step
 
 ### Requirement: REQ-DEPLOY-SCHEDULE-UNBLOCKED — A waiting run does not hold the schedule
 

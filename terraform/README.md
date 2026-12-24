@@ -35,6 +35,8 @@ make PROVIDER=egress-proxy init plan
 - The root exports `server_ipv4`, `server_hostname`, `admin_user`, `ssh_port` and `zone`. It does not export the inventory output contract, so the inventory render script and the liveness lists do not include it.
 - State uses the same encrypted remote backend and the same plan policy gate as the provider roots, and `make tf-test` runs its mocked tests.
 
+`ops/porkbun` owns the DNS records of the managed Porkbun domains. Use [the DNS runbook](../docs/how-to/dns.md) for its inputs and changes.
+
 ## Native tests
 
 Each provider root has provider-mocked `tofu test` coverage under `providers/<name>/tests/`. These tests run without contacting cloud APIs and assert the shared inventory output contract plus provider-specific firewall and server-resource invariants:
@@ -82,9 +84,9 @@ A change or planning error stops Make before policy evaluation. A successful com
 
 | Provider | Lock version | Notes |
 |---|---|---|
-| `upcloud` | 5.43.0 | Uses `UpCloudLtd/upcloud`. |
-| `hetzner` | 1.68.0 | Uses `hetznercloud/hcloud`. Export `HCLOUD_TOKEN` before planning. |
-| `vultr` | 2.32.0 | Uses `vultr/vultr`. Export `VULTR_API_KEY` before planning. |
-| `scaleway` | 2.78.0 | Uses `scaleway/scaleway`. Export `SCW_ACCESS_KEY`, `SCW_SECRET_KEY`, and `SCW_DEFAULT_PROJECT_ID` before planning. |
+| `upcloud` | 5.50.1 | Uses `UpCloudLtd/upcloud`. |
+| `hetzner` | 1.71.0 | Uses `hetznercloud/hcloud`. Export `HCLOUD_TOKEN` before planning. |
+| `vultr` | 2.34.0 | Uses `vultr/vultr`. Export `VULTR_API_KEY` before planning. |
+| `scaleway` | 2.95.0 | Uses `scaleway/scaleway`. Export `SCW_ACCESS_KEY`, `SCW_SECRET_KEY`, and `SCW_DEFAULT_PROJECT_ID` before planning. |
 
 The committed `.terraform.lock.hcl` files are authoritative; this summary is updated when those locks change.

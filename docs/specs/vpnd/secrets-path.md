@@ -12,7 +12,7 @@ vpnd MUST pass its resolved decrypted-secrets path explicitly (SECRETS_FILE) to 
 #### Scenario: macOS without XDG_RUNTIME_DIR
 
 - **WHEN** vpnd triggers decrypt and then loads secrets on a system without XDG_RUNTIME_DIR
-- **THEN** make writes the plaintext to vpnd's resolved path and Secrets::load succeeds without re-running decrypt on the next invocation
+- **THEN** make writes the plaintext to vpnd's resolved path and vpnd loads that file without re-running decrypt on the next invocation
 
 #### Scenario: Reconverge hands the file to ansible
 
@@ -42,7 +42,7 @@ Opening MUST atomically refuse a final-component symlink and MUST NOT block on a
 
 #### Scenario: chmod fails after decrypt
 
-- **WHEN** set_permissions cannot apply 0600 after a successful decrypt
+- **WHEN** vpnd cannot apply 0600 after a successful decrypt
 - **THEN** the subcommand exits nonzero explaining the plaintext file could not be hardened, instead of continuing
 
 #### Scenario: Path swapped between check and read

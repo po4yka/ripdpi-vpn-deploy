@@ -1,6 +1,6 @@
 # clients/incy-import-material Specification
 
-Covers: `scripts/incy_config.py`
+Covers: `scripts/incy_config.py`, `scripts/client_payload.py`
 
 ## Purpose
 Convert one issued device's canonical client payload into INCY share links for P0 REALITY, P1 XHTTP and P2 Hysteria2, written only to a private file, complete for every field the payload requires and refusing what the links cannot carry.
@@ -59,7 +59,7 @@ The implementation MUST write links only to a new file created with owner-only p
 
 ### Requirement: REQ-INCY-LINKS-READONLY — No fleet or delivery side effects
 
-The implementation MUST NOT contact hosts, publishers or providers, and MUST NOT create, refresh or revoke device credentials. AmneziaWG material MUST stay in its existing private `.conf` delivery and MUST NOT appear in the link file.
+The implementation MUST NOT contact hosts, publishers or providers, and MUST NOT create, refresh or revoke device credentials. AmneziaWG material MUST NOT appear in the link file. It MUST stay in the existing private device deliveries (the `.conf` files and the issued device artifact) and in the config file of REQ-INCY-CONFIG-RECIPIENT.
 
 #### Scenario: Device with AmneziaWG enabled
 

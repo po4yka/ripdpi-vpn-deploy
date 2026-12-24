@@ -42,7 +42,7 @@ The implementation MUST keep plaintext material and digest authority out of logs
 
 ### Requirement: REQ-PROTO-IDENTITY-AUTHORITY — Versioned private identity authority
 
-use a versioned domain-separated keyed identity with encrypted private authority and recorded generation; missing, malformed, unavailable or changed authority MUST produce unknown without replacement generation during inspection.
+The implementation MUST use a versioned domain-separated keyed identity with encrypted private authority and recorded generation; missing, malformed, unavailable or changed authority MUST produce unknown without replacement generation during inspection.
 
 #### Scenario: Comparable authority succeeds
 
