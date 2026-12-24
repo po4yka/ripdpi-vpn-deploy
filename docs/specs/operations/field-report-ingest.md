@@ -55,7 +55,7 @@ The endpoint MUST NOT write a client IP, device ID or token to any log line, met
 
 ### Requirement: REQ-INGEST-LABELS — Bounded metric labels
 
-The aggregation MUST expose counters and a histogram with only the labels protocol, failure_stage, network, country and server_ref; `network` MUST be `<mcc>-<mnc>` for a `sim` report and `as<asn>` for a `server_hint` report when that value is one of the configured top-N values, else "other", and "unknown" for a `none` report; `server_ref` MUST be accepted only if it is in the current bundle endpoint list, else "other".
+The aggregation MUST expose counters and a histogram with only the labels protocol, failure_stage, network, country and server_ref, plus the contract-enumerated stall_direction, stall_end_mode and stall_bytes_bucket on the post-handshake stall counter; `network` MUST be `<mcc>-<mnc>` for a `sim` report and `as<asn>` for a `server_hint` report when that value is one of the configured top-N values, else "other", and "unknown" for a `none` report; `server_ref` MUST be accepted only if it is in the current bundle endpoint list, else "other".
 
 #### Scenario: bounded metric labels
 
@@ -134,9 +134,9 @@ The ingest MUST verify the SHA-256 at start, MUST read the dataset with a bounde
 
 ### Requirement: REQ-INGEST-SECREVIEW — Security review is recorded
 
-The verification file MUST record the `security-review` skill result for the endpoint covering authentication, abuse limits, input validation, log content and denial of service.
+The pull request MUST record the `security-review` skill result for the endpoint covering authentication, abuse limits, input validation, log content and denial of service.
 
 #### Scenario: security review is recorded
 
 - **WHEN** the change enters review
-- **THEN** `verification.md` names the review result and each finding is resolved or tracked
+- **THEN** the pull request names the review result and each finding is resolved or tracked

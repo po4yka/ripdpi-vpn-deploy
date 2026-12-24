@@ -39,7 +39,7 @@ The implementation MUST make stable candidate upgrades and typed optional endpoi
 
 #### Scenario: Candidate is eligible
 
-- **WHEN** exact reviewed stable source/client versions complete complete isolated native acceptance
+- **WHEN** exact reviewed stable source/client versions complete isolated native acceptance
 - **THEN** selected supported clients complete actual traffic; optional features remain explicit and production promotion is a separate decision
 
 #### Scenario: Candidate lacks support or eligibility

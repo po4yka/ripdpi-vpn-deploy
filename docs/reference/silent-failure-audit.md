@@ -2,7 +2,7 @@
 
 > **Status:** Snapshot (2026-07-26) · **Type:** reference · **Tier:** CORE · **Reviewed:** 2026-10-21
 
-Status: audit completed 2026-06-11; current dispositions reviewed 2026-11-27 Method: multi-agent audit, one analyst per control plus an independent adversarial verifier per verdict. Upstream behaviour (Xray-core, sing-box, restic, rclone, openssl, check-host.net, node_exporter) verified against source/docs, not assumed.
+Status: audit completed 2026-06-11; current dispositions reviewed 2026-11-27. Method: multi-agent audit, one analyst per control plus an independent adversarial verifier per verdict. Upstream behaviour (Xray-core, sing-box, restic, rclone, openssl, check-host.net, node_exporter) verified against source/docs, not assumed.
 
 > Historical audit snapshot. The verdicts below describe the 2026-06-11 code, not the current implementation. As of 2026-07-26, policy-ratelimit is explicitly scoped away from REALITY probe defence; authenticated protocol liveness is a separate sentinel contract; kill-switch route/direct and address-family leaks are tested; the monitoring textfile collector is wired; backup has recency checks and an isolated restore drill; certificate matching compares DER public keys; and `burn-check.sh` replaces stale reachability metrics with explicit error gauges on every exit. Preserve the original findings below as the rationale for those controls.
 
@@ -112,7 +112,8 @@ The verifier's rebuttals (LAN exemption by design; Android-only; possibly-IPv4-o
 
 **Why it is BROKEN — all four fail independently:**
 1. `ansible/roles/monitoring/tasks/main.yml:21-24` sets node_exporter `ARGS` to `--web.listen-address=… --collector.systemd --collector.processes --no-collector.wifi`. **No `--collector.textfile.directory`.** The honeypot writes to `/var/lib/node_exporter/textfile` (a non-default path); the metrics are never scraped.
-2. No Prometheus server, alert rule, or alertmanager exists anywhere in the repo (`find … -iname '*.rules*' -o -iname 'alertmanager*'` → empty).3. `scripts/probing-summary-remote.py` `main()` unconditionally `return 0` (line 204); no threshold check, no notification call.
+2. No Prometheus server, alert rule, or alertmanager exists anywhere in the repo (`find … -iname '*.rules*' -o -iname 'alertmanager*'` → empty).
+3. `scripts/probing-summary-remote.py` `main()` unconditionally `return 0` (line 204); no threshold check, no notification call.
 4. The operator installs the cron block with a read-only state identity. The scheduled probe writes its diagnostics to syslog and returns a failed status if the probe or logger fails.
 
 **Silent failure mode.** Honeypot accepts connections, increments counters, writes its textfile — `systemctl status honeypot` is green — while no metric reaches a scraper and no human is ever paged. Detection produces a report someone must remember to open.

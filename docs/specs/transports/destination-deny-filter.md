@@ -9,11 +9,11 @@ Define how operators can deny known unsafe recipient destinations for P0, P1 and
 
 ### Requirement: REQ-EDF-DEFAULT-OFF — The policy is disabled unless an operator enables it
 
-A node without an explicit enable toggle MUST keep its current recipient destination behavior and MUST NOT require deny data.
+A node whose `vpn` map sets `enable_destination_filter` to `false` MUST keep its current recipient destination behavior and MUST NOT require deny data.
 
-#### Scenario: Toggle is absent
+#### Scenario: Toggle is off
 
-- **WHEN** a profile does not enable the destination filter
+- **WHEN** a profile sets `vpn.enable_destination_filter: false`
 - **THEN** the rendered normalizer configuration has no deny policy and a listed destination stays reachable
 
 #### Scenario: Toggle is enabled without inputs

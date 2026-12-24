@@ -102,7 +102,9 @@ make decrypt
 make validate
 review_dir=$(mktemp -d "$HOME/.vpn-review.XXXXXXXX")
 make dry-run ANSIBLE_LIMIT="$deploy_alias" ANSIBLE_TAGS= DEPLOY_REVIEW_FILE="$review_dir/runtime"
-# Stop and review every change before the next command.
+printf 'Review every change, then type yes to deploy: '
+IFS= read -r answer
+[ "$answer" = yes ]
 IFS= read -r reviewed_runtime < "$review_dir/runtime"
 make deploy ANSIBLE_LIMIT="$deploy_alias" ANSIBLE_TAGS= DEPLOY_REVIEW_SHA256="${reviewed_runtime:?}"
 make verify ANSIBLE_LIMIT="$deploy_alias"
@@ -126,9 +128,11 @@ make decrypt
 make validate
 review_dir=$(mktemp -d "$HOME/.vpn-review.XXXXXXXX")
 make dry-run ANSIBLE_LIMIT="$deploy_alias" ANSIBLE_TAGS="baseline,firewall,backup" DEPLOY_REVIEW_FILE="$review_dir/runtime"
-# Review the baseline, firewall and backup changes before continuing.
+printf 'Review the baseline, firewall and backup changes, then type yes to deploy: '
+IFS= read -r answer
+[ "$answer" = yes ]
 IFS= read -r reviewed_runtime < "$review_dir/runtime"
-ANSIBLE_TAGS="baseline,firewall,backup" make deploy ANSIBLE_LIMIT="$deploy_alias" DEPLOY_REVIEW_SHA256="${reviewed_runtime:?}"
+make deploy ANSIBLE_LIMIT="$deploy_alias" ANSIBLE_TAGS="baseline,firewall,backup" DEPLOY_REVIEW_SHA256="${reviewed_runtime:?}"
 )
 ```
 
@@ -224,7 +228,7 @@ If your operational target is tighter than 30 minutes RTO, you should be running
 
 ## Verification
 
-[Backup verification](#backup-verification-recurring-task) proves the restored node serves every profile; `make verify`, `make security-verify` and `make smoke-test` complete the acceptance. Compare the observed time with the [RTO and RPO targets](#rto--rpo-targets).
+[Backup verification](#backup-verification-recurring-task) proves only that the latest snapshot restores and its artifacts validate; `make verify`, `make security-verify` and `make smoke-test` complete the acceptance. Compare the observed time with the [RTO and RPO targets](#rto--rpo-targets).
 
 ## Rollback
 

@@ -92,7 +92,7 @@ The Vultr API access control MUST list only the egress IPv4 (and IPv6 if used) a
 
 ### Requirement: REQ-EGRESS-BREAK-GLASS — Documented recovery when the proxy, VPS or GitHub is down
 
-The runbook MUST repair a stopped proxy through pinned management SSH on the Tailnet. For a lost server it MUST recreate only the egress root using direct Hetzner and state-backend access with the W3 lock, retain its IP, verify the new host identity and enroll it before restoring proxied jobs. The operator MUST be able to perform this recovery without GitHub. Emergency Vultr console access MUST be time-limited and recorded.
+The runbook MUST repair a stopped proxy through pinned management SSH on the Tailnet. For a lost server it MUST recreate only the egress root using direct Hetzner and state-backend access with the backend state lock, retain its IP, verify the new host identity and enroll it before restoring proxied jobs. The operator MUST be able to perform this recovery without GitHub. Emergency Vultr console access MUST be time-limited and recorded.
 
 #### Scenario: Proxy and GitHub both down
 

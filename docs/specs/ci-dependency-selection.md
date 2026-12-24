@@ -33,7 +33,7 @@ tree, tested against `main`, has complete successful results for that group. A
 repeated main run MUST run the full graph. A PR can merge behind `main`;
 its tree then differs, so main repeats every affected group. The image scan
 follows REQ-CI-IMAGE-SCAN instead of these rules. Baseline lint,
-security checks, task contracts, validators and all pytest shards MUST always run.
+security checks, validators and all pytest shards MUST always run.
 
 #### Scenario: Uncertain history
 
@@ -118,8 +118,8 @@ malformed or partial plans/results, cancelled checks and unexpected skips.
 
 ### Requirement: REQ-CI-PROTECTION — Verified protection migration
 
-Required contexts MUST become the planner, aggregate gate and unconditional
-checks only after a full hosted run succeeds. Existing app bindings and unrelated
+Required contexts MUST be the set in `.github/repository-policy.json`, and that
+set MUST change only after a full hosted run succeeds. Existing app bindings and unrelated
 protection settings MUST remain intact. A branch can be behind `main` when it merges. Delivery MUST include
 observed selective CI and full CI on the exact main revision.
 

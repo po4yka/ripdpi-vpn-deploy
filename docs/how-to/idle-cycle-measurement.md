@@ -43,6 +43,10 @@ On the foreign VPS:
 # Minimal nginx config — see the inline block below.
 sudo apt-get install -y nginx tcpdump iptables-persistent
 sudo tee /etc/nginx/sites-available/idle-cycle.conf <<'NGX'
+# TLS access log. The correlation tool parses this exact format.
+log_format idlecycle '$time_iso8601 $remote_addr sni=$ssl_server_name '
+                    'tls_complete_ms=$request_time';
+
 server {
     listen 443 ssl http2;
     listen [::]:443 ssl http2;
@@ -55,10 +59,6 @@ server {
     ssl_session_cache off;            # measurement: no session resumption
     ssl_session_tickets off;          # measurement: no session resumption
 
-    # Sub-second TLS access log. The correlation tool parses this
-    # exact format.
-    log_format idlecycle '$time_iso8601 $remote_addr sni=$ssl_server_name '
-                        'tls_complete_ms=$request_time';
     access_log /var/log/nginx/idle-cycle-tls.log idlecycle;
 
     location / {
@@ -75,8 +75,7 @@ sudo iptables -I INPUT -p tcp --dport 443 --syn -j LOG \
     --log-prefix "idle-cycle-syn: " --log-level 6
 sudo netfilter-persistent save
 
-# Pipe kern.log to a stable path (most distros do this already; the
-# correlation tool reads /var/log/syslog by default).
+# The journal keeps these kernel lines; Step 3 exports them.
 ```
 
 Note: the `ssl_session_cache off` + `ssl_session_tickets off` lines are load-bearing — TLS session resumption would short-circuit the ClientHello latency on followup probes and erase the very signal we are trying to measure.
@@ -95,6 +94,8 @@ scripts/idle-cycle-measure.sh \
 
 The script rejects vantage labels that smuggle in carrier / ISP / operator identifiers (per the hard rules in root AGENTS.md). Use "residential-vantage-A", "datacenter-vantage-B" or similar technical- signature labels.
 
+Install `timeout` or `gtimeout` on the workstation. The driver then stops each probe after 30 seconds, so a longer stall shows as `failed` with approximately 30000 ms. Without these tools a probe has no limit.
+
 Progress prints to stderr; the final per-cycle summary prints to stdout. The full result lands at the `--output` path as a single JSON object.
 
 ## Step 3 — collect the server-side logs
@@ -104,7 +105,9 @@ After the driver completes, on the foreign VPS:
 ```bash
 # Capture the SYN log around the measurement window. Adjust the
 # --since time to bracket the driver's started_at / finished_at.
-sudo journalctl --since "$START_TS" --until "$END_TS" --no-pager > /tmp/idle-cycle-syn.log
+# Keep the output format: the correlation tool drops lines without an
+# ISO timestamp and then reports zero SYNs.
+sudo journalctl -o short-iso-precise --since "$START_TS" --until "$END_TS" --no-pager > /tmp/idle-cycle-syn.log
 sudo cp /var/log/nginx/idle-cycle-tls.log /tmp/idle-cycle-tls.log
 ```
 

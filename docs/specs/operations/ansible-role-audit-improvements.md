@@ -147,12 +147,12 @@ and recovery instead of changing an invented counter.
   qualifications MUST remain explicit, including the supported DNS boundary and
   unavailable full morphology artifact. All new behavior MUST have positive and
   boundary evidence, reviewed snapshots, independent review, the complete local
-  gate and exact-source hosted checks in existing PR 282. Synthetic fixtures MUST
+  gate and exact-source hosted checks in the pull request. Synthetic fixtures MUST
   NOT be represented as provider, live client or vendor-registration acceptance.
 
 #### Scenario: Review source extension
 
-- **WHEN** the improvement extension is prepared for PR 282
+- **WHEN** the improvement extension is prepared for a pull request
 - **THEN** I07-I15 and F43 have per-ID evidence, P1/P2 regressions remain intact and source/native/CI results are separated from live acceptance
 
 ### Requirement: REQ-IMP-REVIEW — Preserve private runtime and export boundaries

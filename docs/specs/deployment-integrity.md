@@ -102,5 +102,5 @@ Version 2 receipts MUST bind the alias to a digest of the provider, environment,
 
 #### Scenario: Documentation commits after the tag
 
-- **WHEN** only documentation or task-record commits follow the latest tag
+- **WHEN** only documentation commits follow the latest tag
 - **THEN** the drift report lists no intentional drift.

@@ -1,6 +1,6 @@
 # policy-ratelimit — policy-violation rate-limiter (NOT a probe defence)
 
-This role rate-limits **policy-violating traffic from already-authenticated clients** — connections the Xray routing rules send to the `block` outbound (BitTorrent, QUIC/UDP-443, RFC1918 destinations) or that the VLESS layer marks `rejected`. It tails `/var/lib/vpn-xray-logs/access.log` and adds repeat offenders to the nftables `policy_offenders` set with a TTL.
+This role rate-limits **policy-violating traffic from already-authenticated clients** — connections the Xray routing rules send to the `block` outbound (BitTorrent and, by default, QUIC/UDP-443) or that the VLESS layer marks `rejected`. It tails `/var/lib/vpn-xray-logs/access.log` and adds repeat offenders to the nftables `policy_offenders` set with a TTL.
 
 It is **not** an active-probing defence, and must not be cited as one. REALITY is the active-probing defence. The ADR below records why, with the verified Xray mechanism that forces the decision. Read it before tuning thresholds or re-scoping the daemon.
 
@@ -36,7 +36,7 @@ So a probe is, by design, invisible to a tailer: the per-IP detail is a suppress
 
 Access-log messages bypass severity filtering entirely (`app/log/log.go`: `*log.AccessMessage` is handed to the access logger unconditionally), so the following are visible at `loglevel: "warning"`:
 
-- **Blackholed traffic** — the routing rules in `config.json.j2` send BitTorrent, UDP/443 (QUIC), and RFC1918 destinations to the `block` outbound. Xray logs these as `accepted` with the outbound tag in the detour bracket:
+- **Blackholed traffic** — the routing rules in `config.json.j2` send BitTorrent and, while `xray_block_quic_outbound` is on, UDP/443 (QUIC) to the `block` outbound. A private destination goes to the `direct` outbound and [the transport normalizer](../../../docs/reference/transport-egress.md) refuses it, so this daemon does not count it. Xray logs these as `accepted` with the outbound tag in the detour bracket:
 
   ```
   from tcp:203.0.113.55:51999 accepted udp:142.250.1.1:443 [vless-reality -> block] email: <client>
@@ -57,6 +57,9 @@ Because the failure mode of a log-token control is *silent* (counters sit at zer
 | `vpn_policy_ratelimit_lines_total` | access-log lines tailed |
 | `vpn_policy_ratelimit_events_total` | block/rejected events matched |
 | `vpn_policy_ratelimit_bans_total` | IPs banned |
+| `vpn_policy_ratelimit_input_available` | `1` while the daemon can read its input |
+| `vpn_policy_ratelimit_capacity_drops_total` | block/rejected events from untracked sources that were dropped because `max_sources` was reached |
+| `vpn_policy_ratelimit_input_errors_total` | enforcement errors since service start |
 | `vpn_policy_ratelimit_dead_contract` | `1` once `lines_total ≥ dead_contract_min_lines` while `events_total == 0` |
 
 `dead_contract == 1` means **investigate**: either the access-log format drifted under an Xray bump (token/sink contract broken) or this cohort genuinely never trips a blackhole route. Either way it is no longer indistinguishable from "quiet". Alert on it operator-side.

@@ -53,7 +53,7 @@ SOPS_AGE_KEY_FILE="$tmp/recovered-age.key" sops --decrypt \
   ~/.config/vpn-provision/prod.secrets.sops.yaml > /dev/null && echo OK
 
 # Wipe the temp copy
-shred -u "$tmp/recovered-age.key" && rmdir "$tmp"
+{ shred -u "$tmp/recovered-age.key" 2>/dev/null || rm -f "$tmp/recovered-age.key"; } && rmdir "$tmp"
 ```
 
 If `OK` did not print, the shares are bad — re-split before relying on this.

@@ -28,7 +28,7 @@ toolchain and MUST use that version for both local and CI audits.
 ### Requirement: REQ-ZIZMOR-SCOPE — Audit repository-owned definitions only
 
 The security gate MUST collect supported inputs owned by the repository under
-`.github/` and MUST NOT treat vendored or third-party test fixtures as
+`.github/` and the root `.pre-commit-config.yaml`, and MUST NOT treat vendored or third-party test fixtures as
 production CI definitions.
 
 #### Scenario: Repository-owned input changes
@@ -129,7 +129,7 @@ changing runtime infrastructure, secrets, or deployment state.
 
 The default branch protection MUST allow the sole maintainer to merge a pull
 request without an approving review while retaining required status checks,
-admin enforcement, linear history, conversation
+integrity rules without a bypass actor, linear history, conversation
 resolution, and force-push and deletion protection.
 
 #### Scenario: Sole maintainer merges a validated pull request
@@ -140,7 +140,7 @@ resolution, and force-push and deletion protection.
 
 #### Scenario: Protection policy is reapplied
 
-- **WHEN** the repository branch-protection workflow is run again
+- **WHEN** the repository configuration command (`scripts/configure-repository.py --apply`) is run again
 - **THEN** it preserves the no-required-review policy instead of restoring an
   impossible self-approval requirement
 

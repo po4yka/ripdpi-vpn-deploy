@@ -26,7 +26,7 @@ Use a clean committed checkout with its pinned toolchain, at the source revision
 
 Read the local operator kit contract before collecting private inputs. Keep the manifest and encrypted documents owner-only. The new recipient artifact must have an unused path in a directory with mode `0700`. The controller refuses to overwrite it. An exact-byte artifact from the same operation can be resumed.
 
-Prepare a JSON manifest with these exact fields. Do not commit its values.
+Prepare a JSON manifest with these exact fields. Do not commit its values. To create it from a reusable private fleet profile, run `make device-request` with `ACTION`, `DEVICE_FLEET`, `DEVICE_NAME` and `DEVICE_MANIFEST`, plus `DEVICE_OUTPUT` and `DEVICE_EXPIRES` when the action uses them. The command assigns a new operation UUID, checks the manifest and refuses an existing destination.
 
 | Field | Required content |
 |---|---|

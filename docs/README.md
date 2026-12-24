@@ -24,13 +24,13 @@ Learn by doing, start to finish.
 
 ## How-to guides
 
-Complete one task against real infrastructure. Every guide names its preconditions, authorization, verification and rollback.
+Complete one task against real infrastructure. Runbooks name their preconditions, authorization, verification and rollback; [the style guide](STYLE.md#runbook-template) lists them.
 
 | Page | Purpose | Tier |
 |---|---|---|
 | [Runbook — add a fallback VPS](how-to/add-fallback.md) | Add a second VPS as hot spare, different-provider fallback or split-role host | TACTICAL |
 | [age key recovery — Shamir split](how-to/age-recovery.md) | Shamir-split the age key for k-of-n recovery and test reconstruction before you need it | CORE |
-| [Branch protection](how-to/branch-protection.md) | Apply the required-status-check rules on the default branch through the GitHub API | — |
+| [Repository rules and merge policy](how-to/branch-protection.md) | Preview and apply the repository rulesets, required checks and merge settings from the checked-in policy | — |
 | [Certificate preflight and public HTTPS renewal](how-to/certificates.md) | Check profile certificates, managed HTTP-01 publication, guarded renewal and live HTTPS evidence | — |
 | [Disposable real-VPS CI deployment](how-to/ci-real-deploy.md) | The label-gated ephemeral real-VPS deployment gate for pull requests | — |
 | [Runbook — deploy](how-to/deploy.md) | Re-deploy after config, secrets or Terraform changes; add a client device; tag-scoped runs; acceptance scope | CORE |
@@ -47,7 +47,7 @@ Complete one task against real infrastructure. Every guide names its preconditio
 | [Operator maintenance](how-to/operator-maintenance.md) | Resume scoped work, verify release archives and package pins, retain encrypted diagnostics and verify selected kit backups | — |
 | [Multi-cohort host](how-to/multi-cohort.md) | Run several VLESS+REALITY inbounds on one host, each with its own port, flow mode, finalmask and clients | — |
 | [Multi-operator RBAC](how-to/multi-operator.md) | Per-scope SOPS rules, role-scoped secrets files and audit-log boundaries for more than one operator | TACTICAL |
-| [Per-ASN payload-size throttling probe](how-to/payload-throttle.md) | Probe for a silent per-path throughput penalty above a response-size threshold | — |
+| [Exact payload probes](how-to/payload-throttle.md) | Probe for a silent per-path throughput penalty above a response-size threshold | — |
 | [Add a role, provider, vpnd command or AmneziaWG cohort](how-to/change-recipes.md) | Every place that must change together for each kind of addition | TACTICAL |
 | [Build and maintain an operator-owned public site](how-to/public-site.md) | Create a site identity, write its content, build and check the bundle, deploy it and add articles | TACTICAL |
 | [Run operations from the ops repository](how-to/ops-workflows.md) | Write and validate the request files that run operations from the private ops repository | TACTICAL |
@@ -153,7 +153,7 @@ Accepted architecture decision records, numbered and immutable. Index: [decision
 
 ## Research
 
-Dated findings. Not normative; a research page never authorizes a change.
+Dated findings. Not normative; a research page never authorizes a change. Task IDs, `docs/tasks/` paths and `openspec/` paths in these pages refer to the task tracker that [decision 0034](decisions/0034-living-specs-without-openspec.md) removed; read those records in Git history. Open items are in [the backlog](backlog.md).
 
 | Page | Purpose | Tier |
 |---|---|---|

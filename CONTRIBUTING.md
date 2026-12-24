@@ -52,14 +52,16 @@ mise exec -- make install-hooks
 `install-hooks` uses that Python to install the hash-pinned
 [`requirements.txt`](requirements.txt) with `--require-hashes --no-deps`,
 then installs the pre-commit and commit-message hooks. Python tooling does
-not provide actionlint, shellcheck, Bats, SOPS, Xray or sing-box. The next
-block reads their pins from CI instead of maintaining a second list; run
+not provide actionlint, shellcheck, Bats, SOPS, Xray, sing-box or Node.js. The
+unit tests need `node` on `PATH`; CI uses the version of the hosted runner, so
+the setup selects a major version itself. For the other tools, the next block
+reads their pins from CI instead of maintaining a second list; run
 both blocks in the same Bash session.
 
 ```bash
 set -euo pipefail
 read -r setup_actionlint setup_sops setup_singbox setup_xray setup_xray_sha \
-  setup_node setup_providers < <(mise exec -- python - <<'PY'
+  < <(mise exec -- python - <<'PY'
 from pathlib import Path
 import re, yaml
 ci_text = Path('.github/workflows/ci.yml').read_text()
@@ -67,19 +69,16 @@ jobs = yaml.safe_load(ci_text)['jobs']
 steps = [step for job in jobs.values() for step in job.get('steps', [])]
 actionlint = next(step['env']['ACTIONLINT_VERSION'] for step in steps
                   if 'ACTIONLINT_VERSION' in step.get('env', {}))
-node = next(step['with']['node-version'] for step in steps
-            if 'node-version' in step.get('with', {}))
 singbox = next(job['env']['SING_BOX_CLIENT_VERSION'] for job in jobs.values()
                if 'SING_BOX_CLIENT_VERSION' in job.get('env', {}))
 sops = re.search(r'/sops/releases/download/v([^/]+)/sops-', ci_text).group(1)
 xray = yaml.safe_load(Path('.github/actions/install-xray/action.yml').read_text())
 xray_env = xray['runs']['steps'][0]['env']
 print(actionlint, sops, singbox, xray_env['XRAY_VERSION'],
-      xray_env['XRAY_SHA256'], node,
-      ','.join(jobs['terraform']['strategy']['matrix']['provider']))
+      xray_env['XRAY_SHA256'])
 PY
 )
-setup_gate_tools=("node@$setup_node" "aqua:rhysd/actionlint@$setup_actionlint"
+setup_gate_tools=("node@24" "aqua:rhysd/actionlint@$setup_actionlint"
   "aqua:getsops/sops@$setup_sops" "sing-box@$setup_singbox")
 ```
 
@@ -103,10 +102,7 @@ export PATH="$HOME/.local/bin:$PATH"
 export ANSIBLE_COLLECTIONS_PATH="$PWD/.ansible/collections"
 mise exec "${setup_gate_tools[@]}" -- ansible-galaxy collection install \
   -r requirements.yml --collections-path "$ANSIBLE_COLLECTIONS_PATH"
-for setup_provider in $(printf '%s' "$setup_providers" | tr ',' ' '); do
-  mise exec "${setup_gate_tools[@]}" -- tofu \
-    -chdir="terraform/providers/$setup_provider" init -backend=false
-done
+mise exec "${setup_gate_tools[@]}" -- make terraform-init
 mise exec "${setup_gate_tools[@]}" -- make check-prereqs
 ```
 
@@ -117,13 +113,14 @@ Notes on that block:
   macOS workstation install the matching `Xray-macos-arm64-v8a.zip` or
   `Xray-macos-64.zip` asset of the same release, verified against its
   `.dgst` file; the templates-render commit hook needs the binary on `PATH`.
-- Backend-disabled Terraform init downloads provider plugins without
-  touching remote state. It must precede the first `make check`.
+- `make terraform-init` downloads the provider plugins of every root without
+  touching remote state. `make check` also runs it.
 - Terraform-specific commit hooks also invoke `terraform-docs` and
   `tflint` (see [`.pre-commit-config.yaml`](.pre-commit-config.yaml)); their
   versions are not pinned here.
-- `check-prereqs` checks command availability only; it is not the CI
-  parity gate.
+- `check-prereqs` compares tool and Python package versions with the pins in
+  `mise.toml` and `requirements.txt`. For SOPS, age, jq and ssh it checks
+  presence only. It is not the CI parity gate.
 
 In a new shell, repeat the pin-reading block and activate the tools:
 
@@ -169,7 +166,9 @@ in a clean checkout without `.fleet.mk` before attributing it to source.
    `make check` is the fail-closed union of `make validate` and
    `make ci-fast`, whose unit tests include the docs guards.
    `make -j 4 check` runs the independent checks in parallel. When changing a
-   role, also run `make molecule-test ROLE=<name>` when Docker is available.
+   role, also run `make molecule-test ROLE=<name>` when Docker is available: a
+   PR does not run the native and Molecule checks, the `main` run after the
+   merge does.
    [The testing reference](docs/reference/testing.md) maps each area to its
    CI coverage and names the lanes that remain CI-only.
 3. Fill in [the pull request template](.github/PULL_REQUEST_TEMPLATE.md):
@@ -212,8 +211,8 @@ Do not add `Co-Authored-By:` trailers; the commit-message hook rejects them.
   `make snapshot-update` after an intentional change.
 - **New script:** `bash -n` and `shellcheck -s bash -S warning` must pass;
   add `# shellcheck disable=SCXXXX  # reason` for justified exceptions.
-  Include a top-of-file comment block describing usage, environment and
-  exit codes, and list the script in the Makefile if it is operator-facing.
+  Do not add other comments: `scripts/check-comments.py` refuses them. Print
+  the usage from the script, and add a Make target if it is operator-facing.
 
 ## Documentation
 

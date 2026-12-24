@@ -3,7 +3,7 @@
 Covers: `scripts/vpn-protocol-liveness.py`, `scripts/protocol-liveness.py`, `scripts/check-transport-activation.py`, `ansible/playbooks/smoke-test.yml`, `ansible/playbooks/verify.yml`, `ansible/roles/watchdog/templates/vpn-watchdog.sh.j2`, `ansible/roles/watchdog/templates/vpn-watchdog.service.j2`, `ansible/roles/watchdog/tasks/enable.yml`, `ansible/roles/watchdog/tasks/disable.yml`
 
 ## Purpose
-Provide observable, testable guarantees for deliver topology-aware authenticated transport health and secure smoke probes across accepted inputs, successful operation, failure and retained authority.
+Provide observable, testable guarantees for topology-aware authenticated transport health and secure smoke probes across accepted inputs, successful operation, failure and retained authority.
 ## Requirements
 ### Requirement: REQ-PROTO-PROBE-TOPOLOGY — Inspect every effective transport surface
 
@@ -44,7 +44,7 @@ A transport success MUST require authenticated data delivery through its selecte
 
 ### Requirement: REQ-PROTO-PROBE-OWNERSHIP — Bound probe lifecycle and recovery ownership
 
-The implementation MUST Probe starts, waits, requests and cleanup MUST have bounded deadlines and invocation-bound ownership. Recovery MUST preserve existing durable budgets and affect only the exact failing owned runtime; credentials MUST remain outside ordinary callback, process and evidence output.
+Probe starts, waits, requests and cleanup MUST have bounded deadlines and invocation-bound ownership. Recovery MUST preserve existing durable budgets and affect only the exact failing owned runtime; credentials MUST remain outside ordinary callback, process and evidence output.
 
 #### Scenario: Foreign listener and occupied private workdir
 
@@ -58,7 +58,7 @@ The implementation MUST Probe starts, waits, requests and cleanup MUST have boun
 
 ### Requirement: REQ-PROTO-PROBE-EVIDENCE — Separate positive runtime proof from source and deployment claims
 
-The implementation MUST Results MUST identify exact source, runtime, topology and observed boundary, distinguish direct controls from transport delivery, and replace stale healthy status with redacted failure. Native warm AWG adoption and Hysteria hopping MUST observe actual processes and traffic rather than script versions or render assertions.
+Results MUST identify exact source, runtime, topology and observed boundary, distinguish direct controls from transport delivery, and replace stale healthy status with redacted failure. Native warm AWG adoption and Hysteria hopping MUST observe actual processes and traffic rather than script versions or render assertions.
 
 #### Scenario: Pin-only or unit-only AWG warm update
 

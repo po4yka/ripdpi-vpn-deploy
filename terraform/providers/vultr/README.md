@@ -17,6 +17,9 @@ The root exports the same inventory-facing outputs as `providers/upcloud/`:
 - `zone`
 - `public_listeners`
 - `nat_source_port_range` (empty unless UpCloud stateless filtering needs source-port remapping)
+- `server_instance_sha256`
+- `service_ipv4`
+- `service_ipv4_addresses`
 
 Example:
 

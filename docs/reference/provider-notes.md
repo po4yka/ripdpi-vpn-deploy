@@ -114,7 +114,7 @@ Keep provider credentials in an ignored, local environment file or the operator'
 
 ### Limits to be aware of
 
-- Hypervisor firewall has a per-server rule cap. The base 5–7 rules from `firewall.tf` are well within it; if you add per-CIDR carve-outs to the point of dozens, watch the cap.
+- Hypervisor firewall has a per-server rule cap. `firewall.tf` creates one rule for each SSH CIDR and one for each listener and address family, plus fixed ICMP, return-traffic, DHCP, default-deny and outbound rules. Watch the cap when you add many SSH CIDRs or listeners.
 - Object storage / "Managed Database" features are out of scope here.
 - API rate limit: low, but Terraform's default backoff handles it.
 
@@ -122,7 +122,7 @@ Keep provider credentials in an ignored, local environment file or the operator'
 
 Uses:
 
-- `hcloud_server`, `hcloud_ssh_key`, `hcloud_firewall`, `hcloud_firewall_attachment`, and optional `hcloud_floating_ip` for the honeypot secondary IPv4.
+- `hcloud_server`, `hcloud_ssh_key`, `hcloud_firewall` (attached through `firewall_ids` on the server), and optional `hcloud_floating_ip` for the honeypot secondary IPv4 and for [movable client addresses](../how-to/rotate-service-ip.md).
 - ASN AS24940 — flagged in the TCP-freeze rule on mobile access networks (see the "Avoid" tier above). Hetzner remains useful for development and for cohorts on segments where the cut was not observed; rotate IPs more aggressively than UpCloud.
 - Cheaper than UpCloud per spec; smaller geographic surface (EU-heavy + US East/West, no APAC).
 - IPv6 is enabled by default via `enable_ipv6 = true`; set it false in `tfvars` only for regions or plans where you explicitly do not want it.
@@ -132,7 +132,7 @@ Uses:
 
 Uses:
 
-- `vultr_instance`, `vultr_ssh_key`, `vultr_firewall_group`, `vultr_firewall_rule`, and optional `vultr_instance_ipv4` for the honeypot secondary IPv4.
+- `vultr_instance`, `vultr_ssh_key`, `vultr_firewall_group`, `vultr_firewall_rule`, optional `vultr_instance_ipv4` for the honeypot secondary IPv4, and optional `vultr_reserved_ip` for [movable client addresses](../how-to/rotate-service-ip.md).
 - Wider region coverage than UpCloud / Hetzner.
 - IP reputation is more variable; rotate regions when burn-check shows a region's prefix is blocked at the enforcement point.
 - The provider schema marks its API key as required but fills it from the `VULTR_API_KEY` environment variable; the provider block stays empty and tokens never enter tfvars or state inputs.
@@ -186,7 +186,7 @@ The Ansible role `dns-morph-bridge` adds a bootstrap-channel listener on UDP/53 
 - **Operational noise:** UDP/53 attracts indiscriminate scanner traffic. The role caps the active-probing-defense path via `dns_morph_bridge.events_per_minute_max` (default 5000/min) to keep log volume bounded.
 - **Provider compatibility:** any provider that allows arbitrary UDP inbound rules. UpCloud and Hetzner accept UDP/53 in their hypervisor firewall; Vultr requires an explicit rule on the firewall group.
 
-The role's binary is operator-supplied (`dns_morph_bridge_secrets. binary_url` + `.binary_sha256`); no public release artifact exists. Build on a trusted workstation and publish to an internal artifact store before enabling.
+The role's binary is operator-supplied (`dns_morph_bridge_secrets.binary_url` + `.binary_sha256`); no public release artifact exists. Build on a trusted workstation and publish to an internal artifact store before enabling.
 The signing key is a private 32-byte Ed25519 seed in canonical padded base64. Set `dns_morph_bridge.upstream_endpoint` to a data-plane `host:port` or `[IPv6]:port`. Controller preflight rejects invalid keys and missing endpoints before host changes, including in check mode. Only isolated tests may set the explicit boolean `dns_morph_bridge_allow_echo_only: true` to permit an empty endpoint. Molecule uses a shell stub to check files and lifecycle; it does not prove a DNS-Morph handshake, wire compatibility or end-to-end forwarding.
 
 ## P5 rendezvous transport tier
@@ -211,6 +211,10 @@ The role's `MemoryDenyWriteExecute=true` lockdown depends on sing-box remaining 
 - `honeypot_ipv4` — optional, may be `null`
 - `admin_user` — required
 - `server_hostname` — required
+- `server_instance_sha256` — required, 64 lowercase hexadecimal characters
+- `service_ipv4_addresses` — required list of zero to two movable IPv4 addresses, without the primary address
+- `service_ipv4` — required; equal to the last address in `service_ipv4_addresses`, or to `server_ipv4` when that list is empty
+- `nat_source_port_range` — required for UpCloud only, may be empty
 - `ssh_port` — required, validated as 1–65535
 - `public_listeners` — required JSON map; exact-matched against the runtime listener manifest before deployment
 

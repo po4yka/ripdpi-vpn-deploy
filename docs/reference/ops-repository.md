@@ -16,6 +16,9 @@ The ops repository is a private GitHub repository that holds the operator inputs
     .sops.yaml                   # recipient policy
     <scope>.secrets.sops.yaml    # deployment documents, encrypted
     inventories/<env>.ini        # canonical generated inventory
+    inventories/current.ini      # every VPN node; the CI preview, host and device jobs read this file
+    device-generation            # ID of the last prepared-<digest> credential request; written by CI
+    backend/<provider>.s3.tfbackend  # state backend settings without credentials
     deploy/<alias>/ssh-contexts.json  # the node's 2-8 SSH contexts for dry-run and deploy
     deploy/<alias>/extra-vars.yml     # optional non-secret extra variables of the node
     deploy/<alias>/promotion.json     # optional deploy promotion template (provisioning and intent without run-bound fields)
@@ -24,6 +27,7 @@ The ops repository is a private GitHub repository that holds the operator inputs
     ssh.conf
     known_hosts
   sites/<bundle>/site/           # public site trees that extra variables name as sites/<bundle>
+  requests/<request-id>.yaml     # reviewed operation requests, see ../how-to/ops-workflows.md
   plans/                         # operation plans as prose, never saved tfplans
   receipts/                      # grants, revocations and drills, redacted
 ```

@@ -3,7 +3,7 @@
 Covers: `ansible/roles/liveness-sentinel/*`
 
 ## Purpose
-TBD - created by archiving change ans-1794584539221043-liveness-sentinel-role. Update Purpose after archive.
+Install the pinned probe engines and the AWG client toolchain on a permanent liveness sentinel, without a listener, a service or a write to a path that another role owns.
 
 ## Requirements
 
@@ -27,12 +27,12 @@ The role and `scripts/provision-disposable-liveness-runtime.py` MUST read engine
 
 ### Requirement: REQ-LSR-PROBE — The native probe finds the role prefix
 
-`scripts/vpn-protocol-liveness.py` MUST run an engine from the role prefix when it is executable there and otherwise fall back to the bare name.
+`scripts/vpn-protocol-liveness.py` MUST use only the engines in the role prefix when `/opt/ripdpi-liveness-sentinel/bin` exists. An engine that is not there MUST read as missing. The probe MUST use the bare name only when that directory does not exist.
 
 #### Scenario: Prefix present or absent
 
-- **WHEN** the prefix holds an executable engine, or does not
-- **THEN** the probe uses that path, or the bare name.
+- **WHEN** the prefix directory exists, or does not
+- **THEN** the probe uses the prefix path even if the engine is missing there, or the bare name.
 
 ### Requirement: REQ-LSR-OUTPUT — The installed pins are published
 
@@ -45,7 +45,7 @@ The role MUST publish a root-owned `/opt/ripdpi-liveness-sentinel/expected-runti
 
 ### Requirement: REQ-LSR-AWG — AWG uses the shared offline installer
 
-When AWG is enabled the role MUST build the toolchain with `scripts/install-awg-client-tools.py` from controller-side bundles under `/opt/ripdpi-real-vps-awg-nat/toolchains/<digest>`, with staging in a root-private directory.
+When `liveness_sentinel_install_awg` is `true` (the role default), the role MUST refuse a node that also runs the family `amneziawg` role, and on any other node it MUST build the toolchain with `scripts/install-awg-client-tools.py` from controller-side bundles under `/opt/ripdpi-real-vps-awg-nat/toolchains/<digest>`, with staging in a root-private directory.
 
 #### Scenario: Inputs missing
 
@@ -63,7 +63,7 @@ The deployment controller's extra-vars validator MUST admit the six `liveness_se
 
 ### Requirement: REQ-LSR-GATING — Research tier, no listener, live Node B only
 
-The role MUST be classified research with toggle `vpn.enable_liveness_sentinel`, default false, MUST open no listener or service, and only `vpn-split-hop-egress-live` MUST enable it with `liveness-sentinel` in its allowlist, still admitted by the no-public-listener promotion kind.
+The role MUST be classified research with toggle `vpn.enable_liveness_sentinel`, MUST open no listener or service, and only `vpn-split-hop-egress-live` MUST enable it with `liveness-sentinel` in its allowlist, still admitted by the no-public-listener promotion kind.
 
 #### Scenario: Profile gate
 

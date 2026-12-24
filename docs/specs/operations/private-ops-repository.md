@@ -19,7 +19,7 @@ The ops repository MUST record the public repository URL and a 40-character comm
 #### Scenario: Pin bump
 
 - **WHEN** a pull request changes the SHA in `upstream.lock`
-- **THEN** W7 runs no credentialed preview of the new pin before the operator merges it
+- **THEN** the `pr-preview` workflow reads the pin from the trusted base revision and runs no credentialed preview of the new pin before the operator merges it
 
 ### Requirement: REQ-OPSREPO-NO-PLAINTEXT — No plaintext secret enters the ops repository
 
@@ -81,4 +81,4 @@ Before operator inputs are imported, the effective rules of the default branch M
 #### Scenario: Private repository cannot enforce the merge gate
 
 - **WHEN** the effective rules allow a direct update of the default branch, or the operator cannot merge
-- **THEN** W1 stops before cut-over, credential provisioning or state migration
+- **THEN** the migration stops before cut-over, credential provisioning or state migration

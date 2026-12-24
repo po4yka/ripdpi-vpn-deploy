@@ -32,7 +32,7 @@ Expected acknowledgement window: **24 hours**.
 ### Non-critical — public intake
 
 Human-created public issues are intake-only and are closed automatically. A
-maintainer may convert useful, non-sensitive details into a Git-native task.
+maintainer may convert useful, non-sensitive details into an item in [the backlog](../docs/backlog.md).
 Contributors can also submit a focused pull request for:
 
 - Template misconfigurations that the validators didn't catch.

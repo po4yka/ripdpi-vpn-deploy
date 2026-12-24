@@ -13,23 +13,22 @@ Three rollback levels. Pick the smallest one that fixes the failure. A deploy th
 - You know which change broke the node (`make verify` output, the watchdog, or a client report) and which level addresses it.
 - `ANSIBLE_LIMIT` names exactly one inventory alias; the rollback verbs refuse groups and patterns.
 - For level 2, `ROLLBACK_XRAY_VERSION` names a version listed in [the release-line tracker](../reference/xray-release-line.md).
-- For level 3, the inputs `scripts/blue-green.sh` reads: `BLUE_ENV`, `GREEN_ENV`, `PROVIDER`, `ANSIBLE_SSH_PRIVATE_KEY_FILE`, a separate `GREEN_SOPS_FILE`, a reviewed `DEVICE_MIGRATION_PLAN`, and the private `GREEN_TAILNET_HANDOFF` and `DEPLOY_SSH_CONTEXTS_FILE` paths it requires before the green node converges; the green node's enrollment config follows [Bootstrap one node](tailnet-management.md#bootstrap-one-node).
+- For level 3, the inputs `scripts/blue-green.sh` reads: `BLUE_ENV`, `GREEN_ENV`, `PROVIDER`, `ANSIBLE_SSH_PRIVATE_KEY_FILE`, a separate `GREEN_SOPS_FILE`, a reviewed `DEVICE_MIGRATION_PLAN`, and the private `GREEN_TAILNET_HANDOFF` and `DEPLOY_SSH_CONTEXTS_FILE` paths it requires before the green node converges. `BLUE_COHORT` (default `device-full`) and `GREEN_COHORT` (default `device-full-tailnet`) must match the cohorts in the migration plan. The green node's enrollment config follows [Bootstrap one node](tailnet-management.md#bootstrap-one-node).
 
 ## Authorization
 
 Every target below that uses cloud credentials, inventory, SSH or decrypted secrets needs the operator's authorization for this environment, target and plan before it runs ([decision boundaries](../../AGENTS.md#decision-boundaries)). A reviewable plan or dry-run precedes every mutation. The rollback verbs act on one alias per run; repeat the authorization for each node.
 
-## Level 1 — config rollback (handler rescue, automatic)
+## Level 1 — config rollback (automatic recovery)
 
-The `xray` role's `Restart xray` handler has `block:` / `rescue:`. If a new config fails `xray run -test -config` or doesn't come up active within 5 retries × 2s, the handler:
+The protected transport transaction in `ansible/playbooks/site.yml` validates the staged configuration and commits it only after acceptance. If a stage fails, the play:
 
-1. Restores `/etc/xray/config.json.prev`
-2. Restarts xray
-3. Fails the play
+1. Restores the accepted ingress and transport generation, when they exist
+2. Fails
 
-You'll see `Xray restart failed; previous config was restored if available.` in the Ansible output. The host is back on the previous config. Investigate the bad template, fix it, re-deploy.
+You'll see `Protected transport staging failed` in the Ansible output. The rest of the message states if the play attempted the recovery of the accepted generation, and if the firewall was not restored. Run `make verify` to check the services. Its playbook does not compare the configuration with the accepted generation, and its last step, `source-drift`, fails when the refused deploy came from a different revision than the last completed one: the node still records the old revision. Investigate the bad template, fix it, re-deploy.
 
-If automatic rescue didn't fire (e.g., the bad change was outside the xray template — say nftables), trigger the manual rollback on the affected node:
+If the deploy accepted the new Xray configuration but it misbehaves later, trigger the manual rollback on the affected node. It restores only the Xray configuration, not other files such as the nftables ruleset:
 
 ```bash
 make rollback-config ANSIBLE_LIMIT=<alias>
@@ -41,7 +40,7 @@ Both rollback verbs act on exactly one inventory alias per run and refuse a miss
 
 ## Level 2 — binary rollback
 
-Use when a new Xray pinned version misbehaves (slow, leaks, crashes). Previous releases stay in `/opt/xray/releases/<version>/`. The paths in the `xray.service` `Environment=XRAY_RUNTIME_BINARY=` and `ExecStart=` lines decide which release runs; `current`, `previous` and `/usr/local/bin/xray` follow them.
+Use when a new Xray pinned version misbehaves (slow, leaks, crashes). Previous releases stay in `/opt/xray/releases/<version>-archive/`, or in `/opt/xray/releases/<version>-source-<full-commit>/` for a source build. The paths in the `xray.service` `Environment=XRAY_RUNTIME_BINARY=` and `ExecStart=` lines decide which release runs; `current`, `previous` and `/usr/local/bin/xray` follow them.
 
 ```bash
 # Find the previous release
@@ -59,7 +58,7 @@ Level 2 moves `xray.service` and every private gateway declared by the validated
 
 Existing nodes must converge once to adopt gateway units into the runtime receipt before operator rollback; otherwise rollback refuses with `accepted-gateway-required` before publication. The accepted receipt then retains runtime ownership of those unit inodes. Reverting to the older egress publisher requires a separate complete-generation recovery or node recreation; a source-only revert and ordinary deploy can invalidate the retained ownership claims.
 
-To make the rollback permanent, also update `xray.version` and `xray.linux_*_sha256` in secrets back to the rolled-back version, so future `make deploy` runs don't re-pull the broken release.
+To make the rollback permanent, also update `xray.version` and `xray.linux_*_sha256` in secrets back to the rolled-back version, so future `make deploy` runs don't re-pull the broken release. A production deploy refuses a version outside `xray_runtime_production_versions` (`ansible/roles/xray-runtime/defaults/main.yml`); return an older version to that list only through [the release-line review](../reference/xray-release-line.md).
 
 ## Level 3 — blue-green VPS replacement
 
@@ -88,7 +87,7 @@ in a private temporary directory until apply or exit. When retrying with an
 existing Green server, the pinned SSH readiness check verifies access on the
 retained server.
 
-`scripts/blue-green.sh` walks eight steps. It waits for a typed `yes` after the green plan and after the green dry-run. It stops at the operator pivot so that you move DNS or the floating IP yourself. BLUE_ENV selects the live source node; without it, ENV does. A different explicit ENV beside BLUE_ENV is refused. With `DRY_RUN=1` (or `scripts/blue-green.sh --dry-run`) the script prints its planned sequence and changes nothing.
+`scripts/blue-green.sh` walks eight steps. It waits for a typed `yes` after the green plan, after the green dry-run and before the handover. It also requires the exact device-migration approval digest (typed, or in `DEVICE_MIGRATION_APPROVAL`) and an authenticated host-key pin for green. It stops at the operator pivot so that you move DNS or the floating IP yourself. BLUE_ENV selects the live source node; without it, ENV does. A different explicit ENV beside BLUE_ENV is refused. With `DRY_RUN=1` (or `scripts/blue-green.sh --dry-run`) the script prints its planned sequence and changes nothing.
 
 ```mermaid
 flowchart LR
@@ -128,7 +127,7 @@ The existing generated inventory and pinned known-hosts file are required. `SSH_
 
 Installed root operations use `/usr/bin/python3 -I -B /usr/local/lib/vpn-sshd/sshd_bundle.py` with `prepare`, `apply`, `confirm`, `rollback`, `status`, `recover` or `boot-recover`. Mutation requests use bounded JSON on stdin; preserve generation/nonce receipts only in private storage. Preparation requires complete global and direct/Tailnet OpenSSH policy parity and installed recovery readiness. Unconfirmed activation expires and rolls back; boot recovery runs before SSH listeners. Unexpected file drift or corrupt state is an explicit failure that retains evidence for console/rescue recovery.
 
-Do not delete transaction state, install journals or old code generations to clear a refusal. Retry an interrupted installation only with its same generation. Full network rollback, strict post-activation connection promotion and real disconnect/reboot staging acceptance remain separate gates. Until those pass, this foundation is not permission for production ownership migration or a substitute for ordinary desired-state configuration. The current baseline template still reinstates duplicate authentication directives; align baseline and fresh-bootstrap ownership before migrating real nodes, so the next ordinary deploy cannot undo the ownership invariant.
+Do not delete transaction state, install journals or old code generations to clear a refusal. Retry an interrupted installation only with its same generation. Full network rollback, strict post-activation connection promotion and real disconnect/reboot staging acceptance remain separate gates. Until those pass, this foundation is not permission for production ownership migration or a substitute for ordinary desired-state configuration. The baseline template does not set the authentication directives that the bootstrap file owns, so an ordinary deploy keeps the ownership invariant.
 
 ## What blocks rollback
 

@@ -52,11 +52,11 @@ The collector relay MUST drop every metric name and label outside the sender's a
 
 ### Requirement: REQ-SEC-EIG-RUNNER-LANE — Record and check the self-hosted runner controls
 
-`.github/repository-policy.json` MUST record that fork pull requests need approval for all outside contributors. `scripts/configure-repository.py` MUST plan a change when the live setting differs and MUST refuse a weaker recorded value. A repository test MUST fail when a workflow other than the real-VPS lane selects a runner that GitHub does not host. The image publish workflows MUST run on push only for `main`.
+`.github/repository-policy.json` MUST record that fork pull requests need approval for all outside contributors. `scripts/configure-repository.py` MUST plan a change when the live setting differs and MUST refuse a weaker recorded value. A repository test MUST fail when any workflow selects a runner that GitHub does not host. The image publish workflows MUST run on push only for `main`.
 
-#### Scenario: Second workflow with the label
+#### Scenario: Workflow with the label
 
-- **WHEN** a second workflow file names the self-hosted label
+- **WHEN** a workflow file names the self-hosted label
 - **THEN** the repository test fails and names the file
 
 #### Scenario: Approval setting differs

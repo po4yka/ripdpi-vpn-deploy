@@ -34,7 +34,7 @@ flowchart LR
     Web -->|"TCP/80 → 443 · real site"| B
     App -->|"TCP/443 · borrowed TLS identity"| A
     App -->|"TCP/443 · HTTPS + XHTTP"| B
-    App -->|"UDP/443 · Hysteria2 + Salamander"| C
+    App -->|"UDP/443 · Hysteria2"| C
     App -->|"UDP · AWG cohort"| C
     Public -.->|metrics| Prom
     Public -.->|heartbeats| Kuma
@@ -51,7 +51,7 @@ Solid lines are public client traffic on the declared service endpoints. Dashed 
 |---|---|---|---|---|
 | P0 | VLESS + REALITY + XTLS-Vision (Xray) | TCP/443 | TLS 1.3 with a borrowed real-site identity; probes see that site | SNI allowlists, TLS-in-TLS fingerprints, active probing |
 | P1 | VLESS + XHTTP behind nginx | TCP/443 on a separate host; TCP/8443 on a combined host | Browser-shaped HTTPS in front of a real decoy site; direct, no CDN | Protocol fingerprints, active probing |
-| P2 | Hysteria2 with Salamander | UDP/443 | Obfuscated QUIC, optional port hopping | UDP throttling, QUIC degradation |
+| P2 | Hysteria2, optional Salamander | UDP/443 | QUIC, obfuscated only when Salamander is on; optional port hopping | UDP throttling, QUIC degradation |
 | P2 | AmneziaWG 2.0 cohorts | UDP, per cohort | Device-wide tunnel with junk packets and tuned header shapes | UDP throttling |
 | P3 | Manual reachability fallbacks | Explicit alternate endpoints | Operator-selected | Recovery when the selected path fails |
 

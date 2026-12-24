@@ -28,7 +28,7 @@ The [deployment snapshot](deployment-status.md) maps the accepted four-host serv
 
 ## Profile-to-role mapping
 
-| Profile | Role | Toggle in `group_vars/all.yml` |
+| Profile | Role | Toggle in the deployment profile's `vpn` map |
 |---|---|---|
 | P0 REALITY | `xray` | `vpn.enable_xray_reality` |
 | P0 owned REALITY target (optional) | `reality-self-steal` | `vpn.enable_reality_self_steal` |
@@ -70,6 +70,7 @@ Default single-host port ownership:
 | 127.0.0.1:10086 | Xray StatsService, local diagnostics only | `xray_api_listen` |
 | 127.0.0.1:9100 | node_exporter including redacted Xray textfile metrics | `monitoring.node_exporter_listen` |
 | UDP/443 | P2 Hysteria2 | `hysteria_port` |
+| UDP, one port for each instance | P2 AmneziaWG | `amneziawg_secrets.instances[].listen_port` |
 | TCP/2443–2445 | P3 Snell evaluation variants | `snell.variants[*].listen_port` |
 
 Direct-only cohorts with REALITY disabled can set `nginx_xhttp_public_port` to `443`; full-stack hosts must keep the nginx public listener off `xray_port`.

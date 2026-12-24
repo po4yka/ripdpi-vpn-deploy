@@ -4,8 +4,8 @@
 
 `xray.target` and `xray.server_names` are passed verbatim into the REALITY inbound config. The role asserts at pre-flight that both values are non-empty, but correctness of the chosen target is the operator's responsibility:
 
-- Run `scripts/validate-reality-target.sh <target>` to check TLS fingerprint compatibility, cert chain, and H2/H3 support before adopting a new target.
-- Run `scripts/probe-sni-survival.sh <target>` from a filtered vantage point (a node inside the target network, or a probe machine on the relevant access path) to verify the SNI passes the censor's filters.
+- Run `TARGET=<host:port> SERVER_NAMES=<names> scripts/validate-reality-target.sh` to check TLS 1.3, the certificate chain and names, H2 and an HTTPS response before adopting a new target. Without these variables, the script checks the target in the encrypted secrets. See [target validation](../../../docs/reference/reality-target-monitoring.md#bounded-identity-and-client-validation).
+- Run `scripts/probe-sni-survival.sh <exit-ip> --server-names <names>` from a filtered vantage point (a node inside the target network, or a probe machine on the relevant access path) to verify the SNI passes the censor's filters.
 
 Choosing a target that is itself blocked or that leaks a distinctive fingerprint negates the REALITY camouflage. The pre-flight assert catches empty values but cannot substitute for operational verification.
 
@@ -35,7 +35,7 @@ Blocking outbound QUIC **disables HTTP/3 for every client routed through the pro
 Set `xray_block_quic_outbound: false` for a deploy or cohort where **HTTP/3 performance matters more than the egress fingerprint surface** — for example a node serving a cohort on a high-loss access network, on a provider/IP that is not under active QUIC-aware scrutiny. Leave it **on** for the filtered-path baseline.
 
 ```yaml
-# e.g. ansible/group_vars/<cohort>.yml
+# e.g. ansible/group_vars/vpn-<cohort>.yml
 xray_block_quic_outbound: false
 ```
 

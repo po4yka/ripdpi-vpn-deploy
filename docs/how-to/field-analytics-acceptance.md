@@ -4,7 +4,7 @@
 
 ## Purpose and scope
 
-This runbook proves the whole field analytics chain on one staging node with one client device: a protocol blocked by DROP and then by RST, the client's failure-stage classification, the subscription-host ingest, the `FieldReportNetworkBlocked` alert, a degraded endpoint in a regenerated bundle, and client failover and recovery. It is the procedure for task `TST-1795087041877687`; record each result in that change's `verification.md`.
+This runbook proves the whole field analytics chain on one staging node with one client device: a protocol blocked by DROP and then by RST, the client's failure-stage classification, the subscription-host ingest, the `FieldReportNetworkBlocked` alert, a degraded endpoint in a regenerated bundle, and client failover and recovery. It is the procedure for the item "Accept field analytics end to end on staging with a client" in [the backlog](../backlog.md); record each result in the run directory.
 
 The run touches real infrastructure. It needs operator authority for the staging node, the collector and the device, and it follows the [acceptance scope and completion](deploy.md#acceptance-scope-and-completion) rules: record each claim as observed, failed or unverified, with its source revision, target, time and artifact. Production is out of scope; the block script refuses a production environment.
 
@@ -13,7 +13,7 @@ The run touches real infrastructure. It needs operator authority for the staging
 - A staging node deployed from the revision under test, with `subscription_field_report.enabled: true` on its subscription host, the collector relay listing that host in `observability_control_plane.field_report.source_nodes`, and the protocol-liveness adapter publishing `vpn_protocol_probe_success` for the node.
 - A RIPDPI build that contains the field-report client and bundle v3 failover work (RIPDPI R2, R3 and R4). Record its version.
 - One reusable device: a Pixel, or an emulator listed by `emulator -list-avds` and `adb devices`. Reuse an existing instance; create one only when none meets the API level, and give it a stable name.
-- The client's public address seen by the staging node, if you want the block to affect only that device (`SOURCE`).
+- The client's public address seen by the staging node, for `SOURCE`. The network-block alert needs it: `FieldReportNetworkBlocked` starts only while every configured sentinel probe for the protocol succeeds, and a block without `SOURCE` also stops the sentinel.
 - A run directory for the artifacts, for example `runs/field-analytics-$(date -u +%Y%m%dT%H%M%SZ)` outside the repository.
 
 The thresholds that the alert needs (attempts, distinct reports, hold) are in [the observability reference](../reference/observability-operations.md#field-report-alerts-and-the-network-block-decision). Lower them in the staging collector configuration for the run, or let the device produce enough reports; record which you chose.
@@ -24,8 +24,9 @@ Pick one TCP protocol, because the RST case needs TCP: P0 REALITY on TCP/443 or 
 
 ```bash
 export ENV=<staging env> PROVIDER=<provider> L4=tcp PORT=<protocol port>
-# Optional: omit SOURCE to block every client.
+# Without SOURCE the rule blocks every client and the sentinel, and the alert step cannot pass.
 export SOURCE=<client public address>
+export RUN=<run directory>
 ```
 
 ## Run the DROP case
@@ -69,7 +70,7 @@ export SOURCE=<client public address>
 
    If Telegram delivery is authorized for staging, record the delivered message separately; a firing rule is not a delivery receipt.
 
-6. Regenerate the staging bundle after the sentinel marks the endpoint failing, or inject the quorum input as the D4 generator documents, then check it at the time you captured it:
+6. Regenerate the staging bundle with a `BUNDLE_HEALTH_FILE` whose `liveness` evidence marks the endpoint failing ([health configuration](../reference/ripdpi-bundle.md#ripdpiendpoints)). With `SOURCE` set, the sentinel still reaches the endpoint, so its own evidence stays healthy. Then check the bundle at the time you captured it:
 
    ```bash
    python3 scripts/field-analytics-evidence.py bundle "$RUN/drop-bundle.json" --server-ref <server_ref> --at <capture instant>
@@ -89,7 +90,7 @@ APPLY=1 scripts/field-analytics-block.sh unblock
 scripts/field-analytics-block.sh show
 ```
 
-`unblock` deletes the whole `inet ripdpi_acceptance` table and fails if it is still present. Then record that the sentinel probe returns to 1, the alert resolves, a fresh bundle shows the endpoint healthy or its old health expires, and the client returns to the original endpoint. Record the final node state (`show` output) and the device state in `verification.md`. Both block scripts append a best-effort audit record.
+`unblock` deletes the whole `inet ripdpi_acceptance` table and fails if it is still present. Then record that the sentinel probe is 1, the alert resolves, a fresh bundle shows the endpoint healthy or its old health expires, and the client returns to the original endpoint. Record the final node state (`show` output) and the device state in the run directory. `block` and `unblock` each append a best-effort audit record.
 
 ## Record the evidence
 

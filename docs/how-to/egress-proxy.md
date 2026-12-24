@@ -49,7 +49,7 @@ Open item (W7): CI runners that reach `tag:egress` on port 22 need Tailnet sourc
 ## Run
 
 ```bash
-ansible-playbook ansible/playbooks/egress-proxy.yml -i inventory/<env>.yml --limit <egress-host> -e egress_proxy_state_host=<state S3 host> -e '{"egress_ssh_relay_destinations": ["<node IPv4>/32"], "egress_ssh_relay_port": 22}'
+ansible-playbook ansible/playbooks/egress-proxy.yml -i <ops inventory> --limit <egress-host> -e egress_proxy_state_host=<state S3 host> -e '{"egress_ssh_relay_destinations": ["<node IPv4>/32"], "egress_ssh_relay_port": 22}'
 ```
 
 There is no Make target. The firewall policy is `strict`: DNS, NTP and TCP 80/443 are the only host-originated traffic, which is all squid needs.

@@ -38,7 +38,7 @@ The nginx-xhttp and reality-self-steal vhosts MUST define a `log_format` without
 #### Scenario: Primary and fallback vhosts
 
 - **WHEN** the nginx-xhttp site is rendered with or without the fallback listener
-- **THEN** every `access_log` that is not `off` ends with `vpn_public;` and the format carries no client address or user agent.
+- **THEN** every `access_log` that is not `off` names `vpn_public` and the format carries no client address or user agent.
 
 ### Requirement: REQ-RPI-TARGET-DRIFT — The watchdog detects REALITY target drift
 
@@ -56,7 +56,7 @@ The watchdog environment MUST carry `XRAY_REALITY_TARGET` and `XRAY_REALITY_SNI`
 
 ### Requirement: REQ-RPI-MEASURED-WIREGUARD-SHAPE — Production refuses an unmeasured WireGuard-shaped instance
 
-The AmneziaWG role MUST refuse convergence on a host whose inventory `env` is `prod` when an instance has `S1 = S2 = 0` and `H1..H4 = 1,2,3,4` and `awg_wireguard_shaped_measurement` is empty or blank.
+The AmneziaWG role MUST refuse convergence on a production host (inventory `env` or `vpn_build_environment` is `prod`) when an instance has any of `H1..H4` equal to 1, 2, 3 or 4, whatever `S1` and `S2` are, and `awg_wireguard_shaped_measurement` is empty or blank.
 
 #### Scenario: Unmeasured production instance
 
@@ -65,7 +65,7 @@ The AmneziaWG role MUST refuse convergence on a host whose inventory `env` is `p
 
 #### Scenario: Measured, staging or padded instance
 
-- **WHEN** the measurement variable is set, or `env` is not `prod`, or the instance has nonzero `S1`/`S2` or non-default headers
+- **WHEN** the measurement variable is set, or neither `env` nor `vpn_build_environment` is `prod`, or no header of the instance is from 1 to 4
 - **THEN** the guard passes.
 
 ### Requirement: REQ-RPI-DUAL-STACK-REALITY — REALITY inbounds listen dual-stack

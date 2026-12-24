@@ -55,7 +55,7 @@ Do not change `seed`, `start` or `cadence_days` after the first deploy: the date
 
 ## 2. Write the content
 
-`brief.md` states the theme contract: the required templates, the template variables, the served file types and the terms that must not appear. Write the theme and the articles by hand, or ask a coding agent to use the `public-site-content` skill with your own model access. The repository code makes no model call.
+`brief.md` states the theme contract: the required templates, the template variables, the served file types and the terms that must not appear. Write the theme and the articles by hand, or ask a coding agent to write them from `brief.md` with your own model access. The repository code makes no model call.
 
 Articles are Markdown files in `articles/`, published in file name order. They carry no date. Read what an agent wrote before you deploy it: the check measures shared content, not the quality of the text.
 

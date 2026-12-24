@@ -21,7 +21,7 @@ Every enabled AWG profile MUST resolve exactly one host, effective instance and 
 
 ### Requirement: REQ-PROTO-AWG-ENROLL — Enroll and revoke in the effective instance pool
 
-The implementation MUST Enrollment and revocation MUST modify the selected effective instance under the existing shared credential lock, allocate distinct per-device keys and noncolliding host addresses from its pool, and preserve unrelated devices, instances and transport credentials.
+Enrollment and revocation MUST modify the selected effective instance under the existing shared credential lock, allocate distinct per-device keys and noncolliding host addresses from its pool, and preserve unrelated devices, instances and transport credentials.
 
 #### Scenario: Custom pool enrollment and one-device revocation
 
@@ -35,7 +35,7 @@ The implementation MUST Enrollment and revocation MUST modify the selected effec
 
 ### Requirement: REQ-PROTO-AWG-PARITY — Validate parameter relationships across all consumers
 
-The implementation MUST Preflight, server rendering, configuration emission and bundle/liveness validation MUST accept the same supported AWG parameter relationships and reject duplicate or conflicting device prefixes, colliding headers, inverted junk bounds and invalid interface names before host mutation. S3 and S4 MUST remain zero.
+Preflight, server rendering, configuration emission and bundle/liveness validation MUST accept the same supported AWG parameter relationships and reject duplicate or conflicting device prefixes, colliding headers, inverted junk bounds and invalid interface names before host mutation. S3 and S4 MUST remain zero.
 
 #### Scenario: Valid technical cohort reaches authenticated data
 

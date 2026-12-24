@@ -44,7 +44,7 @@ The rendered host line now has `vpn_service_address=<new>`, the unchanged `vpn_h
 
 ## 2. Move DNS and converge the guest
 
-Point each DNS name from the preconditions to the new client address. For records that the Vultr root manages, change `managed_dns_records` and apply that root. Prepare the [private deployment inputs](deploy.md#ordinary-re-deploy-recipe) for this alias and the new service address. Preview the guest changes.
+Point each DNS name from the preconditions to the new client address. For records that the Vultr root manages, change `managed_dns_records` and apply that root. Prepare the [private deployment inputs](deploy.md#ordinary-re-deploy-recipe) for this alias and the new service address. Run `make PROVIDER=<provider> ENV=<env> decrypt` for this node's SOPS source; the preview, the deploy and the verification read the decrypted `SECRETS_FILE`. Run it again when step 5 sends you back to this step. Preview the guest changes.
 
 ```bash
 review_dir=$(mktemp -d "$HOME/.vpn-review.XXXXXXXX") || exit 1
@@ -70,7 +70,9 @@ make PROVIDER=<provider> ENV=<env> burn-check
 make PROVIDER=<provider> ENV=<env> check-ip-reputation
 ```
 
-Both checks now use the new client address. Add `--udp-probe` to a manual burn check when Hysteria2 is enabled.
+Then run `make PROVIDER=<provider> ENV=<env> clean` to remove the decrypted secrets. Run it also when you stop earlier and, in step 5, after the final `make verify` that follows the deploy.
+
+The last two checks now use the new client address. Add `--udp-probe` to a manual burn check when Hysteria2 is enabled.
 
 ## 4. Move every device
 

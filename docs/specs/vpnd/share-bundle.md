@@ -11,21 +11,22 @@ so the Python migration does not delete another writer's artifacts.
 ## Requirements
 ### Requirement: REQ-SHARE-TOKEN-VALIDITY — Non-empty base64url token gate
 
-The share command MUST reject a subscription token that is empty or contains characters outside [A-Za-z0-9_-] before constructing any URL, regardless of whether the token arrived via stdin or a token file.
+The share command MUST reject a subscription token that has fewer than 16 or more than 64 characters or contains characters outside [A-Za-z0-9_-] before constructing any URL, regardless of whether the token arrived via stdin or a token file.
 
 #### Scenario: Empty stdin token
 
 - **WHEN** the operator pipes zero bytes or whitespace only through --token-stdin
 - **THEN** the command exits nonzero naming the token source and writes no bundle files
 
-### Requirement: REQ-SHARE-HOST-RESOLUTION — Configured host required
+### Requirement: REQ-SHARE-HOST-RESOLUTION — Recorded publisher origin required
 
-If neither subscription.server_name nor nginx_xhttp.server_name resolves to a host, the share command MUST fail with an error identifying the missing secrets key and MUST NOT produce a bundle containing placeholder hosts.
+The share command MUST build every link from the HTTPS origin in `client_registry.<device>.subscription_origin`, not from a server name of the selected node. If that origin is missing or invalid, the command MUST fail with an error that names the subscription origin and MUST NOT produce a bundle containing placeholder hosts.
 
-#### Scenario: Cohort without server_name
+#### Scenario: Grant without a publisher origin
 
-- **WHEN** the decrypted secrets contain the client but no subscription or transport server_name
-- **THEN** the command exits nonzero naming the missing key and creates no bundle directory
+- **WHEN** the decrypted secrets contain the client's grant but no valid `subscription_origin`
+- **THEN** the command exits nonzero naming the subscription origin and creates no bundle directory
+- Test: vpnd/tests/test_share_command.py::test_missing_or_unsafe_grant_origin_fails_before_creating_a_bundle
 
 ### Requirement: REQ-SHARE-BUNDLE-PERMS — Crash-safe 0600 bundle writes
 

@@ -13,6 +13,9 @@ Credentials come from the ambient `UPCLOUD_TOKEN` or one complete `UPCLOUD_USERN
 - `zone`
 - `public_listeners`
 - `nat_source_port_range` (empty unless UpCloud stateless filtering needs source-port remapping)
+- `server_instance_sha256`
+- `service_ipv4`
+- `service_ipv4_addresses`
 
 
 Small Starter plans use their exact bundled Standard disk size (10, 20 or 30 GB). The root selects the Standard tier explicitly, so the provider cannot add a MaxIOPS surcharge. A management-only observer sets `node_purpose = "observer"`, `public_listeners = []`, `use_legacy_public_listeners = false` and `enable_hysteria = false`; it is not a VPN fleet node.

@@ -11,7 +11,7 @@ SOPS already supports this via per-file `creation_rules` in `.sops.yaml`. This p
 ```
                       decrypt scope
 ─────────────────────  ───────────────────────────────────────────
-operator (full fleet)  every *.sops.yaml + audit.log.age
+operator (full fleet)  every *.sops.yaml + own audit.log.age records
 staging-dev            staging.secrets.sops.yaml only
 subscription-operator  subscription.secrets.sops.yaml only
 CI bot (staging)       staging.secrets.sops.yaml only
@@ -45,7 +45,7 @@ subscription:
   ...
 ```
 
-The transport-host file carries everything else. The Ansible play loads the right file via VPN_SECRETS_FILE per host (see role-scoping below). A subscription-host operator only ever decrypts the subscription file.
+The transport-host file carries everything else. Each deploy run loads one file through `VPN_SECRETS_FILE` (see role scoping below). A subscription-host operator only ever decrypts the subscription file.
 
 ## Setting it up
 
@@ -67,26 +67,22 @@ The transport-host file carries everything else. The Ansible play loads the righ
 
 ## Role scoping at deploy time
 
-The full-stack site.yml expects one secrets file per host. Split it:
+One `site.yml` run loads one secrets file, the path in `VPN_SECRETS_FILE`, for every host that it selects. An inventory variable cannot change this path. Decrypt and deploy each host in a separate run, with its own `SOPS_FILE` and `ANSIBLE_LIMIT`. Mark the subscription host in the inventory:
 
-```yaml
-# inventory/generated.ini  (rendered by render-inventory.sh)
-[vpn-transport]
-vpn-prod-01 ansible_host=… vpn_secrets_file=~/.config/vpn-provision/prod.secrets.yaml
-
-[vpn-subscription]
-vpn-sub-01 ansible_host=… vpn_secrets_file=~/.config/vpn-provision/subscription.secrets.yaml
-
-[vpn-subscription:vars]
-vpn_subscription_only=true
+```ini
+# Private inventory. render-inventory.sh does not write vpn_subscription_only,
+# so add it again after each render.
+[vpn]
+vpn-prod-01 ansible_host=…
+vpn-sub-01 ansible_host=… vpn_subscription_only=True
 ```
 
-The play's role list checks `vpn_subscription_only` (group_vars/all) and skips transport roles (xray, hysteria, amneziawg) when true. The mechanism is documented in [subscription host separation](subscription-host-separation.md).
+The play's role list checks `vpn_subscription_only` (default `false`) and skips transport roles (xray, hysteria, amneziawg) when true. The mechanism is documented in [subscription host separation](subscription-host-separation.md).
 
 ## Audit boundaries
 
-- The audit log is encrypted under the full-fleet recipient set. A subscription-operator emits records to it (via `audit-log.sh append`) but cannot read them back. This is intentional — append- only without read on the same operator is the standard audit pattern.
-- Lost-recipient recovery: re-encrypt the audit log with the new recipient set the moment an operator leaves. `sops updatekeys -y ~/.config/vpn-provision/audit.log.age` does this in one shot.
+- `audit-log.sh append` encrypts each record to one recipient: the public key in the caller's own `AGE_KEY` file. Each operator can read back only the records that they wrote. A shared log file does not let the full-fleet operator read the records of other operators.
+- The audit log is a sequence of separate age messages, not a SOPS document, so `sops updatekeys` cannot change its recipients. Before you retire an age key, use `make audit-log` to read the records written with it. After the key is lost, those records are unrecoverable.
 
 ## Hard rules
 

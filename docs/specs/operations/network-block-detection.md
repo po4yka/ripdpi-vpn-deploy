@@ -9,12 +9,12 @@ Define the alert and rotation hint that identify a network-specific block when s
 
 ### Requirement: REQ-BLOCK-ALERT — Divergence alert
 
-The system MUST fire a "blocked in network" alert for a protocol and ASN when the sentinel probe for that protocol is healthy and the client failure ratio exceeds the threshold with at least the configured attempts for the configured duration.
+The system MUST fire a "blocked in network" alert for a protocol and network (a SIM operator or an ASN) when the sentinel probe for that protocol is healthy and the client failure ratio exceeds the threshold with at least the configured attempts for the configured duration.
 
 #### Scenario: divergence alert
 
 - **WHEN** sentinel success is 1 and client failure ratio is 70 percent for an ASN with enough attempts
-- **THEN** the alert fires with protocol, ASN and country labels
+- **THEN** the alert fires with protocol, network and country labels
 
 ### Requirement: REQ-BLOCK-NOT-SERVER — No block alert when the server is down
 
@@ -27,7 +27,7 @@ The block alert MUST NOT fire when the sentinel for that protocol is failing, so
 
 ### Requirement: REQ-BLOCK-LOWSAMPLE — Low sample suppression
 
-The alert MUST NOT fire when attempts for the ASN and protocol are below the configured floor, or when fewer distinct reports than the report floor carry them.
+The alert MUST NOT fire when attempts for the network and protocol are below the configured floor, or when fewer distinct reports than the report floor carry them.
 
 #### Scenario: low sample suppression
 
