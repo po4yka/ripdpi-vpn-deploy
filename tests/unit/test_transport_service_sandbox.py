@@ -144,7 +144,7 @@ def test_realm_identity_and_tls_copy_exclude_hysteria_group() -> None:
 
 def test_hysteria_unit_keeps_connection_records_out_of_the_journal() -> None:
     unit = (REPO_ROOT / "ansible/roles/hysteria/templates/hysteria-server.service.j2").read_text()
-    assert "Environment=HYSTERIA_LOG_LEVEL=warn" in unit
+    assert "Environment=HYSTERIA_LOG_LEVEL=error" in unit
 
 
 HARDENING_FLOOR = frozenset(

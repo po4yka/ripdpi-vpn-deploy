@@ -9,12 +9,12 @@ Keep per-device traffic metadata off the node by default and remove the fleet-wi
 
 ### Requirement: REQ-TMD-NO-LEDGER — No per-connection transport metadata by default
 
-The rendered Xray frontend configuration MUST set `log.access` to `none` unless `vpn.enable_policy_ratelimit` is true, and the Hysteria service unit MUST set `HYSTERIA_LOG_LEVEL=warn`, so that neither device identity, client address nor destination name is written per connection.
+The rendered Xray frontend configuration MUST set `log.access` to `none` unless `vpn.enable_policy_ratelimit` is true, and the Hysteria service unit MUST set `HYSTERIA_LOG_LEVEL=error`, so that neither device identity, client address nor destination name is written per connection. The `warn` level is not sufficient: Hysteria writes a failed TCP request at that level with the client address, the user identifier and the requested address.
 
 #### Scenario: Default family profile
 
 - **WHEN** a profile with `enable_policy_ratelimit: false` is rendered
-- **THEN** the Xray configuration contains `"access": "none"` and the Hysteria unit carries `Environment=HYSTERIA_LOG_LEVEL=warn`.
+- **THEN** the Xray configuration contains `"access": "none"` and the Hysteria unit carries `Environment=HYSTERIA_LOG_LEVEL=error`.
 
 #### Scenario: Policy rate-limiter enabled
 
