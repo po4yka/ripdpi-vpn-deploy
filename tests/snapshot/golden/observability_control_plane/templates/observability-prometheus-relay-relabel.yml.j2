@@ -31,8 +31,8 @@
   source_labels: [mountpoint]
   regex: "^$|^/$"
 - action: keep
-  source_labels: [device]
-  regex: "^$|^(lo|eth[0-9]+|ens[0-9]+|enp[0-9a-z]+|vda[0-9]*|sda[0-9]*|nvme[0-9]+n[0-9]+p?[0-9]*)$"
+  source_labels: [__name__, device]
+  regex: "^node_filesystem_[^;]*;.*$|^[^;]*;(|lo|eth[0-9]+|ens[0-9]+|enp[0-9a-z]+|vda[0-9]*|sda[0-9]*|nvme[0-9]+n[0-9]+p?[0-9]*)$"
 - action: keep
   source_labels: [__name__, reason]
   regex: "^(vm_rows_ignored_total;(too_long_label_name|too_long_label_value|too_many_labels)|[^;]+;)$"
