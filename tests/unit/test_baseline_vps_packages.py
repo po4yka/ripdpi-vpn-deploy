@@ -26,9 +26,9 @@ def test_baseline_removes_unused_packages_and_clears_obsolete_failed_units() -> 
     assert package["state"] == "absent"
     assert package["purge"] is True
 
-    cleanup = next(task for task in tasks if task["name"] == "Clear obsolete VPS hardware management failed units")
+    cleanup = next(task for task in tasks if task["name"] == "Clear failed units left by removed packages")
     assert cleanup["ansible.builtin.command"]["cmd"] == (
-        "systemctl reset-failed fwupd.service fwupd-refresh.service openipmi.service"
+        "systemctl reset-failed fwupd.service fwupd-refresh.service openipmi.service apport.service"
     )
     assert cleanup["changed_when"] is False
 

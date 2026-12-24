@@ -39,6 +39,12 @@ The baseline role MUST purge `modemmanager`, `apport`, `open-vm-tools` and `snap
 - **WHEN** a node built from a stock cloud image converges
 - **THEN** the four packages are not installed and convergence is idempotent on the second run
 
+#### Scenario: Removed service leaves a failed state
+
+- **WHEN** the package removal stops `apport.service` with an error and deletes its unit file
+- **THEN** the role clears the failed state, so `systemctl --failed` does not list the removed unit
+- Test: tests/unit/test_baseline_vps_packages.py
+
 ### Requirement: REQ-JOURNAL-BUDGET — Journal budget holds the stated retention
 
 The journald policy MUST set a 1G size budget and keep the 14-day retention limit and persistent storage.
