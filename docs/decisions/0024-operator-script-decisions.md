@@ -300,6 +300,12 @@ Applies to: `scripts/transport_egress_kernel.py`
 
 Applies to: `scripts/transport_egress_normalizer.py`
 
+#### UDP relay sockets request a 256 KiB receive buffer
+
+Each UDP relay socket requests a receive buffer of 256 KiB (Linux accounts for two times this value). The earlier value of 16 KiB held about 14 full datagrams, and the relay loop moves one datagram for each turn, so an ordinary QUIC burst lost packets. Reason for the limit: 128 associations have two sockets each, and the unit sets no memory limit. For active associations the worst case is 128 MiB, when every buffer is full, and 1 MiB for each socket would make it 512 MiB. The send buffer stays at 16 KiB, because a datagram on the loopback path leaves the sender's account when the kernel delivers it.
+
+Applies to: `scripts/transport_egress_normalizer.py`
+
 #### Control channel activity ends a UDP association
 
 When the client or backend control TCP connection becomes readable, the UDP association ends. No control data is part of an established UDP association, so readability means close or protocol abuse.
