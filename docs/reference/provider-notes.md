@@ -88,7 +88,7 @@ After the zone is picked, validate the actual ASN that UpCloud assigns your VPS 
 make probe-asn HOST=$(PROVIDER=upcloud ENV=prod ./scripts/terraform-env.sh output -raw server_ipv4)
 ```
 
-If the returned ASN is in the "Avoid" tier from the table at the top of this document, blue-green immediately to a new IP in the same zone or move to a different zone. Don't deploy clients against an IP whose ASN shows up on the TCP-freeze list.
+If the returned ASN is in the "Avoid" tier from the table at the top of this document, do not use the node. Recreate it in a different zone, or [use another provider](../how-to/rollback.md#replace-a-node-at-another-provider); `make blue-green` stays at the same provider, which usually announces the same ASN. Don't deploy clients against an IP whose ASN shows up on the TCP-freeze list.
 
 ### Storage template UUIDs
 

@@ -10,7 +10,7 @@ Each provider root has a `service_ipv4_generations` list. Each name in the list 
 
 The primary IPv4 (`server_ipv4` output, inventory `vpn_host_address`) never moves. SSH, Tailnet bindings, host-key aliases, recovery and egress use it. The `baseline` role adds each service address as a `/32` on the default interface and removes the `/32` of a retired name. Every listener binds the wildcard address, so no service restarts.
 
-Use this procedure when the client address is blocked but the provider network still works. A new address from the same provider usually has the same ASN and often the same prefix. When the block covers the prefix or the ASN, replace the node in another network with [blue-green](rollback.md#level-3--blue-green-vps-replacement) or `make fleet-rotate`.
+Use this procedure when the client address is blocked but the provider network still works. A new address from the same provider usually has the same ASN and often the same prefix. When the block covers the prefix or the ASN, [replace the node at another provider](rollback.md#replace-a-node-at-another-provider). `make blue-green` and `make fleet-rotate` stay at the same provider, so they can get an address in the same blocked range.
 
 ## Preconditions
 
