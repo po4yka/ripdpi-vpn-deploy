@@ -19,7 +19,7 @@ tailnet_management:
 
 Entries are individual canonical addresses, not CIDRs. IPv4 must belong to `100.64.0.0/10`; IPv6 must belong to `fd7a:115c:a1e0::/48`. The guest firewall opens only those sources on `tailscale0` and the effective existing sshd port. An empty, duplicate, noncanonical or out-of-range list refuses locally before the first host write.
 
-The current production inventory profiles `vpn-p0-minimal`, `vpn-p0-self-steal`, `vpn-p1-web` and `vpn-p2-udp` explicitly enable this role. Their one reviewed controller address per family is shared from `group_vars/all.yml`; the global VPN toggle remains false, so every other cohort stays inert unless it opts in separately. Changing the controller device or Tailnet addresses requires updating the saved Tailnet ACL and these exact sources together, then repeating staging and serial live acceptance.
+The production profiles `vpn-p0-minimal`, `vpn-p0-self-steal`, `vpn-p1-web`, `vpn-p2-udp` and `vpn-device-full-tailnet`, the live split-hop profiles, and the staging and CI profiles that need it enable this role explicitly. `group_vars/all.yml` keeps the toggle false and `approved_sources` empty. Thus every other cohort stays inert, and each enabled node needs its exact controller addresses in a private extra-vars file. Changing the controller device or Tailnet addresses requires updating the saved Tailnet ACL and these exact sources together, then repeating staging and serial live acceptance.
 
 Review the complete Tailnet ACL or grants document separately. An additive narrow rule does not neutralize an existing broad grant. Applying that policy is an external authorization change: review a fresh complete diff at action time. Existing explicit authorization can cover that exact policy change; obtain a new decision if it falls outside the approved scope. Preserve the policy digest and exact-source checks regardless of conversational authorization.
 
@@ -34,8 +34,8 @@ Create an operator-owned mode-`0600` JSON config in a private directory. Its exa
 | Field | Required value |
 |---|---|
 | `schema_version` | Integer `3` |
-| `inventory_path`, `inventory_section` | Absolute source inventory path and explicit `vpn`, `observability-kuma` or `egress` section. The observer and the egress node stay outside the VPN fleet. |
-| `environment`, `provider` | Exact routed Terraform workspace, including named permanent workspaces; `upcloud`, `scaleway` or `vultr`, or only `egress-proxy` for the `egress` section (production only, see [egress-proxy.md](egress-proxy.md#first-enrollment)). Disposable `ci-staging-*` workspaces always require their manifest; disposable Scaleway is unsupported. |
+| `inventory_path`, `inventory_section` | Absolute source inventory path and explicit `vpn`, `observability-kuma`, `egress` or `payload-origin` section. The observer, the egress node and the payload origin stay outside the VPN fleet. |
+| `environment`, `provider` | Exact routed Terraform workspace, including named permanent workspaces; `upcloud`, `scaleway` or `vultr`, only `egress-proxy` for the `egress` section (production only, see [egress-proxy.md](egress-proxy.md#first-enrollment)); or only `hetzner` for the `payload-origin` section (see [payload-origin.md](payload-origin.md)). Disposable `ci-staging-*` workspaces always require their manifest; disposable Scaleway is unsupported. |
 | `build_environment` | Canonical `vpn_build_environment` emitted by inventory and matching `/etc/vpn-build-id`; named permanent workspaces require `prod` |
 | `inventory_alias`, `public_address`, `ssh_port` | One exact canonical inventory node and its current public SSH endpoint |
 | `host_key_sha256` | Lowercase hex SHA256 of the decoded pinned Ed25519 public-key blob |
