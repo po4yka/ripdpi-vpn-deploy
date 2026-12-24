@@ -37,9 +37,15 @@ Mitigations until upstream lands a fix:
 
 The desktop and iOS AmneziaWG clients are not affected.
 
+## P0 REALITY refuses sing-box 1.13.0 to 1.14.4
+
+Status: **active**. Use sing-box 1.14.5 (2026-11-27) or later for P0.
+
+Xray 26.9.8 and later refuse a REALITY ClientHello that has no X25519MLKEM768 key share, and the fleet runs Xray 26.10.31. sing-box 1.13.0 to 1.14.4 remove that share before they send the ClientHello, so the server treats the client as unauthenticated and P0 does not connect. The other transports in the same artifact still work, so the client can look healthy while P0 is down. The emitted JSON cannot correct this: the recipient must update the client. Refs: Xray-core issues #7259 and #6714.
+
 ## NaiveProxy padding leak in sing-box <=1.13.7
 
-Status: **fixed**. Pin clients at sing-box >= 1.13.8 (2026-04-14) or NaiveProxy-via-cronet-go with the analogous fix.
+Status: **fixed**. Clients need sing-box >= 1.13.8 (2026-04-14; P0 needs a later version, see above) or NaiveProxy-via-cronet-go with the analogous fix.
 
 Older sing-box NaiveProxy implementations allocated padding buffers from a shared pool without zeroing on reuse, leaking domain names and request fragments from previous tunnel users into another user's padding. The privacy and detection consequences are both serious — patterned padding distinguishes sing-box NaiveProxy from genuine Chromium traffic, and on a multi-tenant relay the leak crosses user boundaries. Refs: sing-box PR #4001, issue #4002, cronet-go PR #7.
 
@@ -97,7 +103,7 @@ When `make emit-singbox CLIENT=name` is available, prefer the sing-box JSON outp
 
 ## Hysteria ECH-required profiles
 
-The supported pair is Hysteria 2.13.0 and official sing-box 1.14.3. An explicit `hysteria.ech` object binds `profile: ech-required`, `inner_name`, `public_name`, `config_list`, `keys_pem` and `generation` (SHA256 of the decoded public list). The inner name equals the owned masquerade/certificate identity. The distinct outer name is the visible SNI; choose an operator-owned DNS name. Public ECH configuration is distributed inline, with no DNS discovery or automatic fallback. Salamander and ECH cannot be selected together in this technical profile.
+The supported pair is Hysteria 2.13.0 and official sing-box 1.14.3. That client version cannot connect to P0, and the pair with sing-box 1.14.5 or later is not qualified yet. An explicit `hysteria.ech` object binds `profile: ech-required`, `inner_name`, `public_name`, `config_list`, `keys_pem` and `generation` (SHA256 of the decoded public list). The inner name equals the owned masquerade/certificate identity. The distinct outer name is the visible SNI; choose an operator-owned DNS name. Public ECH configuration is distributed inline, with no DNS discovery or automatic fallback. Salamander and ECH cannot be selected together in this technical profile.
 
 Use the reviewed exact Hysteria executable for generation. The following command mutates only the named encrypted source; it does not deploy or redistribute it:
 
