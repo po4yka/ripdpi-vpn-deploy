@@ -38,7 +38,7 @@ The plan policy MUST deny a plan that changes resources while an existing UpClou
 
 ### Requirement: REQ-SEC-EIG-RELAY-LIMITS — Bound what one node can push to the collector
 
-The collector relay MUST drop every metric name and label outside the sender's allowed set, and a repository test MUST fail when the two lists differ. The relay MUST limit label count and length for each series, and unique series for each hour to one budget for each enrolled node, summed for the whole relay. A push over a limit MUST NOT fail, and the relay MUST count the rejected series.
+The collector relay MUST drop every metric name and label outside the sender's allowed set, and a repository test MUST fail when the two lists differ. Both lists MUST limit the `device` label of disk and network metrics to known interface and disk names. They MUST keep the metrics of the root filesystem with any `device` value, because the exporter reports the mount source there, for example `/dev/vda1` or `/dev/root`. The relay MUST limit label count and length for each series, and unique series for each hour to one budget for each enrolled node, summed for the whole relay. A push over a limit MUST NOT fail, and the relay MUST count the rejected series.
 
 #### Scenario: Unknown metric name
 

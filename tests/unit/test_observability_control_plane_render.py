@@ -313,7 +313,8 @@ def test_relay_keeps_allowed_series_and_only_allowed_labels() -> None:
         {"__name__": "node_systemd_unit_state", "name": "xray.service", "state": "failed"},
         {"__name__": "vm_rows_ignored_total", "reason": "too_many_labels"},
         {"__name__": "up", "instance": "127.0.0.1:9100"},
-        {"__name__": "node_filesystem_avail_bytes", "mountpoint": "/", "device": "vda1", "fstype": "ext4"},
+        {"__name__": "node_filesystem_avail_bytes", "mountpoint": "/", "device": "/dev/vda1", "fstype": "ext4"},
+        {"__name__": "node_filesystem_size_bytes", "mountpoint": "/", "device": "/dev/root", "fstype": "ext4"},
     ):
         kept["job"] = "observability-agent"
         assert _relabel(rules, {**kept, INGRESS: "vpn-p0"}) == {**kept, "node": "vpn-p0"}
@@ -399,6 +400,20 @@ def test_tcp_stall_metrics_survive_sender_and_relay():
         sent = _relabel(sender["metric_relabel_configs"], labels)
         assert sent == labels
         assert _relabel(relay, {**sent, INGRESS: "vpn-p0"}) == {**labels, "node": "vpn-p0"}
+
+
+def test_root_filesystem_metrics_survive_sender_and_relay_with_the_mount_source_as_device() -> None:
+    template = ROOT / "ansible/roles/observability_agent/templates/prometheus.yml.j2"
+    sender = yaml.safe_load(render_template(template, merge_render_vars()))["scrape_configs"][0]
+    for device in ("/dev/vda1", "/dev/sda1", "/dev/root"):
+        labels = {"__name__": "node_filesystem_avail_bytes", "job": sender["job_name"],
+                  "mountpoint": "/", "device": device, "fstype": "ext4"}
+        sent = _relabel(sender["metric_relabel_configs"], labels)
+        assert sent == labels
+        assert _relabel(_relay_rules(), {**sent, INGRESS: "vpn-p0"}) == {**labels, "node": "vpn-p0"}
+    for name, device in (("node_disk_io_time_seconds_total", "/dev/vda1"), ("node_network_up", "veth9f3a")):
+        labels = {"__name__": name, "job": sender["job_name"], "device": device}
+        assert _relabel(sender["metric_relabel_configs"], labels) is None
 
 
 def test_relay_allowlist_matches_the_sender() -> None:
