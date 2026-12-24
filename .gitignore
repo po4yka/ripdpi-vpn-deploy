@@ -14,8 +14,8 @@ terraform/providers/*/.terraform/
 terraform/providers/*/*.tfstate
 terraform/providers/*/*.tfstate.*
 terraform/providers/*/*.tfplan
-terraform/providers/*/environments/*.tfvars
-!terraform/providers/*/environments/*.tfvars.example
+*.tfvars
+*.tfvars.json
 # Porkbun adoption import blocks name real domains and record IDs.
 terraform/ops/porkbun/imports.tf
 
@@ -69,6 +69,7 @@ vpnd/config/*.yaml
 # Temporary plans and long-run progress notes (deleted before merge)
 .plans/
 .work/
+.worktrees/
 
 # OS
 .DS_Store
