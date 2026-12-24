@@ -129,8 +129,8 @@ ensure_log_dir() {
 
 state_monitor_job() {
   local schedule="$1" goal="$2" tag="$3"
-  printf "%s cd %s && %s PROVIDER=%q ENV=%q ./scripts/cron-log.sh %s make %s\n" \
-    "$schedule" "$repo_q" "$monitor_env" "$PROVIDER" "$ENV" "$tag" "$goal"
+  printf "%s cd %s && %s %sPROVIDER=%q ENV=%q ./scripts/cron-log.sh %s make %s\n" \
+    "$schedule" "$repo_q" "$monitor_env" "${4:-}" "$PROVIDER" "$ENV" "$tag" "$goal"
 }
 
 make_block() {
@@ -164,8 +164,23 @@ make_block() {
     }
     service_env+="${name}=\"${value}\""$'\n'
   done
-  if [[ -z "$NTFY_URL" && ( -n "$LIVENESS_CONFIG" || -n "$REALITY_TARGET_VANTAGE" ) ]]; then
+  local notify_env=""
+  if [[ -n "$SOPS_FILE" ]]; then
+    [[ "$SOPS_FILE$SOPS_AGE_KEY_FILE" != *%* ]] || {
+      echo "SOPS_FILE and SOPS_AGE_KEY_FILE must not contain %" >&2
+      return 1
+    }
+    notify_env="SOPS_FILE=${sops_q} "
+    [[ -z "$SOPS_AGE_KEY_FILE" ]] || notify_env+="SOPS_AGE_KEY_FILE=${age_key_q} "
+  fi
+  if [[ -z "$NTFY_URL" ]]; then
     echo "NTFY_URL is not set: the scheduled monitors record alerts but cannot deliver them" >&2
+  elif (( ! DRY_RUN )) && ! (
+    unset NTFY_TOPIC NTFY_TOKEN VPN_SECRETS_FILE
+    [[ -n "$SOPS_AGE_KEY_FILE" ]] || unset SOPS_AGE_KEY_FILE
+    SOPS_FILE="$SOPS_FILE" python3 "${repo}/scripts/opslib/ntfy_credentials.py" --check 2>/dev/null
+  ); then
+    echo "watchdog_secrets.ntfy_topic cannot be read from SOPS_FILE: the scheduled monitors cannot deliver alerts to NTFY_URL" >&2
   fi
   cat <<EOF
 ${MARKER_BEGIN}
@@ -173,7 +188,7 @@ ${MARKER_BEGIN}
 # Refresh with make install-operator-crons or uninstall with make remove-operator-crons.
 PATH="${path_escaped}"
 ${service_env}
-27 3 * * *     cd ${repo_q} && ./scripts/cron-log.sh vpn-canary make tspu-canary
+27 3 * * *     cd ${repo_q} && ${notify_env}./scripts/cron-log.sh vpn-canary make tspu-canary
 EOF
   local monitor_env=""
   if [[ -n "${MONITOR_STATE_IDENTITY_SOPS_FILE:-}" ]]; then
@@ -185,9 +200,10 @@ EOF
     done
     printf -v monitor_env 'MONITOR_STATE_IDENTITY_SOPS_FILE=%q STATE_PASSPHRASE_SOPS_FILE=%q SOPS_AGE_KEY_FILE=%q' \
       "$MONITOR_STATE_IDENTITY_SOPS_FILE" "$STATE_PASSPHRASE_SOPS_FILE" "$SOPS_AGE_KEY_FILE"
+    [[ -z "$notify_env" ]] || notify_env="SOPS_FILE=${sops_q} "
     state_monitor_job '*/30 * * * *' burn-check vpn-burn
-    state_monitor_job '7 3 * * *' asn-drift vpn-asn
-    state_monitor_job '17 3 * * *' check-ip-reputation vpn-iprep
+    state_monitor_job '7 3 * * *' asn-drift vpn-asn "$notify_env"
+    state_monitor_job '17 3 * * *' check-ip-reputation vpn-iprep "$notify_env"
     state_monitor_job '37 3 * * *' probing-summary vpn-probing
   else
     echo "state monitors skipped (burn-check, asn-drift, check-ip-reputation, probing-summary): set MONITOR_STATE_IDENTITY_SOPS_FILE and STATE_PASSPHRASE_SOPS_FILE" >&2
@@ -203,7 +219,7 @@ EOF
       echo "warm-spare watcher will use legacy TCP-only reachability; set LIVENESS_CONFIG for protocol quorum" >&2
     fi
     cat <<EOF
-*/2 * * * *    cd ${repo_q} && ${monitor_env} PROVIDER=${provider_q} ENV=${env_q} GREEN_ENV=${warm_spare_q}${liveness_env} ./scripts/cron-log.sh vpn-spare make watch-spare
+*/2 * * * *    cd ${repo_q} && ${monitor_env} ${notify_env}PROVIDER=${provider_q} ENV=${env_q} GREEN_ENV=${warm_spare_q}${liveness_env} ./scripts/cron-log.sh vpn-spare make watch-spare
 EOF
     echo "standalone monitor-protocol-liveness omitted: watch-spare owns this schedule" >&2
   elif [[ -n "$LIVENESS_CONFIG" ]]; then

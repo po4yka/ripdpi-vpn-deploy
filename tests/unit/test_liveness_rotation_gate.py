@@ -50,6 +50,8 @@ def _setup(tmp_path: Path) -> tuple[dict[str, str], Path, Path]:
             "GREEN_SOPS_FILE": "synthetic-green.sops.yaml",
             "DEVICE_MIGRATION_PLAN": "synthetic-plan.json",
             "BLUE_GREEN_LOG": str(blue_green_log),
+            "NTFY_URL": "",
+            "NTFY_TOPIC": "",
         }
     )
     return env, decision, blue_green_log
@@ -376,3 +378,83 @@ def test_undelivered_state_read_alert_is_sent_again(tmp_path: Path) -> None:
     _run(watcher, env)
 
     assert len(alerts.read_text().splitlines()) == 2
+
+
+def _notified_liveness(tmp_path: Path) -> tuple[dict[str, str], Path, Path]:
+    env, decision, _log = _setup(tmp_path)
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    alerts = tmp_path / "alerts.log"
+    _exe(
+        fake_bin / "curl",
+        "#!/usr/bin/env bash\ncat >/dev/null\nprintf '%s\\n' \"${*//$'\\n'/ }\" >> \"$ALERT_LOG\"\n"
+        'exit "${FAKE_CURL_STATUS:-0}"\n',
+    )
+    env.update(PATH=f"{fake_bin}{os.pathsep}{env['PATH']}", NTFY_URL="https://notify.invalid",
+               NTFY_TOPIC="synthetic-topic", ALERT_LOG=str(alerts))
+    return env, decision, alerts
+
+
+def test_watcher_sends_one_alert_per_state_and_one_recovery(tmp_path: Path) -> None:
+    env, decision, alerts = _notified_liveness(tmp_path)
+    for state, streak in (("degraded", 0), ("degraded", 0), ("unknown", 0), ("unknown", 0),
+                          ("healthy", 0), ("healthy", 0)):
+        _decision(decision, state, streak)
+        assert _run(WATCHER, env).returncode == 0
+    titles = [line.split("Title: ")[1].split(" -H ")[0] for line in alerts.read_text().splitlines()]
+    assert titles == [
+        "warm-spare: protocol degraded upcloud:prod",
+        "warm-spare: liveness monitoring degraded upcloud:prod",
+        "warm-spare: recovered upcloud:prod",
+    ]
+
+
+def test_watcher_repeats_an_alert_after_a_day_and_after_a_failed_push(tmp_path: Path) -> None:
+    env, decision, alerts = _notified_liveness(tmp_path)
+    _decision(decision, "degraded", 0)
+    _run(WATCHER, {**env, "FAKE_CURL_STATUS": "22"})
+    _run(WATCHER, env)
+    _run(WATCHER, env)
+    assert len(alerts.read_text().splitlines()) == 2
+    notice = tmp_path / "state" / "last-notice"
+    key, sent_at = notice.read_text().split()
+    notice.write_text(f"{key}\t{int(sent_at) - 86400}\n")
+    _run(WATCHER, env)
+    assert len(alerts.read_text().splitlines()) == 3
+
+
+def test_watcher_sends_a_new_rotation_alert_only_for_a_new_otp(tmp_path: Path) -> None:
+    env, decision, alerts = _notified_liveness(tmp_path)
+    _decision(decision, "rotation_candidate", 3)
+    _run(WATCHER, env)
+    _run(WATCHER, env)
+    assert len(alerts.read_text().splitlines()) == 1
+    (tmp_path / "state" / "pending-otp").unlink()
+    _run(WATCHER, env)
+    sent = alerts.read_text().splitlines()
+    assert len(sent) == 2
+    assert sent[0].split("OTP=")[1].split()[0] != sent[1].split("OTP=")[1].split()[0]
+
+
+def test_legacy_watcher_sends_one_alert_for_an_outage_and_one_recovery(tmp_path: Path) -> None:
+    watcher, env, alerts = _legacy_watcher(tmp_path)
+    _exe(tmp_path / "bin" / "timeout", '#!/usr/bin/env bash\nexit "$FAKE_REACHABLE_STATUS"\n')
+    env["FAIL_THRESHOLD"] = "1"
+    for status in ("1", "1", "0", "0"):
+        result = _run(watcher, {**env, "FAKE_REACHABLE_STATUS": status})
+        assert result.returncode == 0, result.stderr
+    sent = alerts.read_text()
+    assert sent.count("Title: warm-spare: promote required upcloud:prod") == 1
+    assert sent.count("Title: warm-spare: recovered upcloud:prod") == 1
+
+
+def test_failed_push_logs_the_evidence_but_never_the_otp(tmp_path: Path) -> None:
+    env, decision, _alerts = _notified_liveness(tmp_path)
+    env["FAKE_CURL_STATUS"] = "22"
+    _decision(decision, "degraded", 0)
+    assert "Evidence:" in _run(WATCHER, env).stderr
+    _decision(decision, "rotation_candidate", 3)
+    result = _run(WATCHER, env)
+    otp = (tmp_path / "state" / "pending-otp").read_text().split()[0]
+    assert "protocol rotation required" in result.stderr
+    assert otp not in result.stdout + result.stderr

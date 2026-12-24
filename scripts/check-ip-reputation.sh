@@ -93,7 +93,7 @@ fi
 
 printf '  - %s\n' "${findings[@]}"
 
-if [[ -n "${NTFY_TOPIC:-}" ]]; then
+if [[ -n "${NTFY_URL:-}${NTFY_TOPIC:-}" ]]; then
   msg="IP reputation finding on ${PROVIDER}:${ENV} IP=${IP}
 $(printf '%s\n' "${findings[@]}")"
   "${REPO_ROOT}/scripts/ntfy-curl-config.sh" | curl -fsS --connect-timeout 5 --max-time 15 -X POST \

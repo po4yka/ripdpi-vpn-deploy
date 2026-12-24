@@ -10,24 +10,21 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import stat
 import subprocess
-import tempfile
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
-import yaml
 from opslib.authenticated_http import https_origin, open_no_redirect
 from liveness_generation import JOB_TIMEOUT_SECONDS
 from opslib import safe_io
+from opslib.ntfy_credentials import notification_credentials
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_EVALUATOR = REPO_ROOT / "scripts" / "protocol-liveness.py"
-DECRYPT_SECRETS = REPO_ROOT / "scripts" / "decrypt-secrets.sh"
 DECISIONS = {"healthy", "degraded", "unknown", "rotation_candidate"}
 REMINDER_SECONDS = 24 * 60 * 60
 EVALUATOR_TIMEOUT_SECONDS = JOB_TIMEOUT_SECONDS
@@ -73,63 +70,6 @@ def evaluate(config: Path, state_dir: Path) -> dict:
             or report.get("decision") not in DECISIONS):
         raise MonitorError("evaluator returned an unsupported decision")
     return report
-
-
-def credentials_from_file(path: Path) -> tuple[str, str]:
-    try:
-        descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0))
-        with os.fdopen(descriptor, encoding="utf-8") as handle:
-            metadata = os.fstat(handle.fileno())
-            if (
-                not stat.S_ISREG(metadata.st_mode)
-                or metadata.st_uid != os.getuid()
-                or metadata.st_mode & 0o077
-            ):
-                return "", ""
-            value = yaml.safe_load(handle) or {}
-    except (OSError, yaml.YAMLError):
-        return "", ""
-    if not isinstance(value, dict) or not isinstance(value.get("watchdog_secrets"), dict):
-        return "", ""
-    watchdog = value["watchdog_secrets"]
-    return str(watchdog.get("ntfy_topic") or ""), str(watchdog.get("ntfy_token") or "")
-
-
-def notification_credentials() -> tuple[str, str]:
-    topic = os.environ.get("NTFY_TOPIC", "")
-    token = os.environ.get("NTFY_TOKEN", "")
-    if topic:
-        return topic, token
-    materialized = os.environ.get("VPN_SECRETS_FILE", "")
-    if materialized:
-        return credentials_from_file(Path(materialized))
-    sops_file = os.environ.get("SOPS_FILE", "")
-    if not sops_file or not Path(sops_file).is_file():
-        return "", ""
-    with tempfile.TemporaryDirectory(prefix="vpn-liveness-secrets-") as directory:
-        secrets_file = Path(directory) / "secrets.yaml"
-        environment = os.environ.copy()
-        environment.update(
-            {
-                "VPN_RUNTIME_DIR": directory,
-                "SECRETS_FILE": str(secrets_file),
-                "SOPS_FILE": sops_file,
-            }
-        )
-        try:
-            result = subprocess.run(
-                [str(DECRYPT_SECRETS)],
-                text=True,
-                capture_output=True,
-                timeout=15,
-                check=False,
-                env=environment,
-            )
-        except (OSError, subprocess.TimeoutExpired):
-            return "", ""
-        if result.returncode != 0:
-            return "", ""
-        return credentials_from_file(secrets_file)
 
 
 def evidence_summary(report: dict) -> str:

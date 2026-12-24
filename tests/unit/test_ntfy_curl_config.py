@@ -61,3 +61,85 @@ def test_cron_block_refuses_a_destination_that_is_not_plain_https():
         env={**os.environ, "NTFY_URL": 'http://alerts.example" extra'},
     )
     assert plan.returncode != 0 and "extra" not in plan.stdout
+
+
+def fake_sops(tmp_path, document):
+    fake = tmp_path / "bin" / "sops"
+    fake.parent.mkdir()
+    fake.write_text(f"#!/bin/sh\n[ \"${{SOPS_AGE_KEY_FILE-default}}\" ] || exit 1\ncat <<'DOCUMENT'\n{document}\nDOCUMENT\n")
+    fake.chmod(0o755)
+    source = tmp_path / "prod.secrets.sops.yaml"
+    source.write_text("synthetic")
+    return {"PATH": f"{fake.parent}{os.pathsep}{os.environ['PATH']}", "SOPS_FILE": str(source),
+            "NTFY_URL": "https://alerts.example"}
+
+
+def test_topic_and_token_come_from_the_secrets_document_when_the_environment_has_none(tmp_path):
+    result = run(**fake_sops(tmp_path, "watchdog_secrets: {ntfy_topic: private-topic, ntfy_token: private-token}"))
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == (
+        'url = "https://alerts.example/private-topic"\n'
+        'header = "Authorization: Bearer private-token"\n'
+    )
+
+
+def test_document_topic_needs_no_token(tmp_path):
+    result = run(**fake_sops(tmp_path, "watchdog_secrets: {ntfy_topic: private-topic}"))
+    assert result.stdout == 'url = "https://alerts.example/private-topic"\n'
+
+
+def test_environment_topic_does_not_open_the_secrets_document(tmp_path):
+    result = run(**fake_sops(tmp_path, "watchdog_secrets: {ntfy_topic: private-topic}"), NTFY_TOPIC="topic")
+    assert result.stdout == 'url = "https://alerts.example/topic"\n'
+
+
+def test_missing_topic_fails_without_a_config(tmp_path):
+    result = run(**fake_sops(tmp_path, "watchdog_secrets: {}"))
+    assert result.returncode == 1 and not result.stdout
+    assert "no alert was sent" in result.stderr
+
+
+def install(tmp_path, **env):
+    fake = tmp_path / "cron" / "crontab"
+    fake.parent.mkdir()
+    fake.write_text('#!/bin/sh\necho "crontab: no crontab for $(id -un)" >&2\nexit 1\n')
+    fake.chmod(0o755)
+    keep = {key: value for key, value in os.environ.items() if not key.startswith("NTFY_")}
+    env = {**keep, **env}
+    env["PATH"] = f"{fake.parent}{os.pathsep}{env['PATH']}"
+    return subprocess.run(["bash", str(INSTALLER), "--preview"], capture_output=True, text=True, env=env)
+
+
+def test_alerting_jobs_get_the_secrets_document_and_never_the_topic(tmp_path):
+    state = tmp_path / "state.sops.json"
+    state.write_text("synthetic")
+    key = tmp_path / "age key.txt"
+    inputs = fake_sops(tmp_path, "watchdog_secrets: {ntfy_topic: private-topic, ntfy_token: private-token}")
+    plan = install(tmp_path, **inputs, SOPS_AGE_KEY_FILE=str(key), WARM_SPARE_ENV="spare",
+                   MONITOR_STATE_IDENTITY_SOPS_FILE=str(state), STATE_PASSPHRASE_SOPS_FILE=str(state))
+    assert plan.returncode == 0, plan.stderr
+    jobs = {line.rsplit("make ", 1)[1]: line for line in plan.stdout.splitlines() if "cron-log.sh" in line}
+    for goal in ("tspu-canary", "asn-drift", "check-ip-reputation", "watch-spare"):
+        assert f"SOPS_FILE={inputs['SOPS_FILE']} " in jobs[goal]
+        assert jobs[goal].count("SOPS_AGE_KEY_FILE=") == 1 and "age\\ key.txt" in jobs[goal]
+    assert "private-topic" not in plan.stdout + plan.stderr
+    assert "private-token" not in plan.stdout + plan.stderr
+    assert "cannot deliver" not in plan.stderr
+
+
+def test_empty_age_key_variable_does_not_hide_the_default_sops_key(tmp_path):
+    inputs = fake_sops(tmp_path, "watchdog_secrets: {ntfy_topic: private-topic}")
+    plan = install(tmp_path, **inputs, SOPS_AGE_KEY_FILE="")
+    assert plan.returncode == 0 and "cannot deliver" not in plan.stderr
+
+
+def test_installer_reports_a_destination_without_a_readable_topic(tmp_path):
+    inputs = fake_sops(tmp_path, "watchdog_secrets: {}")
+    plan = install(tmp_path, **inputs, NTFY_TOPIC="only-in-this-shell")
+    assert plan.returncode == 0
+    assert "ntfy_topic cannot be read from SOPS_FILE" in plan.stderr
+
+
+def test_installer_refuses_a_secrets_path_that_cron_would_cut(tmp_path):
+    plan = install(tmp_path, SOPS_FILE=str(tmp_path / "a%b.sops.yaml"))
+    assert plan.returncode != 0 and "must not contain %" in plan.stderr
