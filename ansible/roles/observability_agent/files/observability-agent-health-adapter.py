@@ -399,7 +399,9 @@ def _render_watchdog(node: str, evidence: WatchdogEvidence | None) -> list[str]:
         return result
     values = evidence.values
     outcome = "not-attempted"
-    if values["kicks_this_hour"]:
+    if values["consecutive_fails"] >= _LIMITS["failures"]:
+        outcome = "unresolved"
+    elif values["kicks_this_hour"]:
         outcome = "recovered" if values["consecutive_fails"] == 0 else "unresolved"
     result.extend(
         [
@@ -616,7 +618,7 @@ def _atomic_write(path: Path, content: str) -> None:
         os.close(parent_fd)
 
 
-_LIMITS = {"alerts": 0, "restarts": 0}
+_LIMITS = {"alerts": 0, "restarts": 0, "failures": 1}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -662,6 +664,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     _LIMITS["alerts"] = args.watchdog_alert_limit
     _LIMITS["restarts"] = args.watchdog_restart_limit
+    _LIMITS["failures"] = args.watchdog_fail_threshold
     now = int(time.time())
     failed = False
     watchdog = None

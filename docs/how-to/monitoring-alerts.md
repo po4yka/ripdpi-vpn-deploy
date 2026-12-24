@@ -144,6 +144,10 @@ The authenticated probe for one protocol, node and vantage stopped reporting for
 
 First check: Check the liveness sentinel for this vantage and the published evidence. Do not treat the protocol as healthy.
 
+`ObservabilityProtocolProbeFailing` uses the same section. The probe reports a result, but the result is a failure for more than three evidence windows from one vantage. A probe that the sentinel marks `unknown`, for example because its control probe failed, does not raise this alert. A sentinel fault with the verdict `error` does raise it.
+
+First check: Read the sentinel verdict for this protocol. If the other protocols pass, run make verify for the node, then use the incident matrix.
+
 ### field-report-failure
 
 Opt-in client field reports show that more than the configured share of attempts for one protocol failed in one network (the `network` label: a SIM operator `<MCC>-<MNC>` or a server-hint ASN `as<number>`) over the window, with at least the configured number of attempts and of distinct reports. The reports are unauthenticated client input: they are anonymous aggregates under one shared cohort token, so any token holder can send them. The ingest caps the attempts that one report adds and the alert needs several reports, which bounds but does not remove that skew. The ratio alone does not show whether the server or the network path is at fault.
@@ -170,7 +174,7 @@ First check: Check the watchdog timer and journal on the node.
 
 ### watchdog-recovery
 
-The local watchdog tried recovery, and the service is still unhealthy.
+A service failed its watchdog check at least `fail_threshold` times in a row, or it failed again in the hour of a restart. Local recovery did not restore it. The watchdog can have used all its restarts, or it can have made none: it does not restart a service for a failed transport round trip or an invalid configuration. The alert stays active until a check passes.
 
 First check: Run make verify for this node, then decide to repair or replace it.
 

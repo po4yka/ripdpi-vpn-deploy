@@ -16,6 +16,13 @@ For each of vless-reality, xhttp, hysteria2 and amneziawg the system MUST export
 - **WHEN** a probe for one protocol is stopped for longer than twice the interval
 - **THEN** the metric reports unknown or absent and the staleness alert fires; the other three protocols are unaffected
 
+The control plane MUST raise a warning for one protocol, node and vantage when the success gauge stays 0 for three stale intervals after the last success is older than one stale interval. A gap in the gauge that is shorter than one stale interval MUST NOT reset that time, and one successful probe MUST reset it.
+
+#### Scenario: Probe fails from one vantage
+
+- **WHEN** the stale interval is 180 seconds and the xhttp probe reports 0 for 12 minutes from one vantage while vless-reality reports 1
+- **THEN** one failure alert fires for xhttp and that vantage, and none fires for vless-reality
+
 The adapter MUST use the same observation window for the success gauge, the completeness deadline, the control, profile and variant states, and new histogram samples. An observation is current only when its age is at least zero and less than the stale interval. The adapter MUST keep the observation timestamp for diagnostics. The evaluation time of the document does not extend this window.
 
 #### Scenario: Observation at the expiration boundary
