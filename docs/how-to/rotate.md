@@ -235,7 +235,7 @@ There is no override. Do not remove the file to continue. Server credentials are
 The check has these limits:
 
 - A rotation from the ops repository adds the replaced token hashes to `subscription.revoked_tokens`. To return to the previous generation, first add these hashes to it.
-- A new node starts with an empty file. At its first deploy it learns the devices that have the status `revoked` in `client_registry`, so keep revoked devices in the registry.
+- A new node starts with an empty file. At its first deploy it learns the devices that have the status `revoked` or `burned` in `client_registry`, so keep these devices in the registry with their `issued_at`.
 - The device lifecycle commands and `make rotate-credentials` do not run this check and do not write this file. After a lifecycle `revoke`, run `make deploy` with the current document, so that the node records the revoked device. A `replace` or a `rotate` marks nothing as revoked: destroy the previous document, or keep it only as a record that nobody deploys.
 - `make naive-revoke`, `make awg-revoke` and a manual removal from a client list do not mark an identity as revoked. For a leaked identity, retire the complete device.
 

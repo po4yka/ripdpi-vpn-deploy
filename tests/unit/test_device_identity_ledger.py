@@ -16,10 +16,10 @@ DIGESTS = ROOT / 'scripts/device_identity_digests.py'
 PREFLIGHT = 'tasks/revoked-identity-preflight.yml'
 
 
-def document(*devices, retired=(), rotated=False):
+def document(*devices, retired=(), rotated=False, status='revoked'):
     suffix = '-rotated' if rotated else ''
     registry = {name: {'status': 'active', 'issued_at': '2026-11-01T10:00:00Z'} for name in devices}
-    registry.update({name: {'status': 'revoked', 'issued_at': '2026-11-01T10:00:00Z'} for name in retired})
+    registry.update({name: {'status': status, 'issued_at': '2026-11-01T10:00:00Z'} for name in retired})
     return {'xray': {'clients': [{'name': name, 'uuid': name + '-UUID' + suffix, 'short_id': 'aa'} for name in devices]},
             'hysteria': {'clients': [{'name': name, 'password': name + '-hy' + suffix} for name in devices]},
             'naive_secrets': {'clients': [{'name': name, 'password': name + '-naive' + suffix} for name in devices]},
@@ -60,10 +60,11 @@ def test_digests_cover_every_transport_and_hold_no_credential():
 
 
 @pytest.mark.parametrize('section', ['xray', 'hysteria', 'naive_secrets', 'amneziawg_secrets', 'snell_secrets'])
-def test_document_older_than_a_revocation_is_refused_for_each_transport(node, section):
+@pytest.mark.parametrize('status', ['revoked', 'burned'])
+def test_document_older_than_a_revocation_is_refused_for_each_transport(node, section, status):
     deploy, ledger, _deny = node
     assert deploy(document('phone', 'laptop')).returncode == 0
-    assert deploy(document('phone', retired=['laptop'])).returncode == 0
+    assert deploy(document('phone', retired=['laptop'], status=status)).returncode == 0
     accepted = ledger.read_bytes()
     older = {section: document('phone', 'laptop')[section]}
     refused(deploy(older), 'revoked-identity-readmitted')
