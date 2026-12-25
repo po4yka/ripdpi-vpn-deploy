@@ -79,7 +79,7 @@ def test_real_ansible_projects_public_and_private_snell_variants_together(tmp_pa
                       "snell.variants | map(attribute='id') | list == " + repr(expected),
                       "snell_secrets.variants | map(attribute='id') | list == " + repr(expected),
                       "vpn.enable_snell == " + str(not all_empty).lower(),
-                      "snell.listen_addr == '127.0.0.2'", "snell.version == 'v1.14.3'",
+                      "snell.listen_addr == '127.0.0.2'", "snell.version == 'v1.14.10'",
                       "snell.config_dir == '/etc/snell'"]}}],
     }]))
     argv = ['ansible-playbook', '-i', 'localhost,', str(play)] + (['--check'] if check_mode else [])

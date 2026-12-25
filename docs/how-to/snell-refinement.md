@@ -6,7 +6,7 @@ Snell is a RESEARCH-tier, staging-only transport candidate. It is disabled in ev
 
 ## Deployment boundary
 
-Enable `vpn.enable_snell` only on a non-production host that explicitly lists `snell` in `allow_research_roles`. Add TCP listeners 2443, 2444, and 2445 to that staging environment's typed `public_listeners` contract. The research guard refuses `ENV=prod` for every engine pin. The role pins stable sing-box `v1.14.3`; Snell v6 protocol stability and field acceptance remain separate promotion gates.
+Enable `vpn.enable_snell` only on a non-production host that explicitly lists `snell` in `allow_research_roles`. Add TCP listeners 2443, 2444, and 2445 to that staging environment's typed `public_listeners` contract. The research guard refuses `ENV=prod` for every engine pin. The role pins stable sing-box `v1.14.10`. The archive digests are in the encrypted secrets: when the pin changes, set `snell_secrets.linux_amd64_sha256` and `snell_secrets.linux_arm64_sha256` to the values in `scripts/hysteria-runtimes.json` before the deploy, or the installation refuses the archive. Snell v6 protocol stability and field acceptance remain separate promotion gates.
 
 The optional same-node control endpoint requires nginx-xhttp and `snell.evaluation_enabled: true`. It serves fixed, uncompressed payload files under the secret `snell_secrets.evaluation_path_token`; access logging is disabled for that location.
 

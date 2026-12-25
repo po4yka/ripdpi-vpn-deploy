@@ -515,6 +515,11 @@ def test_exact_runtime_contract_matches_current_pins_and_all_architectures():
         unit["env"]["SING_BOX_CLIENT_LINUX_AMD64_SHA256"]
         == pins["sing_box"]["sha256"]["linux-amd64"]
     )
+    action = yaml.safe_load((ROOT / ".github/actions/setup-disposable-ci/action.yml").read_text())
+    tools = next(step["env"] for step in action["runs"]["steps"] if "SING_BOX_VERSION" in step.get("env", {}))
+    assert tools["SING_BOX_VERSION"] == pins["sing_box"]["version"]
+    assert tools["SING_BOX_SHA256"] == pins["sing_box"]["sha256"]["linux-amd64"]
+    assert f'{{"sing_box": "{pins["sing_box"]["version"]}"}}' in (ROOT / "scripts/ci-real-deploy.py").read_text()
 
 
 @pytest.mark.parametrize("field", ["ech", "resource_profile"])

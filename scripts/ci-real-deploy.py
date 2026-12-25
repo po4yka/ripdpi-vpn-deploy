@@ -97,7 +97,7 @@ def promotion_intent(work, config, profile, environment, alias, address, digest)
     target = {"inventory_alias": alias, "public_service_address_sha256": hashlib.sha256(address.encode()).hexdigest(),
               "deployable_digest": digest}
     required = CI_PROFILES["ci-" + profile]
-    runtime = {"sing_box": "1.14.3"} if "p2-hysteria2" in required else {}
+    runtime = {"sing_box": "1.14.10"} if "p2-hysteria2" in required else {}
     if "p0-reality" in required or "p1-xhttp" in required:
         runtime["xray"] = "26.10.31"
     liveness = {"schema_version": 2, "probe_url": config["bulk_probe_url"], "expected_status": 200,

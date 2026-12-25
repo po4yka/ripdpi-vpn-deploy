@@ -14,7 +14,7 @@
         mode: "0755"
       loop:
         - /var/tmp/ls-fixture
-        - "/var/tmp/ls-fixture/sing-box-1.14.3-linux-{{ _arch }}"
+        - "/var/tmp/ls-fixture/sing-box-1.14.10-linux-{{ _arch }}"
 
     - name: Install engine stubs that print the real version banners
       ansible.builtin.copy:
@@ -22,7 +22,7 @@
         mode: "0755"
         content: "#!/bin/sh\necho '{{ item.banner }}'\n"
       loop:
-        - {path: "/var/tmp/ls-fixture/sing-box-1.14.3-linux-{{ _arch }}/sing-box", banner: "sing-box version 1.14.3"}
+        - {path: "/var/tmp/ls-fixture/sing-box-1.14.10-linux-{{ _arch }}/sing-box", banner: "sing-box version 1.14.10"}
         - {path: /var/tmp/ls-fixture/xray, banner: "Xray 26.10.31 (Xray, Penetrates Everything.)"}
 
     - name: Build the fixture archives
@@ -31,12 +31,12 @@
         chdir: /var/tmp/ls-fixture
         creates: "/var/tmp/ls-fixture/{{ item.archive }}"
       loop:
-        - archive: "sing-box-1.14.3-linux-{{ _arch }}.tar.gz"
+        - archive: "sing-box-1.14.10-linux-{{ _arch }}.tar.gz"
           argv:
             - tar
             - -czf
-            - "sing-box-1.14.3-linux-{{ _arch }}.tar.gz"
-            - "sing-box-1.14.3-linux-{{ _arch }}/sing-box"
+            - "sing-box-1.14.10-linux-{{ _arch }}.tar.gz"
+            - "sing-box-1.14.10-linux-{{ _arch }}/sing-box"
         - {archive: Xray-linux-64.zip, argv: [python3, -m, zipfile, -c, Xray-linux-64.zip, xray]}
 
     - name: Hash the fixture archives
@@ -44,7 +44,7 @@
         path: "/var/tmp/ls-fixture/{{ item }}"
         checksum_algorithm: sha256
       loop:
-        - "sing-box-1.14.3-linux-{{ _arch }}.tar.gz"
+        - "sing-box-1.14.10-linux-{{ _arch }}.tar.gz"
         - Xray-linux-64.zip
       register: _hashes
 
@@ -56,10 +56,10 @@
       vars:
         _engines:
           sing-box:
-            version: 1.14.3
+            version: 1.14.10
             url: "file:///var/tmp/ls-fixture/{archive}"
-            archives: "{{ {_arch: {'name': 'sing-box-1.14.3-linux-' ~ _arch ~ '.tar.gz', 'sha256': _hashes.results[0].stat.checksum}} }}"
-            member: "sing-box-1.14.3-linux-{arch}/sing-box"
+            archives: "{{ {_arch: {'name': 'sing-box-1.14.10-linux-' ~ _arch ~ '.tar.gz', 'sha256': _hashes.results[0].stat.checksum}} }}"
+            member: "sing-box-1.14.10-linux-{arch}/sing-box"
           xray:
             version: 26.10.31
             url: "file:///var/tmp/ls-fixture/{archive}"

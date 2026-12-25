@@ -1696,7 +1696,7 @@ python-lint:
 
 .PHONY: liveness-profile-check
 liveness-profile-check:
-	python3 scripts/check-liveness-profile-compatibility.py --sing-box-version 1.14.3 --xray-version 26.10.31
+	python3 scripts/check-liveness-profile-compatibility.py --sing-box-version 1.14.10 --xray-version 26.10.31
 
 ci-fast: test-probe-matrix-mtproto actionlint-check zizmor-check zizmor-test cloud-init-schema \
   tf-test tf-policy-verify yamllint-check shellcheck vpnd-dependency-check vpnd-install-check \

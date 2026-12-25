@@ -1,6 +1,6 @@
 ---
 snell:
-  version: "v1.14.3"
+  version: "v1.14.10"
   install_root: /opt/snell
   config_dir: /etc/snell
   log_dir: /var/log/snell

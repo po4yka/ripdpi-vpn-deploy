@@ -38,8 +38,8 @@ def binaries(cache):
         (
             "sing_box",
             "SagerNet/sing-box",
-            "v1.14.3",
-            "sing-box-1.14.3-linux-" + architecture + ".tar.gz",
+            "v" + PINS["sing_box"]["version"],
+            "sing-box-" + PINS["sing_box"]["version"] + "-linux-" + architecture + ".tar.gz",
         ),
     ):
         archive = cache / (version + "-" + filename if name == "hysteria" else filename)
@@ -68,11 +68,11 @@ def binaries(cache):
         if name == "sing_box":
             with tarfile.open(fileobj=io.BytesIO(data)) as bundle:
                 data = bundle.extractfile(
-                    "sing-box-1.14.3-linux-" + architecture + "/sing-box"
+                    "sing-box-" + PINS["sing_box"]["version"] + "-linux-" + architecture + "/sing-box"
                 ).read()
         executable.write_bytes(data)
         executable.chmod(0o755)
-        expected = "v2.13.0" if name == "hysteria" else "1.14.3"
+        expected = "v2.13.0" if name == "hysteria" else PINS["sing_box"]["version"]
         assert expected.encode() in command([str(executable), "version"])
         selected[name] = executable
     return selected

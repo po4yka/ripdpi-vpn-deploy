@@ -10,6 +10,7 @@ reject invalid identities before runtime mutation or client publication.
 
 The exporter MUST refuse sing-mux output for an Xray P0 mux listener. Supported
 P0 profiles MUST retain real-engine authentication and data transfer coverage.
+The pinned sing-box version MUST connect to the pinned Xray REALITY server.
 
 #### Scenario: Incompatible mux output
 
@@ -20,6 +21,11 @@ P0 profiles MUST retain real-engine authentication and data transfer coverage.
 
 - **WHEN** real pinned engines consume the supported generated P0 profile
 - **THEN** authenticated loopback traffic succeeds and invalid credentials fail
+
+#### Scenario: sing-box version that drops the hybrid key share
+
+- **WHEN** the pin names a sing-box version that sends a REALITY ClientHello without an X25519MLKEM768 key share
+- **THEN** the native P0 test with the generated sing-box outbound fails
 
 ### Requirement: REQ-PROTOCOL-MTG — Valid mtg installation and input
 

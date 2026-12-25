@@ -63,8 +63,8 @@ runs:
     - name: Install verified deployment clients
       shell: bash
       env:
-        SING_BOX_VERSION: "1.14.3"
-        SING_BOX_SHA256: e2bdf179c15a3652955dc44867e33ca0965c9c9b91b34267dcc5a5d639a5feee
+        SING_BOX_VERSION: "1.14.10"
+        SING_BOX_SHA256: 735c69efe07748af75f29ab5cb6c75b233980cc8591cb8439b037e2d1d1d00ef
         TAILSCALE_VERSION: "1.102.3"
         TAILSCALE_SHA256: 36ddd9b51be57ffc2990cf76323cfa13643bfbb1b8a969f6183fa164741cdef5
         CONFTEST_VERSION: "0.71.1"
