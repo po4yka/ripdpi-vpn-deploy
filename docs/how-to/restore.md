@@ -43,7 +43,7 @@ Recover the independent decryption factor before opening the operator kit. Verif
 
 ### Restore the operator kit on a new machine
 
-Make sure now, before a loss, that you can get these items without the old machine: the password manager, the login of the backup storage with its second factor, and the age identity or its Shamir shares. The kit cannot supply them.
+Make sure now, before a loss, that you can get these items without the old machine: the password manager, the login of the backup storage with its second factor, and the age identity or its Shamir shares. The kit cannot supply them. Also record the `origin_sha256` of the kit outside the backup bucket, for example in the password manager. `ACTION=audit`, `ACTION=seal` and `ACTION=backup` print it after the first seal or backup. It stays the same for all later backups, so record it one time.
 
 1. Clone this repository. Install the tools from `mise.toml`. Also install `age` and `age-keygen`, which `mise.toml` does not contain, in the version of `.github/actions/install-sops-age/action.yml` or later.
 2. Put the age identity in a private file outside the kit, with mode 0600 in a directory with mode 0700.
@@ -51,10 +51,14 @@ Make sure now, before a loss, that you can get these items without the old machi
 4. Restore the kit to a path that does not exist:
 
 ```bash
-make operator-kit ACTION=restore ARCHIVE="$KIT_ARCHIVE" IDENTITY="$AGE_IDENTITY" OUTPUT="$NEW_KIT"
+make operator-kit ACTION=restore ARCHIVE="$KIT_ARCHIVE" SHA256="$KIT_ORIGIN_SHA256" IDENTITY="$AGE_IDENTITY" OUTPUT="$NEW_KIT"
 ```
 
-The command decrypts the archive in memory, checks each file against the manifest, and creates mode-0700 directories and mode-0600 files. It does not use the network and does not overwrite a kit. If it refuses, it prints the reason and leaves no partial kit.
+The command decrypts the archive in memory, checks each file against the manifest, compares `recovery/archive-origin` with `SHA256`, and creates mode-0700 directories and mode-0600 files. It does not use the network and does not overwrite a kit. If it refuses, it prints the reason and leaves no partial kit.
+
+`archive-origin-mismatch` means that the archive does not come from your kit, or that you started a new origin and did not record it. `kit-origin-invalid` means that the archive has no usable origin file, for example because it is older than this check. age encryption does not prove who made an archive: each person who knows the public recipient can make one that decrypts. The origin file is random and exists only in the kit and in its encrypted archives, so another person cannot supply it. If you have no recorded value, decrypt the archive by hand and treat its content as untrusted until you have examined it.
+
+The check does not find an old archive of your own kit. `offsite_operator_kit.verified_at` in the restored `catalog.json` gives the time of the last successful backup before this archive. Compare it with your schedule.
 
 5. Write a new kit configuration for this machine ([fields](fleet-maintenance.md#seal-and-verify-the-operator-kit)) and run `make operator-kit ACTION=audit CONFIG="$KIT_CONFIG"`.
 6. Restore the working identities from their own recovery routes. The archive does not contain `runtime/` or working private keys.

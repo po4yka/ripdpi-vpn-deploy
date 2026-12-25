@@ -19,7 +19,7 @@ else ifneq ($(filter maintenance release-inputs operator-kit routine-backup oper
 ifneq ($(words $(MAKECMDGOALS)),1)
 $(error operator automation requires exactly one goal)
 endif
-_OPERATOR_ALLOWED := ACTION CONFIG OUTPUT PLAN APPROVAL ARCHIVE PROFILE JOB IDENTITY
+_OPERATOR_ALLOWED := ACTION CONFIG OUTPUT PLAN APPROVAL ARCHIVE PROFILE JOB IDENTITY SHA256
 _OPERATOR_COMMAND := $(foreach variable,$(.VARIABLES),$(if $(filter command line override,$(origin $(variable))),$(variable)))
 ifneq ($(strip $(filter-out $(_OPERATOR_ALLOWED),$(_OPERATOR_COMMAND))),)
 $(error operator automation accepts only its documented private paths and review digest)
@@ -33,10 +33,11 @@ override OPERATOR_APPROVAL_LITERAL := $(value APPROVAL)
 override OPERATOR_ARCHIVE_LITERAL := $(value ARCHIVE)
 override OPERATOR_PROFILE_LITERAL := $(value PROFILE)
 override OPERATOR_IDENTITY_LITERAL := $(value IDENTITY)
+override OPERATOR_SHA256_LITERAL := $(value SHA256)
 export OPERATOR_ACTION_LITERAL OPERATOR_CONFIG_LITERAL OPERATOR_OUTPUT_LITERAL
 export OPERATOR_PLAN_LITERAL OPERATOR_APPROVAL_LITERAL OPERATOR_ARCHIVE_LITERAL
-export OPERATOR_PROFILE_LITERAL OPERATOR_JOB_LITERAL OPERATOR_IDENTITY_LITERAL
-unexport ACTION CONFIG OUTPUT PLAN APPROVAL ARCHIVE PROFILE JOB IDENTITY MAKEFILES MAKEFLAGS GNUMAKEFLAGS MFLAGS
+export OPERATOR_PROFILE_LITERAL OPERATOR_JOB_LITERAL OPERATOR_IDENTITY_LITERAL OPERATOR_SHA256_LITERAL
+unexport ACTION CONFIG OUTPUT PLAN APPROVAL ARCHIVE PROFILE JOB IDENTITY SHA256 MAKEFILES MAKEFLAGS GNUMAKEFLAGS MFLAGS
 MAKEOVERRIDES :=
 override _OPERATOR_PYTHON := $(if $(shell command -v mise 2>/dev/null),mise exec -- python3,python3)
 .PHONY: maintenance release-inputs operator-kit routine-backup operator-schedule
@@ -68,6 +69,7 @@ operator-kit:
 	  set -- "$${OPERATOR_ACTION_LITERAL}"; \
 	  if test -n "$${OPERATOR_CONFIG_LITERAL}"; then set -- "$$@" "--config=$${OPERATOR_CONFIG_LITERAL}"; fi; \
 	  if test -n "$${OPERATOR_IDENTITY_LITERAL}"; then set -- "$$@" "--identity=$${OPERATOR_IDENTITY_LITERAL}"; fi; \
+	  if test -n "$${OPERATOR_SHA256_LITERAL}"; then set -- "$$@" "--sha256=$${OPERATOR_SHA256_LITERAL}"; fi; \
 	  if test -n "$${OPERATOR_OUTPUT_LITERAL}"; then set -- "$$@" "--output=$${OPERATOR_OUTPUT_LITERAL}"; fi; \
 	  if test -n "$${OPERATOR_ARCHIVE_LITERAL}"; then set -- "$$@" "--archive=$${OPERATOR_ARCHIVE_LITERAL}"; fi; \
 	  exec $(_OPERATOR_PYTHON) scripts/operator-kit.py "$$@"

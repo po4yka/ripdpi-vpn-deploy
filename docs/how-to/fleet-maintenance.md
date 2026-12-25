@@ -228,7 +228,7 @@ make operator-kit ACTION=backup CONFIG="$KIT_CONFIG" OUTPUT="$OFFSITE_RESTORE_RE
 make operator-kit ACTION=verify CONFIG="$KIT_CONFIG" ARCHIVE="$LOCAL_KIT_ARCHIVE"
 ```
 
-To unpack a sealed archive, use the [restore procedure](restore.md#restore-the-operator-kit-on-a-new-machine). Each refused action prints its reason in parentheses.
+The first `seal` or `backup` creates the random file `recovery/archive-origin`. Record the printed `origin_sha256` one time outside the backup bucket. A restore needs it. A backup refuses with `kit-origin-invalid` when the file is empty, damaged or missing, and with `kit-origin-changed` when it is not the one that `catalog.json` records. Put the file back from an earlier archive. To start with a new origin, for example because another person could read the kit, delete the file, remove `origin_sha256` from `local_operator_kit` and `offsite_operator_kit` in `catalog.json`, make a new backup and record the new value. To unpack a sealed archive, use the [restore procedure](restore.md#restore-the-operator-kit-on-a-new-machine). Each refused action prints its reason in parentheses.
 
 `routine-backup` is the fixed credential-loading entry point. It decrypts the selected SOPS JSON profile in memory, requires exactly the two routine fields, drops inherited provider credentials and starts only the kit backup command. The backup then checks the actual remote grant before upload. Administrative provider profiles stay separate and cannot be passed to this routine context. This does not claim fine-grained API permissions for providers that do not support the required grant scope.
 
