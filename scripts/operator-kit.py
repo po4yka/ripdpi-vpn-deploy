@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Seal and verify private operator recovery without backing up working keys."""
+"""Seal, verify and restore private operator recovery without backing up working keys."""
 from __future__ import annotations
 
 import argparse
@@ -11,10 +11,13 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
+import shutil
+import signal
 import stat
 import subprocess
 import sys
 import tarfile
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -22,13 +25,14 @@ import urllib.request
 from operator_maintenance_io import (LIMIT, MaintenanceError, command_environment, digest_file,
                                     encrypted_command, new_file, private_directory,
                                     read_bytes, update_document, write_document)
-from bootstrap_readiness import ReadinessError
-from recovery_io import canonical, unique, document
+from bootstrap_readiness import ReadinessError, cancellation, check_cancelled
+from recovery_io import RecoveryError, canonical, unique, document
 from opslib.authenticated_http import NoRedirect
 
 FIELDS = {'schema_version', 'kit', 'recipient', 'identity', 'rclone', 'rclone_sha256',
           'bucket_id', 'bucket_name', 'required_paths'}
 PREFIX = 'operator-kit/'
+INPUT_DIRECTORIES = ('config', 'plans', 'receipts', 'recovery')
 CAPABILITIES = {'listBuckets', 'readBucketEncryption', 'listFiles', 'readFiles', 'writeFiles'}
 
 
@@ -64,7 +68,7 @@ def snapshot(config):
     kit = Path(config['kit']).resolve()
     files = {}
     selected = [kit / 'README.md', kit / 'catalog.json']
-    for name in ('config', 'plans', 'receipts', 'recovery'):
+    for name in INPUT_DIRECTORIES:
         root = kit / name
         private_directory(root)
         selected.extend(root.rglob('*'))
@@ -116,13 +120,13 @@ def seal(config, files, output):
     return cipher
 
 
-def verify(config, ciphertext):
+def archive_members(identity, ciphertext):
     if len(ciphertext) > LIMIT + 1024 * 1024:
         raise MaintenanceError('ciphertext-limit')
-    plain = subprocess.run(['age', '--decrypt', '--identity', config['identity']],
+    plain = subprocess.run(['age', '--decrypt', '--identity', identity],
                            input=ciphertext, stdout=subprocess.PIPE,
                            stderr=subprocess.DEVNULL, timeout=120, check=True).stdout
-    actual, expected, total, seen = {}, None, 0, set()
+    files, expected, total, seen = {}, None, 0, set()
     with tarfile.open(fileobj=io.BytesIO(plain), mode='r:gz') as archive:
         for count, member in enumerate(archive):
             path = PurePosixPath(member.name)
@@ -140,10 +144,46 @@ def verify(config, ciphertext):
             if member.name == 'MANIFEST.json':
                 expected = json.loads(raw, object_pairs_hook=unique)
             else:
-                actual[member.name] = hashlib.sha256(raw).hexdigest()
-    if expected != actual or not actual or 'catalog.json' not in actual:
+                files[member.name] = raw
+    if expected != manifest(files) or 'catalog.json' not in files:
         raise MaintenanceError('recovery-manifest-mismatch')
-    return actual
+    return files
+
+
+def verify(config, ciphertext):
+    return manifest(archive_members(config['identity'], ciphertext))
+
+
+def restore(archive, identity, output):
+    output = Path(output).absolute()
+    output = output.parent.resolve(strict=True) / output.name
+    if os.path.lexists(output):
+        raise MaintenanceError('restore-output-exists')
+    digest_file(identity)
+    files = archive_members(str(identity), read_bytes(archive, limit=LIMIT + 1024 * 1024))
+    with cancellation((signal.SIGINT, signal.SIGTERM, signal.SIGHUP)):
+        staging = Path(tempfile.mkdtemp(prefix='.' + output.name + '-', dir=output.parent))
+        try:
+            private_directory(staging)
+            for name in (*INPUT_DIRECTORIES, 'runtime', 'state-backups'):
+                (staging / name).mkdir(mode=0o700)
+            for name, data in sorted(files.items()):
+                check_cancelled()
+                path = staging / name
+                for parent in reversed(path.relative_to(staging).parents[:-1]):
+                    (staging / parent).mkdir(mode=0o700, exist_ok=True)
+                with new_file(path) as stream:
+                    stream.write(data)
+            if any(read_bytes(staging / name, allow_empty=True) != data for name, data in files.items()):
+                raise MaintenanceError('restored-files-mismatch')
+            check_cancelled()
+            if os.path.lexists(output):
+                raise MaintenanceError('restore-output-exists')
+            staging.rename(output)
+        except BaseException:
+            shutil.rmtree(staging)
+            raise
+    return {'phase': 'kit-restored-from-verified-archive', 'files': len(files)}
 
 
 class Storage:
@@ -275,12 +315,20 @@ def backup(config, output, *, remote):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=('audit', 'seal', 'backup', 'verify'))
-    parser.add_argument('--config', required=True, type=Path)
+    parser.add_argument('action', choices=('audit', 'seal', 'backup', 'verify', 'restore'))
+    parser.add_argument('--config', type=Path)
     parser.add_argument('--output', type=Path)
     parser.add_argument('--archive', type=Path)
+    parser.add_argument('--identity', type=Path)
     args = parser.parse_args()
     try:
+        if args.action == 'restore':
+            if args.archive is None or args.identity is None or args.output is None:
+                raise MaintenanceError('archive-identity-and-output-required')
+            print(json.dumps(restore(args.archive, args.identity, args.output), sort_keys=True))
+            return 0
+        if args.config is None:
+            raise MaintenanceError('config-required')
         config = configuration(args.config)
         if args.action == 'audit':
             result = {'phase': 'local-kit-inputs-verified', 'files': len(snapshot(config)), 'remote_verified': False}
@@ -294,8 +342,9 @@ def main():
             result = backup(config, args.output, remote=args.action == 'backup')
         print(json.dumps(result, sort_keys=True))
         return 0
-    except (OSError, ValueError, KeyError, TypeError, ReadinessError, tarfile.TarError, subprocess.SubprocessError):
-        print('operator-kit: recovery operation refused; no current-coverage claim', file=sys.stderr)
+    except (OSError, ValueError, KeyError, TypeError, ReadinessError, tarfile.TarError, subprocess.SubprocessError) as error:
+        category = str(error) if isinstance(error, (RecoveryError, ReadinessError)) else type(error).__name__
+        print(f'operator-kit: recovery operation refused ({category}); no current-coverage claim', file=sys.stderr)
         return 1
 
 

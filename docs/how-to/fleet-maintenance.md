@@ -228,6 +228,8 @@ make operator-kit ACTION=backup CONFIG="$KIT_CONFIG" OUTPUT="$OFFSITE_RESTORE_RE
 make operator-kit ACTION=verify CONFIG="$KIT_CONFIG" ARCHIVE="$LOCAL_KIT_ARCHIVE"
 ```
 
+To unpack a sealed archive, use the [restore procedure](restore.md#restore-the-operator-kit-on-a-new-machine). Each refused action prints its reason in parentheses.
+
 `routine-backup` is the fixed credential-loading entry point. It decrypts the selected SOPS JSON profile in memory, requires exactly the two routine fields, drops inherited provider credentials and starts only the kit backup command. The backup then checks the actual remote grant before upload. Administrative provider profiles stay separate and cannot be passed to this routine context. This does not claim fine-grained API permissions for providers that do not support the required grant scope.
 
 Backup requires a private bucket with SSE-B2 AES256, uploads only encrypted data, downloads the exact uploaded object and verifies its plaintext manifest in RAM. Anonymous download must be denied. A concurrent input change refuses a current coverage claim. The receipt acknowledges the preceding snapshot; it is not claimed to be part of its own archive. The command updates only the matching local/offsite acknowledgement in the private catalog after receipt verification; a concurrent catalog change refuses replacement. Retain the prior recovery set until the new restore passes.
