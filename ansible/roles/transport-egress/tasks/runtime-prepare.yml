@@ -85,3 +85,10 @@
   changed_when: (_transport_runtime_recovery.stdout | from_json).changed
   no_log: true
   diff: false
+
+- name: Warn that the canary did not confirm the recovered generation
+  ansible.builtin.debug:
+    msg: >-
+      canary-unverified: the previous generation runs again, but the canary did not answer through it.
+      Check the canary and the egress of this node, then run make verify.
+  when: "'transport-runtime-warning:canary-unverified' in _transport_runtime_recovery.stderr | default('')"

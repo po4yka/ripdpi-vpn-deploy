@@ -15,7 +15,7 @@ from urllib.parse import urlsplit
 
 
 from transport_runtime_transaction import Transaction, Refusal
-from transport_runtime_probe import ProbeRefused, probe, run, xray_clients
+from transport_runtime_probe import ProbeRefused, canary_answers, probe, run, xray_clients
 
 STATE = Path('/var/lib/ripdpi/transport-runtime')
 PARAMETERS = STATE / 'parameters.json'
@@ -313,30 +313,75 @@ class Adapter:
                 raise Refusal('unit-restoration-unconfirmed')
 
     def ready(self):
+        self.confirm(canary=True)
+
+    def ready_restored(self):
+        """The canary accepted this generation before, so a silent canary now is a warning."""
+        if self.confirm(canary=False):
+            print('transport-runtime-warning:canary-unverified', file=sys.stderr)
+
+    def confirm(self, *, canary):
+        """Return whether a tolerated canary failure left the generation unverified."""
         if not self.frontends():
             if any(fields(unit)['ActiveState'] == 'active' or fields(unit).get('MainPID', '0') != '0'
                    for unit in (CONTROLLER, *UNITS)):
                 raise Refusal('retirement-unconfirmed')
-            return
+            return False
         parameters = read_parameters()
         if parameters is None:
             raise Refusal('accepted-parameters-required')
         deadline = time.monotonic() + parameters['timeout']
+        unverified, frontends = False, self.running(deadline)
+        for waiting, frontend in zip(range(len(frontends), 0, -1), frontends):
+            now = time.monotonic()
+            try:
+                self.traffic(frontend, parameters, deadline if canary else now + (deadline - now) / waiting)
+            except ProbeRefused as error:
+                if canary or str(error) != 'authenticated-traffic-refused':
+                    raise
+                unverified = True
+        return unverified
+
+    def running(self, deadline):
+        """Local evidence for every frontend, collected before the first external request."""
         self.generation_ready(deadline)
-        for unit in UNITS:
-            path = Path('/etc/systemd/system') / unit
-            if not path.exists():
-                continue
+        frontends = []
+        for unit in self.frontends():
             current = fields(unit)
             if current['ActiveState'] != 'active' or int(current['MainPID']) <= 0:
                 raise Refusal('frontend-not-adopted')
-            binary, assets, config = unit_binary(path.read_text())
+            binary, assets, config = unit_binary((Path('/etc/systemd/system') / unit).read_text())
             if not os.path.samefile('/proc/' + current['MainPID'] + '/exe', binary):
                 raise Refusal('frontend-runtime-mismatch')
-            probe(binary, config, asset_dir=assets, url=parameters['probe_url'], expected=parameters['expected_status'],
-                  tls_server_name=parameters['clients'].get('hysteria_sni') if unit != 'xray.service' else None,
-                  client_name=parameters['clients']['xray' if unit == 'xray.service' else 'hysteria'],
-                  timeout=max(.01, deadline - time.monotonic()))
+            frontends.append((unit, binary, assets, config))
+        return frontends
+
+    def traffic(self, frontend, parameters, deadline):
+        unit, binary, assets, config = frontend
+        probe(binary, config, asset_dir=assets, url=parameters['probe_url'], expected=parameters['expected_status'],
+              tls_server_name=parameters['clients'].get('hysteria_sni') if unit != 'xray.service' else None,
+              client_name=parameters['clients']['xray' if unit == 'xray.service' else 'hysteria'],
+              timeout=max(.01, deadline - time.monotonic()))
+
+    def admit_canary(self, url, expected):
+        """Refuse the stop of a working generation when the next canary cannot accept a candidate."""
+        accepted = read_parameters()
+        if accepted is None or not self.frontends():
+            return
+        parameters = validate_parameters({**accepted, 'probe_url': url, 'expected_status': expected})
+        try:
+            frontends = self.running(time.monotonic() + min(10, parameters['timeout']))
+        except (Refusal, RuntimeError, OSError):
+            return
+        share = parameters['timeout'] / (len(frontends) + 1)
+        if canary_answers(url, expected, share):
+            return
+        for frontend in frontends:
+            try:
+                return self.traffic(frontend, parameters, time.monotonic() + share)
+            except ProbeRefused:
+                continue
+        raise Refusal('canary-unreachable')
 
     def generation_ready(self, deadline):
         while True:
@@ -482,6 +527,8 @@ def main():
                                                'units': adapter.inspect()})
             result = {'status': 'inspected' if args.check else 'reconciled', 'changed': recovered}
         else:
+            if args.refresh_assets and not args.check and not tx.unchanged(candidates):
+                adapter.admit_canary(adapter.url, adapter.expected)
             result = tx.apply(candidates, adapter, check=args.check)
             result['changed'] = result['changed'] or operation_recovered
     print(json.dumps(result, sort_keys=True))

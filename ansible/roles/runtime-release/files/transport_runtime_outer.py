@@ -28,14 +28,23 @@ def adapter():
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('action', choices=['status', 'begin', 'restore', 'finish', 'recover'])
+    parser.add_argument('action', choices=['status', 'canary', 'begin', 'restore', 'finish', 'recover'])
     parser.add_argument('--revocation-stdin', action='store_true')
     args = parser.parse_args()
     if os.geteuid() != 0:
         raise Refusal('root-required')
-    raw = sys.stdin.buffer.read(4097) if args.revocation_stdin else b''
+    raw = sys.stdin.buffer.read(4097) if args.revocation_stdin or args.action == 'canary' else b''
     if len(raw) > 4096:
-        raise Refusal('revocation-authority-invalid')
+        raise Refusal('revocation-authority-invalid' if args.revocation_stdin else 'canary-invalid')
+    if args.action == 'canary':
+        canary = json.loads(raw)
+        if not isinstance(canary, dict) or set(canary) != {'probe_url', 'expected_status'}:
+            raise Refusal('canary-invalid')
+        with Transaction(STATE, check=True) as tx:
+            if marker(tx) is None and read_parameters() is not None:
+                adapter().admit_canary(canary['probe_url'], canary['expected_status'])
+        print(json.dumps({'admitted': True}))
+        return
     authority = json.loads(raw) if raw.strip() else None
     with Transaction(STATE, check=args.action == 'status', revocation=authority) as tx:
         if args.action == 'status':
@@ -87,7 +96,7 @@ def main():
             owner.retained(intent['receipt'])
             owner.restore(None if intent['receipt'] is None else intent['receipt']['units'])
             if intent['receipt'] is not None:
-                owner.ready()
+                owner.ready_restored()
             (STATE / 'outer.json').unlink()
             sync(STATE)
             result = {'changed': True}

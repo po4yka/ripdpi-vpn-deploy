@@ -443,8 +443,8 @@ def _run_xray_tasks(
 @pytest.mark.parametrize("filename, action", [("rollback-config.yml", "config"), ("rollback-xray.yml", "runtime")])
 def test_operator_rollback_uses_the_same_native_acceptance_owner(filename, action):
     play = yaml.safe_load((REPO_ROOT / "ansible/playbooks" / filename).read_text())[0]
-    command = play["tasks"][0]
-    assert len(play["tasks"]) == 1
+    command, report = play["tasks"]
+    assert set(report) == {"name", "ansible.builtin.fail", "when"}
     assert "transport_runtime_rollback.py" in command["ansible.builtin.command"]["argv"]
     assert repr(action) in command["ansible.builtin.command"]["argv"]
     assert command["no_log"] is True and command["diff"] is False

@@ -291,6 +291,10 @@ def admission(root, *, uid=0):
             raise Refusal('unfinished-runtime-without-publisher')
 
 
+def confirm_restored(adapter):
+    getattr(adapter, 'ready_restored', adapter.ready)()
+
+
 class Transaction:
     """One retained lock and exact before/after inode journal per transport set."""
 
@@ -886,7 +890,7 @@ class Transaction:
         adapter.retained(value['before_receipt'])
         adapter.restore(units)
         if value['before_receipt'] is not None:
-            adapter.ready()
+            confirm_restored(adapter)
         checkpoint('compensation-ready')
         receipt = read_private(self.root / 'accepted.json', self.uid)
         if receipt not in (value['before_receipt'], value['after_receipt']):
@@ -938,7 +942,10 @@ class Transaction:
                 return self.compensate_latest(adapter, restore_only=True)
             try:
                 adapter.ensure()
-                adapter.ready()
+                if revocation is not None and revocation['receipt'] is None:
+                    adapter.ready()
+                else:
+                    confirm_restored(adapter)
             except BaseException:
                 if revocation is not None:
                     adapter.stop()
@@ -960,7 +967,7 @@ class Transaction:
         adapter.retained(value['before_receipt'])
         adapter.restore(value['units'] if value['before_receipt'] is not None else None)
         if value['before_receipt'] is not None:
-            adapter.ready()
+            confirm_restored(adapter)
         self.cleanup(value)
         return True
 

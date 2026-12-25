@@ -23,6 +23,16 @@
               + ['--version', rollback_xray_version] + (['--check'] if ansible_check_mode else []) }}
       register: transport_rollback
       changed_when: transport_rollback.rc == 0 and (transport_rollback.stdout | from_json).changed
+      failed_when: false
       check_mode: false
       no_log: true
       diff: false
+
+    - name: Report a refused rollback and the state of the restored generation
+      ansible.builtin.fail:
+        msg: >-
+          {{ transport_rollback.stderr | default('') |
+             regex_findall('transport-(?:rollback-refused(?:: [a-z][a-z0-9-]{0,96})?|runtime-warning:[a-z][a-z-]{0,64})') }}
+          With canary-unverified, the accepted generation runs again, but the canary did not answer through it.
+          Check the canary and the egress of this node, then run make verify.
+      when: transport_rollback.rc != 0
