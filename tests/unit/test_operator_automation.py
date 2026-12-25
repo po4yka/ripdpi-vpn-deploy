@@ -369,6 +369,7 @@ def test_make_restores_a_private_kit_that_can_be_sealed_again(sealed):
 @pytest.mark.parametrize('signum', [signal.SIGTERM, signal.SIGHUP])
 def test_interrupted_restore_removes_its_partial_tree(sealed, monkeypatch, signum):
     module, config, archive, machine, sha256 = sealed
+    monkeypatch.setattr(sys.modules['bootstrap_readiness'], '_cancelled', 0)
     original = module.new_file
     def interrupted(path):
         os.kill(os.getpid(), signum)
