@@ -70,6 +70,22 @@ The migration MUST keep the existing `secrets/local/` kit unchanged until the op
 - **THEN** cut-over stops and the kit remains the authority
 
 #### Scenario: Separate checkouts
+### Requirement: REQ-OPSREPO-KIT-RESTORE — A sealed kit can be restored without the old machine
+
+`make operator-kit ACTION=restore` MUST need only the sealed archive, the age identity and an output path. It MUST check every member against the manifest before it writes the output, create private directories and files, and refuse an existing output. A refusal MUST name its category and MUST leave no partial output.
+
+#### Scenario: Restore on a new machine
+
+- **WHEN** the operator restores a sealed archive to a new path
+- **THEN** the kit has mode-0700 directories and mode-0600 files, and it can be sealed again
+- Test: tests/unit/test_operator_automation.py::test_make_restores_a_private_kit_that_can_be_sealed_again
+
+#### Scenario: Refused restore
+
+- **WHEN** the output exists, the archive is damaged or the identity file is not private
+- **THEN** the command names the reason and changes nothing
+- Test: tests/unit/test_operator_automation.py::test_refused_restore_names_the_reason_and_leaves_nothing
+
 
 - **WHEN** both checkouts contain different fixture inputs and the ops paths are selected
 - **THEN** the CLI receives the ops tfvars, inventory generation writes the selected INI file and the deploy controller validates and selects its hosts

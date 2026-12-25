@@ -41,6 +41,29 @@ Every target below that uses cloud credentials, inventory, SSH or decrypted secr
 
 Recover the independent decryption factor before opening the operator kit. Verify the downloaded archive and its manifest in a private temporary location. Restore the current catalog, source recovery chain, scoped SOPS files and exact Terraform environment state. Do not overwrite active state or apply Terraform as a restore test. Follow [the local kit contract](local-operator-kit.md).
 
+### Restore the operator kit on a new machine
+
+Make sure now, before a loss, that you can get these items without the old machine: the password manager, the login of the backup storage with its second factor, and the age identity or its Shamir shares. The kit cannot supply them.
+
+1. Clone this repository. Install the tools from `mise.toml`. Also install `age` and `age-keygen`, which `mise.toml` does not contain, in the version of `.github/actions/install-sops-age/action.yml` or later.
+2. Put the age identity in a private file outside the kit, with mode 0600 in a directory with mode 0700.
+3. Download the newest object below `operator-kit/` from the backup bucket. Set its mode to 0600.
+4. Restore the kit to a path that does not exist:
+
+```bash
+make operator-kit ACTION=restore ARCHIVE="$KIT_ARCHIVE" IDENTITY="$AGE_IDENTITY" OUTPUT="$NEW_KIT"
+```
+
+The command decrypts the archive in memory, checks each file against the manifest, and creates mode-0700 directories and mode-0600 files. It does not use the network and does not overwrite a kit. If it refuses, it prints the reason and leaves no partial kit.
+
+5. Write a new kit configuration for this machine ([fields](fleet-maintenance.md#seal-and-verify-the-operator-kit)) and run `make operator-kit ACTION=audit CONFIG="$KIT_CONFIG"`.
+6. Restore the working identities from their own recovery routes. The archive does not contain `runtime/` or working private keys.
+7. Verify the selected account and resource before any live use.
+
+Do steps 2 to 5 as a test in a private temporary directory after each change of the age identity or the backup storage. Record the date and the result.
+
+### Restore the observer
+
 A VPN restic restore does not restore the independent Kuma observer. Keep the matching Kuma database and image digest together. Test them in an isolated instance without network or published ports before activation. Provision its age restore credential only for the approved restore window, remove the credential afterwards, and confirm no restore unit remains active. See [observer backup and restore](../reference/observability-operations.md#backup-restore-and-upgrades).
 
 The [scheduled Kuma recovery check](../reference/observability-operations.md#scheduled-download-and-sqlite-recovery) downloads, decrypts and checks the full backup manifest and SQLite database. It does not start the restored application or activate restored data. Keep that result separate from the isolated application test and from the [complete operator-kit readback](fleet-maintenance.md#seal-and-verify-the-operator-kit).

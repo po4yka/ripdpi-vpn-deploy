@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import signal
 import struct
 import subprocess
 import sys
@@ -332,6 +333,86 @@ def test_offsite_backup_exercises_upload_download_scope_and_manifest(kit, author
         assert not output.exists()
         if fault == 'wide-key':
             assert len(calls) == 1
+
+
+@pytest.fixture
+def sealed(kit, authority):
+    module, config = kit
+    root = Path(config['kit'])
+    write(root / 'config' / 'empty.control', '')
+    module.backup(config, root / 'receipts' / 'verified.json', remote=False)
+    receipt = json.loads((root / 'receipts/verified.json').read_bytes())
+    machine = authority[0] / 'new-machine'
+    machine.mkdir(mode=0o700)
+    return module, config, root / receipt['archive'], machine
+
+
+def test_make_restores_a_private_kit_that_can_be_sealed_again(sealed):
+    module, config, archive, machine = sealed
+    output = machine / 'kit'
+    result = subprocess.run(['make', '-f', str(ROOT / 'Makefile'), 'operator-kit', 'ACTION=restore',
+                             f'ARCHIVE={archive}', f'IDENTITY={config["identity"]}', f'OUTPUT={output}'],
+                            cwd=ROOT, capture_output=True, text=True, timeout=60)
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)['phase'] == 'kit-restored-from-verified-archive'
+    assert [path.name for path in machine.iterdir()] == ['kit']
+    for path in (output, *output.rglob('*')):
+        assert path.lstat().st_mode & 0o777 == (0o700 if path.is_dir() else 0o600)
+    assert (output / 'config/authority.sops.json').read_bytes() == (Path(config['kit']) / 'config/authority.sops.json').read_bytes()
+    assert (output / 'config/empty.control').read_bytes() == b''
+    assert list((output / 'runtime').iterdir()) == [] and not (output / 'MANIFEST.json').exists()
+    moved = {**config, 'kit': str(output)}
+    assert module.backup(moved, output / 'restored-receipt.json', remote=False)['phase'] == 'local-decrypt-manifest-verified'
+
+
+@pytest.mark.parametrize('signum', [signal.SIGTERM, signal.SIGHUP])
+def test_interrupted_restore_removes_its_partial_tree(sealed, monkeypatch, signum):
+    module, config, archive, machine = sealed
+    original = module.new_file
+    def interrupted(path):
+        os.kill(os.getpid(), signum)
+        return original(path)
+    monkeypatch.setattr(module, 'new_file', interrupted)
+    remove = module.shutil.rmtree
+    def interrupted_again(path):
+        os.kill(os.getpid(), signum)
+        remove(path)
+    monkeypatch.setattr(module.shutil, 'rmtree', interrupted_again)
+    with pytest.raises(SystemExit):
+        module.restore(archive, config['identity'], machine / 'kit')
+    assert list(machine.iterdir()) == []
+
+
+def test_restore_accepts_a_linked_parent(sealed):
+    module, config, archive, machine = sealed
+    link = machine.with_name('link')
+    link.symlink_to(machine)
+    assert module.restore(archive, config['identity'], link / 'kit')['files'] > 0
+    assert (machine / 'kit' / 'catalog.json').is_file()
+
+
+@pytest.mark.parametrize('fault,category', [('existing', 'restore-output-exists'), ('corrupt', 'CalledProcessError'),
+                                            ('identity', 'unsafe-input'), ('shared', 'unsafe-directory'),
+                                            ('missing', 'archive-identity-and-output-required')])
+def test_refused_restore_names_the_reason_and_leaves_nothing(sealed, fault, category):
+    _module, config, archive, machine = sealed
+    output, identity = machine / 'kit', Path(config['identity'])
+    if fault == 'existing':
+        output.mkdir(mode=0o700)
+        write(output / 'active', 'keep')
+    elif fault == 'corrupt':
+        archive.write_bytes(archive.read_bytes()[:-1])
+    elif fault == 'identity':
+        identity.chmod(0o644)
+    elif fault == 'shared':
+        machine.chmod(0o777)
+    before = sorted(path.relative_to(machine) for path in machine.rglob('*'))
+    argv = [sys.executable, str(ROOT / 'scripts/operator-kit.py'), 'restore', '--archive', str(archive), '--output', str(output)]
+    result = subprocess.run(argv + ([] if fault == 'missing' else ['--identity', str(identity)]),
+                            capture_output=True, text=True, timeout=60)
+    assert result.returncode == 1 and result.stdout == ''
+    assert result.stderr == f'operator-kit: recovery operation refused ({category}); no current-coverage claim\n'
+    assert sorted(path.relative_to(machine) for path in machine.rglob('*')) == before
 
 
 @pytest.mark.parametrize('kind', ['duplicate', 'traversal', 'symlink', 'manifest'])
