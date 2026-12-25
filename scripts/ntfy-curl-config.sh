@@ -2,10 +2,7 @@
 set -euo pipefail
 
 if [[ -n "${NTFY_URL:-}" && -z "${NTFY_TOPIC:-}" ]]; then
-  credentials="$(python3 "$(dirname "$0")/opslib/ntfy_credentials.py")" || credentials=""
-  NTFY_TOPIC="${credentials%%$'\n'*}"
-  NTFY_TOKEN=""
-  [[ "$credentials" != *$'\n'* ]] || NTFY_TOKEN="${credentials#*$'\n'}"
+  exec python3 "$(dirname "$0")/opslib/ntfy_credentials.py" "$0"
 fi
 
 if [[ -z "${NTFY_URL:-}" || -z "${NTFY_TOPIC:-}" ]]; then

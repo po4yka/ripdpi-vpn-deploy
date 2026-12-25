@@ -99,6 +99,20 @@ def test_missing_topic_fails_without_a_config(tmp_path):
     assert "no alert was sent" in result.stderr
 
 
+def test_lookup_alone_never_prints_the_credentials(tmp_path):
+    helper = SCRIPT.parent / "opslib" / "ntfy_credentials.py"
+    env = fake_sops(tmp_path, "watchdog_secrets: {ntfy_topic: private-topic, ntfy_token: private-token}")
+    for arguments, status in (([], 2), (["--check"], 0)):
+        result = subprocess.run(["python3", str(helper), *arguments], capture_output=True, text=True, env=env)
+        assert result.returncode == status, result.stderr
+        assert "private-" not in result.stdout + result.stderr
+
+
+def test_line_break_in_a_document_value_is_refused(tmp_path):
+    result = run(**fake_sops(tmp_path, 'watchdog_secrets: {ntfy_topic: "topic\\nurl = x"}'))
+    assert result.returncode == 1 and not result.stdout
+
+
 def install(tmp_path, **env):
     fake = tmp_path / "cron" / "crontab"
     fake.parent.mkdir()
