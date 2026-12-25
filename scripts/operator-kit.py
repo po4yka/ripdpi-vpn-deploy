@@ -11,6 +11,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import re
+import secrets
 import shutil
 import signal
 import stat
@@ -33,6 +34,7 @@ FIELDS = {'schema_version', 'kit', 'recipient', 'identity', 'rclone', 'rclone_sh
           'bucket_id', 'bucket_name', 'required_paths'}
 PREFIX = 'operator-kit/'
 INPUT_DIRECTORIES = ('config', 'plans', 'receipts', 'recovery')
+ORIGIN = 'recovery/archive-origin'
 CAPABILITIES = {'listBuckets', 'readBucketEncryption', 'listFiles', 'readFiles', 'writeFiles'}
 
 
@@ -105,6 +107,21 @@ def manifest(files):
     return {name: hashlib.sha256(data).hexdigest() for name, data in sorted(files.items())}
 
 
+def recorded_origins(catalog):
+    entries = (catalog.get(name) for name in ('local_operator_kit', 'offsite_operator_kit'))
+    return {entry['origin_sha256'] for entry in entries if isinstance(entry, dict) and 'origin_sha256' in entry}
+
+
+def origin_digest(files):
+    """An empty or short origin can be guessed, and a replaced one makes the recorded digest useless."""
+    if not re.fullmatch(rb'[0-9a-f]{64}', files.get(ORIGIN, b'')):
+        raise MaintenanceError('kit-origin-invalid')
+    digest = hashlib.sha256(files[ORIGIN]).hexdigest()
+    if recorded_origins(json.loads(files['catalog.json'])) - {digest}:
+        raise MaintenanceError('kit-origin-changed')
+    return digest
+
+
 def seal(config, files, output):
     archive = io.BytesIO()
     with tarfile.open(fileobj=archive, mode='w:gz') as tar:
@@ -154,13 +171,15 @@ def verify(config, ciphertext):
     return manifest(archive_members(config['identity'], ciphertext))
 
 
-def restore(archive, identity, output):
+def restore(archive, identity, output, sha256):
     output = Path(output).absolute()
     output = output.parent.resolve(strict=True) / output.name
     if os.path.lexists(output):
         raise MaintenanceError('restore-output-exists')
     digest_file(identity)
     files = archive_members(str(identity), read_bytes(archive, limit=LIMIT + 1024 * 1024))
+    if origin_digest(files) != sha256.lower():
+        raise MaintenanceError('archive-origin-mismatch')
     with cancellation((signal.SIGINT, signal.SIGTERM, signal.SIGHUP)):
         staging = Path(tempfile.mkdtemp(prefix='.' + output.name + '-', dir=output.parent))
         try:
@@ -279,8 +298,12 @@ class Storage:
 
 def backup(config, output, *, remote):
     kit = Path(config['kit'])
+    if not os.path.lexists(kit / ORIGIN) and not recorded_origins(json.loads(read_bytes(kit / 'catalog.json'))):
+        with new_file(kit / ORIGIN) as stream:
+            stream.write(secrets.token_hex(32).encode())
     files = snapshot(config)
     expected = manifest(files)
+    origin = origin_digest(files)
     archive = kit / 'state-backups' / ('operator-kit-' + datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ') + '.tar.age')
     cipher = seal(config, files, archive)
     if verify(config, cipher) != expected:
@@ -298,7 +321,7 @@ def backup(config, output, *, remote):
                'at': datetime.now(timezone.utc).isoformat(), 'files_verified': len(files),
                'archive': str(archive.relative_to(kit)), 'ciphertext_bytes': len(cipher),
                'ciphertext_sha256': hashlib.sha256(cipher).hexdigest(),
-               'manifest_sha256': hashlib.sha256(canonical(expected)).hexdigest(),
+               'manifest_sha256': hashlib.sha256(canonical(expected)).hexdigest(), 'origin_sha256': origin,
                'working_identities_excluded': True, 'delivery': delivery,
                'acknowledgement': 'This receipt is written after the verified snapshot and is not part of that snapshot.'}
     write_document(output, receipt)
@@ -307,10 +330,10 @@ def backup(config, output, *, remote):
     reference = str(output.relative_to(kit)) if output.is_relative_to(kit) else str(output)
     catalog['offsite_operator_kit' if remote else 'local_operator_kit'] = {
         'receipt': reference, 'status': receipt['phase'], 'verified_at': receipt['at'],
-        'snapshot_manifest_sha256': receipt['manifest_sha256'],
+        'snapshot_manifest_sha256': receipt['manifest_sha256'], 'origin_sha256': origin,
         'post_snapshot_acknowledgement_only': True}
     update_document(catalog_path, expected['catalog.json'], catalog)
-    return {key: receipt[key] for key in ('phase', 'files_verified', 'ciphertext_bytes')}
+    return {key: receipt[key] for key in ('phase', 'files_verified', 'ciphertext_bytes', 'origin_sha256')}
 
 
 def main():
@@ -320,18 +343,22 @@ def main():
     parser.add_argument('--output', type=Path)
     parser.add_argument('--archive', type=Path)
     parser.add_argument('--identity', type=Path)
+    parser.add_argument('--sha256')
     args = parser.parse_args()
     try:
         if args.action == 'restore':
-            if args.archive is None or args.identity is None or args.output is None:
-                raise MaintenanceError('archive-identity-and-output-required')
-            print(json.dumps(restore(args.archive, args.identity, args.output), sort_keys=True))
+            if None in (args.archive, args.identity, args.output, args.sha256):
+                raise MaintenanceError('archive-identity-output-and-sha256-required')
+            print(json.dumps(restore(args.archive, args.identity, args.output, args.sha256), sort_keys=True))
             return 0
         if args.config is None:
             raise MaintenanceError('config-required')
         config = configuration(args.config)
         if args.action == 'audit':
-            result = {'phase': 'local-kit-inputs-verified', 'files': len(snapshot(config)), 'remote_verified': False}
+            files = snapshot(config)
+            started = ORIGIN in files or recorded_origins(json.loads(files['catalog.json']))
+            result = {'phase': 'local-kit-inputs-verified', 'files': len(files), 'remote_verified': False,
+                      'origin_sha256': origin_digest(files) if started else None}
         elif args.action == 'verify':
             if args.archive is None:
                 raise MaintenanceError('archive-required')

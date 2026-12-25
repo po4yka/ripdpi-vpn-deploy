@@ -16,5 +16,5 @@ Contract: `docs/reference/ops-repository.md` in the public repository, pinned in
 1. Recover the operator age identity from the password manager.
 2. Download the sealed kit archive from the B2 recovery prefix.
 3. Clone this repository and the public repository at the pinned revision.
-4. Restore the kit with `make operator-kit ACTION=restore` from the public checkout.
+4. Restore the kit with `make operator-kit ACTION=restore` from the public checkout. It needs the recorded `origin_sha256` of the kit; keep that value outside the backup bucket.
 5. Verify the selected account and resource before any live use.

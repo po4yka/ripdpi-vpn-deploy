@@ -344,14 +344,15 @@ def sealed(kit, authority):
     receipt = json.loads((root / 'receipts/verified.json').read_bytes())
     machine = authority[0] / 'new-machine'
     machine.mkdir(mode=0o700)
-    return module, config, root / receipt['archive'], machine
+    return module, config, root / receipt['archive'], machine, receipt['origin_sha256']
 
 
 def test_make_restores_a_private_kit_that_can_be_sealed_again(sealed):
-    module, config, archive, machine = sealed
+    module, config, archive, machine, sha256 = sealed
     output = machine / 'kit'
     result = subprocess.run(['make', '-f', str(ROOT / 'Makefile'), 'operator-kit', 'ACTION=restore',
-                             f'ARCHIVE={archive}', f'IDENTITY={config["identity"]}', f'OUTPUT={output}'],
+                             f'ARCHIVE={archive}', f'IDENTITY={config["identity"]}', f'OUTPUT={output}',
+                             f'SHA256={sha256.upper()}'],
                             cwd=ROOT, capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout)['phase'] == 'kit-restored-from-verified-archive'
@@ -367,7 +368,7 @@ def test_make_restores_a_private_kit_that_can_be_sealed_again(sealed):
 
 @pytest.mark.parametrize('signum', [signal.SIGTERM, signal.SIGHUP])
 def test_interrupted_restore_removes_its_partial_tree(sealed, monkeypatch, signum):
-    module, config, archive, machine = sealed
+    module, config, archive, machine, sha256 = sealed
     original = module.new_file
     def interrupted(path):
         os.kill(os.getpid(), signum)
@@ -379,23 +380,23 @@ def test_interrupted_restore_removes_its_partial_tree(sealed, monkeypatch, signu
         remove(path)
     monkeypatch.setattr(module.shutil, 'rmtree', interrupted_again)
     with pytest.raises(SystemExit):
-        module.restore(archive, config['identity'], machine / 'kit')
+        module.restore(archive, config['identity'], machine / 'kit', sha256)
     assert list(machine.iterdir()) == []
 
 
 def test_restore_accepts_a_linked_parent(sealed):
-    module, config, archive, machine = sealed
+    module, config, archive, machine, sha256 = sealed
     link = machine.with_name('link')
     link.symlink_to(machine)
-    assert module.restore(archive, config['identity'], link / 'kit')['files'] > 0
+    assert module.restore(archive, config['identity'], link / 'kit', sha256)['files'] > 0
     assert (machine / 'kit' / 'catalog.json').is_file()
 
 
 @pytest.mark.parametrize('fault,category', [('existing', 'restore-output-exists'), ('corrupt', 'CalledProcessError'),
                                             ('identity', 'unsafe-input'), ('shared', 'unsafe-directory'),
-                                            ('missing', 'archive-identity-and-output-required')])
+                                            ('missing', 'archive-identity-output-and-sha256-required')])
 def test_refused_restore_names_the_reason_and_leaves_nothing(sealed, fault, category):
-    _module, config, archive, machine = sealed
+    _module, config, archive, machine, sha256 = sealed
     output, identity = machine / 'kit', Path(config['identity'])
     if fault == 'existing':
         output.mkdir(mode=0o700)
@@ -407,12 +408,77 @@ def test_refused_restore_names_the_reason_and_leaves_nothing(sealed, fault, cate
     elif fault == 'shared':
         machine.chmod(0o777)
     before = sorted(path.relative_to(machine) for path in machine.rglob('*'))
-    argv = [sys.executable, str(ROOT / 'scripts/operator-kit.py'), 'restore', '--archive', str(archive), '--output', str(output)]
-    result = subprocess.run(argv + ([] if fault == 'missing' else ['--identity', str(identity)]),
+    argv = [sys.executable, str(ROOT / 'scripts/operator-kit.py'), 'restore', '--archive', str(archive), '--output', str(output),
+            '--identity', str(identity)]
+    result = subprocess.run(argv + ([] if fault == 'missing' else ['--sha256', sha256]),
                             capture_output=True, text=True, timeout=60)
     assert result.returncode == 1 and result.stdout == ''
     assert result.stderr == f'operator-kit: recovery operation refused ({category}); no current-coverage claim\n'
     assert sorted(path.relative_to(machine) for path in machine.rglob('*')) == before
+
+
+@pytest.mark.parametrize('origin,category', [(None, 'kit-origin-invalid'), ('', 'kit-origin-invalid'),
+                                             ('f' * 64, 'archive-origin-mismatch')])
+def test_restore_refuses_a_valid_archive_from_another_origin(sealed, origin, category):
+    module, config, archive, machine, sha256 = sealed
+    files = module.archive_members(config['identity'], archive.read_bytes())
+    del files[module.ORIGIN]
+    if origin is not None:
+        files[module.ORIGIN] = origin.encode()
+    forged = machine / 'forged.tar.age'
+    module.seal(config, files, forged)
+    with pytest.raises(module.MaintenanceError, match=category):
+        module.restore(forged, config['identity'], machine / 'kit', sha256)
+    assert [path.name for path in machine.iterdir()] == ['forged.tar.age']
+
+
+@pytest.mark.parametrize('content,category', [(None, 'kit-origin-invalid'), ('', 'kit-origin-invalid'),
+                                              ('f' * 64, 'kit-origin-changed')])
+def test_backup_refuses_a_damaged_or_replaced_origin(sealed, content, category):
+    module, config, _archive, _machine, _sha256 = sealed
+    root = Path(config['kit'])
+    (root / module.ORIGIN).unlink()
+    if content is not None:
+        write(root / module.ORIGIN, content)
+    before = sorted(root.rglob('*'))
+    with pytest.raises(module.MaintenanceError, match=category):
+        module.backup(config, root / 'receipts' / 'later.json', remote=False)
+    assert sorted(root.rglob('*')) == before
+
+
+def test_empty_origin_of_an_interrupted_first_backup_is_refused(kit):
+    module, config = kit
+    root = Path(config['kit'])
+    write(root / module.ORIGIN, '')
+    with pytest.raises(module.MaintenanceError, match='kit-origin-invalid'):
+        module.backup(config, root / 'receipts' / 'first.json', remote=False)
+    assert not list((root / 'state-backups').glob('operator-kit-*'))
+
+
+def test_audit_prints_the_origin_only_after_the_first_backup(kit):
+    module, config = kit
+    config = {**config, 'schema_version': 1, 'rclone': '/usr/bin/true', 'rclone_sha256': '0' * 64,
+              'bucket_id': 'a', 'bucket_name': 'bucket-name'}
+    path = write(Path(config['kit']).parent / 'kit.json', json.dumps(config))
+    def audit():
+        return subprocess.run([sys.executable, str(ROOT / 'scripts/operator-kit.py'), 'audit', '--config', str(path)],
+                              capture_output=True, text=True, timeout=60)
+    assert json.loads(audit().stdout)['origin_sha256'] is None
+    recorded = module.backup(config, Path(config['kit']) / 'receipts/first.json', remote=False)['origin_sha256']
+    assert json.loads(audit().stdout)['origin_sha256'] == recorded
+    (Path(config['kit']) / module.ORIGIN).unlink()
+    assert '(kit-origin-invalid)' in audit().stderr
+
+
+def test_recorded_origin_accepts_every_later_backup(sealed):
+    module, config, _archive, machine, sha256 = sealed
+    root = Path(config['kit'])
+    write(root / 'config' / 'later.control', 'changed')
+    assert module.backup(config, root / 'receipts' / 'later.json', remote=False)['origin_sha256'] == sha256
+    later = json.loads((root / 'receipts/later.json').read_bytes())
+    module.restore(root / later['archive'], config['identity'], machine / 'kit', sha256)
+    assert (machine / 'kit/config/later.control').read_bytes() == b'changed'
+    assert (machine / 'kit' / module.ORIGIN).stat().st_mode & 0o777 == 0o600
 
 
 @pytest.mark.parametrize('kind', ['duplicate', 'traversal', 'symlink', 'manifest'])

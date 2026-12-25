@@ -72,7 +72,7 @@ Each item class of the operator kit layout MUST map to exactly one authority: th
 
 ### Requirement: REQ-OPSREPO-KIT-RESTORE — A sealed kit can be restored without the old machine
 
-`make operator-kit ACTION=restore` MUST need only the sealed archive, the age identity and an output path. It MUST check every member against the manifest before it writes the output, create private directories and files, and refuse an existing output. A refusal MUST name its category and MUST leave no partial output.
+`make operator-kit ACTION=restore` MUST need only the sealed archive, the recorded SHA-256 of the kit origin, the age identity and an output path. Each archive MUST contain the random origin file of the kit, and a restore MUST compare that file with the recorded SHA-256, because age encryption does not prove who made an archive. The SHA-256 MUST stay the same for all scheduled backups of one kit: a backup MUST refuse an empty, damaged, missing or replaced origin file. The restore MUST check every member against the manifest before it writes the output, create private directories and files, and refuse an existing output. A refusal MUST name its category and MUST leave no partial output.
 
 #### Scenario: Restore on a new machine
 
@@ -82,9 +82,27 @@ Each item class of the operator kit layout MUST map to exactly one authority: th
 
 #### Scenario: Refused restore
 
-- **WHEN** the output exists, the archive is damaged or the identity file is not private
+- **WHEN** the output exists, the archive is damaged, the SHA-256 is missing or the identity file is not private
 - **THEN** the command names the reason and changes nothing
 - Test: tests/unit/test_operator_automation.py::test_refused_restore_names_the_reason_and_leaves_nothing
+
+#### Scenario: Archive from another person
+
+- **WHEN** the bucket holds a valid archive for the same recipient with another origin file or without one
+- **THEN** the restore stops with `archive-origin-mismatch` or `kit-origin-invalid` and writes nothing
+- Test: tests/unit/test_operator_automation.py::test_restore_refuses_a_valid_archive_from_another_origin
+
+#### Scenario: Machine lost after a scheduled backup
+
+- **WHEN** the operator recorded the SHA-256 at the first backup and restores a later one
+- **THEN** the recorded SHA-256 accepts it
+- Test: tests/unit/test_operator_automation.py::test_recorded_origin_accepts_every_later_backup
+
+#### Scenario: Origin file lost or left empty
+
+- **WHEN** the origin file is empty, missing or different after a backup recorded it
+- **THEN** the next audit and backup refuse, and no archive is made
+- Test: tests/unit/test_operator_automation.py::test_backup_refuses_a_damaged_or_replaced_origin
 
 ### Requirement: REQ-OPSREPO-PUBLIC-HYGIENE — Operator data stays out of the public repository
 

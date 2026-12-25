@@ -878,7 +878,7 @@ Done when:
 - On a disposable staging node with a canary that does not answer, a deploy refuses with `canary-unreachable` and the node keeps serving. With a canary that stops after the check, the previous generation is restored with `canary-unverified`.
 - On the same node, a document from before a synthetic revocation refuses with `revoked-identity-readmitted`.
 - The ops repository has the `content` workflow, and `content / validate` is a required status check of its default branch.
-- The current offsite kit was restored into a private temporary directory with `ACTION=restore` and an identity that did not come from the working machine.
+- The current offsite kit was restored into a private temporary directory with `ACTION=restore`, an identity that did not come from the working machine and the recorded `origin_sha256`.
 
 ## Next
 
