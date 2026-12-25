@@ -1,0 +1,81 @@
+name: content
+
+on:
+  workflow_call:
+    inputs:
+      base:
+        description: Commit before the first commit to scan, or empty for the complete history
+        default: ""
+        type: string
+      head:
+        description: Commit whose tree and history are checked
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          path: ops
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+          ref: ${{ inputs.head }}
+          path: content
+      - name: Require a pin from the public main branch
+        run: |
+          revision="$(sed -n 's/^revision=\([0-9a-f]\{40\}\)$/\1/p' content/upstream.lock)"
+          test -n "$revision"
+          export GIT_NO_LAZY_FETCH=1
+          git clone --quiet --bare --filter=tree:0 --single-branch --branch main \
+            https://github.com/po4yka/ripdpi-vpn-deploy.git "$RUNNER_TEMP/public-main"
+          git -C "$RUNNER_TEMP/public-main" merge-base --is-ancestor "$revision" main \
+            || { echo "upstream.lock: revision is not on the public main branch" >&2; exit 1; }
+          GIT_NO_LAZY_FETCH=0 git -C "$RUNNER_TEMP/public-main" cat-file -e "$revision:.github/actions/install-gitleaks/action.yml" \
+            || { echo "upstream.lock: revision is too old for this workflow" >&2; exit 1; }
+      - name: Read the public revision from the trusted tree
+        id: lock
+        run: |
+          revision="$(sed -n 's/^revision=\([0-9a-f]\{40\}\)$/\1/p' ops/upstream.lock)"
+          test -n "$revision"
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+          repository: po4yka/ripdpi-vpn-deploy
+          ref: ${{ steps.lock.outputs.revision }}
+          path: public
+      - name: Install pinned Python dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet --require-hashes -r public/requirements.txt
+      - uses: ./public/.github/actions/install-gitleaks
+      - name: Refuse plaintext secrets in the tree
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" public/scripts/validate-ops-repo.py content
+      - name: Refuse secrets in every commit
+        env:
+          BASE: ${{ inputs.base }}
+          HEAD: ${{ inputs.head }}
+        run: |
+          range="$HEAD"
+          if [ -n "$BASE" ]; then
+            git -C content cat-file -e "$BASE^{commit}"
+            range="$BASE..$HEAD"
+          fi
+          status=0
+          gitleaks git --no-banner --redact --ignore-gitleaks-allow --config public/.gitleaks.toml \
+            --report-format json --report-path "$RUNNER_TEMP/gitleaks.json" \
+            --log-opts "--text --diff-merges=first-parent $range" content || status=$?
+          if [ "$status" -ne 0 ] && [ -s "$RUNNER_TEMP/gitleaks.json" ]; then
+            jq -r '.[] | "secret: \(.File):\(.RuleID):\(.StartLine) in commit \(.Commit)"' "$RUNNER_TEMP/gitleaks.json"
+          fi
+          exit "$status"

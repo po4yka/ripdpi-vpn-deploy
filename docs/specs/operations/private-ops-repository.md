@@ -1,6 +1,6 @@
 # operations/private-ops-repository Specification
 
-Covers: `scripts/validate-ops-repo.py`, `scripts/validate-ops-environments.py`, `scripts/validate-ops-request.py`, `scripts/ops_deploy_inputs.py`
+Covers: `scripts/validate-ops-repo.py`, `scripts/validate-ops-environments.py`, `scripts/validate-ops-request.py`, `scripts/ops_deploy_inputs.py`, `scripts/operator-kit.py`, `templates/ops-repo/.github/workflows/content.yml`
 
 ## Purpose
 Define the private ops repository that holds sensitive, non-secret operator configuration, pins the public deployment repository by commit SHA, and replaces the workstation-only operator kit as the shared source for CI and cloud sessions.
@@ -9,12 +9,19 @@ Define the private ops repository that holds sensitive, non-secret operator conf
 
 ### Requirement: REQ-OPSREPO-PIN — The public repository is pinned by full SHA
 
-The ops repository MUST record the public repository URL and a 40-character commit SHA in `upstream.lock`. Workflows MUST check out exactly that SHA. A branch name, tag or short SHA MUST fail validation.
+The ops repository MUST record the public repository URL and a 40-character commit SHA in `upstream.lock`. Workflows MUST check out exactly that SHA. A branch name, tag or short SHA MUST fail validation. A SHA that is not on the public `main` branch MUST fail the pull request check, the push run and the scheduled run before a job with credentials starts.
 
 #### Scenario: Pin is a branch name
 
 - **WHEN** `upstream.lock` contains `main` instead of a SHA
 - **THEN** `scripts/validate-ops-repo.py` exits non-zero and names the field
+
+#### Scenario: Pin is not on the public main branch
+
+- **WHEN** `upstream.lock` names a commit of a side branch or a fork
+- **THEN** the pin step refuses it and no code of that commit runs
+- Test: tests/unit/test_ops_content_workflow.py::test_pin_must_be_on_the_public_main_branch
+- Test: tests/unit/test_ops_content_workflow.py::test_content_check_holds_no_secret_and_gates_every_credentialed_push_job
 
 #### Scenario: Pin bump
 
@@ -23,7 +30,7 @@ The ops repository MUST record the public repository URL and a 40-character comm
 
 ### Requirement: REQ-OPSREPO-NO-PLAINTEXT — No plaintext secret enters the ops repository
 
-The ops repository MUST NOT contain an age identity, SSH private key, provider token, decrypted SOPS document, OpenTofu state or saved plan. Every `*.sops.yaml` file MUST carry SOPS metadata with only the recipients in the committed recipient policy. The validator and gitleaks MUST run on every pull request and push.
+The ops repository MUST NOT contain an age identity, SSH private key, provider token, decrypted SOPS document, OpenTofu state or saved plan. Every `*.sops.yaml` file MUST carry SOPS metadata with only the recipients in the committed recipient policy. The validator and gitleaks MUST run on every pull request and push. The `content` workflow runs them without secrets, and gitleaks reads every new commit of a pull request and the complete history of `main`, not only the last tree.
 
 #### Scenario: Decrypted file committed
 
@@ -34,6 +41,18 @@ The ops repository MUST NOT contain an age identity, SSH private key, provider t
 
 - **WHEN** a file contains `AGE-SECRET-KEY-` or an OpenSSH private key header
 - **THEN** the validator fails and prints the path, never the content
+
+#### Scenario: Secret added and removed in one pull request
+
+- **WHEN** one commit of the range adds a secret and a later commit removes it
+- **THEN** the history scan fails and does not print the secret
+- Test: tests/unit/test_ops_content_workflow.py::test_every_new_commit_is_scanned_without_printing_the_secret
+
+#### Scenario: A later push after a failed check
+
+- **WHEN** a commit on `main` contains a secret and the next push changes an unrelated file
+- **THEN** the check fails again and no job of `merge-execute` with credentials starts
+- Test: tests/unit/test_ops_content_workflow.py::test_a_later_push_does_not_forget_a_secret_on_main
 
 #### Scenario: A device preparation updates the fleet generation
 
@@ -50,6 +69,22 @@ Each item class of the operator kit layout MUST map to exactly one authority: th
 
 - **WHEN** a catalog entry has no `authority` value from the allowed set
 - **THEN** the validator fails
+
+### Requirement: REQ-OPSREPO-KIT-RESTORE — A sealed kit can be restored without the old machine
+
+`make operator-kit ACTION=restore` MUST need only the sealed archive, the age identity and an output path. It MUST check every member against the manifest before it writes the output, create private directories and files, and refuse an existing output. A refusal MUST name its category and MUST leave no partial output.
+
+#### Scenario: Restore on a new machine
+
+- **WHEN** the operator restores a sealed archive to a new path
+- **THEN** the kit has mode-0700 directories and mode-0600 files, and it can be sealed again
+- Test: tests/unit/test_operator_automation.py::test_make_restores_a_private_kit_that_can_be_sealed_again
+
+#### Scenario: Refused restore
+
+- **WHEN** the output exists, the archive is damaged or the identity file is not private
+- **THEN** the command names the reason and changes nothing
+- Test: tests/unit/test_operator_automation.py::test_refused_restore_names_the_reason_and_leaves_nothing
 
 ### Requirement: REQ-OPSREPO-PUBLIC-HYGIENE — Operator data stays out of the public repository
 
@@ -70,22 +105,6 @@ The migration MUST keep the existing `secrets/local/` kit unchanged until the op
 - **THEN** cut-over stops and the kit remains the authority
 
 #### Scenario: Separate checkouts
-### Requirement: REQ-OPSREPO-KIT-RESTORE — A sealed kit can be restored without the old machine
-
-`make operator-kit ACTION=restore` MUST need only the sealed archive, the age identity and an output path. It MUST check every member against the manifest before it writes the output, create private directories and files, and refuse an existing output. A refusal MUST name its category and MUST leave no partial output.
-
-#### Scenario: Restore on a new machine
-
-- **WHEN** the operator restores a sealed archive to a new path
-- **THEN** the kit has mode-0700 directories and mode-0600 files, and it can be sealed again
-- Test: tests/unit/test_operator_automation.py::test_make_restores_a_private_kit_that_can_be_sealed_again
-
-#### Scenario: Refused restore
-
-- **WHEN** the output exists, the archive is damaged or the identity file is not private
-- **THEN** the command names the reason and changes nothing
-- Test: tests/unit/test_operator_automation.py::test_refused_restore_names_the_reason_and_leaves_nothing
-
 
 - **WHEN** both checkouts contain different fixture inputs and the ops paths are selected
 - **THEN** the CLI receives the ops tfvars, inventory generation writes the selected INI file and the deploy controller validates and selects its hosts

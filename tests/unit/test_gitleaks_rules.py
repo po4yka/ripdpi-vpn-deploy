@@ -26,12 +26,13 @@ def test_unit_test_job_installs_checksum_verified_gitleaks() -> None:
     )
     steps = workflow["jobs"]["unit-tests"]["steps"]
     install_index = next(
-        index for index, step in enumerate(steps) if step.get("name") == "Install checksum-verified gitleaks"
+        index for index, step in enumerate(steps) if step.get("uses") == "./.github/actions/install-gitleaks"
     )
     pytest_index = next(
         index for index, step in enumerate(steps) if step.get("name") == "pytest tests/unit/"
     )
-    install_command = steps[install_index]["run"]
+    action = yaml.safe_load((REPO_ROOT / ".github/actions/install-gitleaks/action.yml").read_text())
+    install_command = action["runs"]["steps"][0]["run"]
 
     assert install_index < pytest_index
     assert "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" in install_command

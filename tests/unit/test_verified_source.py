@@ -159,7 +159,7 @@ def test_macos_lane_keeps_its_own_issue_and_follows_its_newest_run():
 
 def test_ops_repository_deploy_can_read_the_evidence():
     template = yaml.safe_load((ROOT / "templates/ops-repo/.github/workflows/merge-execute.yml").read_text())
-    step, = [step for job in template["jobs"].values() for step in job["steps"]
+    step, = [step for job in template["jobs"].values() for step in job.get("steps", [])
              if "ops-ci-host.sh deploy" in step.get("run", "")]
     assert step["env"]["GH_TOKEN"] == "${{ github.token }}"
 

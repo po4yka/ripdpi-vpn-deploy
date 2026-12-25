@@ -28,6 +28,15 @@ jobs:
         with:
           persist-credentials: false
           path: ops
+      - name: Require a pin from the public main branch
+        run: |
+          revision="$(sed -n 's/^revision=\([0-9a-f]\{40\}\)$/\1/p' ops/upstream.lock)"
+          test -n "$revision"
+          export GIT_NO_LAZY_FETCH=1
+          git clone --quiet --bare --filter=tree:0 --single-branch --branch main \
+            https://github.com/po4yka/ripdpi-vpn-deploy.git "$RUNNER_TEMP/public-main"
+          git -C "$RUNNER_TEMP/public-main" merge-base --is-ancestor "$revision" main \
+            || { echo "upstream.lock: revision is not on the public main branch" >&2; exit 1; }
       - name: List every tofu root and every deployable host
         id: list
         run: |
