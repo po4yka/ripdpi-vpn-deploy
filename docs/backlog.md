@@ -867,6 +867,19 @@ Source is merged and the spec is updated. Open acceptance: remote_ci.
 
 <sub>was `TFR-1796044202640859` · bug · priority medium · risk high · history: `openspec/changes/tfr-1796044202640859-treat-bootstrap-key-comments-as-metadata-on-hetzner-and-upcloud/` at `1b55dc26b65c`</sub>
 
+### Accept the recovery safety changes of the 2026-12-24 audit
+
+A canary outage no longer stops a restored transport generation, a deploy checks the canary before it stops traffic, and each node refuses a secrets document that re-admits a revoked device. The ops repository template checks the pin and scans every commit, the plan summary names resources, and a sealed operator kit has a restore command.
+
+Source is merged and the specs are updated. Open acceptance: staging, live, adoption in the ops repository.
+
+Done when:
+
+- On a disposable staging node with a canary that does not answer, a deploy refuses with `canary-unreachable` and the node keeps serving. With a canary that stops after the check, the previous generation is restored with `canary-unverified`.
+- On the same node, a document from before a synthetic revocation refuses with `revoked-identity-readmitted`.
+- The ops repository has the `content` workflow, and `content / validate` is a required status check of its default branch.
+- The current offsite kit was restored into a private temporary directory with `ACTION=restore` and an identity that did not come from the working machine.
+
 ## Next
 
 Accepted work that is not started.
@@ -1370,6 +1383,16 @@ Done when:
 - No operator secrets document contains `real_vps_awg_nat_secrets`.
 - The schema, the example, `scripts/check-secrets-coverage.py`, `docs/reference/secrets.md` and `tests/unit/test_secrets_schema.py` no longer name the block.
 
+### Check revoked identities in the credential rotation playbook
+
+`ansible/playbooks/site.yml` runs `tasks/revoked-identity-preflight.yml` before its first role. `ansible/playbooks/rotate-credentials.yml` also applies the Xray and Hysteria roles, but it does not run this check. An old secrets document that is used only for a rotation is therefore not compared with the identities that the node recorded as revoked.
+
+Done when:
+
+- `rotate-credentials.yml` runs the same check before its first role, and a test proves the refusal and the order.
+- A lifecycle `revoke`, `replace` or `rotate` records the retired identities of the selected device, and of no other device, so that a later `site.yml` deploy of the older document refuses.
+- `make naive-revoke` and `make awg-revoke` mark the removed identity, so that the same check refuses an older document that holds it.
+
 ## Research
 
 Questions to answer before any change is planned.
@@ -1383,16 +1406,6 @@ Done when:
 - A record in `docs/research/` contains an exact source/build/ABI matrix and a field-by-field comparison of server, emitter and consumer support.
 - Native parser and bidirectional TCP/UDP/DNS observations identify each tested tuple; missing cases remain explicitly unverified.
 - Any proposed nonzero S3/S4 safe floor has all physical arm64 evidence required by the existing contract, including three reconnects, sustained transfer and captured H4 bytes. Issue closure alone is insufficient.
-### Check revoked identities in the credential rotation playbook
-
-`ansible/playbooks/site.yml` runs `tasks/revoked-identity-preflight.yml` before its first role. `ansible/playbooks/rotate-credentials.yml` also applies the Xray and Hysteria roles, but it does not run this check. An old secrets document that is used only for a rotation is therefore not compared with the identities that the node recorded as revoked.
-
-Done when:
-
-- `rotate-credentials.yml` runs the same check before its first role, and a test proves the refusal and the order.
-- A lifecycle `revoke`, `replace` or `rotate` records the retired identities of the selected device, and of no other device, so that a later `site.yml` deploy of the older document refuses.
-- `make naive-revoke` and `make awg-revoke` mark the removed identity, so that the same check refuses an older document that holds it.
-
 - The record classifies each tuple as supported, rejected or unverified and identifies any required follow-up backlog item before adoption.
 
 <sub>was `TST-1792263206120096` · research · priority medium · risk standard · history: `docs/tasks/issues/awg-wire-version-compatibility.md`, `docs/tasks/work/TST-1792263206120096.md` at `1b55dc26b65c`</sub>
