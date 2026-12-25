@@ -1383,6 +1383,16 @@ Done when:
 - A record in `docs/research/` contains an exact source/build/ABI matrix and a field-by-field comparison of server, emitter and consumer support.
 - Native parser and bidirectional TCP/UDP/DNS observations identify each tested tuple; missing cases remain explicitly unverified.
 - Any proposed nonzero S3/S4 safe floor has all physical arm64 evidence required by the existing contract, including three reconnects, sustained transfer and captured H4 bytes. Issue closure alone is insufficient.
+### Check revoked identities in the credential rotation playbook
+
+`ansible/playbooks/site.yml` runs `tasks/revoked-identity-preflight.yml` before its first role. `ansible/playbooks/rotate-credentials.yml` also applies the Xray and Hysteria roles, but it does not run this check. An old secrets document that is used only for a rotation is therefore not compared with the identities that the node recorded as revoked.
+
+Done when:
+
+- `rotate-credentials.yml` runs the same check before its first role, and a test proves the refusal and the order.
+- A lifecycle `revoke`, `replace` or `rotate` records the retired identities of the selected device, and of no other device, so that a later `site.yml` deploy of the older document refuses.
+- `make naive-revoke` and `make awg-revoke` mark the removed identity, so that the same check refuses an older document that holds it.
+
 - The record classifies each tuple as supported, rejected or unverified and identifies any required follow-up backlog item before adoption.
 
 <sub>was `TST-1792263206120096` · research · priority medium · risk standard · history: `docs/tasks/issues/awg-wire-version-compatibility.md`, `docs/tasks/work/TST-1792263206120096.md` at `1b55dc26b65c`</sub>

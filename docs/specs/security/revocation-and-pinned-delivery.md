@@ -1,6 +1,6 @@
 # security/revocation-and-pinned-delivery Specification
 
-Covers: `scripts/emit-bundle.sh`, `scripts/client_delivery_identity.py`, `ansible/playbooks/rollback-config.yml`, `ansible/playbooks/rotate-credentials.yml`
+Covers: `scripts/emit-bundle.sh`, `scripts/client_delivery_identity.py`, `ansible/playbooks/rollback-config.yml`, `ansible/playbooks/rotate-credentials.yml`, `ansible/playbooks/tasks/revoked-identity-preflight.yml`, `ansible/roles/runtime-release/files/device_identity_ledger.py`, `scripts/device_identity_digests.py`
 
 ## Purpose
 A revoked device credential stays unusable across rollback and share bundles, device payloads go only to hosts with a pinned identity, and removing a secrets recipient ends that recipient's access to later versions.
@@ -20,6 +20,53 @@ The `config` rollback action MUST refuse when a revocation is recorded for the a
 
 - **WHEN** the previous and accepted configurations hold the same client identities
 - **THEN** the rollback proceeds through the ordinary transaction
+
+### Requirement: REQ-SEC-RPD-DOCUMENT-REVOCATION — Refuse a secrets document that re-admits a revoked device
+
+Each node MUST keep SHA-256 digests of the device identities that it admitted and of the identities that were revoked. Before the first role runs, `site.yml` MUST compare the selected secrets document with these digests and with the revoked subscription tokens on the node. It MUST refuse a document that admits a revoked identity, that admits a revoked device without a later `issued_at`, or that drops a revoked token. There is no override. It MUST also refuse a document that retires a device with an `issued_at` that is missing or earlier than the one in the last accepted document, because that document is older than the return of the device. An identity is recorded as revoked when `client_registry` gives the device the status `revoked`. The credential rotation playbook does not make this comparison ([open work](../../backlog.md#check-revoked-identities-in-the-credential-rotation-playbook)). The ledger, the output and the refusal MUST NOT contain a credential or a device name in clear text. Server credentials are not compared, so a planned server rotation can return to its previous document.
+
+#### Scenario: Older document after a revocation
+
+- **WHEN** a node deployed a document that marks a device as revoked, and an operator deploys a document from before the revocation
+- **THEN** the deploy stops with `revoked-identity-readmitted` before any change, for each transport that held the device
+- Test: tests/unit/test_device_identity_ledger.py::test_document_older_than_a_revocation_is_refused_for_each_transport
+- Test: tests/unit/test_device_identity_ledger.py::test_ansible_preflight_records_then_refuses
+
+#### Scenario: Revoked token dropped from the document
+
+- **WHEN** the node holds a revoked token hash that the document does not list
+- **THEN** the deploy stops with `revoked-token-readmitted` before any change
+- Test: tests/unit/test_device_identity_ledger.py::test_revoked_token_cannot_leave_the_deny_list
+
+#### Scenario: Older document with another issue time
+
+- **WHEN** the older document has a different `issued_at` for the revoked device, or no registry entry for it
+- **THEN** the deploy stops with `revoked-identity-readmitted`
+- Test: tests/unit/test_device_identity_ledger.py::test_revoked_device_is_refused_for_every_earlier_issue_time
+
+#### Scenario: Older document retires a returned device
+
+- **WHEN** a revoked device returned with new material, and an operator deploys the document that revoked it
+- **THEN** the deploy stops with `returned-device-retired-again`, and the new material stays valid
+- Test: tests/unit/test_device_identity_ledger.py::test_old_document_cannot_retire_a_device_that_returned
+
+#### Scenario: Revocation after a planned rotation was reversed
+
+- **WHEN** a rotation gave each device a later `issued_at`, the previous document was deployed again, and a device is then revoked
+- **THEN** the revocation deploys, because the node compares with the last accepted document
+- Test: tests/unit/test_device_identity_ledger.py::test_device_can_be_revoked_after_a_reversed_rotation
+
+#### Scenario: Revocation of one device after a transport was removed
+
+- **WHEN** a transport was removed in an earlier deploy, another device is then revoked, and the transport returns with its old credentials
+- **THEN** the deploy continues, because the other devices were not revoked
+- Test: tests/unit/test_device_identity_ledger.py::test_revocation_does_not_retire_what_an_earlier_deploy_removed
+
+#### Scenario: Planned rotation returns to the previous document
+
+- **WHEN** no device and no token was revoked between two documents
+- **THEN** the previous document deploys
+- Test: tests/unit/test_device_identity_ledger.py::test_planned_rotation_can_return_to_the_previous_generation
 
 ### Requirement: REQ-SEC-RPD-SHARE-REVOCATION — Stop serving a share bundle when its token is revoked
 

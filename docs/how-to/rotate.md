@@ -224,7 +224,20 @@ A rollback redeploys the previous credentials, so it exists only for a planned r
 - **Planned rotation** (no exposure): keep the previous encrypted generation until verification passes. If the rotation breaks one device, re-issue that device's material. If a server-wide rotation fails, deploy the previous encrypted generation to the same exact node, then retry.
 - **Rotation after a leak or compromise** (a captured REALITY key, Hysteria or AmneziaWG server material, restic password or SSH key): there is no rollback. Deploying the previous generation re-authorizes the credential being retired. Roll forward with fresh material; if the forward rotation fails, keep the node out of service or recreate it ([incident](incident.md)) rather than restoring the exposed generation.
 
-Never restore a revoked device identity in either case.
+Never restore a revoked device identity in either case. Each node keeps digests of revoked identities in `/var/lib/ripdpi/device-identities.json`. `make deploy` and `make dry-run` stop before any change when the document contains one of them:
+
+- `revoked-identity-readmitted`: the document admits a revoked identity. Take the current document. A returning device needs new material and a `client_registry` entry with a later `issued_at`.
+- `returned-device-retired-again`: the document revokes a device, but its `issued_at` is missing or earlier than the time in the last document that this node accepted. Usually the device returned later: take the current document. If the document is current, for example because you revoke a device in the same change that returns to an earlier generation, set `issued_at` of that device to the current time.
+- `revoked-token-readmitted`: the document does not list a subscription token that the node refuses. Add the token hash to `subscription.revoked_tokens`.
+
+There is no override. Do not remove the file to continue. Server credentials are not compared, so the previous generation of a planned server rotation still deploys.
+
+The check has these limits:
+
+- A rotation from the ops repository adds the replaced token hashes to `subscription.revoked_tokens`. To return to the previous generation, first add these hashes to it.
+- A new node starts with an empty file. At its first deploy it learns the devices that have the status `revoked` in `client_registry`, so keep revoked devices in the registry.
+- The device lifecycle commands and `make rotate-credentials` do not run this check and do not write this file. After a lifecycle `revoke`, run `make deploy` with the current document, so that the node records the revoked device. A `replace` or a `rotate` marks nothing as revoked: destroy the previous document, or keep it only as a record that nobody deploys.
+- `make naive-revoke`, `make awg-revoke` and a manual removal from a client list do not mark an identity as revoked. For a leaked identity, retire the complete device.
 
 ## Evidence to record
 

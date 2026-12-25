@@ -1,0 +1,55 @@
+---
+- name: Digest the device identities that the secrets document admits
+  ansible.builtin.command:
+    argv:
+      - '{{ ansible_playbook_python }}'
+      - '{{ playbook_dir }}/../../scripts/device_identity_digests.py'
+    stdin: >-
+      {{ {'xray': xray | default({}, true), 'hysteria': hysteria | default({}, true),
+          'naive_secrets': naive_secrets | default({}, true), 'snell_secrets': snell_secrets | default({}, true),
+          'amneziawg_secrets': amneziawg_secrets | default({}, true),
+          'client_registry': client_registry | default({}, true)} | to_json }}
+    stdin_add_newline: false
+  delegate_to: localhost
+  become: false
+  register: _device_identity_digests
+  check_mode: false
+  changed_when: false
+  failed_when: false
+  no_log: true
+
+- name: Refuse a secrets document whose device identities cannot be read
+  ansible.builtin.fail:
+    msg: >-
+      device-identity-refused:identity-input-invalid
+      Check the client lists and client_registry of the secrets document.
+  when: _device_identity_digests.rc != 0
+
+- name: Compare the document with the identities that this node recorded as revoked
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -Es
+      - -c
+      - "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../roles/runtime-release/files/device_identity_ledger.py') }}"
+      - "{{ device_identity_ledger_path | default('/var/lib/ripdpi/device-identities.json') }}"
+    stdin: >-
+      {{ _device_identity_digests.stdout | from_json | combine({
+          'denied_tokens': subscription.revoked_tokens | default([], true) | map('trim') | map('lower') | list,
+          'denied_file': subscription.revoked_file | default('/var/lib/vpn-subscription/revoked'),
+          'check': ansible_check_mode}) | to_json }}
+    stdin_add_newline: false
+  register: _device_identity_ledger
+  check_mode: false
+  changed_when: _device_identity_ledger.rc == 0 and (_device_identity_ledger.stdout | from_json).changed
+  failed_when: false
+  no_log: true
+
+- name: Refuse a secrets document that is older than a revocation on this node
+  ansible.builtin.fail:
+    msg: >-
+      {{ _device_identity_ledger.stderr | default('') | regex_findall('device-identity-refused:[a-z][a-z-]{0,64}') }}
+      The secrets document is older than a revocation or a return of a device that this node recorded.
+      Take the current document, then run the dry-run again. A returning device needs new material and a
+      client_registry entry with a later issued_at.
+  when: _device_identity_ledger.rc != 0

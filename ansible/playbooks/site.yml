@@ -191,6 +191,10 @@
       when: vpn.enable_tailnet_management
       tags: [always, tailnet-management]
 
+    - name: Guard — refuse a secrets document that readmits a revoked device
+      ansible.builtin.import_tasks: tasks/revoked-identity-preflight.yml
+      tags: [always]
+
     - name: Guard — block public listener collisions before convergence
       ansible.builtin.command:
         cmd: "python3 {{ playbook_dir }}/../../scripts/check-listener-collisions.py"
