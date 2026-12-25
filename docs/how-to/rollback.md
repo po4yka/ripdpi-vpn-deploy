@@ -26,6 +26,10 @@ The protected transport transaction in `ansible/playbooks/site.yml` validates th
 1. Restores the accepted ingress and transport generation, when they exist
 2. Fails
 
+The restored generation must pass its local checks. If only the request to the external canary (`watchdog_secrets.reality_probe_url`) fails, the restore completes and the output contains `canary-unverified`. The previous generation runs. Check the canary first. If the canary answers from a different place, check the egress of the node. Then run `make verify`.
+
+If the play stops earlier with `canary-unreachable`, the transport did not change and serves users. Earlier roles of the same run, for example baseline packages, can already be complete. The canary answers neither directly from the node nor through the accepted frontends. Wait for the canary or select a different one, then deploy again. A device revocation does not stop here. If the canary is down during a revocation, the transport stays stopped until the canary answers and you resume the same revocation.
+
 You'll see `Protected transport staging failed` in the Ansible output. The rest of the message states if the play attempted the recovery of the accepted generation, and if the firewall was not restored. Run `make verify` to check the services. Its playbook does not compare the configuration with the accepted generation, and its last step, `source-drift`, fails when the refused deploy came from a different revision than the last completed one: the node still records the old revision. Investigate the bad template, fix it, re-deploy.
 
 If the deploy accepted the new Xray configuration but it misbehaves later, trigger the manual rollback on the affected node. It restores only the Xray configuration, not other files such as the nftables ruleset:

@@ -126,6 +126,7 @@
 - [0035 — Ops CI delivers client configurations as age ciphertext to a recipient key kept in the encrypted registry](/md/decisions/0035-encrypted-client-delivery-in-ops-ci.md)
 - [0036 — The real-VPS AWG/NAT evidence lane is removed](/md/decisions/0036-remove-real-vps-awg-nat-lane.md)
 - [0037 — One owner per host transaction, and no new transaction engines](/md/decisions/0037-host-transaction-engines.md)
+- [0038 — A canary outage does not stop a restored transport generation](/md/decisions/0038-canary-outage-and-restored-generation.md)
 - [Architecture decision records](/md/decisions/README.md)
 
 ## Research

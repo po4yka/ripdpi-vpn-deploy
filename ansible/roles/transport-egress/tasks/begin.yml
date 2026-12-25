@@ -4,6 +4,27 @@
     - not ansible_check_mode
     - not (_transport_egress_transaction_started | default(false) | bool)
   block:
+    - name: Ask whether the next canary answers while the accepted generation still serves users
+      ansible.builtin.command:
+        argv: [/usr/bin/python3, -Es, '{{ transport_egress_libexec_dir }}/transport_runtime_outer.py', canary]
+        stdin: >-
+          {{ {'probe_url': transport_runtime_probe_url,
+              'expected_status': transport_runtime_probe_expected_status | int} | to_json }}
+        stdin_add_newline: false
+      register: _transport_runtime_canary
+      changed_when: false
+      failed_when: false
+      no_log: true
+      when:
+        - transport_egress_role_enabled | default(true) | bool
+        - vpn_device_revocation | default(none) is none
+        - transport_runtime_probe_url | length > 0
+    - name: Refuse the stop when the canary cannot accept any generation
+      ansible.builtin.fail:
+        msg: >-
+          {{ (_transport_runtime_canary.stderr | default('') |
+               regex_findall('transport-runtime-(?:refused:[a-z][a-z0-9-]{0,96}|frame:[A-Za-z_][A-Za-z_0-9]*:[0-9]{1,6})'))[:9] }}
+      when: _transport_runtime_canary.rc | default(0) != 0
     - name: Capture the complete exact-path accepted route privately
       ansible.builtin.command:
         argv:

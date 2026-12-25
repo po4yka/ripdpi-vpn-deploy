@@ -42,10 +42,27 @@ The accepted generation MUST advance only after the selected process has adopted
 
 Ordinary failed activation MUST restore exact preceding runtime links required assets private config TLS and relevant unit state. Interrupted publication MUST leave durable bounded recovery intent; unchanged retry MUST reconcile only known owned authority and preserve the prior distinct rollback generation.
 
+A restored generation MUST pass every local check: units, loaded binaries, listeners and generation readiness. When only the external canary request fails, the restore MUST complete and MUST report `canary-unverified`. A new candidate and an unfinished device revocation MUST always pass the canary request. The reason is in [decision 0038](../../decisions/0038-canary-outage-and-restored-generation.md).
+
 #### Scenario: Activation failure restores forwarding
 
 - **WHEN** an accepted generation A is replaced by B and readiness fails
-- **THEN** A is restored and authenticated forwarding succeeds before rollback is reported complete
+- **THEN** A is restored and passes every local check before rollback is reported complete
+- Test: tests/unit/test_transport_runtime_adapter.py::test_restored_generation_still_needs_local_evidence
+
+#### Scenario: Canary outage during a deploy
+
+- **WHEN** B is refused because the canary does not answer and A passes every local check
+- **THEN** A keeps serving, no recovery intent remains, and the run reports `canary-unverified`
+- Test: tests/unit/test_transport_runtime_acceptance.py::test_canary_outage_restores_the_accepted_generation_and_keeps_it_admitted
+- Test: tests/unit/test_transport_runtime_adapter.py::test_restored_generation_needs_no_canary_but_a_candidate_does
+
+#### Scenario: Canary outage before a deploy
+
+- **WHEN** an accepted generation serves users and the next canary answers neither directly nor through a frontend
+- **THEN** a deploy, an operator rollback and a geodata refresh refuse with `canary-unreachable` before the transport stops or records anything; a device revocation continues, because the removal of access has priority
+- Test: tests/unit/test_transport_runtime_adapter.py::test_stop_is_refused_only_when_no_path_reaches_the_next_canary
+- Test: tests/unit/test_transport_runtime_adapter.py::test_canary_check_never_blocks_a_repair_of_a_stopped_transport
 
 #### Scenario: Interrupted B retries unchanged
 

@@ -225,24 +225,27 @@ def hysteria_client(document, port, ca, client_name, *, tls_server_name=None):
     return client
 
 
-def request(port, url, expected, process, deadline):
+def canary_answers(url, expected, timeout, *, proxy=None):
     parsed = urlsplit(url)
     if parsed.scheme not in {'http', 'https'} or not parsed.hostname or parsed.username or parsed.password or any(ord(ch) < 32 for ch in url):
         raise ProbeRefused('canary-invalid')
+    config = ('silent\nshow-error\noutput = "/dev/null"\nwrite-out = "%{http_code}"\n'
+              + ('proxy = ' + json.dumps(proxy) + '\n' if proxy else '')
+              + 'url = ' + json.dumps(url) + '\n' + 'max-time = ' + str(timeout) + '\n')
+    try:
+        return run(['/usr/bin/curl', '--config', '-'], timeout, data=config.encode()) == str(expected).encode()
+    except ProbeRefused as error:
+        if str(error) not in {'native-command-refused', 'native-command-timeout'}:
+            raise
+        return False
+
+
+def request(port, url, expected, process, deadline):
     while time.monotonic() < deadline:
         if process.poll() is not None:
             raise ProbeRefused('client-exited')
-        remaining = deadline - time.monotonic()
-        config = ('silent\nshow-error\noutput = "/dev/null"\nwrite-out = "%{http_code}"\n'
-                  + 'proxy = ' + json.dumps('socks5h://127.0.0.1:' + str(port)) + '\n'
-                  + 'url = ' + json.dumps(url) + '\n' + 'max-time = ' + str(max(.01, remaining)) + '\n')
-        try:
-            output = run(['/usr/bin/curl', '--config', '-'], max(.01, remaining), data=config.encode())
-        except ProbeRefused as error:
-            if str(error) not in {'native-command-refused', 'native-command-timeout'}:
-                raise
-            output = None
-        if output == str(expected).encode() and process.poll() is None:
+        if (canary_answers(url, expected, max(.01, deadline - time.monotonic()),
+                           proxy='socks5h://127.0.0.1:' + str(port)) and process.poll() is None):
             return
         time.sleep(min(.1, max(0, deadline - time.monotonic())))
     raise ProbeRefused('authenticated-traffic-refused')

@@ -807,3 +807,49 @@ def test_distinct_consumers_serialize_shared_publication_storage(area):
             with pytest.raises(BlockingIOError):
                 second.validate(candidates('C'))
     assert (live / 'config').read_text() == 'A'
+
+
+class CanaryAdapter(Adapter):
+    """The canary is down: a candidate is refused, a restored generation only has local evidence."""
+
+    canary = True
+
+    def ready(self):
+        super().ready()
+        if not self.canary:
+            raise RuntimeError('authenticated-traffic-refused')
+
+    def ready_restored(self):
+        self.events.append('restored')
+        if not self.running:
+            raise RuntimeError('synthetic-private-input')
+
+
+def test_canary_outage_restores_the_accepted_generation_and_keeps_it_admitted(area):
+    state, live, _adapter, candidates = area
+    adapter = CanaryAdapter()
+    area = state, live, adapter, candidates
+    apply(area, 'A')
+    accepted = (state / 'accepted.json').read_bytes()
+    adapter.canary = False
+    adapter.events.clear()
+    with pytest.raises(transaction.Refusal, match='candidate-refused'):
+        apply(area, 'B')
+    assert adapter.events[-3:] == ['stop', 'restore', 'restored']
+    assert adapter.running and (live / 'config').read_text() == 'A'
+    assert (state / 'accepted.json').read_bytes() == accepted
+    assert not (state / 'pending.json').exists()
+    transaction.admission(state, uid=os.getuid())
+
+
+def test_canary_outage_does_not_block_compensation_to_the_previous_generation(area):
+    state, live, _adapter, candidates = area
+    adapter = CanaryAdapter()
+    area = state, live, adapter, candidates
+    apply(area, 'A')
+    apply(area, 'B')
+    adapter.canary = False
+    with transaction.Transaction(state, uid=os.getuid()) as tx:
+        tx.compensate_latest(adapter)
+    assert adapter.running and (live / 'config').read_text() == 'A'
+    transaction.admission(state, uid=os.getuid())

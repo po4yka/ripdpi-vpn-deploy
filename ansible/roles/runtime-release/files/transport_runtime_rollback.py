@@ -151,15 +151,17 @@ class RollbackAdapter(Adapter):
                     or str(Path(sources[0])) != sources[0] or '..' in Path(sources[0]).parts):
                 raise Refusal('gateway-credential-invalid')
             run([binary, 'run', '-test', '-config', sources[0]], self.timeout)
+        self.admit_canary(self.url, self.expected)
 
-    def ready(self):
-        super().ready()
+    def running(self, deadline):
+        frontends = super().running(deadline)
         for unit in gateway_units():
             current = fields(unit)
             binary, _assets, _config = unit_binary((UNIT_ROOT / unit).read_text())
             if (current['ActiveState'] != 'active' or int(current['MainPID']) <= 0
                     or not os.path.samefile('/proc/' + current['MainPID'] + '/exe', binary)):
                 raise Refusal('gateway-runtime-mismatch')
+        return frontends
 
 
 def main():

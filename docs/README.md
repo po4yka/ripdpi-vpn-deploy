@@ -150,6 +150,7 @@ Accepted architecture decision records, numbered and immutable. Index: [decision
 | [Ops CI delivers client configurations as age ciphertext](decisions/0035-encrypted-client-delivery-in-ops-ci.md) | Where the recipient key is kept, why delivery is its own request, ciphertext-only artifacts, rotation refusal without a recipient, sing-box format | — |
 | [Remove the real-VPS AWG/NAT evidence lane](decisions/0036-remove-real-vps-awg-nat-lane.md) | Why the lane was removed, coverage lost and kept, retained toolchain paths, manual host cleanup, last commit with the code | — |
 | [One owner per host transaction, and no new transaction engines](decisions/0037-host-transaction-engines.md) | The existing host transaction engines, what each owns, the rule that a new role reuses one, and what the nginx engine keeps | — |
+| [A canary outage does not stop a restored transport generation](decisions/0038-canary-outage-and-restored-generation.md) | Why a restored generation needs only local evidence, and why a deploy checks the canary before it stops traffic | — |
 
 ## Research
 

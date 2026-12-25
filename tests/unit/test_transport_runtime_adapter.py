@@ -10,6 +10,7 @@ import subprocess
 import sys
 
 import pytest
+import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 LIBRARY = ROOT / 'ansible/roles/runtime-release/files'
@@ -754,10 +755,10 @@ def test_outer_recovery_without_inner_journal_still_requires_restored_native_bou
     calls = []
     owner = outer.adapter()
     monkeypatch.setattr(owner, 'restore', lambda units: calls.append(('restore',units)))
-    def ready():
-        calls.append(('ready',None))
+    def confirm(*, canary):
+        calls.append(('confirm',canary))
         if refused: raise RuntimeError('model-native-readiness-refused')
-    monkeypatch.setattr(owner, 'ready', ready)
+    monkeypatch.setattr(owner, 'confirm', confirm)
     monkeypatch.setattr(outer, 'read_parameters', lambda: parameters('context-a'))
     monkeypatch.setattr(sys, 'argv', ['outer','recover'])
     if refused:
@@ -766,7 +767,7 @@ def test_outer_recovery_without_inner_journal_still_requires_restored_native_bou
     else:
         outer.main()
         assert not (state_root/'outer.json').exists()
-    assert calls == [('restore',baseline['units']),('ready',None)]
+    assert calls == [('restore',baseline['units']),('confirm',False)]
     assert json.loads((state_root/'accepted.json').read_bytes()) == baseline
 
 
@@ -1037,7 +1038,9 @@ def test_gateway_runtime_disagreement_refuses_before_publication(parameter_area)
 def test_rollback_requires_each_gateway_loaded_executable(tmp_path, monkeypatch, bad):
     import transport_runtime_rollback as rollback
     monkeypatch.setattr(rollback, 'UNIT_ROOT', tmp_path)
-    monkeypatch.setattr(rollback.Adapter, 'ready', lambda self: None)
+    monkeypatch.setattr(sys.modules[rollback.Adapter.__module__], 'read_parameters', lambda: parameters('owned'))
+    monkeypatch.setattr(rollback.Adapter, 'frontends', lambda self: ['xray.service'])
+    monkeypatch.setattr(rollback.Adapter, 'running', lambda self, _deadline: [])
     units = ['ripdpi-transport-direct.service', 'ripdpi-transport-warp.service']
     monkeypatch.setattr(rollback, 'gateway_units', lambda: units)
     for unit in units:
@@ -1139,3 +1142,196 @@ def test_readiness_uses_accepted_name_instead_of_new_candidate(tmp_path, monkeyp
     monkeypatch.setattr(adapter, 'generation_ready', lambda deadline: None)
     adapter.ready()
     assert [(row['client_name'], row['tls_server_name']) for row in observed] == [('live-h', 'accepted.example')]
+
+
+@pytest.fixture
+def frontend(tmp_path, monkeypatch):
+    directory = tmp_path / 'etc/systemd/system'
+    directory.mkdir(parents=True)
+    (directory / 'hysteria-server.service').write_text('ExecStart=/owned/hysteria server -c /owned/config.yaml\n')
+    monkeypatch.setattr(accept, 'Path', lambda path: tmp_path / str(path).lstrip('/'))
+    monkeypatch.setattr(accept, 'fields', lambda unit: state('active', 'enabled'))
+    monkeypatch.setattr(accept, 'read_parameters', lambda: parameters('live'))
+    monkeypatch.setattr(os.path, 'samefile', lambda *_args: True)
+    adapter = accept.Adapter([], 'https://candidate.example', 204, 10, {'xray': 'probe', 'hysteria': 'probe'})
+    monkeypatch.setattr(adapter, 'generation_ready', lambda _deadline: None)
+    return adapter
+
+
+def silent(category='authenticated-traffic-refused'):
+    def probe(*_args, **_kwargs):
+        raise accept.ProbeRefused(category)
+    return probe
+
+
+def test_restored_generation_needs_no_canary_but_a_candidate_does(frontend, monkeypatch, capsys):
+    monkeypatch.setattr(accept, 'probe', silent())
+    with pytest.raises(accept.ProbeRefused, match='authenticated-traffic-refused'):
+        frontend.ready()
+    assert capsys.readouterr().err == ''
+    frontend.ready_restored()
+    assert capsys.readouterr().err == 'transport-runtime-warning:canary-unverified\n'
+
+
+@pytest.mark.parametrize('fault', ['process', 'binary', 'generation', 'credential'])
+def test_restored_generation_still_needs_local_evidence(frontend, monkeypatch, fault):
+    monkeypatch.setattr(accept, 'probe', silent('frontend-credentials-empty' if fault == 'credential'
+                                                else 'authenticated-traffic-refused'))
+    if fault == 'process':
+        monkeypatch.setattr(accept, 'fields', lambda unit: state('inactive', 'enabled'))
+    elif fault == 'binary':
+        monkeypatch.setattr(os.path, 'samefile', lambda *_args: False)
+    elif fault == 'generation':
+        def refuse(_deadline):
+            raise accept.Refusal('generation-readiness-refused')
+        monkeypatch.setattr(frontend, 'generation_ready', refuse)
+    with pytest.raises(RuntimeError):
+        frontend.ready_restored()
+
+
+def two_frontends(frontend, monkeypatch, outcomes):
+    names = ['xray.service', 'hysteria-server.service']
+    limits = {}
+    monkeypatch.setattr(frontend, 'frontends', lambda: names)
+    monkeypatch.setattr(frontend, 'running', lambda _deadline: [(name, '', None, '') for name in names])
+    def traffic(item, _parameters, deadline):
+        limits[item[0]] = deadline - accept.time.monotonic()
+        if outcomes[item[0]]:
+            raise accept.ProbeRefused(outcomes[item[0]])
+    monkeypatch.setattr(frontend, 'traffic', traffic)
+    return limits
+
+
+@pytest.mark.parametrize('second,completes', [(None, True), ('authenticated-traffic-refused', True), ('client-exited', False)])
+def test_silent_canary_does_not_hide_a_fault_of_the_next_frontend(frontend, monkeypatch, second, completes):
+    limits = two_frontends(frontend, monkeypatch, {'xray.service': 'authenticated-traffic-refused', 'hysteria-server.service': second})
+    if completes:
+        frontend.ready_restored()
+    else:
+        with pytest.raises(accept.ProbeRefused, match='client-exited'):
+            frontend.ready_restored()
+    assert list(limits) == ['xray.service', 'hysteria-server.service']
+    assert limits['xray.service'] < 6 and limits['hysteria-server.service'] > 4
+
+
+def test_failed_frontend_leaves_time_for_the_next_canary_path(frontend, monkeypatch):
+    limits = two_frontends(frontend, monkeypatch, {'xray.service': 'authenticated-traffic-refused', 'hysteria-server.service': None})
+    monkeypatch.setattr(accept, 'canary_answers', lambda *_args: False)
+    frontend.admit_canary('https://next.example/', 200)
+    assert all(3 < limit < 4 for limit in limits.values()) and len(limits) == 2
+
+
+@pytest.mark.parametrize('direct,routed,refused', [(True, False, False), (False, True, False), (False, False, True)])
+def test_stop_is_refused_only_when_no_path_reaches_the_next_canary(frontend, monkeypatch, direct, routed, refused):
+    seen = []
+    monkeypatch.setattr(accept, 'canary_answers', lambda url, expected, _timeout: seen.append((url, expected)) or direct)
+    def probe(*_args, url, expected, **_kwargs):
+        seen.append((url, expected))
+        if not routed:
+            raise accept.ProbeRefused('authenticated-traffic-refused')
+    monkeypatch.setattr(accept, 'probe', probe)
+    if refused:
+        with pytest.raises(accept.Refusal, match='canary-unreachable'):
+            frontend.admit_canary('https://next.example/', 200)
+    else:
+        frontend.admit_canary('https://next.example/', 200)
+    assert set(seen) == {('https://next.example/', 200)}
+
+
+@pytest.mark.parametrize('idle', ['no-parameters', 'no-frontend', 'stopped'])
+def test_canary_check_never_blocks_a_repair_of_a_stopped_transport(frontend, monkeypatch, idle):
+    monkeypatch.setattr(accept, 'canary_answers', lambda *_args: pytest.fail('nothing serves users'))
+    if idle == 'no-parameters':
+        monkeypatch.setattr(accept, 'read_parameters', lambda: None)
+    elif idle == 'no-frontend':
+        monkeypatch.setattr(frontend, 'frontends', list)
+    else:
+        monkeypatch.setattr(accept, 'fields', lambda unit: state('inactive', 'enabled'))
+    frontend.admit_canary('https://next.example/', 200)
+
+
+@pytest.mark.parametrize('case', ['admitted', 'open-outer', 'malformed'])
+def test_outer_canary_action_changes_no_state(parameter_area, monkeypatch, capsys, case):
+    import io
+    _root, state_root, _actual, uid, _gid = parameter_area
+    outer = outer_module(parameter_area, monkeypatch)
+    with core.Transaction(state_root, uid=uid) as tx:
+        tx.record('accepted.json', receipt())
+        if case == 'open-outer':
+            tx.record('outer.json', {'schema': 1, 'receipt': receipt(), 'consumer_receipt': None})
+    before = {path.name: path.read_bytes() for path in state_root.glob('*.json')}
+    calls = []
+    monkeypatch.setattr(outer.adapter(), 'admit_canary', lambda *args: calls.append(args))
+    monkeypatch.setattr(outer, 'read_parameters', lambda: parameters('context-a'))
+    monkeypatch.setattr(sys, 'argv', ['outer', 'canary'])
+    request = {'probe_url': 'https://next.example/', 'expected_status': 200}
+    if case == 'malformed':
+        request.pop('expected_status')
+    monkeypatch.setattr(sys, 'stdin', io.TextIOWrapper(io.BytesIO(json.dumps(request).encode())))
+    if case == 'malformed':
+        with pytest.raises(core.Refusal, match='canary-invalid'):
+            outer.main()
+    else:
+        outer.main()
+        assert json.loads(capsys.readouterr().out) == {'admitted': True}
+    assert calls == ([('https://next.example/', 200)] if case == 'admitted' else [])
+    assert {path.name: path.read_bytes() for path in state_root.glob('*.json')} == before
+
+
+@pytest.mark.parametrize('name', ['rollback-config.yml', 'rollback-xray.yml'])
+def test_refused_operator_rollback_reports_its_category(name):
+    root = Path(__file__).resolve().parents[2]
+    command, report = yaml.safe_load((root / 'ansible/playbooks' / name).read_text())[0]['tasks'][:2]
+    assert command['failed_when'] is False and command['no_log'] is True
+    assert report['when'] == command['register'] + '.rc != 0' and 'runtime-warning' in report['ansible.builtin.fail']['msg']
+
+
+def test_begin_asks_for_the_canary_before_it_records_or_stops_anything():
+    root = Path(__file__).resolve().parents[2]
+    tasks = yaml.safe_load((root / 'ansible/roles/transport-egress/tasks/begin.yml').read_text())[0]['block']
+    assert tasks[0]['ansible.builtin.command']['argv'][-1] == 'canary'
+    assert 'ansible.builtin.fail' in tasks[1]
+    assert 'vpn_device_revocation | default(none) is none' in tasks[0]['when']
+
+
+def test_operator_rollback_asks_for_the_canary_before_the_transaction_stops_anything(monkeypatch):
+    import transport_runtime_rollback as rollback
+    asked = []
+    monkeypatch.setattr(rollback.Adapter, 'validate', lambda self: None)
+    monkeypatch.setattr(rollback, 'gateway_units', list)
+    monkeypatch.setattr(rollback.Adapter, 'admit_canary', lambda self, *args: asked.append(args))
+    rollback.RollbackAdapter([], 'https://canary.example', 204, 10, {}).validate()
+    assert asked == [('https://canary.example', 204)]
+
+
+@pytest.mark.parametrize('unchanged', [False, True])
+def test_asset_refresh_asks_for_the_canary_only_before_a_real_change(parameter_area, monkeypatch, unchanged):
+    import io
+    import transport_runtime_validate as validation
+    root, _state_root, _actual, uid, _gid = parameter_area
+    calls = []
+
+    class Recorded(core.Transaction):
+        def unchanged(self, candidates, *, pending=False):
+            return unchanged
+
+        def recover(self, adapter):
+            return False
+
+        def apply(self, candidates, adapter, *, check=False):
+            calls.append('apply')
+            return {'status': 'accepted', 'changed': not unchanged}
+
+    request = {'install_dir': str(root / 'assets'), 'candidate_dir': str(root / 'candidate'),
+               'desired': {'geoip.dat': 'a' * 64, 'geosite.dat': 'b' * 64}}
+    monkeypatch.setattr(sys, 'argv', ['accept', '--refresh-assets'])
+    monkeypatch.setattr(sys, 'stdin', io.TextIOWrapper(io.BytesIO(json.dumps(request).encode())))
+    monkeypatch.setattr(accept.os, 'geteuid', lambda: 0)
+    monkeypatch.setattr(accept, 'Transaction', lambda path, **kwargs: Recorded(path, uid=uid, **kwargs))
+    monkeypatch.setattr(accept, 'read_parameters', lambda: parameters('context-a'))
+    monkeypatch.setattr(accept, 'restore_points', lambda candidates: candidates)
+    monkeypatch.setattr(accept, 'omit_absent_subtrees', lambda candidates, _tx: candidates)
+    monkeypatch.setattr(validation, 'recover_validation', lambda _tx: None)
+    monkeypatch.setattr(accept.Adapter, 'admit_canary', lambda self, *args: calls.append(args))
+    accept.main()
+    assert calls == ([] if unchanged else [('https://context-a.example/canary', 204)]) + ['apply']
