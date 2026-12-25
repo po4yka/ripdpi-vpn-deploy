@@ -79,7 +79,7 @@ evaluation_interval_seconds: 120
 failure_threshold: 3
 otp_ttl_seconds: 3600
 expected_runtime:
-  sing_box: 1.14.3
+  sing_box: 1.14.10
   xray: 26.10.31
   awg: 1.0.0
   awg_toolchain: "<64-character source-input digest from the installed toolchain>"
@@ -129,6 +129,13 @@ ansible <node> -b -m ansible.builtin.fetch -a 'src=/opt/ripdpi-liveness-sentinel
 ```
 
 The file holds `awg`, `awg_toolchain`, `sing_box` and `xray`. The role runs only through an authorized deploy of that node.
+
+When an engine pin changes, an installed sentinel that uses this engine reports `runtime_mismatch` for all its profiles after the deploy. Do these steps in this order:
+
+1. Put the new pinned engine on the `PATH` of the operator machine.
+2. Deploy the sentinel node.
+3. Copy the new values into `expected_runtime`.
+4. Run `make install-liveness-sentinel` again for each sentinel that uses the engine. Only `p2-hysteria2` uses sing-box.
 
 ### Disposable consumer-uplink executor
 

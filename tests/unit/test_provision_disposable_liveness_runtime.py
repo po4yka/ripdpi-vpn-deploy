@@ -56,8 +56,8 @@ def test_engine_pins_match_the_ci_pins_of_the_same_releases(module):
 
 @pytest.mark.parametrize("kind", ["tar", "zip"])
 def test_engine_binary_reads_only_the_pinned_member(module, kind):
-    name, archive_name = ("sing-box", "sing-box-1.14.3-linux-arm64.tar.gz") if kind == "tar" else ("xray", "Xray-linux-arm64-v8a.zip")
-    member = "sing-box-1.14.3-linux-arm64/sing-box" if kind == "tar" else "xray"
+    name, archive_name = ("sing-box", "sing-box-1.14.10-linux-arm64.tar.gz") if kind == "tar" else ("xray", "Xray-linux-arm64-v8a.zip")
+    member = "sing-box-1.14.10-linux-arm64/sing-box" if kind == "tar" else "xray"
     def archive_with(path: str) -> bytes:
         buffer = io.BytesIO()
         if kind == "tar":
@@ -106,7 +106,7 @@ def test_work_directory_must_be_private_and_empty(module, tmp_path, fault):
 
 
 def test_version_parser_reads_engine_and_awg_banners(module):
-    assert module.version_of("sing-box version 1.14.3\n\nEnvironment: go1.24") == "1.14.3"
+    assert module.version_of("sing-box version 1.14.10\n\nEnvironment: go1.24") == "1.14.10"
     assert module.version_of("Xray 26.10.31 (Xray, Penetrates Everything.)") == "26.10.31"
     assert re.fullmatch(r"\d+\.\d+\.\d+", module.version_of("awg v1.0.20241018 - https://amnezia.org"))
 

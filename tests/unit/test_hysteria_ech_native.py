@@ -57,7 +57,7 @@ def test_actual_parser_adoption_retains_usable_prior_on_refusal(tmp_path, runtim
     installed.write_bytes(executable)
     installed.chmod(0o755)
     before = installed.stat().st_ino
-    version = "0.0.1" if candidate == "wrong-version" else "1.14.3"
+    version = "0.0.1" if candidate == "wrong-version" else lab.PINS["sing_box"]["version"]
     contents = b"incompatible executable\n" if candidate == "invalid-executable" else executable
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w:gz") as archive:

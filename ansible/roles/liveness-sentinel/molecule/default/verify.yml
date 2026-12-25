@@ -30,7 +30,7 @@
           - _tree.files | selectattr('path', 'search', '/bin/') | map(attribute='mode') | unique | list == ['0755']
           - _tree.files | map(attribute='uid') | unique | list == [0]
       vars:
-        _expected_runtime: {sing_box: 1.14.3, xray: 26.10.31}
+        _expected_runtime: {sing_box: 1.14.10, xray: 26.10.31}
         _expected_files:
           - /opt/ripdpi-liveness-sentinel/bin/sing-box
           - /opt/ripdpi-liveness-sentinel/bin/xray

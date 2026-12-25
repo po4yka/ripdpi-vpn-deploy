@@ -103,7 +103,7 @@ When `make emit-singbox CLIENT=name` is available, prefer the sing-box JSON outp
 
 ## Hysteria ECH-required profiles
 
-The supported pair is Hysteria 2.13.0 and official sing-box 1.14.3. That client version cannot connect to P0, and the pair with sing-box 1.14.5 or later is not qualified yet. An explicit `hysteria.ech` object binds `profile: ech-required`, `inner_name`, `public_name`, `config_list`, `keys_pem` and `generation` (SHA256 of the decoded public list). The inner name equals the owned masquerade/certificate identity. The distinct outer name is the visible SNI; choose an operator-owned DNS name. Public ECH configuration is distributed inline, with no DNS discovery or automatic fallback. Salamander and ECH cannot be selected together in this technical profile.
+The supported pair is Hysteria 2.13.0 and official sing-box 1.14.10. That client version also connects to P0. An explicit `hysteria.ech` object binds `profile: ech-required`, `inner_name`, `public_name`, `config_list`, `keys_pem` and `generation` (SHA256 of the decoded public list). The inner name equals the owned masquerade/certificate identity. The distinct outer name is the visible SNI; choose an operator-owned DNS name. Public ECH configuration is distributed inline, with no DNS discovery or automatic fallback. Salamander and ECH cannot be selected together in this technical profile.
 
 Use the reviewed exact Hysteria executable for generation. The following command mutates only the named encrypted source; it does not deploy or redistribute it:
 

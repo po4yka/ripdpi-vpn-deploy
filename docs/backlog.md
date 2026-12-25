@@ -1022,14 +1022,12 @@ Done when:
 
 <sub>was `EPC-1795085241910080` · epic · priority medium · risk high · related: `po4yka/RIPDPI#DGN-1795085498592630` · history: `openspec/changes/epc-1795085241910080-field-analytics-epic/` at `1b55dc26b65c`</sub>
 
-### Raise the sing-box pin to a version that connects to P0
+### Publish one minimum sing-box version for recipients
 
-The repository pins sing-box 1.14.3 for CI, the liveness sentinel, the ECH pair and the Snell role. That version removes the X25519MLKEM768 key share from a REALITY ClientHello, and the pinned Xray refuses such a client, so no CI check or sentinel shows whether a sing-box recipient can use P0. sing-box 1.14.5 is the first version that keeps the share.
+P0 needs sing-box 1.14.5 or later on the recipient device. Only `docs/reference/client-notes.md` states this limit. The emitter output and the recipient page do not show it, so a recipient with an older client sees a P0 failure without a reason.
 
 Done when:
 
-- Every pin and digest names one version, 1.14.5 or later, and the Hysteria ECH native tests pass with it.
-- `tests/unit/test_p0_client_compatibility_native.py` connects a sing-box recipient to the pinned Xray and fails with 1.14.4.
 - One machine-readable minimum client version feeds the emitter output, the recipient page and `docs/reference/client-notes.md`.
 
 <sub>priority high</sub>

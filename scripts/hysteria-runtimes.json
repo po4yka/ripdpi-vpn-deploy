@@ -9,12 +9,12 @@
     }
   },
   "sing_box": {
-    "version": "1.14.3",
-    "published_at": "2026-10-09T05:35:00Z",
+    "version": "1.14.10",
+    "published_at": "2026-12-18T08:28:58Z",
     "sha256": {
-      "linux-amd64": "e2bdf179c15a3652955dc44867e33ca0965c9c9b91b34267dcc5a5d639a5feee",
-      "linux-arm64": "29dae24d76bea3bc62d07dd3e60cfc12003de7debbd6b768df9be9c68360174e",
-      "darwin-arm64": "0360ce634a04c26a6b4fd957517987bb4f6c8950f63435ce3c5af2fcae5860c5"
+      "linux-amd64": "735c69efe07748af75f29ab5cb6c75b233980cc8591cb8439b037e2d1d1d00ef",
+      "linux-arm64": "93eb704158172adbc85b44670a3dc547db43efd4613a99400e84fdc079de7578",
+      "darwin-arm64": "6a50c4b429911288d4a204d26d17030f113bd2158d0aa4493960baba52740675"
     }
   }
 }
