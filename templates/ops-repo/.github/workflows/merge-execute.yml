@@ -18,7 +18,12 @@ env:
   OPS_REMOTE: git@github.com:${{ github.repository }}.git
 
 jobs:
+  content:
+    uses: ./.github/workflows/content.yml
+    with:
+      head: ${{ github.sha }}
   route:
+    needs: content
     runs-on: ubuntu-24.04
     environment: ops-receipts
     timeout-minutes: 150
@@ -560,6 +565,7 @@ jobs:
             [[ "$path" =~ ^config/[a-z0-9][a-z0-9_-]*\.secrets\.sops\.yaml$ || "$path" == "requests/$prepared.yaml" || "$path" == config/device-generation ]]
           done
           "$RUNNER_TEMP/venv/bin/python" public/scripts/validate-ops-request.py --root ops
+          "$RUNNER_TEMP/venv/bin/python" public/scripts/validate-ops-repo.py ops
           git -C ops switch -c "ops-secrets/$REQUEST"
           git -C ops add -- "${changed[@]}"
           test "$(git -C ops status --porcelain | wc -l)" = "${#changed[@]}"
@@ -587,7 +593,7 @@ jobs:
         run: |
           gh pr create --repo "$GITHUB_REPOSITORY" --base main --head "ops-secrets/$REQUEST" \
             --title "chore(secrets): $OPERATION for request $REQUEST" \
-            --body "Offline preparation of request $REQUEST ($OPERATION). The pull request changes the encrypted documents for the selected targets, config/device-generation and one prepared request with operation none. If the generation conflicts, close this pull request and prepare a fresh request. A pull request that GITHUB_TOKEN opens starts no pr-preview run, so the owner reviews and merges it. After the merge of an issue, a revocation or a rotation, file a deploy request for $TARGETS. Its pull request preview dry-runs the merged documents. For an issue or a rotation, file a deliver-device request for the same targets after that deploy succeeds. A set-recipient request changes no credential and needs no deploy. File the rotation or delivery directly."
+            --body "Offline preparation of request $REQUEST ($OPERATION). The pull request changes the encrypted documents for the selected targets, config/device-generation and one prepared request with operation none. If the generation conflicts, close this pull request and prepare a fresh request. A pull request that GITHUB_TOKEN opens starts no pr-preview run and no content check. The owner closes and reopens it to start them, then reviews and merges it. After the merge of an issue, a revocation or a rotation, file a deploy request for $TARGETS. Its pull request preview dry-runs the merged documents. For an issue or a rotation, file a deliver-device request for the same targets after that deploy succeeds. A set-recipient request changes no credential and needs no deploy. File the rotation or delivery directly."
   ops-delivery:
     name: ${{ matrix.item.job }} ${{ matrix.item.request }}
     needs: route

@@ -378,22 +378,7 @@ jobs:
           sudo apt-get install -y restic openssh-server wireguard-tools uuid-runtime
           sudo install -d -m 0755 /run/sshd
       - uses: ./.github/actions/install-sops-age
-      - name: Install checksum-verified gitleaks
-        env:
-          GITLEAKS_VERSION: "8.30.1"
-          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
-        run: |
-          set -euo pipefail
-          archive="$RUNNER_TEMP/gitleaks.tar.gz"
-          bin_dir="$RUNNER_TEMP/gitleaks-bin"
-          curl -fsSL --retry 4 --retry-delay 10 --retry-max-time 480 --connect-timeout 10 --max-time 120 \
-            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" \
-            -o "$archive"
-          echo "${GITLEAKS_SHA256}  ${archive}" | sha256sum -c -
-          mkdir -p "$bin_dir"
-          tar -xzf "$archive" -C "$bin_dir" gitleaks
-          sudo install -m 0755 "$bin_dir/gitleaks" /usr/local/bin/gitleaks
-          gitleaks version
+      - uses: ./.github/actions/install-gitleaks
       - uses: ./.github/actions/setup-ci-python
       - name: Install checksum-verified Prometheus tools
         run: |
