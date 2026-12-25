@@ -70,16 +70,22 @@ def notification_credentials() -> tuple[str, str]:
 
 
 def main() -> int:
+    if len(sys.argv) != 2:
+        print("usage: ntfy_credentials.py --check | COMMAND", file=sys.stderr)
+        return 2
+    command = sys.argv[1]
     topic, token = notification_credentials()
     if not topic:
-        print("ntfy-credentials: no topic in NTFY_TOPIC, VPN_SECRETS_FILE or SOPS_FILE", file=sys.stderr)
+        print(
+            "ntfy-credentials: no alert was sent; no topic in NTFY_TOPIC, VPN_SECRETS_FILE or SOPS_FILE",
+            file=sys.stderr,
+        )
         return 1
     if any(mark in value for value in (topic, token) for mark in "\r\n"):
         print("ntfy-credentials: a notification value contains a line break", file=sys.stderr)
         return 1
-    if sys.argv[1:] != ["--check"]:
-        print(topic)
-        print(token)
+    if command != "--check":
+        os.execve(command, [command], {**os.environ, "NTFY_TOPIC": topic, "NTFY_TOKEN": token})
     return 0
 
 
