@@ -35,7 +35,7 @@ def identities(document: dict) -> dict[str, dict]:
                 admitted.setdefault(name, set()).add(digest(kind, str(value).lower() if kind == "xray" else str(value)))
     for name, entry in (document.get("client_registry") or {}).items():
         moment = seconds(entry.get("issued_at"))
-        if entry.get("status") == "revoked":
+        if entry.get("status") in ("revoked", "burned"):
             retired[digest("name", name)] = moment or 0
         else:
             issued[digest("name", name)] = moment
