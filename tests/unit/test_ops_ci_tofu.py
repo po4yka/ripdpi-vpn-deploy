@@ -78,6 +78,43 @@ def test_plan_prints_the_digest_of_the_bound_plan_it_encrypted(workspace):
     assert not (workspace["tmp"] / "runner/ops-tofu").exists()
 
 
+CHANGES = [
+    {"address": "hcloud_firewall.vpn", "change": {"actions": ["update"], "after": {"label": "synthetic-value"}}},
+    {"address": 'cloudflare_record.edge["www`x\n"]', "change": {"actions": ["create"]}},
+    {"address": "hcloud_server.vpn", "change": {"actions": ["delete", "create"], "after": {"user_data": "synthetic-value"},
+                                                "replace_paths": [["user_data"], ["network", 0, "ip"]]}},
+    {"address": "hcloud_ssh_key.admin", "change": {"actions": ["no-op"]}},
+    {"address": "hcloud_ssh_key.old", "change": {"actions": ["create", "forget"]}},
+    {"address": "hcloud_volume.data", "change": {"actions": ["delete"], "before": {"name": "synthetic-value"}}},
+]
+
+
+@pytest.mark.parametrize("event", ['{"repository": {"private": true}}', '{"repository": {"private": false}}', "{}", None])
+def test_plan_names_resources_only_in_a_private_repository(workspace, event):
+    plan = workspace["tmp"] / "plan.json"
+    plan.write_text(json.dumps({"resource_changes": CHANGES}))
+    show = workspace["tmp"] / "ws/public/scripts/terraform-env.sh"
+    show.write_text(f"#!/bin/sh\ncat '{plan}'\n")
+    workspace["env"].pop("GITHUB_EVENT_PATH", None)
+    if event is not None:
+        (workspace["tmp"] / "event.json").write_text(event)
+        workspace["env"]["GITHUB_EVENT_PATH"] = str(workspace["tmp"] / "event.json")
+    result = run(workspace, "plan", "hetzner/prod", str(workspace["tmp"] / "plan.age"))
+    assert result.returncode == 0, result.stderr
+    summary = (workspace["tmp"] / "summary.md").read_text()
+    assert "- delete/create: 1" in summary and "- no-op: 1" in summary
+    assert "synthetic-value" not in summary and "hcloud_ssh_key.admin" not in summary
+    rows = [line for line in summary.splitlines() if line.startswith("- ") and "`" in line]
+    if event is not None and "true" in event:
+        assert rows == ["- delete/create `hcloud_server.vpn` (forced by `network.0.ip`, `user_data`)",
+                        "- create/forget `hcloud_ssh_key.old`",
+                        "- delete `hcloud_volume.data`",
+                        '- create `cloudflare_record.edge["www?x?"]`',
+                        "- update `hcloud_firewall.vpn`"]
+    else:
+        assert rows == [] and "Resource names are listed only in a private repository." in summary
+
+
 def test_preview_rejects_change_after_policy_review(workspace):
     encrypted = workspace["tmp"] / "plan.age"
     (workspace["tmp"] / "ws/public/Makefile").write_text(

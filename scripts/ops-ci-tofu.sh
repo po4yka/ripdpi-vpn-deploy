@@ -26,10 +26,28 @@ tofu_make() {
 }
 summarize() {
   (cd public && PROVIDER="$provider" ENV="$environment" scripts/terraform-env.sh show -json "$plan") | python3 -c '
-import collections, json, sys
+import collections, json, os, sys
 plan = json.load(sys.stdin)
-counts = collections.Counter("/".join(change["change"]["actions"]) for change in plan.get("resource_changes", []))
-print("\n".join([f"### {sys.argv[1]}"] + [f"- {action}: {count}" for action, count in sorted(counts.items())]))' \
+changes = [(change.get("address", ""), change["change"]) for change in plan.get("resource_changes", [])]
+counts = collections.Counter("/".join(change["actions"]) for _address, change in changes)
+print("\n".join([f"### {sys.argv[1]}"] + [f"- {action}: {count}" for action, count in sorted(counts.items())]))
+try:
+    with open(os.environ["GITHUB_EVENT_PATH"], encoding="utf-8") as event:
+        private = json.load(event)["repository"]["private"] is True
+except (KeyError, OSError, TypeError, ValueError):
+    private = False
+def code(text):
+    tick = chr(96)
+    return tick + "".join(char if char.isprintable() and char != tick else "?" for char in text) + tick
+rows = [(address, change) for address, change in changes if set(change["actions"]) - {"no-op", "read"}]
+if rows and not private:
+    print("\nResource names are listed only in a private repository.")
+elif rows:
+    print()
+    for address, change in sorted(rows, key=lambda row: (not {"delete", "forget"} & set(row[1]["actions"]), row[0])):
+        forced = sorted({".".join(map(str, path)) for path in change.get("replace_paths") or []})
+        reason = " (forced by " + ", ".join(map(code, forced)) + ")" if forced else ""
+        print("- " + "/".join(change["actions"]) + " " + code(address) + reason)' \
     "$1" >> "$GITHUB_STEP_SUMMARY"
 }
 

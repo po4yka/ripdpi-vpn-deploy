@@ -1,6 +1,6 @@
 # ci/ops-repository-workflows Specification
 
-Covers: `templates/ops-repo/.github/workflows/*`, `scripts/ops_*.py`, `scripts/validate-ops-request.py`, `scripts/ops-ci-host.sh`, `scripts/ops-receipts-remote.sh`
+Covers: `templates/ops-repo/.github/workflows/*`, `scripts/ops_*.py`, `scripts/validate-ops-request.py`, `scripts/ops-ci-host.sh`, `scripts/ops-ci-tofu.sh`, `scripts/ops-receipts-remote.sh`
 
 ## Purpose
 Run fleet operations from merged request files in the private ops repository: each mutation runs once after the operator merges it, device credentials are prepared offline in CI, the fleet is checked every day, and every run leaves a receipt that a reader without Actions access can use. The operator procedure is in [the ops workflows how-to](../../how-to/ops-workflows.md).
@@ -49,6 +49,16 @@ The `merge-execute` workflow MUST claim each pending request on `ops-receipts` b
 - **THEN** the route waits for that preview within a budget that its job time limit covers, and refuses with `preview-still-running` only when the budget ends first
 - Test: tests/unit/test_ops_execution.py::test_a_merge_during_its_preview_waits_for_that_preview
 - Test: tests/unit/test_ops_execution.py::test_the_route_waits_for_merged_previews_within_its_job_budget
+
+### Requirement: REQ-OPSWF-PLAN-SUMMARY — The plan summary names each changed resource
+
+In a private repository, the summary of a plan, a destroy plan or a drift check MUST list each changed resource with its address, its actions and the names of the attributes that force a replacement. Deletions and replacements MUST come first. The summary MUST NOT contain attribute values. When the event does not prove that the repository is private, the summary MUST contain only the action counts.
+
+#### Scenario: Replacement in a preview
+
+- **WHEN** a plan replaces a server and updates a firewall
+- **THEN** the replacement and the attribute that forces it come before the update, and no value is printed
+- Test: tests/unit/test_ops_ci_tofu.py::test_plan_names_resources_only_in_a_private_repository
 
 ### Requirement: REQ-OPSWF-SECRETS-IN-CI — Device credentials are prepared offline in CI and activated by a separate deploy
 
