@@ -34,28 +34,4 @@ runs:
       shell: bash
       env:
         ANSIBLE_COLLECTIONS_PATH: ${{ github.workspace }}/.ansible/collections
-      run: |
-        set -euo pipefail
-        work=$(mktemp -d)
-        trap 'rm -rf "$work"' EXIT
-        for attempt in 1 2 3; do
-          if ansible-galaxy collection install -r requirements.yml --collections-path "$ANSIBLE_COLLECTIONS_PATH" 2>&1 | tee "$work/galaxy.log"; then
-            exit 0
-          fi
-          if [ "$attempt" -lt 3 ]; then
-            sleep $((attempt * 10))
-          fi
-        done
-        if ! grep -Eq 'galaxy[.]ansible[.]com.*HTTP Code: 5[0-9]{2}' "$work/galaxy.log"; then
-          exit 1
-        fi
-        while read -r digest archive; do
-          repo=${archive%-*}
-          revision=${archive##*-}
-          curl -fsSL --retry 4 --retry-delay 10 --retry-max-time 480 --connect-timeout 10 --max-time 120 \
-            "https://codeload.github.com/ansible-collections/$repo/tar.gz/${revision%.tar.gz}" -o "$work/$archive"
-          echo "$digest  $work/$archive" | sha256sum -c -
-          tar -xzf "$work/$archive" -C "$work"
-        done < "$GITHUB_ACTION_PATH/collections.sha256"
-        ansible-galaxy collection install --offline --collections-path "$ANSIBLE_COLLECTIONS_PATH" "$work"/*/
-        ansible-galaxy collection install --offline --collections-path "$ANSIBLE_COLLECTIONS_PATH" -r requirements.yml
+      run: bash scripts/install-ansible-collections.sh

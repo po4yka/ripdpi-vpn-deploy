@@ -154,18 +154,19 @@ def test_cache_keys_follow_locks_and_never_skip_dependency_validation():
         assert value in key
     assert "hashFiles('.github/actions/setup-ci-python/collections.sha256')" in key
     assert "restore-keys" not in cache["with"]
-    galaxy = next(step for step in steps if "ansible-galaxy collection install" in step.get("run", ""))
+    galaxy = next(step for step in steps if step.get("run") == "bash scripts/install-ansible-collections.sh")
     assert galaxy["if"] == "inputs.galaxy == 'true'"
-    assert '--collections-path "$ANSIBLE_COLLECTIONS_PATH"' in galaxy["run"]
-    assert "exit 1" in galaxy["run"]
     assert galaxy["env"]["ANSIBLE_COLLECTIONS_PATH"] == cache["with"]["path"]
 
 
 def test_galaxy_outage_uses_verified_archives_and_rechecks_the_lock():
     directory = ROOT / ".github/actions/setup-ci-python"
     action = yaml.safe_load((directory / "action.yml").read_text())
-    run = action["runs"]["steps"][-1]["run"]
+    assert action["runs"]["steps"][-1]["run"] == "bash scripts/install-ansible-collections.sh"
+    run = (ROOT / "scripts/install-ansible-collections.sh").read_text()
     assert "set -euo pipefail" in run
+    assert 'ansible-galaxy collection install -r requirements.yml --collections-path "$ANSIBLE_COLLECTIONS_PATH"' in run
+    assert "exit 1" in run
     assert run.index("for attempt in 1 2 3") < run.index("HTTP Code: 5[0-9]{2}") < run.index("curl ")
     assert "https://codeload.github.com/ansible-collections/" in run
     assert run.index("sha256sum -c -") < run.index("tar -xzf") < run.index("install --offline")
@@ -179,6 +180,47 @@ def test_galaxy_outage_uses_verified_archives_and_rechecks_the_lock():
     direct = yaml.safe_load((ROOT / "requirements.yml").read_text())["collections"]
     assert archives == {item["name"] for item in direct} | {"community.library_inventory_filtering"}
     assert len(entries) == len(archives)
+
+
+def test_local_validation_installs_the_same_collections_before_lint_and_syntax():
+    makefile = (ROOT / "Makefile").read_text()
+    assert "ansible-collections:\n\tbash scripts/install-ansible-collections.sh" in makefile
+    assert "ansible-syntax-check: ansible-collections" in makefile
+    assert "validate ansible-syntax-check: export ANSIBLE_COLLECTIONS_PATH := $(CURDIR)/.ansible/collections" in makefile
+    validate = makefile.split("validate: terraform-init ansible-syntax-check", 1)[1].split("\n\n", 1)[0]
+    assert validate.index("refresh_schemas()") < validate.index("ansible-lint --offline $(ANSIBLE_DIR)")
+    assert "ANSIBLE_LINT_NODEPS" not in validate
+
+
+@pytest.mark.parametrize(("final_status", "expected_downloads"), [(403, 0), (503, 1)])
+def test_galaxy_fallback_rejects_client_errors_and_bad_archives(tmp_path, final_status, expected_downloads):
+    directory = tmp_path / ".github/actions/setup-ci-python"
+    directory.mkdir(parents=True)
+    (directory / "collections.sha256").write_bytes((ROOT / ".github/actions/setup-ci-python/collections.sha256").read_bytes())
+    commands = {
+        "ansible-galaxy": (
+            'echo "$*" >> attempts\n'
+            'status=503\n'
+            f'if [ "$(wc -l < attempts)" -eq 3 ]; then status={final_status}; fi\n'
+            'echo "https://galaxy.ansible.com (HTTP Code: $status)" >&2\nexit 1'
+        ),
+        "sleep": "exit 0",
+        "curl": 'echo "$*" >> downloads\nprintf "corrupt" > "${!#}"',
+        "tar": "touch extracted",
+    }
+    for name, body in commands.items():
+        path = tmp_path / name
+        path.write_text("#!/usr/bin/env bash\n" + body + "\n")
+        path.chmod(0o755)
+    result = subprocess.run(
+        ["bash", str(ROOT / "scripts/install-ansible-collections.sh")], cwd=tmp_path,
+        env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"}, capture_output=True, text=True, timeout=15,
+    )
+    assert result.returncode != 0
+    assert len((tmp_path / "attempts").read_text().splitlines()) == 3
+    downloads = tmp_path / "downloads"
+    assert (len(downloads.read_text().splitlines()) if downloads.exists() else 0) == expected_downloads
+    assert not (tmp_path / "extracted").exists()
 
 
 def test_combined_validators_preserve_every_check_and_required_context():

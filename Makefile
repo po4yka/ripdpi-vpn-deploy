@@ -1046,14 +1046,19 @@ TF_VALIDATION_ROOTS := $(TF_PROVIDER_ROOTS) $(TF_OPS_ROOTS)
 TF_VALIDATION_ENV = TF_DATA_DIR="$(CURDIR)/$$root/.terraform-env/.validation" TF_WORKSPACE=default
 TF_TEST_STATE_PASSPHRASE := tf-test-passphrase-not-a-secret
 
-.PHONY: terraform-init ansible-syntax-check
+.PHONY: terraform-init ansible-collections ansible-syntax-check
 terraform-init:
 	@command -v tofu >/dev/null 2>&1 || { echo "missing: tofu (see mise.toml)" >&2; exit 1; }
 	@for root in $(TF_VALIDATION_ROOTS); do \
 	  $(TF_VALIDATION_ENV) tofu -chdir="$$root" init -backend=false -input=false -lockfile=readonly >/dev/null || exit 1; \
 	done
 
-ansible-syntax-check:
+validate ansible-syntax-check: export ANSIBLE_COLLECTIONS_PATH := $(CURDIR)/.ansible/collections
+
+ansible-collections:
+	bash scripts/install-ansible-collections.sh
+
+ansible-syntax-check: ansible-collections
 	@command -v ansible-playbook >/dev/null 2>&1 || { echo "missing: ansible-playbook" >&2; exit 1; }
 	@echo "== ansible syntax =="; cd $(ANSIBLE_DIR) && ansible-playbook playbooks/site.yml --syntax-check -i 'localhost,' && ansible-playbook playbooks/egress-proxy.yml --syntax-check -i 'localhost,' && ansible-playbook playbooks/payload-origin.yml --syntax-check -i 'localhost,'
 
@@ -1064,7 +1069,8 @@ validate: terraform-init ansible-syntax-check
 	done
 	gitleaks git --redact --no-banner .
 	gitleaks git --staged --redact --no-banner .
-	ANSIBLE_CONFIG=$(ANSIBLE_DIR)/ansible.cfg ansible-lint $(ANSIBLE_DIR)
+	python3 -c 'from ansiblelint.schemas.__main__ import refresh_schemas; refresh_schemas()'
+	ANSIBLE_CONFIG=$(ANSIBLE_DIR)/ansible.cfg ansible-lint --offline $(ANSIBLE_DIR)
 
 .PHONY: _share-authority
 _share-authority: export SHARE_AUTHORITY := $(SOPS_FILE)

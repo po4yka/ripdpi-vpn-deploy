@@ -1,6 +1,6 @@
 # ci/github-actions-security Specification
 
-Covers: `scripts/check-actionlint.py`, `.github/actions/setup-ci-python/*`, `.github/workflows/*`, `.github/actions/install-xray/action.yml`, `.github/dependabot.yml`, `.pre-commit-config.yaml`
+Covers: `scripts/install-ansible-collections.sh`, `scripts/check-actionlint.py`, `.github/actions/setup-ci-python/*`, `.github/workflows/*`, `.github/actions/install-xray/action.yml`, `.github/dependabot.yml`, `.pre-commit-config.yaml`
 
 ## Purpose
 Define a reproducible, fail-closed security baseline for every repository-owned
@@ -203,12 +203,15 @@ The Xray installer MUST require a successful transfer, a final HTTP 200 response
 
 ### Requirement: REQ-CI-GALAXY — Verify collection sources during a Galaxy outage
 
-CI MUST retry Galaxy before it uses another source. Only a server error from
+Local validation and CI MUST run the same collection installer before Ansible
+syntax checks. The installer MUST retry Galaxy before it uses another source. Only a server error from
 Galaxy after the last attempt permits the use of official Ansible collection
-archives. CI MUST verify each archive against its pinned SHA-256 before it
+archives. The installer MUST verify each archive against its pinned SHA-256 before it
 extracts the files. The offline install MUST satisfy `requirements.yml`.
+Local validation MUST retain schema refresh and run the production lint profile
+against the installed collections without a second Galaxy request.
 
 #### Scenario: Galaxy returns HTTP 503
 
 - **WHEN** all retries fail and the final response is HTTP 503
-- **THEN** CI uses the pinned upstream commits and fails if an archive or a required version differs.
+- **THEN** the installer uses the pinned upstream commits and fails if an archive or a required version differs.
