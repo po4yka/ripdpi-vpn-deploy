@@ -28,7 +28,7 @@ def _preflight_task() -> dict:
     ("version", "accepted"),
     [
         ("v2.8.2", True),
-        ("v2.13.0", True),
+        ("v2.14.1", True),
         ("", False),
         ("v2.9.0-rc1", False),
         ("2.8.2", False),

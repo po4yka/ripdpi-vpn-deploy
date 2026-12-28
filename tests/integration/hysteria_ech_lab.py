@@ -72,7 +72,7 @@ def binaries(cache):
                 ).read()
         executable.write_bytes(data)
         executable.chmod(0o755)
-        expected = "v2.13.0" if name == "hysteria" else PINS["sing_box"]["version"]
+        expected = "v2.14.1" if name == "hysteria" else PINS["sing_box"]["version"]
         assert expected.encode() in command([str(executable), "version"])
         selected[name] = executable
     return selected

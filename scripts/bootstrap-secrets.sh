@@ -22,7 +22,7 @@ usage: $0 --target HOST:PORT --server-name HOST [options]
   --server-name H   REALITY serverName (single hostname; SAN-covered)
   --xhttp-host H    nginx-xhttp server_name (defaults to --server-name)
   --xhttp-port P    primary HTTPS port (default: 8443; use 443 for direct-only)
-  --ech-public-name H  optional explicit ECH outer SNI (requires verified Hysteria 2.13.0)
+  --ech-public-name H  optional explicit ECH outer SNI (requires verified Hysteria 2.14.1)
   --force           overwrite existing files
 
 Generates: age key (if missing), REALITY x25519 keypair,
@@ -255,7 +255,7 @@ reality_self_steal:
     -----END PRIVATE KEY-----
 
 hysteria:
-  version: "v2.13.0"
+  version: "v2.14.1"
   linux_amd64_sha256: "REPLACE_WITH_RELEASE_SHA256"
   linux_arm64_sha256: "REPLACE_WITH_RELEASE_SHA256"
   cert_pem: |

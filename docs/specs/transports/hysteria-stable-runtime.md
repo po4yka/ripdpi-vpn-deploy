@@ -8,6 +8,8 @@ Provide observable, testable guarantees for upgrade hysteria with validated cong
 ### Requirement: REQ-PROTO-HY-VERSION — Select an exact eligible stable runtime and compatible clients
 Hysteria upgrades MUST bind a stable non-prerelease release tag to refreshed publication metadata, architecture asset digests and known reachable critical/high advisory status.
 
+The selected Hysteria version MUST determine both the rebuilt release identity and its download URLs. An existing v2.13.0 input MUST retain the previous build until the operator changes the version and digests together.
+
 #### Scenario: Separate local adoption from production eligibility
 - **WHEN** a Hysteria release is adopted locally or considered for production promotion
 - **THEN** Local source adoption MUST validate exact artifact digests and real local parser/traffic/rollback behavior. Production promotion remains separately authorized and requires stable publication eligibility plus its own operational acceptance; unavailable current advisory metadata MUST keep promotion ineligible without fabricating a passing observation. Exact supported client parser versions MUST be refreshed and validated without automatic latest tracking.

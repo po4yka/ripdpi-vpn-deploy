@@ -1015,7 +1015,7 @@ def test_release_refuses_formats_not_used_by_the_actual_consumer(authority, comp
                   'sha256': hashlib.sha256(raw).hexdigest(),
                   'format': 'zip' if component == 'hysteria' else 'binary'} for arch in ('amd64', 'arm64')}}
     if component == 'hysteria':
-        config['runtime_release_version'] = 'v1.2.3-go1.27.3'
+        config['runtime_release_version'] = 'v1.2.3-go1.27.5'
     with pytest.raises(private.MaintenanceError, match='invalid-artifact-configuration'):
         module.prepare(config)
 
@@ -1045,10 +1045,10 @@ def deb_bytes(arch, version, package='rclone'):
 def test_release_emits_current_role_variables_for_every_component(authority, component):
     directory, _, _ = authority
     module = load('release-inputs')
-    version = '1.75.2+go1.27.3-1' if component == 'rclone' else '1.2.3'
+    version = '1.76.1+go1.27.5-1' if component == 'rclone' else '1.2.3'
     config = {'schema_version': 1, 'component': component, 'version': version, 'artifacts': {}}
     if component == 'hysteria':
-        config['runtime_release_version'] = 'v1.2.3-go1.27.3'
+        config['runtime_release_version'] = 'v1.2.3-go1.27.5'
     for arch in ('amd64', 'arm64'):
         if component == 'rclone':
             raw, kind = deb_bytes(arch, version), 'deb'
@@ -1073,7 +1073,7 @@ def test_release_emits_current_role_variables_for_every_component(authority, com
     elif component == 'alertmanager':
         assert values['observability_control_plane']['alerting']['alertmanager']['amtool_archive_members']['amd64'] == 'alertmanager-1.2.3.linux-amd64/amtool'
     elif component == 'rclone':
-        assert values['backup_rclone_version'] == '1.75.2+go1.27.3-1'
+        assert values['backup_rclone_version'] == '1.76.1+go1.27.5-1'
         assert values['backup_rclone_binary_sha256']['arm64'] == hashlib.sha256(binary('arm64')).hexdigest()
         assert set(values['backup_rclone_packages']) == {'amd64', 'arm64'}
     elif component == 'vmagent':
@@ -1089,7 +1089,7 @@ def test_release_emits_current_role_variables_for_every_component(authority, com
         assert values[component]['linux_amd64_sha256'] == config['artifacts']['amd64']['sha256']
         assert values['hysteria_release_urls' if component == 'hysteria' else 'xray_runtime_release_urls']['amd64'] == 'https://example.com/amd64'
         if component == 'hysteria':
-            assert values['hysteria_runtime_release_version'] == 'v1.2.3-go1.27.3'
+            assert values['hysteria_runtime_release_version'] == 'v1.2.3-go1.27.5'
 
 
 @pytest.mark.parametrize('fault', ['name', 'version', 'architecture'])

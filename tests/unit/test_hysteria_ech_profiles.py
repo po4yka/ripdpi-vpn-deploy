@@ -86,7 +86,7 @@ def authority(public_name="outer.example", inner_name="vpn.example.com"):
 
 def hysteria(ech):
     return {
-        "version": "v2.13.0",
+        "version": "v2.14.1",
         "masquerade_url": "https://vpn.example.com",
         "ech": ech,
     }
@@ -270,7 +270,7 @@ def test_emitter_keeps_ech_and_refuses_unqualified_bundle(tmp_path, identity):
     inner = document["nginx_xhttp"]["server_name"] if identity == "frontend" else "separate.example"
     ech = authority(inner_name=inner)
     document["hysteria"].update(
-        version="v2.13.0", ech=ech, masquerade_url="https://" + inner
+        version="v2.14.1", ech=ech, masquerade_url="https://" + inner
     )
     document["client_registry"] = {"laptop": {"status": "active"}}
     source.write_text(json.dumps(document))
@@ -354,7 +354,7 @@ def test_wrong_private_scalar_with_same_public_metadata_refuses():
 def test_bundle_refuses_internal_monitoring_flag_before_emission(tmp_path, profile):
     source = _secrets_as_json(tmp_path)
     document = json.loads(source.read_text())
-    document['hysteria']['version'] = 'v2.13.0'
+    document['hysteria']['version'] = 'v2.14.1'
     if profile == 'ech':
         document['hysteria']['ech'] = authority(inner_name=document['nginx_xhttp']['server_name'])
     else:
@@ -378,7 +378,7 @@ def test_udp_cohort_emission_honors_server_defaults_and_overrides(tmp_path, coho
     source = _secrets_as_json(tmp_path)
     document = json.loads(source.read_text())
     hysteria = document["hysteria"]
-    hysteria.update(version="v2.13.0", bandwidth_up="100 mbps", bandwidth_down="200 mbps")
+    hysteria.update(version="v2.14.1", bandwidth_up="100 mbps", bandwidth_down="200 mbps")
     hysteria.pop("resource_profile", None)
     if stated:
         hysteria["resource_profile"] = stated
@@ -406,7 +406,7 @@ def test_udp_cohort_emission_honors_server_defaults_and_overrides(tmp_path, coho
 def test_bbr_recipient_requires_qualified_engine_and_retains_paired_xhttp(tmp_path, profile):
     source = _secrets_as_json(tmp_path)
     document = json.loads(source.read_text())
-    document['hysteria'].update(version='v2.13.0', resource_profile=profile)
+    document['hysteria'].update(version='v2.14.1', resource_profile=profile)
     source.write_text(json.dumps(document))
     environment = _build_streaming_env(tmp_path, source)
     def emit(*arguments):
@@ -496,7 +496,7 @@ def test_make_issuance_captures_literal_inputs_without_operator_configuration(tm
 def test_exact_runtime_contract_matches_current_pins_and_all_architectures():
     pins = json.loads((ROOT / "scripts/hysteria-runtimes.json").read_text())
     example = yaml.safe_load((ROOT / "secrets/prod.secrets.example.yaml").read_text())
-    assert pins["hysteria"]["version"] == example["hysteria"]["version"] == "v2.13.0"
+    assert pins["hysteria"]["version"] == example["hysteria"]["version"] == "v2.14.1"
     for name in ("hysteria", "sing_box"):
         assert set(pins[name]["sha256"]) == {
             "linux-amd64",
@@ -525,7 +525,7 @@ def test_exact_runtime_contract_matches_current_pins_and_all_architectures():
 @pytest.mark.parametrize("field", ["ech", "resource_profile"])
 def test_explicit_null_profile_cannot_silently_select_classical_tls(field):
     assert hysteria_errors(
-        {"version": "v2.13.0", "masquerade_url": "https://vpn.example.com", field: None}
+        {"version": "v2.14.1", "masquerade_url": "https://vpn.example.com", field: None}
     )
 
 
@@ -577,7 +577,7 @@ def test_ech_origin_type_refuses_without_loading_or_printing_authority(origin):
     ("0 bps", False), ("9" * 5000 + " bps", False), (True, False),
 ])
 def test_bandwidth_bounds_refuse_without_integer_conversion_failure(field, value, valid):
-    document = {"version": "v2.13.0", "masquerade_url": "https://vpn.example.com", field: value}
+    document = {"version": "v2.14.1", "masquerade_url": "https://vpn.example.com", field: value}
     assert bool(hysteria_errors(document)) is not valid
 
 
@@ -605,14 +605,14 @@ def test_release_advisory_without_a_named_package_retains_repository_version_sco
     from datetime import datetime, timezone, timedelta
     from hysteria_release import publication_eligible
     now = datetime.now(timezone.utc)
-    release = {"tag_name": "app/v2.13.0", "draft": False, "prerelease": False,
+    release = {"tag_name": "app/v2.14.1", "draft": False, "prerelease": False,
                "published_at": (now-timedelta(hours=49)).isoformat(),
                "assets": [{"name": "asset", "digest": "sha256:"+"a"*64}]}
     advisory = {"severity": "high", "vulnerabilities": [{
         "package": {"ecosystem": "", "name": ""}, "vulnerable_version_range": "<2.9.2"}]}
-    assert publication_eligible(release, "app/v2.13.0", {"asset":"a"*64}, [advisory], now)
+    assert publication_eligible(release, "app/v2.14.1", {"asset":"a"*64}, [advisory], now)
     advisory["vulnerabilities"][0]["vulnerable_version_range"] = ">=2.9.2"
-    assert not publication_eligible(release, "app/v2.13.0", {"asset":"a"*64}, [advisory], now)
+    assert not publication_eligible(release, "app/v2.14.1", {"asset":"a"*64}, [advisory], now)
 
 
 def test_release_pair_never_reports_partial_eligibility(monkeypatch, capsys):

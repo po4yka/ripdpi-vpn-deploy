@@ -15,7 +15,7 @@ from vpn_maps import complete_vpn
 def emit(monkeypatch, *, rates=("100 mbps", "200 mbps"), profile="bandwidth-capped", format="singbox",
          hopping=False, salamander_password="fixture-obfs-password"):
     document = {"hysteria": {
-        "version": "v2.13.0", "resource_profile": profile,
+        "version": "v2.14.1", "resource_profile": profile,
         "bandwidth_up": rates[0], "bandwidth_down": rates[1],
         "masquerade_url": "https://origin.example", "server_name": "origin.example",
         "salamander_enabled": True, "salamander_password": salamander_password,
@@ -41,7 +41,7 @@ def test_every_supported_bundle_endpoint_retains_salamander_metadata(monkeypatch
     for outbound in outbounds:
         assert extras[outbound["tag"]] == {
             "insecure": False, "obfs": outbound["obfs"],
-            "salamander_upstream_tag": "v2.13.0",
+            "salamander_upstream_tag": "v2.14.1",
         }
         assert "server_ports" not in outbound and "hop_interval" not in outbound
 
@@ -95,7 +95,7 @@ def test_liveness_refuses_missing_or_changed_bandwidth_hints(mutation):
     elif mutation == "reversed":
         outbound.update(up_mbps=100, down_mbps=200)
     elif mutation == "extra-bbr":
-        arguments["secrets_doc"]["hysteria"].update(version="v2.13.0", resource_profile="bbr-standard")
+        arguments["secrets_doc"]["hysteria"].update(version="v2.14.1", resource_profile="bbr-standard")
         outbound["bbr_profile"] = "standard"
     else:
         if mutation == "boolean":

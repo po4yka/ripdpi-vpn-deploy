@@ -456,8 +456,8 @@ def test_incomplete_or_mixed_cache_is_refused(acme_cache, case, tls):
 
 
 @pytest.mark.parametrize('product,release', [
-    ('hysteria', 'v2.13.0-go1.27.3'), ('xray', 'v26.10.31-archive'),
-    ('hysteria', 'v2.13.0'), ('xray', 'v26.10.31'),
+    ('hysteria', 'v2.14.1-go1.27.5'), ('xray', 'v26.10.31-archive'),
+    ('hysteria', 'v2.14.1'), ('xray', 'v26.10.31'),
 ])
 def test_recovery_accepts_owned_immutable_release_names(monkeypatch, product, release):
     from types import SimpleNamespace
@@ -475,10 +475,10 @@ def test_recovery_accepts_owned_immutable_release_names(monkeypatch, product, re
 
 @pytest.mark.parametrize('binary', [
     '/opt/hysteria/releases/../hysteria', '/opt/hysteria/releases/./hysteria',
-    '/opt/hysteria/releases/v2.13.0/extra/hysteria',
-    '/opt/hysteria/releases/v2.13.0/xray', '/tmp/hysteria/releases/v2.13.0/hysteria',
-    '/opt/hysteria/releases/v2.13.0;id/hysteria',
-    '/opt/hysteria/releases//v2.13.0/hysteria',
+    '/opt/hysteria/releases/v2.14.1/extra/hysteria',
+    '/opt/hysteria/releases/v2.14.1/xray', '/tmp/hysteria/releases/v2.14.1/hysteria',
+    '/opt/hysteria/releases/v2.14.1;id/hysteria',
+    '/opt/hysteria/releases//v2.14.1/hysteria',
 ])
 def test_recovery_refuses_unsafe_path_before_filesystem_admission(monkeypatch, binary):
     from types import SimpleNamespace
@@ -511,7 +511,7 @@ def cache_recovery(acme_cache, tmp_path, monkeypatch):
         assert kwargs['cache'] == files and certificate is None and key is None
         calls.append('native')
     monkeypatch.setattr(validation, 'validate_hysteria', native)
-    request = {'binary': '/opt/hysteria/releases/v2.13.0/hysteria', 'gateway_binary': '/opt/xray/releases/v26.10.31/xray',
+    request = {'binary': '/opt/hysteria/releases/v2.14.1/hysteria', 'gateway_binary': '/opt/xray/releases/v26.10.31/xray',
                'config': yaml.safe_dump(document), 'unit': '[Service]\nUser=hysteria\nGroup=hysteria\n',
                'client_name': 'probe', 'snapshot_id': 'a'*64}
     return root, destination, request, files, calls

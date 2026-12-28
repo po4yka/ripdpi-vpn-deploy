@@ -101,7 +101,7 @@
           "type": "salamander",
           "password": "synthetic-obfs-first"
         },
-        "salamander_upstream_tag": "v2.13.0",
+        "salamander_upstream_tag": "v2.14.1",
         "port_hopping": {
           "ports": "20000:21000",
           "interval": "45s"
