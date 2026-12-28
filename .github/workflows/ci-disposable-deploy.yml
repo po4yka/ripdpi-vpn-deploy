@@ -53,7 +53,7 @@ jobs:
           for name in UPCLOUD_TOKEN CI_TAILSCALE_OAUTH_CLIENT_ID CI_TAILSCALE_OAUTH_CLIENT_SECRET CI_DEPLOY_CONFIG; do
             test -n "${!name}" || { echo "::error::Missing protected environment secret $name"; exit 1; }
           done
-      - uses: ./.github/actions/setup-disposable-ci
+      - uses: $/.github/actions/setup-disposable-ci
       - name: Prepare a private checkout for the disposable backend
         id: source
         run: |

@@ -31,7 +31,7 @@ jobs:
       fail-fast: false
       matrix:
         command: [test, install]
-    uses: ./.github/workflows/_python-vpnd.yml
+    uses: $/.github/workflows/_python-vpnd.yml
     with:
       command: ${{ matrix.command }}
       macos: true

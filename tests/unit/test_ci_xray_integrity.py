@@ -26,7 +26,7 @@ def test_ci_xray_consumers_share_one_reviewed_pin():
     workflow = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
     for job in ("python-validators", "unit-tests"):
         steps = workflow["jobs"][job]["steps"]
-        installs = [s for s in steps if s.get("uses") == "./.github/actions/install-xray"]
+        installs = [s for s in steps if s.get("uses") == "$/.github/actions/install-xray"]
         assert len(installs) == 1
         assert "with" not in installs[0]
     assert "Xray-linux-64.zip" not in (ROOT / ".github/workflows/ci.yml").read_text()

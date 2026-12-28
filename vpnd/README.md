@@ -2,7 +2,7 @@
 
 Convenience CLI for [vpn-deploy](../).
 
-`vpnd` is a Python 3.12 front door for the existing Makefile, Terraform roots,
+`vpnd` is a Python 3.13 front door for the existing Makefile, Terraform roots,
 Ansible playbooks and SOPS-encrypted secrets. Make and `scripts/` remain the
 canonical operator surface. The command definition in
 [`src/vpnd/cli.py`](src/vpnd/cli.py) drives parsing, help, completions and man
@@ -11,7 +11,7 @@ pages. Design decisions live in [`docs/decisions/`](../docs/decisions/README.md)
 ## Install
 
 `vpnd` runs from a checkout of this repository. There is no published package.
-Python 3.12 is required. Linux and macOS on x86_64/arm64 are supported.
+Python 3.13 is required. Linux and macOS on x86_64/arm64 are supported.
 
 ```bash
 mise exec -- bash scripts/install-vpnd.sh

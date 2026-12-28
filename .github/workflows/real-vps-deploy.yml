@@ -24,7 +24,7 @@ jobs:
       fail-fast: false
       matrix:
         distro: ${{ fromJSON(vars.CI_REAL_DEPLOY_UBUNTU24 == 'true' && '["debian13","ubuntu2404"]' || '["debian13"]') }}
-    uses: ./.github/workflows/ci-disposable-deploy.yml
+    uses: $/.github/workflows/ci-disposable-deploy.yml
     with:
       distro: ${{ matrix.distro }}
       profile: p0p1p2

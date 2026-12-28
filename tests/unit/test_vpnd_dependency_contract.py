@@ -12,10 +12,10 @@ def test_ci_runs_locked_vpnd_dependency_policy():
     ci = yaml.safe_load((root / ".github/workflows/ci.yml").read_text())["jobs"]
     makefile = (root / "Makefile").read_text()
     assert "vpnd-dependency" in ci["required"]["needs"]
-    assert ci["vpnd-dependency"]["uses"] == "./.github/workflows/_python-vpnd.yml"
+    assert ci["vpnd-dependency"]["uses"] == "$/.github/workflows/_python-vpnd.yml"
     assert ci["vpnd-dependency"]["with"]["command"] == "dependency"
     reusable = (root / ".github/workflows/_python-vpnd.yml").read_text()
-    assert "./.github/actions/setup-ci-python" in reusable
+    assert "$/.github/actions/setup-ci-python" in reusable
     assert "case" in reusable and "vpnd-dependency-check" in reusable
     assert "run: ${{ inputs.command }}" not in reusable
     assert "run: python3 ${{ inputs.command }}" not in reusable

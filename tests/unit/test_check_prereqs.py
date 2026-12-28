@@ -17,25 +17,25 @@ def doctor(tmp_path, monkeypatch):
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     (tmp_path / 'mise.toml').write_text('''[tools]
-python="3.12"
+python="3.13"
 go="1.27.3"
 opentofu="1.13.13"
 conftest="0.71.1"
 gitleaks="8.30.1"
 "aqua:prometheus/prometheus"="3.17.0"
-zizmor="1.29.0"
+zizmor="1.33.1"
 ''')
-    (tmp_path / 'requirements.txt').write_text('ansible-core==2.21.5\nansible-lint==26.10.1\nPyYAML==6.0.3\n')
+    (tmp_path / 'requirements.txt').write_text('ansible-core==2.22.1\nansible-lint==26.10.1\nPyYAML==6.0.3\n')
     monkeypatch.setattr(module, 'ROOT', tmp_path)
-    monkeypatch.setattr(module.platform, 'python_version', lambda: '3.12.15')
+    monkeypatch.setattr(module.platform, 'python_version', lambda: '3.13.15')
     monkeypatch.setattr(module.shutil, 'which', lambda name: '/fixture/' + name)
     monkeypatch.setattr(module.importlib.metadata, 'version', lambda name: {
-        'ansible-core': '2.21.5', 'ansible-lint': '26.10.1', 'PyYAML': '6.0.3'}[name])
-    outputs = {'python3': json.dumps({'version': '3.12.15', 'prefix': sys.prefix}),
+        'ansible-core': '2.22.1', 'ansible-lint': '26.10.1', 'PyYAML': '6.0.3'}[name])
+    outputs = {'python3': json.dumps({'version': '3.13.15', 'prefix': sys.prefix}),
                sys.executable: 'ok', 'go': 'go version go1.27.3 darwin/arm64',
                'tofu': '{"terraform_version":"1.13.13"}', 'conftest': 'Conftest: 0.71.1',
-               'gitleaks': '8.30.1', 'promtool': 'promtool, version 3.17.0', 'zizmor': 'zizmor 1.29.0',
-               'ansible': 'ansible [core 2.21.5]', 'ansible-playbook': 'ansible-playbook [core 2.21.5]',
+               'gitleaks': '8.30.1', 'promtool': 'promtool, version 3.17.0', 'zizmor': 'zizmor 1.33.1',
+               'ansible': 'ansible [core 2.22.1]', 'ansible-playbook': 'ansible-playbook [core 2.22.1]',
                'ansible-lint': 'ansible-lint 26.10.1', 'docker': 'linux/aarch64', 'docker-sdk': 'ok', 'bash': 'ok'}
     calls = []
     def execute(argv, **options):
@@ -53,7 +53,7 @@ def test_diagnostics_separate_toolchain_failures_without_raw_output(doctor, monk
     if fault == 'python':
         monkeypatch.setattr(module.platform, 'python_version', lambda: '3.15.0')
     if fault == 'child-environment':
-        outputs['python3'] = json.dumps({'version': '3.12.15', 'prefix': '/other-interpreter'})
+        outputs['python3'] = json.dumps({'version': '3.13.15', 'prefix': '/other-interpreter'})
     if fault == 'go': outputs['go'] = 'go version go1.26.0 darwin/arm64'
     if fault == 'tofu': outputs['tofu'] = '{"terraform_version":"1.13.8"}'
     if fault == 'missing': monkeypatch.setattr(module.shutil, 'which', lambda _: None)

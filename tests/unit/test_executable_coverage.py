@@ -64,7 +64,7 @@ def test_native_and_go_lanes_remain_executable_and_dependency_gated():
     assert sorted(part["runtime-group"] for part in parts if "test-native-runtime" in part["goals"].split()) == ["1", "2"]
     assert all(part["runtime-group"] == "" for part in parts if "test-native-runtime" not in part["goals"].split())
     native = jobs["native-runtime"]["steps"]
-    assert any(s.get("uses") == "./.github/actions/setup-disposable-ci" for s in native)
+    assert any(s.get("uses") == "$/.github/actions/setup-disposable-ci" for s in native)
     assert any(s.get("run") == 'sudo env "PATH=$PATH" make test-mtg-native-compatibility' for s in native)
     setup = yaml.safe_load(
         (ROOT / ".github/actions/setup-disposable-ci/action.yml").read_text()

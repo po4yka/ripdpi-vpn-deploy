@@ -48,7 +48,7 @@ jobs:
       max-parallel: 1
       matrix:
         profile: ${{ fromJSON(needs.selection.outputs.profiles) }}
-    uses: ./.github/workflows/ci-disposable-deploy.yml
+    uses: $/.github/workflows/ci-disposable-deploy.yml
     with:
       distro: debian13
       profile: ${{ matrix.profile }}

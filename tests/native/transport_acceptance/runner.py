@@ -217,6 +217,7 @@ def resources():
             "python",
             "python3",
             "python3.12",
+            "python3.13",
         }:
             processes.append((path.name, executable))
     return {

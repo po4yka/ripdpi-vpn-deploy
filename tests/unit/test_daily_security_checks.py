@@ -166,7 +166,7 @@ def test_daily_workflow_scans_full_tree_and_preserves_image_policy():
     assert scan["with"]["ignore-unfixed"] is False
     assert scan["with"]["severity"] == "UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL"
     assert scan["env"]["TRIVY_INCLUDE_DEV_DEPS"] == "true"
-    assert jobs["images"]["uses"] == "./.github/workflows/image-scan.yml"
+    assert jobs["images"]["uses"] == "$/.github/workflows/image-scan.yml"
     assert jobs["images"]["with"]["retain-reports"] is True
     assert jobs["notify"]["if"] == "always() && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
     assert set(jobs["notify"]["needs"]) == {"dependencies", "images"}

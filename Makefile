@@ -810,7 +810,7 @@ $(error TF_BACKEND_ROOT must be an absolute path)
 endif
 endif
 TFPLAN        := $(TF_ROOT)/$(ENV).tfplan
-ZIZMOR_VERSION := 1.29.0
+ZIZMOR_VERSION := 1.33.1
 PROMTOOL_VERSION := 3.17.0
 DEPLOY_SOURCE_REVISION ?= $(shell ./scripts/deploy-source-identity.sh --revision 2>/dev/null)
 DEPLOYABLE_SOURCE_DIGEST ?= $(shell ./scripts/deploy-source-identity.sh --digest 2>/dev/null)
@@ -1628,7 +1628,8 @@ validate-bundle:
 
 actionlint-check:
 	@command -v actionlint >/dev/null 2>&1 || { echo "missing: actionlint" >&2; exit 1; }
-	actionlint
+	python3 scripts/check-actionlint.py
+	python3 tests/actionlint_gate_runtime.py
 
 zizmor-check:
 	@command -v zizmor >/dev/null 2>&1 || { echo "missing: zizmor $(ZIZMOR_VERSION) (run: mise install)" >&2; exit 1; }

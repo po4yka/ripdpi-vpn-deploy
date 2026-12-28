@@ -97,7 +97,7 @@ def test_failed_install_keeps_the_previous_command(checkout, failure):
 
 
 @pytest.mark.parametrize("environment,message", [
-    ({"VERSION_EXIT": "1"}, "requires Python 3.12"),
+    ({"VERSION_EXIT": "1"}, "requires Python 3.13"),
     ({"PREFIX": "relative/prefix"}, "absolute path"),
 ])
 def test_unsupported_input_is_refused_before_the_prefix_changes(checkout, environment, message):

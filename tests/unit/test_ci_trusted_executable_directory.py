@@ -53,7 +53,7 @@ def test_admission_precedes_verified_runtime_and_client_installation():
     names = [step.get('name') for step in steps]
     assert STEP in names, 'trusted directory admission step missing'
     index = names.index(STEP)
-    assert index < next(i for i, step in enumerate(steps) if step.get('uses') == './.github/actions/install-xray')
+    assert index < next(i for i, step in enumerate(steps) if step.get('uses') == '$/.github/actions/install-xray')
     assert index < names.index('Install verified deployment clients')
 
 

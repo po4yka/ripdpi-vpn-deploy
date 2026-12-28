@@ -15,7 +15,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-ci-python
+      - uses: $/.github/actions/setup-ci-python
       - name: Read fixed engine revisions
         id: pins
         run: |
@@ -51,7 +51,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31  # v1
         with:
           toolchain: ${{ steps.pins.outputs.rust_version }}
-      - uses: ./.github/actions/apt-update
+      - uses: $/.github/actions/apt-update
       - name: Install native test prerequisites
         run: |
           sudo apt-get install -y --no-install-recommends cmake ninja-build pkg-config libclang-dev
@@ -64,7 +64,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-ci-python
+      - uses: $/.github/actions/setup-ci-python
       - name: Verify actual Prometheus consumer archives for both architectures
         run: |
           umask 077

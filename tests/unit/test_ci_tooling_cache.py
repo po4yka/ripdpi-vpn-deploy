@@ -10,11 +10,11 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parents[2]
-SETUP = "./.github/actions/setup-ci-python"
-DISPOSABLE_SETUP = "./.github/actions/setup-disposable-ci"
+SETUP = "$/.github/actions/setup-ci-python"
+DISPOSABLE_SETUP = "$/.github/actions/setup-disposable-ci"
 GALAXY_JOBS = {"ansible", "molecule", "molecule-failure-scenarios", "molecule-full-stack"}
 NATIVE_JOBS = {"native-runtime", "transport-runtime-acceptance", "transport-native-acceptance"}
-PYTHON_JOBS = GALAXY_JOBS | {"python-validators", "unit-tests", "bats-test"} | NATIVE_JOBS
+PYTHON_JOBS = GALAXY_JOBS | {"actionlint", "python-validators", "unit-tests", "bats-test"} | NATIVE_JOBS
 VALIDATORS = {
     "yamllint -c .yamllint.yml .",
     "python3 scripts/check-secrets-coverage.py",
@@ -83,7 +83,7 @@ def test_native_package_install_fails_after_bounded_archive_outage(tmp_path, job
 
 
 def test_runner_apt_installs_refresh_lists_through_the_shared_action():
-    apt_update = "./.github/actions/apt-update"
+    apt_update = "$/.github/actions/apt-update"
     checked = 0
     for workflow in sorted((ROOT / ".github/workflows").glob("*.yml")):
         for name, job in (yaml.safe_load(workflow.read_text()).get("jobs") or {}).items():
@@ -140,7 +140,7 @@ def test_cache_keys_follow_locks_and_never_skip_dependency_validation():
     steps = action["runs"]["steps"]
     python = next(step for step in steps if step.get("uses", "").startswith("actions/setup-python@"))
     assert python["with"] == {
-        "python-version": "3.12", "cache": "pip", "cache-dependency-path": "requirements.txt",
+        "python-version": "3.13", "cache": "pip", "cache-dependency-path": "requirements.txt",
     }
     pip = next(step for step in steps if "pip install" in step.get("run", ""))
     assert "if" not in pip
@@ -220,7 +220,7 @@ def test_disk_reserving_lanes_free_the_hosted_toolchains_before_setup():
     freeing = set()
     for name, job in jobs.items():
         steps = job.get("steps", [])
-        cleanup = [step for step in steps if step.get("uses") == "./.github/actions/free-runner-disk"]
+        cleanup = [step for step in steps if step.get("uses") == "$/.github/actions/free-runner-disk"]
         if not cleanup:
             continue
         assert len(cleanup) == 1, name

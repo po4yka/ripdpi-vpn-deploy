@@ -6,8 +6,8 @@ import yaml
 
 
 ROOT = Path(__file__).resolve().parents[2]
-VERSION = "1.29.0"
-SHA256 = "dd96df044a6e8538d5f423790f453bdd03d49e5b2bcc38214acc41a2f1297839"
+VERSION = "1.33.1"
+SHA256 = "3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43"
 
 
 def test_mise_and_make_pin_one_strict_offline_zizmor_gate():

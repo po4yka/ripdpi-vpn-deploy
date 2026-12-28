@@ -1,12 +1,25 @@
 # ci/github-actions-security Specification
 
-Covers: `.github/actions/setup-ci-python/*`, `.github/workflows/*`, `.github/actions/install-xray/action.yml`, `.github/dependabot.yml`, `.pre-commit-config.yaml`
+Covers: `scripts/check-actionlint.py`, `.github/actions/setup-ci-python/*`, `.github/workflows/*`, `.github/actions/install-xray/action.yml`, `.github/dependabot.yml`, `.pre-commit-config.yaml`
 
 ## Purpose
 Define a reproducible, fail-closed security baseline for every repository-owned
 GitHub Actions, Dependabot, and pre-commit definition without expanding access
 to credentials or scanning unrelated third-party fixtures.
 ## Requirements
+### Requirement: REQ-SELF-REPOSITORY — Check local action and workflow calls
+
+Calls to repository actions and reusable workflows MUST use `$/`. Zizmor MUST
+check the original definitions. Until actionlint supports this syntax, its
+input MUST be a separate copy with only literal self-repository `uses` paths
+translated to `./`. The gate MUST reject missing targets and paths that leave
+the repository. It MUST keep local metadata checks and all diagnostics.
+
+#### Scenario: Local contract changes
+
+- **WHEN** a call omits a required action input or passes an unknown workflow input
+- **THEN** actionlint fails locally and in CI, and the checkout stays unchanged
+
 ### Requirement: REQ-ZIZMOR-PIN — Use a repository-pinned analyzer
 
 The repository MUST pin an exact stable `zizmor` version in its canonical local

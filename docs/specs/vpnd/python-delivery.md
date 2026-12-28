@@ -11,7 +11,7 @@ retaining trusted installation, test coverage and dependency integrity.
 The project MUST supply a repository launcher and an installer that runs the
 CLI from the checkout, with one version authority and hash-locked runtime
 dependencies. The project MUST NOT publish packages or release archives.
-Installation MUST validate Python 3.12, retain the supported Linux/macOS
+Installation MUST validate Python 3.13, retain the supported Linux/macOS
 x86_64/arm64 surfaces and PREFIX/root guards, and check the new environment and
 command before it replaces the launcher. Failed installations MUST retain the
 last usable installed command.
