@@ -136,10 +136,12 @@ def _run_bundle(
     tmp_path: Path,
     extra_env: dict[str, str] | None = None,
     extra_args: list[str] | None = None,
+    hysteria_version: str = "v2.13.0",
 ) -> subprocess.CompletedProcess:
     secrets_json = _secrets_as_json(tmp_path)
     secrets = json.loads(secrets_json.read_text())
     secrets["hysteria"]["salamander_enabled"] = True
+    secrets["hysteria"]["version"] = hysteria_version
     secrets_json.write_text(json.dumps(secrets))
 
     env = _build_env(tmp_path, secrets_json)
@@ -783,12 +785,14 @@ def test_emit_singbox_per_app_bypass_fails_strict_killswitch(tmp_path):
     assert "route.rules[0]" in check.stdout
 
 
-def test_emit_bundle_roundtrip_preserves_singbox_args_and_extension(tmp_path):
+@pytest.mark.parametrize("hysteria_version", ["v2.13.0", "v2.14.1"])
+def test_emit_bundle_roundtrip_preserves_singbox_args_and_extension(tmp_path, hysteria_version):
     _require_tool("jq")
 
     result = _run_bundle(
         "phone",
         tmp_path,
+        hysteria_version=hysteria_version,
         extra_env={"BUNDLE_EXPIRES": "2026-12-31T23:59:59Z"},
         extra_args=[
             "--per-app-bypass",
@@ -835,7 +839,7 @@ def test_emit_bundle_roundtrip_preserves_singbox_args_and_extension(tmp_path):
                 "type": "salamander",
                 "password": "fixture-salamander-password-not-real",
             },
-            "salamander_upstream_tag": "v2.14.1",
+            "salamander_upstream_tag": hysteria_version,
         }
     }
     assert ripdpi["topology"] == {
