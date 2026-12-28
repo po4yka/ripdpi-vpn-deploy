@@ -15,17 +15,17 @@ hysteria:
   # Override with an operator-owned HTTPS site; production secrets require it.
   masquerade_url: "https://vpn.example.com"
 
-hysteria_runtime_builds:
+hysteria_builds:
   v2.13.0:
     version: v2.13.0-go1.27.3
-    release: runtime-go1.27.3-20261102
+    tag: runtime-go1.27.3-20261102
   v2.14.1:
     version: v2.14.1-go1.27.5
-    release: runtime-go1.27.5-20261228
-hysteria_runtime_release_version: "{{ hysteria_runtime_builds[hysteria.version].version }}"
+    tag: runtime-go1.27.5-20261228
+hysteria_runtime_release_version: "{{ hysteria_builds[hysteria.version].version }}"
 hysteria_release_urls:
-  amd64: "https://github.com/po4yka/ripdpi-vpn-deploy/releases/download/{{ hysteria_runtime_builds[hysteria.version].release }}/hysteria-linux-amd64"
-  arm64: "https://github.com/po4yka/ripdpi-vpn-deploy/releases/download/{{ hysteria_runtime_builds[hysteria.version].release }}/hysteria-linux-arm64"
+  amd64: "https://github.com/po4yka/ripdpi-vpn-deploy/releases/download/{{ hysteria_builds[hysteria.version].tag }}/hysteria-linux-amd64"
+  arm64: "https://github.com/po4yka/ripdpi-vpn-deploy/releases/download/{{ hysteria_builds[hysteria.version].tag }}/hysteria-linux-arm64"
 
 hysteria_role_enabled: true
 
