@@ -234,7 +234,7 @@ def test_actual_xray_profile_issue_revoke_and_last_device(native_tools, owned_or
         assert_access(runtime, profile, origin, "accepted")
         survivor_id = str(uuid4())
         survivor = copy.deepcopy(profile)
-        survivor["config"]["outbounds"][0]["settings"]["vnext"][0]["users"][0]["id"] = survivor_id
+        survivor["config"]["outbounds"][0]["settings"]["id"] = survivor_id
         survivor["witness"]["credential"] = survivor_id
         server["inbounds"][0]["settings"]["clients"] = [{"id": survivor_id, "email": "survivor", **({"flow": user["flow"]} if "flow" in user else {})}]
         write(path, server)

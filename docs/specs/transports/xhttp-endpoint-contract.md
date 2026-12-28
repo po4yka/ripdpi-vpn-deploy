@@ -9,6 +9,8 @@ Provide observable, testable guarantees for align xhttp endpoint paths forwarded
 
 Every accepted XHTTP path MUST follow one strict canonical grammar consumed identically by nginx Xray recipient export and liveness profiles. Unsupported paths MUST refuse before role mutation and MUST NOT be repaired with hidden normalization or duplicate compatibility locations.
 
+Native XHTTP client exports MUST put the endpoint and VLESS identity directly in outbound settings. They MUST omit the Vision flow.
+
 #### Scenario: Canonical path forwards
 
 - **WHEN** an accepted path is rendered exported and used by the exact supported XHTTP client

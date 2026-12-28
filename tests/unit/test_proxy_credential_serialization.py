@@ -146,7 +146,7 @@ def test_trojan_target_and_actual_probe_driver_preserve_exact_passwords(credenti
                     "path": "/trojan", "password": authority[field]}
         client = json.loads(json.dumps(driver.xray_outbound(protocol, "192.0.2.90", settings)))
         assert server["inbounds"][index]["settings"]["clients"][0]["password"] == authority[field]
-        assert client["settings"]["servers"][0]["password"] == authority[field]
+        assert client["settings"]["password"] == authority[field]
     from scripts.transport_destination_policy import IPV4_DENY, IPV6_DENY
     assert server["outbounds"][0]["settings"]["finalRules"] == [
         {"action": "block", "ip": list(IPV4_DENY) + list(IPV6_DENY)}, {"action": "allow"}]

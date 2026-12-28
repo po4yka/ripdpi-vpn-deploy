@@ -78,6 +78,17 @@ This file tracks notable behavioural changes per release so an operator deciding
 - Freedom gateways use an explicit first allow rule. REALITY retains classical decryption and the PQE HOLD decision.
 - On 2026-11-02, the owner approved a one-time exception to the staging soak for this security update. After successful PR CI, update existing nodes in sequence with authenticated traffic checks and retained rollback at each node. Other release updates retain the 48-hour staging requirement below.
 
+## v26.12.22 — 2026-12-22 (staging candidate)
+
+The [stable release](https://github.com/XTLS/Xray-core/releases/tag/v26.12.22) uses commit `cb0b20ee851d7fd68a903756b0c6ae3cd6486349`. Verify the archive before extraction.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `Xray-linux-64.zip` | `70d9c5eaee8950b117c1a00ee118ae1e65d3bfd4217c7447a4b37b0cb9d7d34e` |
+| `Xray-linux-arm64-v8a.zip` | `8285bb6947cd549abdee391ec022860bdf1230a410b4fc57bd2ecbedbe9c4bd6` |
+
+Generate new profiles before the upgrade. This release removes nested VLESS, SOCKS and Trojan outbound settings. The current server and the candidate accept the flat format. Keep the production allowlist, SOPS inputs and interop pin at the accepted version until native checks, rollback rehearsal and the 48-hour staging soak pass. The November exception applied only to v26.10.31.
+
 The fenced registry below is the machine-readable source for CI. `always` rules apply before an upgrade when the migration is backwards-compatible; `pinned-at-least` rules activate only when `xray.version` reaches the declared release. Selectors must match at least one object and assertions apply to every match.
 
 ```yaml xray-ci-guards

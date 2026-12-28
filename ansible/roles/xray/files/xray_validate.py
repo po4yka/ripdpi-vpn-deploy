@@ -53,22 +53,30 @@ def admitted_frontend(config):
             continue
         if outbound.get('protocol') != 'socks':
             raise ValueError('unguarded-recipient-egress')
-        servers = outbound.get('settings', {}).get('servers')
-        if not isinstance(servers, list) or len(servers) != 1:
+        server = outbound.get('settings')
+        if not isinstance(server, dict):
             raise ValueError('unguarded-gateway-shape')
-        server = servers[0]
-        if not isinstance(server, dict) or set(server) != {'address', 'port', 'users'} or server['address'] != '127.0.0.1':
+        if set(server) == {'servers'}:
+            servers = server['servers']
+            if not isinstance(servers, list) or len(servers) != 1 or not isinstance(servers[0], dict):
+                raise ValueError('unguarded-gateway-shape')
+            legacy = servers[0]
+            users = legacy.get('users')
+            if (set(legacy) != {'address', 'port', 'users'} or not isinstance(users, list) or len(users) != 1
+                    or not isinstance(users[0], dict) or set(users[0]) != {'user', 'pass'}):
+                raise ValueError('unguarded-gateway-shape')
+            server = {'address': legacy['address'], 'port': legacy['port'], **users[0]}
+        if set(server) != {'address', 'port', 'user', 'pass'} or server['address'] != '127.0.0.1':
             raise ValueError('unguarded-gateway-authority')
         port, username = {'direct': (12080, 'normalizer-direct-xray'), 'warp-out': (12082, 'normalizer-warp-xray')}[tag]
-        if server['port'] != port or type(server['port']) is not int or not isinstance(server['users'], list) or len(server['users']) != 1:
+        if server['port'] != port or type(server['port']) is not int:
             raise ValueError('unguarded-gateway-authority')
-        account = server['users'][0]
-        if not isinstance(account, dict) or set(account) != {'user', 'pass'} or account['user'] != username:
+        if server['user'] != username:
             raise ValueError('unguarded-gateway-identity')
-        password = account['pass']
+        password = server['pass']
         if not isinstance(password, str) or not 32 <= len(password) <= 255 or any(not 32 <= ord(char) <= 126 for char in password):
             raise ValueError('unguarded-gateway-credential')
-        if set(outbound) != {'tag', 'protocol', 'settings'} or set(outbound['settings']) != {'servers'}:
+        if set(outbound) != {'tag', 'protocol', 'settings'}:
             raise ValueError('unguarded-gateway-override')
     if not {'direct', 'block'} <= tags:
         raise ValueError('unguarded-outbound-topology')

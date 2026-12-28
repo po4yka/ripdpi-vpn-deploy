@@ -313,7 +313,7 @@ def exercise_native_refusals_and_process_death(lab, profile):
                 document = json.loads(config.read_bytes())
                 for outbound in document['outbounds']:
                     if outbound['protocol'] == 'socks':
-                        outbound['settings']['servers'][0]['users'][0]['pass'] = 'deliberately-rejected-candidate'
+                        outbound['settings']['pass'] = 'deliberately-rejected-candidate'
                 data = json.dumps(document).encode()
             else:
                 data, count = re.subn(r'^      password:.*$', '      password: \"deliberately-rejected-candidate\"',

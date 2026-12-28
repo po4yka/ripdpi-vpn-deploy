@@ -56,16 +56,16 @@ def test_probe_config_maps_every_cohort_to_a_distinct_socks_inbound():
 
     assert [inbound["port"] for inbound in config["inbounds"]] == [31082, 31083]
     assert [
-        outbound["settings"]["vnext"][0]["address"] for outbound in config["outbounds"]
+        outbound["settings"]["address"] for outbound in config["outbounds"]
     ] == ["192.0.2.50", "192.0.2.50"]
     assert [
-        outbound["settings"]["vnext"][0]["port"] for outbound in config["outbounds"]
+        outbound["settings"]["port"] for outbound in config["outbounds"]
     ] == [443, 8443]
     assert (
-        config["outbounds"][0]["settings"]["vnext"][0]["users"][0]["flow"]
+        config["outbounds"][0]["settings"]["flow"]
         == "xtls-rprx-vision"
     )
-    assert "flow" not in config["outbounds"][1]["settings"]["vnext"][0]["users"][0]
+    assert "flow" not in config["outbounds"][1]["settings"]
     assert config["outbounds"][1]["mux"]["enabled"] is True
     assert config["outbounds"][1]["streamSettings"]["finalmask"] == {"tcp": [{"type": "sudoku", "settings": {}}]}
 

@@ -463,9 +463,9 @@ def _native_xray_config(outbounds):
     for index, outbound in enumerate(outbounds):
         transport, tls = outbound['transport'], outbound['tls']
         tag = outbound['tag']
-        native_out.append(dict(protocol='vless', tag=tag, settings=dict(vnext=[dict(
+        native_out.append(dict(protocol='vless', tag=tag, settings=dict(
             address=outbound['server'], port=outbound['server_port'],
-            users=[dict(id=outbound['uuid'], encryption='none')])]), streamSettings=dict(
+            id=outbound['uuid'], encryption='none'), streamSettings=dict(
                 network='xhttp', security='tls', tlsSettings=dict(serverName=tls['server_name'],
                 allowInsecure=False, fingerprint=tls['utls']['fingerprint']),
                 xhttpSettings={key: value for key, value in transport.items() if key != 'type'})))

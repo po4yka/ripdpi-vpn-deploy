@@ -12,15 +12,11 @@
       "tag": "watchdog-reality-0",
       "protocol": "vless",
       "settings": {
-        "vnext": [{
-          "address": "198.51.100.10",
-          "port": 443,
-          "users": [{
-            "id": "REPLACE_WITH_DEDICATED_WATCHDOG_UUID",
-            "encryption": "none",
-            "flow": "xtls-rprx-vision"          }]
-        }]
-      },
+        "address": "198.51.100.10",
+        "port": 443,
+        "id": "REPLACE_WITH_DEDICATED_WATCHDOG_UUID",
+        "encryption": "none",
+        "flow": "xtls-rprx-vision"      },
       "streamSettings": {
         "network": "raw",
         "security": "reality",
@@ -30,8 +26,8 @@
           "publicKey": "REPLACE_WITH_PUBLIC_KEY",
           "shortId": "REPLACE_WITH_DEDICATED_WATCHDOG_8HEX"
         }      }    },    {"tag": "watchdog-xhttp-0", "protocol": "vless",
-     "settings": {"vnext": [{"address": "198.51.100.10", "port": 8443,
-       "users": [{"id": "REPLACE_WITH_DEDICATED_WATCHDOG_UUID", "encryption": "none"}]}]},
+     "settings": {"address": "198.51.100.10", "port": 8443,
+       "id": "REPLACE_WITH_DEDICATED_WATCHDOG_UUID", "encryption": "none"},
      "streamSettings": {"network": "xhttp", "security": "tls",
        "tlsSettings": {"serverName": "vpn.example.com", "allowInsecure": false,
          "fingerprint": "chrome"},

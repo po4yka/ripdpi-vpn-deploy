@@ -9,6 +9,8 @@ Provide observable, testable guarantees for commit transport runtimes only after
 
 Transport upgrades MUST stage exact pinned runtime bytes, required assets, configuration and TLS as one complete candidate. Native configuration validation MUST use the staged runtime and asset authority before active runtime links are changed.
 
+The Xray acceptance probe MUST use flat VLESS settings. It MUST preserve the selected identity, port and optional flow.
+
 #### Scenario: Complete candidate is accepted
 
 - **WHEN** a valid exact pinned candidate includes all required assets configuration and TLS

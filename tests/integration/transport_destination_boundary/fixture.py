@@ -329,8 +329,8 @@ class NativeStack:
             self.diagnostic_logs["client-" + suffix] = logs / "error.log"
             document = {"log": {"loglevel": "warning", "error": str(logs / "error.log")}, "inbounds": [{"listen": "127.0.0.1", "port": port,
                         "protocol": "socks", "settings": {"udp": True}}],
-                        "outbounds": [{"protocol": "vless", "settings": {"vnext": [{"address": "192.0.2.90",
-                        "port": 443 if profile == "p0" else (endpoint_port or self.values["nginx_xhttp_public_port"]), "users": [user]}]}, "streamSettings": stream}]}
+                        "outbounds": [{"protocol": "vless", "settings": {"address": "192.0.2.90",
+                        "port": 443 if profile == "p0" else (endpoint_port or self.values["nginx_xhttp_public_port"]), **user}, "streamSettings": stream}]}
             if outbound is not None:
                 document["outbounds"] = [copy.deepcopy(outbound)]
                 selected = document["outbounds"][0]
@@ -340,7 +340,7 @@ class NativeStack:
                 if headers:
                     selected["streamSettings"]["xhttpSettings"]["headers"] = headers
                 if invalid:
-                    selected["settings"]["vnext"][0]["users"][0]["id"] = user["id"]
+                    selected["settings"]["id"] = user["id"]
             if source_address:
                 document["outbounds"][0]["sendThrough"] = source_address
             path = self.file("client-" + suffix + ".json", json.dumps(document), "x")

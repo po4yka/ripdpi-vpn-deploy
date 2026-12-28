@@ -80,11 +80,11 @@ def test_renderer_all_variants_exact_device_and_no_source_mutation(monkeypatch):
     xray = [row for row in result if row["engine"] == "xray"]
     assert len(xray) == 4
     first, second = (row["config"]["outbounds"][0] for row in xray[:2])
-    assert first["settings"]["vnext"][0]["users"][0]["flow"] == "xtls-rprx-vision"
-    assert "flow" not in second["settings"]["vnext"][0]["users"][0]
+    assert first["settings"]["flow"] == "xtls-rprx-vision"
+    assert "flow" not in second["settings"]
     assert second["mux"] == {"enabled": True, "concurrency": 8}
     assert second["streamSettings"]["finalmask"]["tcp"][0]["type"] == "sudoku"
-    assert {row["config"]["outbounds"][0]["settings"]["vnext"][0]["port"] for row in xray[2:]} == {8443, 2083}
+    assert {row["config"]["outbounds"][0]["settings"]["port"] for row in xray[2:]} == {8443, 2083}
     snell = [row for row in result if row["engine"] == "snell"]
     assert len(snell) == 6 and {row["config"]["outbounds"][0]["reuse"] for row in snell} == {False, True}
     awg = next(row for row in result if row["engine"] == "awg")
@@ -146,7 +146,7 @@ def test_actual_p0_only_issue_and_revoke_render_only_known_endpoint_authority(re
     assert source == before and revoked[:len(issued)] == issued
     xhttp = [row["config"]["outbounds"][0] for row in revoked if row["config"]["outbounds"][0]["streamSettings"]["network"] == "xhttp"]
     expected = xhttp_endpoints(source, resolved) if retained_xhttp else []
-    assert [(row["settings"]["vnext"][0]["port"], row["streamSettings"]["tlsSettings"]["serverName"]) for row in xhttp] == [
+    assert [(row["settings"]["port"], row["streamSettings"]["tlsSettings"]["serverName"]) for row in xhttp] == [
         (endpoint["port"], endpoint["host"]) for endpoint in expected]
     worker.validate_request(request(revoked, "https://localhost/probe"))
 

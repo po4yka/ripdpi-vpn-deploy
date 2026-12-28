@@ -15,6 +15,8 @@ declared inventory, independent encrypted node authorities, publishers, cohorts,
 SSH pins, source revision and current private input fingerprints. The preview
 MUST identify affected nodes, transports and grants without exposing credentials.
 
+Xray device probes MUST use flat VLESS settings and retain the flow of each selected listener.
+
 #### Scenario: An old source still retains a migrated device credential
 
 - **WHEN** the registry now names a replacement but an earlier node still has a

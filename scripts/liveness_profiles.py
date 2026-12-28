@@ -296,8 +296,8 @@ def build_profiles(standard_doc, ripdpi_doc, secrets_doc, client, required_profi
                 xray["inbounds"].append({"listen": "127.0.0.1", "port": proxy_port, "protocol": "socks",
                                          "tag": inbound_tag, "settings": {"udp": True}})
                 reality = outbound["tls"]["reality"]
-                native = {"protocol": "vless", "tag": outbound["tag"], "settings": {"vnext": [{"address": server, "port": port,
-                          "users": [{"id": xray_client["uuid"], "encryption": "none", "flow": "xtls-rprx-vision"}]}]},
+                native = {"protocol": "vless", "tag": outbound["tag"], "settings": {"address": server, "port": port,
+                          "id": xray_client["uuid"], "encryption": "none", "flow": "xtls-rprx-vision"},
                           "streamSettings": {"network": "raw", "security": "reality", "realitySettings": {
                               "serverName": tls["server_name"], "publicKey": reality["public_key"],
                               "shortId": reality["short_id"], "fingerprint": tls.get("fingerprint", "chrome")}}}
@@ -326,8 +326,8 @@ def build_profiles(standard_doc, ripdpi_doc, secrets_doc, client, required_profi
                 inbound_tag = f"probe-xhttp-{index}"
                 xray["inbounds"].append({"listen": "127.0.0.1", "port": proxy_port, "protocol": "socks",
                                          "tag": inbound_tag, "settings": {"udp": False}})
-                native = {"protocol": "vless", "tag": outbound["tag"], "settings": {"vnext": [{"address": server, "port": port,
-                          "users": [{"id": xray_client["uuid"], "encryption": "none"}]}]},
+                native = {"protocol": "vless", "tag": outbound["tag"], "settings": {"address": server, "port": port,
+                          "id": xray_client["uuid"], "encryption": "none"},
                           "streamSettings": {"network": "xhttp", "security": "tls", "tlsSettings": {"serverName": tls["server_name"], "allowInsecure": False,
                                                                                          "useSystemCA": True},
                                              "xhttpSettings": {"host": transport["host"], "path": transport["path"], "mode": mode}}}

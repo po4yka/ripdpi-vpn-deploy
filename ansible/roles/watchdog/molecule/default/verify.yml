@@ -61,7 +61,7 @@
         cmd: >-
           jq -e '
             .outbounds[0]
-            | (.settings.vnext[0].users[0] | has("flow") | not)
+            | (.settings | has("flow") | not)
               and (.mux == {"enabled": true, "concurrency": 8})
               and (.streamSettings.finalmask == {"tcp":[{"type":"sudoku","settings":{}}]})
           ' /etc/vpn-watchdog-reality.json

@@ -70,13 +70,13 @@ def test_generated_vision_recipient_preserves_authenticated_tcp_xudp_and_refusal
         stack.start()
         stack.start_frontend("p0")
         delivered = generated_p0(stack, monkeypatch)
-        assert delivered["outbounds"][0]["settings"]["vnext"][0]["users"][0]["flow"] == "xtls-rprx-vision"
+        assert delivered["outbounds"][0]["settings"]["flow"] == "xtls-rprx-vision"
         assert "mux" not in delivered["outbounds"][0]
         port = start_xray(stack, delivered, "recipient")
         stack.run_driver(port)
         invalid = deepcopy(delivered)
         invalid["inbounds"][0]["port"] += 1
-        invalid["outbounds"][0]["settings"]["vnext"][0]["users"][0]["id"] = str(uuid.uuid4())
+        invalid["outbounds"][0]["settings"]["id"] = str(uuid.uuid4())
         rejected = start_xray(stack, invalid, "wrong-recipient")
         stack.run_driver(rejected, True)
         stack.run_driver(port)
@@ -163,7 +163,7 @@ def test_runtime_acceptance_probe_preserves_active_candidate_finalmask(flow):
         stack.run_driver(start_xray(stack, unmasked, "runtime-unmasked-probe"), True)
         invalid = deepcopy(document)
         invalid["inbounds"][0]["port"] += 2
-        invalid["outbounds"][0]["settings"]["vnext"][0]["users"][0]["id"] = str(uuid.uuid4())
+        invalid["outbounds"][0]["settings"]["id"] = str(uuid.uuid4())
         stack.run_driver(start_xray(stack, invalid, "runtime-wrong-identity"), True)
         stack.run_driver(port)
     finally:
@@ -194,7 +194,7 @@ def test_native_smoke_shape_authentication_xudp_and_active_finalmask(flow, maske
         stack.run_driver(port)
         invalid = deepcopy(document)
         invalid["inbounds"][0]["port"] += 1
-        invalid["outbounds"][0]["settings"]["vnext"][0]["users"][0]["id"] = str(uuid.uuid4())
+        invalid["outbounds"][0]["settings"]["id"] = str(uuid.uuid4())
         stack.run_driver(start_xray(stack, invalid, "wrong-native-identity"), True)
         if masked:
             unmasked = deepcopy(document)

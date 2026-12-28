@@ -148,10 +148,10 @@
     {
       "tag": "direct",
       "protocol": "socks",
-      "settings": {"servers": [{
+      "settings": {
         "address": "127.0.0.1", "port": 12080,
-        "users": [{"user": "normalizer-direct-xray", "pass": {{ transport_egress_secrets.direct_xray_password | to_json }}}]
-      }]}
+        "user": "normalizer-direct-xray", "pass": {{ transport_egress_secrets.direct_xray_password | to_json }}
+      }
     },
     {
       "tag": "block",
@@ -166,13 +166,8 @@
       "tag": "warp-out",
       "protocol": "socks",
       "settings": {
-        "servers": [
-          {
-            "address": "127.0.0.1",
-            "port": 12082,
-            "users": [{"user": "normalizer-warp-xray", "pass": {{ transport_egress_secrets.warp_xray_password | to_json }}}]
-          }
-        ]
+        "address": "127.0.0.1", "port": 12082,
+        "user": "normalizer-warp-xray", "pass": {{ transport_egress_secrets.warp_xray_password | to_json }}
       }
     }{% endif %}
   ],

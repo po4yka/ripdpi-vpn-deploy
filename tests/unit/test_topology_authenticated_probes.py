@@ -28,7 +28,7 @@ def test_effective_xhttp_routes_have_distinct_tls_authorities_and_no_missing_bas
     assert len({row['port'] for row in config['inbounds']}) == 1 + int(reality) + int(fallback)
     p1 = [row for row in config['outbounds'] if row['tag'].startswith('watchdog-xhttp-')]
     assert len(p1) == 1 + int(fallback)
-    assert [row['settings']['vnext'][0]['port'] for row in p1] == [values['nginx_xhttp_public_port']] + (
+    assert [row['settings']['port'] for row in p1] == [values['nginx_xhttp_public_port']] + (
         [values['nginx_xhttp_fallback_port']] if fallback else [])
     assert [row['streamSettings']['tlsSettings']['serverName'] for row in p1] == ['primary.example'] + (
         ['fallback.example'] if fallback else [])
@@ -40,7 +40,7 @@ def test_effective_xhttp_routes_have_distinct_tls_authorities_and_no_missing_bas
             'hMaxRequestTimes': 0, 'hMaxReusableSecs': 0, 'cMaxReuseTimes': 0}
             if max_connections is not None else None)
     assert len(config['routing']['rules']) == len(config['inbounds'])
-    assert all(row['settings']['vnext'][0]['port'] != 443 for row in config['outbounds'])
+    assert all(row['settings']['port'] != 443 for row in config['outbounds'])
 
 
 @pytest.mark.parametrize('salamander', [False, True])
@@ -79,5 +79,3 @@ def test_disabled_xhttp_needs_no_xhttp_configuration():
     assert 'XRAY_XHTTP_PROBES=\n' in env
     for name in ('NGINX_PORT', 'XHTTP_BACKEND_PORT', 'NGINX_FALLBACK_PORT'):
         assert f'{name}=0\n' in env
-
-

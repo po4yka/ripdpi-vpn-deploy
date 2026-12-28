@@ -19,12 +19,26 @@ def test_guarded_frontend_is_admitted():
     validator.admitted_frontend(guarded_xray_config())
 
 
+def test_previous_gateway_format_is_valid_only_for_one_unambiguous_account():
+    candidate = guarded_xray_config()
+    outbound = candidate['outbounds'][0]
+    settings = outbound['settings']
+    account = {key: settings.pop(key) for key in ('user', 'pass')}
+    settings['users'] = [account]
+    outbound['settings'] = {'servers': [settings]}
+    validator.admitted_frontend(candidate)
+    settings['users'].append(account)
+    with pytest.raises(ValueError):
+        validator.admitted_frontend(candidate)
+
+
 @pytest.mark.parametrize('mutation', [
     lambda c: c['outbounds'][0].update(protocol='freedom'),
     lambda c: c['outbounds'][0].update(protocol='dns'),
-    lambda c: c['outbounds'][0]['settings']['servers'][0].update(address='10.0.0.1'),
-    lambda c: c['outbounds'][0]['settings']['servers'][0].update(port=40000),
-    lambda c: c['outbounds'][0]['settings']['servers'][0]['users'][0].update(user='foreign'),
+    lambda c: c['outbounds'][0]['settings'].update(servers=[]),
+    lambda c: c['outbounds'][0]['settings'].update(address='10.0.0.1'),
+    lambda c: c['outbounds'][0]['settings'].update(port=40000),
+    lambda c: c['outbounds'][0]['settings'].update(user='foreign'),
     lambda c: c['outbounds'][0].update(proxySettings={'tag': 'foreign'}),
     lambda c: c['outbounds'][0].update(streamSettings={'sockopt': {'dialerProxy': 'foreign'}}),
     lambda c: c['outbounds'].append(copy.deepcopy(c['outbounds'][0])),

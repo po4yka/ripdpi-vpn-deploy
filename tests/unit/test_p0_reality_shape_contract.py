@@ -88,10 +88,10 @@ def test_canonical_fixture_renders_watchdog_through_shared_shape(alternate: bool
 
     reality = [outbound for outbound in config['outbounds']
                if outbound['streamSettings']['security'] == 'reality']
-    assert [outbound["settings"]["vnext"][0]["port"] for outbound in reality] == expected_ports
+    assert [outbound["settings"]["port"] for outbound in reality] == expected_ports
     assert len(config['outbounds']) == len(expected_ports) + 1
     assert all(
-        outbound["settings"]["vnext"][0]["users"][0]["flow"] == "xtls-rprx-vision"
+        outbound["settings"]["flow"] == "xtls-rprx-vision"
         for outbound in reality
     )
 
@@ -325,7 +325,7 @@ def test_xray_and_watchdog_consume_identical_shape_semantics() -> None:
     probe = json.loads(render_template(WATCHDOG, variables))["outbounds"][0]
 
     server_user = server["settings"]["clients"][0]
-    probe_user = probe["settings"]["vnext"][0]["users"][0]
+    probe_user = probe["settings"]
     assert "flow" not in server_user
     assert "flow" not in probe_user
     assert server["streamSettings"]["finalmask"] == {"tcp": [{"type": "sudoku", "settings": {}}]}

@@ -179,7 +179,7 @@ def xray_outbound(protocol: str, endpoint: str, settings: dict[str, Any]) -> dic
             raise DriverError("profile-invalid")
         return {
             "protocol": "vless",
-            "settings": {"vnext": [{"address": endpoint, "port": port, "users": [{"id": uuid, "encryption": "none"}]}]},
+            "settings": {"address": endpoint, "port": port, "id": uuid, "encryption": "none"},
             "streamSettings": stream,
         }
     password = settings.get("password")
@@ -187,7 +187,7 @@ def xray_outbound(protocol: str, endpoint: str, settings: dict[str, Any]) -> dic
         raise DriverError("profile-invalid")
     return {
         "protocol": "trojan",
-        "settings": {"servers": [{"address": endpoint, "port": port, "password": password}]},
+        "settings": {"address": endpoint, "port": port, "password": password},
         "streamSettings": stream,
     }
 
