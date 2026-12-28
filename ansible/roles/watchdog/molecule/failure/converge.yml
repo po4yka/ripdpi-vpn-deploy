@@ -31,12 +31,10 @@
         - tag: direct
           protocol: socks
           settings:
-            servers:
-              - address: 127.0.0.1
-                port: 12080
-                users:
-                  - user: normalizer-direct-xray
-                    pass: synthetic-watchdog-failure-authority-00000000000000000000
+            address: 127.0.0.1
+            port: 12080
+            user: normalizer-direct-xray
+            pass: synthetic-watchdog-failure-authority-00000000000000000000
         - tag: block
           protocol: blackhole
           settings:

@@ -79,8 +79,8 @@
           'xhttpSettings': {'path': '/owned-canary'}}}],     'routing':
           {'domainStrategy': 'AsIs', 'rules': [{'type': 'field', 'port': '65535', 'ip': ['geoip:private'],
           'outboundTag': 'block'}]}, 'outbounds': [{'tag': 'direct', 'protocol': 'socks', 'settings':
-          {'servers': [{'address': '127.0.0.1',     'port': 12080, 'users': [{'user':
-          'normalizer-direct-xray',     'pass': transport_egress_secrets.direct_xray_password}]}]}}, {'tag':
+          {'address': '127.0.0.1', 'port': 12080, 'user':
+          'normalizer-direct-xray', 'pass': transport_egress_secrets.direct_xray_password}}, {'tag':
           'block', 'protocol': 'blackhole', 'settings': {}}]} | to_nice_json }}
       no_log: true
       when: not ansible_check_mode

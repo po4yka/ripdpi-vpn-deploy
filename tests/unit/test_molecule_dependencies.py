@@ -11,6 +11,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from jinja2 import Environment, StrictUndefined
 import yaml
 
 from tests.site_role_graph import site_roles
@@ -104,14 +105,15 @@ def test_full_stack_hysteria_pins_match_the_selected_rebuilt_release() -> None:
     defaults = yaml.safe_load((REPO_ROOT / 'ansible/roles/hysteria/defaults/main.yml').read_text())
     fixture = yaml.safe_load((REPO_ROOT / 'ansible/molecule/full-stack/test-secrets.yaml').read_text())['hysteria']
     assert fixture['version'] == 'v2.14.1'
-    from jinja2 import Template
+    env = Environment(autoescape=True, undefined=StrictUndefined)
     context = {**defaults, 'hysteria': fixture}
-    assert Template(defaults['hysteria_runtime_release_version']).render(context) == pins['hysteria_release_identity']
+    version = env.from_string(defaults['hysteria_runtime_release_version'])
+    assert version.render(context) == pins['hysteria_release_identity']
     previous = {**defaults, 'hysteria': {'version': 'v2.13.0'}}
-    assert Template(defaults['hysteria_runtime_release_version']).render(previous) == 'v2.13.0-go1.27.3'
+    assert version.render(previous) == 'v2.13.0-go1.27.3'
     for architecture in ('amd64', 'arm64'):
         assert fixture['linux_' + architecture + '_sha256'] == pins['artifacts']['hysteria-linux-' + architecture]
-        url = Template(defaults['hysteria_release_urls'][architecture])
+        url = env.from_string(defaults['hysteria_release_urls'][architecture])
         assert '/download/' + pins['release'] + '/hysteria-linux-' + architecture in url.render(context)
         assert '/download/runtime-go1.27.3-20261102/hysteria-linux-' + architecture in url.render(previous)
 

@@ -116,7 +116,7 @@
           "type": "salamander",
           "password": "synthetic-obfs-first"
         },
-        "salamander_upstream_tag": "v2.14.1"
+        "salamander_upstream_tag": "v2.13.0"
       },
       "p2-hysteria2-hetzner-fixture": {
         "insecure": false,
@@ -124,7 +124,7 @@
           "type": "salamander",
           "password": "synthetic-obfs-first"
         },
-        "salamander_upstream_tag": "v2.14.1"
+        "salamander_upstream_tag": "v2.13.0"
       }
     },
     "topology": {
