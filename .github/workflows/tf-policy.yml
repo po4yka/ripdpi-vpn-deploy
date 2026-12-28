@@ -20,9 +20,9 @@ jobs:
 
       - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4  # v2.0.2
         with:
-          tofu_version: "1.13.10"
+          tofu_version: "1.13.13"
           tofu_wrapper: false
-          checksums: c1f0d6b34d8328f963d3b1ad10896fae30a6c6890596190ffef477dab991090f
+          checksums: fd5382d25a14f19fd03c6190407bd1e940492b81cbf72c00a6d0743a0eba7068
 
       - name: install conftest
         run: |

@@ -193,16 +193,16 @@ jobs:
         run: '"$RUNNER_TEMP/venv/bin/python" public/scripts/validate-ops-request.py --root ops'
       - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4  # v2.0.2
         with:
-          tofu_version: "1.13.10"
+          tofu_version: "1.13.13"
           tofu_wrapper: false
-          checksums: c1f0d6b34d8328f963d3b1ad10896fae30a6c6890596190ffef477dab991090f
+          checksums: fd5382d25a14f19fd03c6190407bd1e940492b81cbf72c00a6d0743a0eba7068
       - uses: ./public/.github/actions/install-conftest
       - name: Join the Tailnet with the pre-signed key
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c  # v4.4.0
         with:
           authkey: ${{ secrets.TS_AUTHKEY }}
           tags: tag:ci-tofu
-          version: "1.104.4"
+          version: "1.106.6"
           ping: ${{ vars.EGRESS_PROXY_HOST }}
       - name: Plan the merged configuration through the egress proxy
         env:
@@ -262,9 +262,9 @@ jobs:
       - uses: ./public/.github/actions/install-conftest
       - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4  # v2.0.2
         with:
-          tofu_version: "1.13.10"
+          tofu_version: "1.13.13"
           tofu_wrapper: false
-          checksums: c1f0d6b34d8328f963d3b1ad10896fae30a6c6890596190ffef477dab991090f
+          checksums: fd5382d25a14f19fd03c6190407bd1e940492b81cbf72c00a6d0743a0eba7068
       - name: Download the encrypted plan that the merged preview saved
         env:
           GH_TOKEN: ${{ github.token }}
@@ -293,7 +293,7 @@ jobs:
         with:
           authkey: ${{ secrets.TS_AUTHKEY }}
           tags: tag:ci-tofu
-          version: "1.104.4"
+          version: "1.106.6"
           ping: ${{ vars.EGRESS_PROXY_HOST }}
       - name: Apply the approved saved plan through the egress proxy
         env:
@@ -360,7 +360,7 @@ jobs:
         with:
           authkey: ${{ secrets.TS_AUTHKEY }}
           tags: tag:ci-deploy
-          version: "1.104.4"
+          version: "1.106.6"
       - name: Dry-run the merged configuration
         env:
           TARGET: ${{ matrix.item.target }}
@@ -405,9 +405,9 @@ jobs:
         run: '"$RUNNER_TEMP/venv/bin/python" public/scripts/validate-ops-request.py --root ops'
       - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4  # v2.0.2
         with:
-          tofu_version: "1.13.10"
+          tofu_version: "1.13.13"
           tofu_wrapper: false
-          checksums: c1f0d6b34d8328f963d3b1ad10896fae30a6c6890596190ffef477dab991090f
+          checksums: fd5382d25a14f19fd03c6190407bd1e940492b81cbf72c00a6d0743a0eba7068
       - name: Install wg, which the sentinel promotion uses to derive the AWG probe public key
         run: sudo apt-get install -y --no-install-recommends wireguard-tools
       - name: Join the Tailnet with the pre-signed key
@@ -415,7 +415,7 @@ jobs:
         with:
           authkey: ${{ secrets.TS_AUTHKEY }}
           tags: tag:ci-deploy
-          version: "1.104.4"
+          version: "1.106.6"
       - name: Refuse a repeated deploy attempt
         run: test "$GITHUB_RUN_ATTEMPT" = 1 || { echo "a deploy runs once per workflow run"; exit 1; }
       - name: Dry-run, then deploy the merged configuration

@@ -57,7 +57,7 @@ def test_runtime_lock_matches_approved_inputs_and_hash_policy():
     }
     assert direct == declared
     assert all(locked[name] == version for name, version in direct.items())
-    assert direct["qrcode"] == "8.2" and direct["tomli-w"] == "1.2.0"
+    assert direct["qrcode"] == "8.3.1" and direct["tomli-w"] == "1.2.0"
     assert "anyhow" not in locked
     blocks = re.split(r"(?m)^(?=[A-Za-z0-9_.-]+==)", lock)[1:]
     assert len(blocks) == len(locked)

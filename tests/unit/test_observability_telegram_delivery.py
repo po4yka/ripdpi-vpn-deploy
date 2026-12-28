@@ -1700,7 +1700,7 @@ def test_alertmanager_v0281_enforces_the_webhook_request_timeout(
     version = subprocess.run(
         [str(binary), "--version"], capture_output=True, text=True, check=True
     )
-    assert "version 0.28.1" in version.stdout + version.stderr
+    assert "version 0.35.1" in version.stdout + version.stderr
 
     request_started = threading.Event()
     deadline_observed = threading.Event()

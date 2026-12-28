@@ -80,9 +80,9 @@ classify_sni() {
   out="$("$TIMEOUT_BIN" "$TIMEOUT" openssl s_client \
           -connect "${EXIT_IP}:${PORT}" -servername "$sni" \
           -tls1_3 -alpn h2 </dev/null 2>&1 || true)"
-  if printf '%s' "$out" | grep -q -- '-----BEGIN CERTIFICATE-----'; then
+  if grep -q -- '-----BEGIN CERTIFICATE-----' <<< "$out"; then
     echo "survived"
-  elif printf '%s' "$out" | grep -q '^CONNECTED'; then
+  elif grep -q '^CONNECTED' <<< "$out"; then
     echo "blocked"
   else
     echo "error"

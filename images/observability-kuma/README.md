@@ -1,6 +1,6 @@
 # Private observer image
 
-This image keeps Uptime Kuma 2.5.9 and its published application files. It updates
+This image keeps Uptime Kuma 2.5.13 and its published application files. It updates
 security fixes through the committed production dependency lock and exact Debian
 package versions. It retains only the unchanged upstream SQLite native binding,
 not its old JavaScript dependency tree. Optional packages and build-only package

@@ -18,7 +18,7 @@ fi
 
 if [[ "${ENABLE_HYSTERIA:-1}" == "1" ]]; then
   echo "== UDP/443 best-effort probe to ${IP} =="
-  if echo | nc -u -w 1 -z "${IP}" 443 2>&1 | grep -q "succeeded"; then
+  if echo | nc -u -w 1 -z "${IP}" 443 2>&1 | grep "succeeded" >/dev/null; then
     echo "OK"
   else
     echo "(unverified — nc -u is best-effort; test with the real client.)"

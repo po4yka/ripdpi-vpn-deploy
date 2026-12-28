@@ -811,7 +811,7 @@ endif
 endif
 TFPLAN        := $(TF_ROOT)/$(ENV).tfplan
 ZIZMOR_VERSION := 1.29.0
-PROMTOOL_VERSION := 3.15.1
+PROMTOOL_VERSION := 3.17.0
 DEPLOY_SOURCE_REVISION ?= $(shell ./scripts/deploy-source-identity.sh --revision 2>/dev/null)
 DEPLOYABLE_SOURCE_DIGEST ?= $(shell ./scripts/deploy-source-identity.sh --digest 2>/dev/null)
 
@@ -1701,7 +1701,7 @@ python-lint:
 
 .PHONY: liveness-profile-check
 liveness-profile-check:
-	python3 scripts/check-liveness-profile-compatibility.py --sing-box-version 1.14.10 --xray-version 26.10.31
+	python3 scripts/check-liveness-profile-compatibility.py --sing-box-version 1.14.11 --xray-version 26.10.31
 
 ci-fast: test-probe-matrix-mtproto actionlint-check zizmor-check zizmor-test cloud-init-schema \
   tf-test tf-policy-verify yamllint-check shellcheck vpnd-dependency-check vpnd-install-check \

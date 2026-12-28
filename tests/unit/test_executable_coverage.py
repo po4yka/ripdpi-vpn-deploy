@@ -159,7 +159,7 @@ def test_actual_native_staging_preserves_sources_and_scopes_cleanup(tmp_path, mi
     (workspace / "external-link").symlink_to(foreign)
     previous = [(path.stat().st_ino, path.stat().st_ctime_ns, path.read_bytes()) for path in (source, foreign)]
     if not missing_artifact:
-        alertmanager = runner / "alertmanager-0.28.1.linux-amd64"
+        alertmanager = runner / "alertmanager-0.35.1.linux-amd64"
         alertmanager.mkdir()
         (alertmanager / "alertmanager").write_bytes(b"verified fixture download")
     environment_file = tmp_path / "github-env"

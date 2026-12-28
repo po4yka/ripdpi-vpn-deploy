@@ -36,7 +36,7 @@ run_tls() {
   local host="$1" port="$2"
   if run_timeout 8 openssl s_client -connect "${host}:${port}" -servername "${host}" \
         -tls1_3 -alpn h2 </dev/null 2>/dev/null \
-        | grep -q "BEGIN CERTIFICATE"; then
+        | grep "BEGIN CERTIFICATE" >/dev/null; then
     echo pass
   else
     echo fail
@@ -47,7 +47,7 @@ run_dtls() {
   local host="$1" port="$2"
   if run_timeout 8 openssl s_client -connect "${host}:${port}" -dtls1_2 \
         </dev/null 2>/dev/null \
-        | grep -q "BEGIN CERTIFICATE"; then
+        | grep "BEGIN CERTIFICATE" >/dev/null; then
     echo pass
   else
     echo fail

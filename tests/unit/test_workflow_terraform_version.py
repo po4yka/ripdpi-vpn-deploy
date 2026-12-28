@@ -10,8 +10,8 @@ import yaml
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SETUP_OPENTOFU = "opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4"
-SUPPORTED_VERSION = "1.13.10"
-LINUX_AMD64_SHA256 = "c1f0d6b34d8328f963d3b1ad10896fae30a6c6890596190ffef477dab991090f"
+SUPPORTED_VERSION = "1.13.13"
+LINUX_AMD64_SHA256 = "fd5382d25a14f19fd03c6190407bd1e940492b81cbf72c00a6d0743a0eba7068"
 INSTALLERS = (
     ".github/workflows/ci.yml",
     ".github/workflows/tf-policy.yml",

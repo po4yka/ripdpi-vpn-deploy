@@ -152,12 +152,33 @@ def test_cache_keys_follow_locks_and_never_skip_dependency_validation():
     for value in ("runner.os", "runner.arch", "steps.python.outputs.python-version",
                   "hashFiles('requirements.txt', 'requirements.yml')"):
         assert value in key
+    assert "hashFiles('.github/actions/setup-ci-python/collections.sha256')" in key
     assert "restore-keys" not in cache["with"]
     galaxy = next(step for step in steps if "ansible-galaxy collection install" in step.get("run", ""))
     assert galaxy["if"] == "inputs.galaxy == 'true'"
     assert '--collections-path "$ANSIBLE_COLLECTIONS_PATH"' in galaxy["run"]
     assert "exit 1" in galaxy["run"]
     assert galaxy["env"]["ANSIBLE_COLLECTIONS_PATH"] == cache["with"]["path"]
+
+
+def test_galaxy_outage_uses_verified_archives_and_rechecks_the_lock():
+    directory = ROOT / ".github/actions/setup-ci-python"
+    action = yaml.safe_load((directory / "action.yml").read_text())
+    run = action["runs"]["steps"][-1]["run"]
+    assert "set -euo pipefail" in run
+    assert run.index("for attempt in 1 2 3") < run.index("HTTP Code: 5[0-9]{2}") < run.index("curl ")
+    assert "https://codeload.github.com/ansible-collections/" in run
+    assert run.index("sha256sum -c -") < run.index("tar -xzf") < run.index("install --offline")
+    assert run.rstrip().endswith('install --offline --collections-path "$ANSIBLE_COLLECTIONS_PATH" -r requirements.yml')
+    entries = (directory / "collections.sha256").read_text().splitlines()
+    archives = set()
+    for entry in entries:
+        match = re.fullmatch(r"[0-9a-f]{64}  ([a-z._]+)-[0-9a-f]{40}\.tar\.gz", entry)
+        assert match
+        archives.add(match[1])
+    direct = yaml.safe_load((ROOT / "requirements.yml").read_text())["collections"]
+    assert archives == {item["name"] for item in direct} | {"community.library_inventory_filtering"}
+    assert len(entries) == len(archives)
 
 
 def test_combined_validators_preserve_every_check_and_required_context():

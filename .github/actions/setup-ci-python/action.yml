@@ -26,7 +26,8 @@ runs:
         path: ${{ github.workspace }}/.ansible/collections
         key: >-
           galaxy-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.python.outputs.python-version }}-${{
-          hashFiles('requirements.txt', 'requirements.yml') }}
+          hashFiles('requirements.txt', 'requirements.yml') }}-${{
+          hashFiles('.github/actions/setup-ci-python/collections.sha256') }}
 
     - name: Ensure pinned Galaxy collections are installed
       if: inputs.galaxy == 'true'
@@ -34,10 +35,27 @@ runs:
       env:
         ANSIBLE_COLLECTIONS_PATH: ${{ github.workspace }}/.ansible/collections
       run: |
+        set -euo pipefail
+        work=$(mktemp -d)
+        trap 'rm -rf "$work"' EXIT
         for attempt in 1 2 3; do
-          ansible-galaxy collection install -r requirements.yml --collections-path "$ANSIBLE_COLLECTIONS_PATH" && break
-          if [ "${attempt}" -eq 3 ]; then
-            exit 1
+          if ansible-galaxy collection install -r requirements.yml --collections-path "$ANSIBLE_COLLECTIONS_PATH" 2>&1 | tee "$work/galaxy.log"; then
+            exit 0
           fi
-          sleep $((attempt * 10))
+          if [ "$attempt" -lt 3 ]; then
+            sleep $((attempt * 10))
+          fi
         done
+        if ! grep -Eq 'galaxy[.]ansible[.]com.*HTTP Code: 5[0-9]{2}' "$work/galaxy.log"; then
+          exit 1
+        fi
+        while read -r digest archive; do
+          repo=${archive%-*}
+          revision=${archive##*-}
+          curl -fsSL --retry 3 --connect-timeout 10 --max-time 120 \
+            "https://codeload.github.com/ansible-collections/$repo/tar.gz/${revision%.tar.gz}" -o "$work/$archive"
+          echo "$digest  $work/$archive" | sha256sum -c -
+          tar -xzf "$work/$archive" -C "$work"
+        done < "$GITHUB_ACTION_PATH/collections.sha256"
+        ansible-galaxy collection install --offline --collections-path "$ANSIBLE_COLLECTIONS_PATH" "$work"/*/
+        ansible-galaxy collection install --offline --collections-path "$ANSIBLE_COLLECTIONS_PATH" -r requirements.yml
