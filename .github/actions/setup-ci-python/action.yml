@@ -52,7 +52,7 @@ runs:
         while read -r digest archive; do
           repo=${archive%-*}
           revision=${archive##*-}
-          curl -fsSL --retry 3 --connect-timeout 10 --max-time 120 \
+          curl -fsSL --retry 4 --retry-delay 10 --retry-max-time 480 --connect-timeout 10 --max-time 120 \
             "https://codeload.github.com/ansible-collections/$repo/tar.gz/${revision%.tar.gz}" -o "$work/$archive"
           echo "$digest  $work/$archive" | sha256sum -c -
           tar -xzf "$work/$archive" -C "$work"
