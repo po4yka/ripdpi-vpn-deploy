@@ -183,7 +183,7 @@ while IFS=, read -r ip origin cert issuer geo && (( i < TOP )); do
   asn=""
   status=ok
   asn_line="$(whois -h whois.cymru.com " -v $ip" 2>/dev/null | tail -1 || true)"
-  if [[ -n "$asn_line" ]] && ! echo "$asn_line" | grep -qiE '^bulk|^error|<html'; then
+  if [[ -n "$asn_line" ]] && ! grep -qiE '^bulk|^error|<html' <<< "$asn_line"; then
     asn="$(echo "$asn_line" | awk -F'|' '{gsub(/^ +| +$/,"",$1); print $1}')"
   fi
   if [[ -n "$asn" ]]; then

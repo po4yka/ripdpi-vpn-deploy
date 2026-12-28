@@ -1,19 +1,19 @@
 {
   "engines": {
     "sing-box": {
-      "version": "1.14.10",
+      "version": "1.14.11",
       "url": "https://github.com/SagerNet/sing-box/releases/download/v{version}/{archive}",
       "archives": {
         "amd64": {
-          "name": "sing-box-1.14.10-linux-amd64.tar.gz",
-          "sha256": "735c69efe07748af75f29ab5cb6c75b233980cc8591cb8439b037e2d1d1d00ef"
+          "name": "sing-box-1.14.11-linux-amd64.tar.gz",
+          "sha256": "4ee312005becc6cdb9315508f42238d2908eac62cde895d2000aa278ec7feeec"
         },
         "arm64": {
-          "name": "sing-box-1.14.10-linux-arm64.tar.gz",
-          "sha256": "93eb704158172adbc85b44670a3dc547db43efd4613a99400e84fdc079de7578"
+          "name": "sing-box-1.14.11-linux-arm64.tar.gz",
+          "sha256": "ec4d676f4f92b6f75065eb9b8e5ea9a3f4181d0624ba1517b5bebd4409bf4182"
         }
       },
-      "member": "sing-box-1.14.10-linux-{arch}/sing-box"
+      "member": "sing-box-1.14.11-linux-{arch}/sing-box"
     },
     "xray": {
       "version": "26.10.31",

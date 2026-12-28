@@ -20,7 +20,7 @@ The root disk is explicit Block Storage 5K (`sbs_volume`, 5000 IOPS), defaults t
 
 | Name | Version |
 | ---- | ------- |
-| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | 1.13.10 |
+| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | 1.13.13 |
 | <a name="requirement_scaleway"></a> [scaleway](#requirement\_scaleway) | ~> 2.88 |
 
 ## Modules

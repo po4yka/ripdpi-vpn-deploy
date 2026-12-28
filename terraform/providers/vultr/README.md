@@ -37,7 +37,7 @@ Before adopting DNS records, follow the [existing DNS state migration](../../../
 
 | Name | Version |
 | ---- | ------- |
-| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | 1.13.10 |
+| <a name="requirement_terraform"></a> [terraform](#requirement\_terraform) | 1.13.13 |
 | <a name="requirement_vultr"></a> [vultr](#requirement\_vultr) | ~> 2.31 |
 
 ## Modules

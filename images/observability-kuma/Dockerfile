@@ -5,7 +5,7 @@ WORKDIR /src
 COPY healthcheck.go ./
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -p 4 -trimpath -ldflags="-s -w" -o /healthcheck healthcheck.go
 
-FROM louislam/uptime-kuma:2.5.9-slim-rootless@sha256:053a48927ee714b1da78c6810041a44a266bd8c06dc30ead5b3f459d0f219fb0
+FROM louislam/uptime-kuma:2.5.13-slim-rootless@sha256:fcd08ebd043fbd3ab05a5d58d908d64fe72d05afab67aa0616aa7e623c4bd227
 USER root
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./

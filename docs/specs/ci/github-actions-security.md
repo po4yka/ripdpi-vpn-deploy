@@ -1,6 +1,6 @@
 # ci/github-actions-security Specification
 
-Covers: `.github/workflows/*`, `.github/actions/install-xray/action.yml`, `.github/dependabot.yml`, `.pre-commit-config.yaml`
+Covers: `.github/actions/setup-ci-python/*`, `.github/workflows/*`, `.github/actions/install-xray/action.yml`, `.github/dependabot.yml`, `.pre-commit-config.yaml`
 
 ## Purpose
 Define a reproducible, fail-closed security baseline for every repository-owned
@@ -187,3 +187,15 @@ The Xray installer MUST require a successful transfer, a final HTTP 200 response
 - **WHEN** a transfer ends with HTTP 404 or a redirect without a location
 - **THEN** the installer returns status 22 and leaves the runtime unchanged, even if the response contains a valid archive.
 - Test: tests/unit/test_ci_xray_integrity.py::test_installer_never_executes_or_installs_unverified_bytes
+
+### Requirement: REQ-CI-GALAXY — Verify collection sources during a Galaxy outage
+
+CI MUST retry Galaxy before it uses another source. Only a server error from
+Galaxy after the last attempt permits the use of official Ansible collection
+archives. CI MUST verify each archive against its pinned SHA-256 before it
+extracts the files. The offline install MUST satisfy `requirements.yml`.
+
+#### Scenario: Galaxy returns HTTP 503
+
+- **WHEN** all retries fail and the final response is HTTP 503
+- **THEN** CI uses the pinned upstream commits and fails if an archive or a required version differs.

@@ -25,7 +25,7 @@
     "qrcode": {
       "license": "BSD-3-Clause",
       "license_files": {
-        "LICENSE": "40dfb903c94ee3f789500131311186548ecba5cefd3557623d7700e2522ab994"
+        "licenses/LICENSE": "40dfb903c94ee3f789500131311186548ecba5cefd3557623d7700e2522ab994"
       }
     },
     "tomli-w": {

@@ -141,9 +141,9 @@ jobs:
 
       - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4  # v2.0.2
         with:
-          tofu_version: "1.13.10"
+          tofu_version: "1.13.13"
           tofu_wrapper: false
-          checksums: c1f0d6b34d8328f963d3b1ad10896fae30a6c6890596190ffef477dab991090f
+          checksums: fd5382d25a14f19fd03c6190407bd1e940492b81cbf72c00a6d0743a0eba7068
 
       - name: tofu fmt -check
         working-directory: terraform/${{ contains(fromJSON('["egress-proxy", "porkbun"]'), matrix.provider) && 'ops' || 'providers' }}/${{ matrix.provider }}
@@ -283,13 +283,13 @@ jobs:
           test "$(uname -m)" = x86_64
           age_dir="$(mktemp -d "$RUNNER_TEMP/kuma-age.XXXXXX")"
           curl --fail --location --retry 4 --retry-delay 10 --retry-max-time 480 --connect-timeout 10 --max-time 120 \
-            https://github.com/FiloSottile/age/releases/download/v1.3.2/age-v1.3.2-linux-amd64.tar.gz \
+            https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-linux-amd64.tar.gz \
             --output "$age_dir/archive.tar.gz"
-          printf '%s  %s\n' cbe24006683f8eb669266162894b9a522a1af52f2665fbc63a4bb032ed26ac10 \
+          printf '%s  %s\n' 63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd \
             "$age_dir/archive.tar.gz" | sha256sum --check --strict
           tar -xzf "$age_dir/archive.tar.gz" -C "$age_dir" age/age age/age-keygen
           export PATH="$age_dir/age:$PATH"
-          test "$(age --version)" = v1.3.2
+          test "$(age --version)" = v1.4.0
           python3 ansible/roles/observability_kuma/molecule/runtime/run.py
 
   shellcheck:
@@ -358,10 +358,10 @@ jobs:
       matrix:
         group: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     env:
-      SING_BOX_CLIENT_VERSION: "1.14.10"
-      SING_BOX_CLIENT_LINUX_AMD64_SHA256: "735c69efe07748af75f29ab5cb6c75b233980cc8591cb8439b037e2d1d1d00ef"
-      PROMTOOL_VERSION: "3.15.1"
-      PROMETHEUS_LINUX_AMD64_SHA256: "6a726885328ad9efebbf36e876ce2fb6225468a71fd1e7ce3ba666d5f4d97a84"
+      SING_BOX_CLIENT_VERSION: "1.14.11"
+      SING_BOX_CLIENT_LINUX_AMD64_SHA256: "4ee312005becc6cdb9315508f42238d2908eac62cde895d2000aa278ec7feeec"
+      PROMTOOL_VERSION: "3.17.0"
+      PROMETHEUS_LINUX_AMD64_SHA256: "9a73a05033c76ccec9dba2285eabdd897d347186908fa79417356f915fdb9427"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -369,9 +369,9 @@ jobs:
           persist-credentials: false
       - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4  # v2.0.2
         with:
-          tofu_version: "1.13.10"
+          tofu_version: "1.13.13"
           tofu_wrapper: false
-          checksums: c1f0d6b34d8328f963d3b1ad10896fae30a6c6890596190ffef477dab991090f
+          checksums: fd5382d25a14f19fd03c6190407bd1e940492b81cbf72c00a6d0743a0eba7068
       - uses: ./.github/actions/apt-update
       - name: Install test system prerequisites
         run: |
@@ -438,7 +438,7 @@ jobs:
         run: make test-unit-shard
       - name: Upload pytest group report
         if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: pytest-group-${{ matrix.group }}
           path: .pytest-shards/report.json
@@ -467,7 +467,7 @@ jobs:
       - name: Require complete disjoint pytest coverage
         run: python3 scripts/check-pytest-shards.py .pytest-shards/reports --write-durations .pytest-shards/pytest-durations.json
       - name: Upload verified durations for the next profile refresh
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: pytest-durations
           path: .pytest-shards/pytest-durations.json
@@ -509,16 +509,16 @@ jobs:
         run: sudo env "PATH=$PATH" make test-mtg-native-compatibility
       - name: Install checksum-verified Alertmanager and amtool
         env:
-          ALERTMANAGER_SHA256: 5ac7ab5e4b8ee5ce4d8fb0988f9cb275efcc3f181b4b408179fafee121693311
+          ALERTMANAGER_SHA256: 626bb9ae4486e14044705a6d6a0394f2ad8e3bf40df918f18f15b3d3775aa069
         run: |
           set -euo pipefail
           archive="$RUNNER_TEMP/alertmanager.tar.gz"
           curl -fsSL --retry 4 --retry-delay 10 --retry-max-time 480 --connect-timeout 10 --max-time 120 \
-            https://github.com/prometheus/alertmanager/releases/download/v0.28.1/alertmanager-0.28.1.linux-amd64.tar.gz \
+            https://github.com/prometheus/alertmanager/releases/download/v0.35.1/alertmanager-0.35.1.linux-amd64.tar.gz \
             -o "$archive"
           echo "${ALERTMANAGER_SHA256}  ${archive}" | sha256sum -c -
           tar -xzf "$archive" -C "$RUNNER_TEMP" \
-            alertmanager-0.28.1.linux-amd64/alertmanager alertmanager-0.28.1.linux-amd64/amtool
+            alertmanager-0.35.1.linux-amd64/alertmanager alertmanager-0.35.1.linux-amd64/amtool
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
           go-version: "1.27.3"
@@ -538,7 +538,7 @@ jobs:
           stage="$(sudo mktemp -d /opt/ripdpi-native-runtime.XXXXXXXX)"
           trap 'sudo rm -rf -- "$stage"' ERR
           sudo cp -a "$GITHUB_WORKSPACE/." "$stage/"
-          sudo cp -a "$RUNNER_TEMP/alertmanager-0.28.1.linux-amd64" "$stage/.cache/native-alertmanager"
+          sudo cp -a "$RUNNER_TEMP/alertmanager-0.35.1.linux-amd64" "$stage/.cache/native-alertmanager"
           sudo chown -hR 0:0 "$stage"
           sudo chmod 0755 "$stage"
           printf 'NATIVE_RUNTIME_ROOT=%s\n' "$stage" >> "$GITHUB_ENV"
@@ -616,7 +616,7 @@ jobs:
           galaxy: "true"
       - name: Create the isolated native transport systemd environment
         env:
-          RTA_IMAGE: ghcr.io/po4yka/ripdpi-vpn-deploy/molecule-ubuntu2404@sha256:5bd6f59727e70ee3175ec99a0effedf0c07debe6e303f60da172f88f2600f035
+          RTA_IMAGE: ghcr.io/po4yka/ripdpi-vpn-deploy/molecule-ubuntu2404@sha256:26ef75f45b0b0a413585dc4dd7c0bb0831135b2cabf91cc5136499e9a55e2e12
           RTA_OWNER: ${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -euo pipefail
@@ -701,7 +701,7 @@ jobs:
           TRANSPORT_NATIVE_ISOLATED=1 python3 tests/native/transport_acceptance/prepare_awg.py
       - name: Create owned systemd and TUN acceptance environment
         env:
-          NATIVE_IMAGE: ghcr.io/po4yka/ripdpi-vpn-deploy/molecule-ubuntu2404@sha256:5bd6f59727e70ee3175ec99a0effedf0c07debe6e303f60da172f88f2600f035
+          NATIVE_IMAGE: ghcr.io/po4yka/ripdpi-vpn-deploy/molecule-ubuntu2404@sha256:26ef75f45b0b0a413585dc4dd7c0bb0831135b2cabf91cc5136499e9a55e2e12
           NATIVE_OWNER: ${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -euo pipefail
@@ -762,7 +762,7 @@ jobs:
         run: |
           mkdir -p native-evidence
           docker cp four-transport-native:/var/tmp/transport-native-evidence.json native-evidence/result.json
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: native-four-transport-evidence-${{ matrix.plan }}
@@ -835,9 +835,9 @@ jobs:
           persist-credentials: false
       - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4  # v2.0.2
         with:
-          tofu_version: "1.13.10"
+          tofu_version: "1.13.13"
           tofu_wrapper: false
-          checksums: c1f0d6b34d8328f963d3b1ad10896fae30a6c6890596190ffef477dab991090f
+          checksums: fd5382d25a14f19fd03c6190407bd1e940492b81cbf72c00a6d0743a0eba7068
       - name: tofu init -backend=false
         working-directory: terraform/${{ contains(fromJSON('["egress-proxy", "porkbun"]'), matrix.provider) && 'ops' || 'providers' }}/${{ matrix.provider }}
         run: tofu init -lockfile=readonly -backend=false

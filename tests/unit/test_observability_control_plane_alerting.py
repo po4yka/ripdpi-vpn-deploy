@@ -23,7 +23,7 @@ from scripts.template_render import (
 
 ROOT = Path(__file__).resolve().parents[2]
 ROLE = ROOT / "ansible/roles/observability_control_plane"
-PROMTOOL_VERSION = "3.15.1"
+PROMTOOL_VERSION = "3.17.0"
 REQUIRED_SYSTEMD_UNITS = ["nginx.service", "xray.service"]
 
 
@@ -125,7 +125,7 @@ def _contract(*, token: str = "123456789:fixture-token-value-not-real") -> dict:
                 "/etc/observability-control-plane/credentials/telegram-bot-token"
             ),
             "alertmanager": {
-                "version": "0.28.1",
+                "version": "0.35.1",
                 "urls": {
                     "amd64": "file:///fixture/alertmanager.tar.gz",
                     "arm64": "file:///fixture/alertmanager.tar.gz",

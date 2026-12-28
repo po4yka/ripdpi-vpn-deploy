@@ -19,7 +19,7 @@ EXPECTED_DIGESTS = {
         "26a177fb2ef2635cfaf2676d6a9c4ffa0b2f767b632c891833fa4fbda9ed1e56"
     },
     "ghcr.io/po4yka/ripdpi-vpn-deploy/molecule-ubuntu2404": {
-        "5bd6f59727e70ee3175ec99a0effedf0c07debe6e303f60da172f88f2600f035"
+        "26ef75f45b0b0a413585dc4dd7c0bb0831135b2cabf91cc5136499e9a55e2e12"
     },
 }
 

@@ -30,13 +30,7 @@ jobs:
           exit_code=$?
           set -e
 
-          if echo "$output" | grep -qE '^\[1/3\]' && \
-             ! echo "$output" | grep -qP '^\[1/3\].*\n.*\(none\)' 2>/dev/null; then
-            commits="$(echo "$output" | \
-              awk '/^\[1\/3\]/{found=1; next} /^\[2\/3\]/{found=0} found && /^[0-9a-f]/{print}')"
-          else
-            commits=""
-          fi
+          commits="$(awk '/^\[1\/3\]/{found=1; next} /^\[2\/3\]/{found=0} found && /^[0-9a-f]/{print}' <<< "$output")"
 
           has_drift="false"
           if [[ $exit_code -ne 0 ]] || [[ -n "$commits" ]]; then
@@ -47,7 +41,7 @@ jobs:
             echo "has_drift=${has_drift}"
             echo "exit_code=${exit_code}"
             echo "output<<DRIFT_EOF"
-            echo "$output" | head -c 60000
+            head -c 60000 <<< "$output"
             echo
             echo "DRIFT_EOF"
           } >> "$GITHUB_OUTPUT"

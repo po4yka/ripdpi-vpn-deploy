@@ -9,9 +9,9 @@ runs:
         galaxy: "true"
     - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4  # v2.0.2
       with:
-        tofu_version: "1.13.10"
+        tofu_version: "1.13.13"
         tofu_wrapper: false
-        checksums: c1f0d6b34d8328f963d3b1ad10896fae30a6c6890596190ffef477dab991090f
+        checksums: fd5382d25a14f19fd03c6190407bd1e940492b81cbf72c00a6d0743a0eba7068
     - name: Install system dependencies
       shell: bash
       run: |
@@ -63,10 +63,10 @@ runs:
     - name: Install verified deployment clients
       shell: bash
       env:
-        SING_BOX_VERSION: "1.14.10"
-        SING_BOX_SHA256: 735c69efe07748af75f29ab5cb6c75b233980cc8591cb8439b037e2d1d1d00ef
-        TAILSCALE_VERSION: "1.102.3"
-        TAILSCALE_SHA256: 36ddd9b51be57ffc2990cf76323cfa13643bfbb1b8a969f6183fa164741cdef5
+        SING_BOX_VERSION: "1.14.11"
+        SING_BOX_SHA256: 4ee312005becc6cdb9315508f42238d2908eac62cde895d2000aa278ec7feeec
+        TAILSCALE_VERSION: "1.106.6"
+        TAILSCALE_SHA256: c5913f5e0ffe507759df6bdc318c6668b808dd798dd48ccdb085403c3b702eb7
         CONFTEST_VERSION: "0.71.1"
         CONFTEST_SHA256: c3f6b2a753bd56e377a1e51a95ae3e057f926f2e9139f7d5b5dfbbaf810f7985
         SOPS_VERSION: "3.13.3"

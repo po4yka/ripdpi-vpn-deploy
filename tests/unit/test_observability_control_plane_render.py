@@ -583,7 +583,7 @@ def test_enabled_role_requires_relay_pins_in_the_receiver_contract(
         ingest_identities=[{"node_id": "vpn-p0", "client_cert_pem": "fixture"}],
     )
     role["prometheus"].update(
-        version="3.15.1", urls=archive, sha256=digest,
+        version="3.17.0", urls=archive, sha256=digest,
         archive_members={"amd64": "prometheus", "arm64": "prometheus"},
     )
     del role["relay_series_per_node"]
@@ -626,20 +626,20 @@ def test_enabled_molecule_archive_matches_runtime_release_strip_contract() -> No
     assert "prometheus-fixture" not in prepare
     assert ".private-fixture-v3" in prepare
     assert config["prometheus"]["archive_members"] == {
-        "amd64": "prometheus-3.15.1.linux-amd64/prometheus",
-        "arm64": "prometheus-3.15.1.linux-arm64/prometheus",
+        "amd64": "prometheus-3.17.0.linux-amd64/prometheus",
+        "arm64": "prometheus-3.17.0.linux-arm64/prometheus",
     }
     assert config["prometheus"]["promtool_archive_members"] == {
-        "amd64": "prometheus-3.15.1.linux-amd64/promtool",
-        "arm64": "prometheus-3.15.1.linux-arm64/promtool",
+        "amd64": "prometheus-3.17.0.linux-amd64/promtool",
+        "arm64": "prometheus-3.17.0.linux-arm64/promtool",
     }
     assert config["alerting"]["alertmanager"]["archive_members"] == {
-        "amd64": "alertmanager-0.28.1.linux-amd64/alertmanager",
-        "arm64": "alertmanager-0.28.1.linux-arm64/alertmanager",
+        "amd64": "alertmanager-0.35.1.linux-amd64/alertmanager",
+        "arm64": "alertmanager-0.35.1.linux-arm64/alertmanager",
     }
     assert config["alerting"]["alertmanager"]["amtool_archive_members"] == {
-        "amd64": "alertmanager-0.28.1.linux-amd64/amtool",
-        "arm64": "alertmanager-0.28.1.linux-arm64/amtool",
+        "amd64": "alertmanager-0.35.1.linux-amd64/amtool",
+        "arm64": "alertmanager-0.35.1.linux-arm64/amtool",
     }
     assert (
         "runtime_release_archive_strip_components: 1"
