@@ -36,7 +36,7 @@ def test_old_compiler_refuses_before_output_creation(tmp_path, monkeypatch):
 def test_existing_output_is_preserved(tmp_path, monkeypatch):
     monkeypatch.setattr(builder.platform, "system", lambda: "Linux")
     monkeypatch.setattr(builder.shutil, "which", lambda _: "/usr/bin/dpkg-deb")
-    monkeypatch.setattr(builder.subprocess, "check_output", lambda *args, **kwargs: "go1.27.3\n")
+    monkeypatch.setattr(builder.subprocess, "check_output", lambda *args, **kwargs: "go1.27.5\n")
     sentinel = tmp_path / "prior-artifact"
     sentinel.write_bytes(b"prior artifact")
     with pytest.raises(ValueError, match="new absolute directory"):
@@ -57,7 +57,7 @@ def test_compiler_process_ignores_ambient_workspace_and_go_environment(tmp_path,
         assert kwargs['env']['GOENV'] == 'off'
         assert kwargs['env']['GOWORK'] == 'off'
         assert kwargs['env']['GOTOOLCHAIN'] == 'local'
-        return 'go1.27.3\n'
+        return 'go1.27.5\n'
     monkeypatch.setattr(builder.subprocess, 'check_output', compiler_version)
     def source_boundary(component, destination):
         with tarfile.open(destination, 'w:gz') as tar:

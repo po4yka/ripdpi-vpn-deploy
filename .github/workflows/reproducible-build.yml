@@ -31,7 +31,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
-          go-version: "1.27.3"
+          go-version: "1.27.5"
           cache: false
       - name: Rebuild exact stable sources with the patched compiler
         run: make security-runtime-build
@@ -60,11 +60,11 @@ jobs:
           sudo dpkg --root="$package_root" --log="$package_root/dpkg.log" --unpack "$package_root/previous.deb"
           test "$(dpkg-query --admindir="$package_root/var/lib/dpkg" -W '-f=${Version}' rclone)" = 1.75.2
           sudo dpkg --root="$package_root" --log="$package_root/dpkg.log" \
-            --unpack .cache/security-runtime-artifacts/rclone-1.75.2+go1.27.3-1-linux-amd64.deb
-          test "$(dpkg-query --admindir="$package_root/var/lib/dpkg" -W '-f=${Version}' rclone)" = 1.75.2+go1.27.3-1
+            --unpack .cache/security-runtime-artifacts/rclone-1.76.1+go1.27.5-1-linux-amd64.deb
+          test "$(dpkg-query --admindir="$package_root/var/lib/dpkg" -W '-f=${Version}' rclone)" = 1.76.1+go1.27.5-1
           "$package_root/usr/bin/rclone" version | tee "$package_root/native-version"
-          grep -Fx 'rclone v1.75.2' "$package_root/native-version"
-          grep -Fx -- '- go/version: go1.27.3' "$package_root/native-version"
+          grep -Fx 'rclone v1.76.1' "$package_root/native-version"
+          grep -Fx -- '- go/version: go1.27.5' "$package_root/native-version"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
         with:
           name: security-runtime-build
