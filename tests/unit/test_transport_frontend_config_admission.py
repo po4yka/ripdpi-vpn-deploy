@@ -19,6 +19,21 @@ def test_guarded_frontend_is_admitted():
     validator.admitted_frontend(guarded_xray_config())
 
 
+def test_native_gateway_checks_match_rendered_frontend_and_reject_credential_drift():
+    from template_render import merge_render_vars, render_template
+    from tests.integration.transport_destination_boundary.fixture import direct_gateway_checks
+
+    values = merge_render_vars()
+    listener = next(item for item in values["transport_egress_normalizer_config"]["listeners"]
+                    if item["name"] == "direct_xray")
+    values["transport_egress_secrets"]["direct_xray_password"] = listener["password"]
+    document = json.loads(render_template(ROOT / "ansible/roles/xray/templates/config.json.j2", values))
+    uid = listener["frontend_uid"]
+    assert all(direct_gateway_checks(document, listener, uid).values())
+    mismatched = direct_gateway_checks(document, {**listener, "password": "different"}, uid)
+    assert {key for key, matches in mismatched.items() if not matches} == {"password"}
+
+
 def test_previous_gateway_format_is_valid_only_for_one_unambiguous_account():
     candidate = guarded_xray_config()
     outbound = candidate['outbounds'][0]

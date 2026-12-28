@@ -32,6 +32,20 @@ def command(argv, timeout=20):
     return result.stdout
 
 
+def direct_gateway_checks(document, listener, frontend_uid):
+    direct, = [item for item in document["outbounds"] if item["tag"] == "direct"]
+    settings = direct["settings"]
+    return {
+        "protocol": direct["protocol"] == "socks",
+        "fields": set(settings) == {"address", "port", "user", "pass"},
+        "address": settings.get("address") == listener["address"],
+        "port": settings.get("port") == listener["port"],
+        "username": settings.get("user") == listener["username"],
+        "password": settings.get("pass") == listener["password"],
+        "frontend_uid": listener["frontend_uid"] == frontend_uid,
+    }
+
+
 class NativeStack:
     def __init__(self):
         self.token = "tdf" + secrets.token_hex(4)
@@ -236,11 +250,7 @@ class NativeStack:
         if profile in ("p0", "p1"):
             path = self.file("frontend.json", render_template(ROOT / "ansible/roles/xray/templates/config.json.j2", values), "x")
             listener = next(item for item in self.config["listeners"] if item["name"] == "direct_xray")
-            server = next(item for item in json.loads(path.read_text())["outbounds"] if item["tag"] == "direct")["settings"]["servers"][0]
-            authority = {"address": server["address"] == listener["address"], "port": server["port"] == listener["port"],
-                         "username": server["users"][0]["user"] == listener["username"],
-                         "password": server["users"][0]["pass"] == listener["password"],
-                         "frontend_uid": listener["frontend_uid"] == self.uids["x"]}
+            authority = direct_gateway_checks(json.loads(path.read_text()), listener, self.uids["x"])
             normalizer_pid = int(command(["systemctl", "show", self.token + "-normalizer", "--property=MainPID", "--value"]).strip())
             private = Path("/proc") / str(normalizer_pid) / "root/run/credentials" / (self.token + "-normalizer.service") / "config"
             authority["running_normalizer_config"] = json.loads(private.read_text()) == self.config
