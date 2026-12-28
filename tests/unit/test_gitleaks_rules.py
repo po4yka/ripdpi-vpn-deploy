@@ -26,7 +26,7 @@ def test_unit_test_job_installs_checksum_verified_gitleaks() -> None:
     )
     steps = workflow["jobs"]["unit-tests"]["steps"]
     install_index = next(
-        index for index, step in enumerate(steps) if step.get("uses") == "./.github/actions/install-gitleaks"
+        index for index, step in enumerate(steps) if step.get("uses") == "$/.github/actions/install-gitleaks"
     )
     pytest_index = next(
         index for index, step in enumerate(steps) if step.get("name") == "pytest tests/unit/"

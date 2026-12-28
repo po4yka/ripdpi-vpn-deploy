@@ -42,7 +42,7 @@ def test_credentialed_jobs_reference_the_protected_environment():
         ]
         if name not in DIRECT:
             calls = [job for job in jobs.values() if "uses" in job]
-            assert calls and all(job["uses"] == "./.github/workflows/ci-disposable-deploy.yml" for job in calls)
+            assert calls and all(job["uses"] == "$/.github/workflows/ci-disposable-deploy.yml" for job in calls)
             assert not credentialed
         else:
             assert credentialed, f"{name} has no credential-bearing job to gate"
@@ -77,7 +77,7 @@ def test_only_scheduled_runs_replace_a_waiting_run():
 def test_no_secret_is_expanded_inside_run_blocks():
     for name, document in _workflow_documents():
         steps = [step for job in document["jobs"].values() for step in job.get("steps", [])]
-        assert steps or any(job.get("uses") == "./.github/workflows/ci-disposable-deploy.yml"
+        assert steps or any(job.get("uses") == "$/.github/workflows/ci-disposable-deploy.yml"
                             for job in document["jobs"].values())
         for index, step in enumerate(steps):
             run = step.get("run")

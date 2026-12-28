@@ -60,4 +60,4 @@ def test_ci_installs_the_production_pinned_xray_binary() -> None:
     workflow = CI_WORKFLOW.read_text(encoding="utf-8")
 
     assert "Install pinned Xray semantic validator" in workflow
-    assert "uses: ./.github/actions/install-xray" in workflow
+    assert "uses: $/.github/actions/install-xray" in workflow

@@ -1839,7 +1839,7 @@ def test_staging_destroy_keeps_inventory_and_plan_when_provider_absence_is_unver
 def test_ci_workflows_delegate_destroy_to_the_controller_without_suppressing_failure() -> None:
     for workflow in ("real-vps-deploy.yml", "transport-reachability-matrix.yml"):
         source = (REPO_ROOT / ".github/workflows" / workflow).read_text()
-        assert "./.github/workflows/ci-disposable-deploy.yml" in source
+        assert "$/.github/workflows/ci-disposable-deploy.yml" in source
         assert "continue-on-error" not in source
     shared = (REPO_ROOT / ".github/workflows/ci-disposable-deploy.yml").read_text()
     assert "scripts/ci-real-deploy.py" in shared

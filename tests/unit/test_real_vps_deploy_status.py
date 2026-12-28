@@ -44,7 +44,7 @@ def test_selected_deploy_cannot_be_short_circuited_into_success():
     job = _job()
     assert "continue-on-error" not in job
     assert "github.event_name == 'schedule'" in job["if"]
-    assert job["uses"] == "./.github/workflows/ci-disposable-deploy.yml"
+    assert job["uses"] == "$/.github/workflows/ci-disposable-deploy.yml"
     shared = yaml.safe_load((ROOT / ".github/workflows/ci-disposable-deploy.yml").read_text())["jobs"]["deploy"]
     steps = shared["steps"]
     deploy = next(step for step in steps if "scripts/ci-real-deploy.py" in step.get("run", ""))

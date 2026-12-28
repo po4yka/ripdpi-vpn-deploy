@@ -1,4 +1,4 @@
-ansible-core==2.21.7
+ansible-core==2.22.1
 ansible-lint==26.11.1
 jmespath==1.1.0
 molecule==26.12.0

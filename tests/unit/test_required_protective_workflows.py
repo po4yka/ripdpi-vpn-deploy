@@ -61,7 +61,7 @@ def test_contract_sync_distinguishes_client_fixture_from_drift(tmp_path, drift, 
 def test_protective_workflow_is_selected_by_dependencies_and_required(workflow):
     ci = _workflow("ci")
     caller = ci["jobs"][workflow]
-    assert caller["uses"] == f"./.github/workflows/{workflow}.yml"
+    assert caller["uses"] == f"$/.github/workflows/{workflow}.yml"
     assert caller["needs"] == "selection"
     assert caller["if"] == "${{ fromJSON(needs.selection.outputs.checks)['" + workflow + "'] }}"
     assert "continue-on-error" not in caller

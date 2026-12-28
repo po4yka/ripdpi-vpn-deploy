@@ -27,7 +27,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/setup-ci-python
+      - uses: $/.github/actions/setup-ci-python
       - name: Collect test and production images
         id: images
         run: |

@@ -25,7 +25,7 @@ def test_selected_engine_checks_run_through_the_required_reusable_workflow():
     workflow = yaml.load((ROOT / '.github/workflows/engine-interop.yml').read_text(), Loader=yaml.BaseLoader)
     assert 'workflow_call' in workflow['on']
     assert set(workflow['jobs']) == {'supported-client', 'release-archives'}
-    assert JOBS['engine-interop']['uses'] == './.github/workflows/engine-interop.yml'
+    assert JOBS['engine-interop']['uses'] == '$/.github/workflows/engine-interop.yml'
     assert JOBS['engine-interop']['needs'] == 'selection'
     assert JOBS['engine-interop']['if'] == "${{ fromJSON(needs.selection.outputs.checks)['engine-interop'] }}"
     assert 'engine-interop' in JOBS['required']['needs']
@@ -289,7 +289,7 @@ def script_repo(repo):
                     "ifeq ($(shell scripts/global.sh),1)\nendif\n",
         ".github/workflows/ci.yml": "name: ci\njobs:\n  bats-test:\n    steps:\n      - run: make lint\n"
                                     "  selection:\n    steps:\n      - run: python3 scripts/gate.py\n"
-                                    "  tf-test:\n    steps:\n      - uses: ./.github/actions/setup\n",
+                                    "  tf-test:\n    steps:\n      - uses: $/.github/actions/setup\n",
         ".github/actions/setup/action.yml": "runs:\n  steps:\n    - run: scripts/action.sh\n",
         "ansible/roles/x/tasks/main.yml": "- script: '{{ role_path }}/../../../scripts/{{ item }}'\n  loop: [role.sh]\n",
         "scripts/library.py": "value = 1\n",

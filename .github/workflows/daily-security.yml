@@ -60,7 +60,7 @@ jobs:
     permissions:
       contents: read
       security-events: write
-    uses: ./.github/workflows/image-scan.yml
+    uses: $/.github/workflows/image-scan.yml
     with:
       retain-reports: true
 

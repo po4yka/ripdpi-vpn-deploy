@@ -13,7 +13,7 @@ import sys
 try:
     import tomllib
 except ImportError:
-    print(json.dumps({'schema_version': 1, 'verdict': 'not-ready', 'reason': 'Python 3.12 required'}))
+    print(json.dumps({'schema_version': 1, 'verdict': 'not-ready', 'reason': 'Python 3.13 required'}))
     raise SystemExit(2) from None
 
 from bootstrap_readiness import ReadinessError, run_command

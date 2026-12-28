@@ -73,6 +73,24 @@ jobs:
 
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
 
+    def test_workspace_action_fails_the_self_repository_audit(self) -> None:
+        self.write_workflow(
+            ".github/workflows/local.yml",
+            """name: local
+on: push
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: ./.github/actions/check
+""",
+        )
+        result = self.run_gate()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("self-repository", result.stdout + result.stderr)
+
     def test_malformed_owned_yaml_fails_collection(self) -> None:
         self.write_workflow(".github/workflows/malformed.yml", "name: [\n")
 

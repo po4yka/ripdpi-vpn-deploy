@@ -88,8 +88,9 @@ jobs:
           mkdir -p "$bin_dir"
           tar -xzf "$archive" -C "$bin_dir"
           echo "$bin_dir" >> "$GITHUB_PATH"
+      - uses: $/.github/actions/setup-ci-python
       - name: Lint workflows
-        run: actionlint
+        run: make actionlint-check
 
   zizmor:
     name: zizmor
@@ -98,8 +99,8 @@ jobs:
     permissions:
       contents: read
     env:
-      ZIZMOR_VERSION: "1.29.0"
-      ZIZMOR_SHA256: dd96df044a6e8538d5f423790f453bdd03d49e5b2bcc38214acc41a2f1297839
+      ZIZMOR_VERSION: "1.33.1"
+      ZIZMOR_SHA256: 3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -198,7 +199,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/setup-ci-python
+      - uses: $/.github/actions/setup-ci-python
         with:
           galaxy: "true"
 
@@ -242,10 +243,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/free-runner-disk
+      - uses: $/.github/actions/free-runner-disk
         if: contains(matrix.roles, 'observability_')
 
-      - uses: ./.github/actions/setup-ci-python
+      - uses: $/.github/actions/setup-ci-python
         with:
           galaxy: "true"
 
@@ -300,7 +301,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/apt-update
+      - uses: $/.github/actions/apt-update
       - name: Run shellcheck on every shell script
         run: |
           sudo apt-get install -y shellcheck
@@ -314,13 +315,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-ci-python
-      - uses: ./.github/actions/apt-update
+      - uses: $/.github/actions/setup-ci-python
+      - uses: $/.github/actions/apt-update
       - name: Install nginx validator
         run: |
           sudo apt-get install -y nginx-light
       - name: Install pinned Xray semantic validator
-        uses: ./.github/actions/install-xray
+        uses: $/.github/actions/install-xray
       - name: yamllint
         if: ${{ !cancelled() }}
         run: yamllint -c .yamllint.yml .
@@ -372,14 +373,14 @@ jobs:
           tofu_version: "1.13.13"
           tofu_wrapper: false
           checksums: fd5382d25a14f19fd03c6190407bd1e940492b81cbf72c00a6d0743a0eba7068
-      - uses: ./.github/actions/apt-update
+      - uses: $/.github/actions/apt-update
       - name: Install test system prerequisites
         run: |
           sudo apt-get install -y restic openssh-server wireguard-tools uuid-runtime
           sudo install -d -m 0755 /run/sshd
-      - uses: ./.github/actions/install-sops-age
-      - uses: ./.github/actions/install-gitleaks
-      - uses: ./.github/actions/setup-ci-python
+      - uses: $/.github/actions/install-sops-age
+      - uses: $/.github/actions/install-gitleaks
+      - uses: $/.github/actions/setup-ci-python
       - name: Install checksum-verified Prometheus tools
         run: |
           set -euo pipefail
@@ -429,7 +430,7 @@ jobs:
       - name: Run real pinned sing-box check
         run: python3 scripts/check-singbox-client-compatibility.py --expected-version "${SING_BOX_CLIENT_VERSION}"
       - name: Install checksum-verified Xray sentinel parser
-        uses: ./.github/actions/install-xray
+        uses: $/.github/actions/install-xray
       - name: Check canonical sentinel profiles with real pinned runtimes
         run: make liveness-profile-check
       - name: pytest tests/unit/
@@ -502,9 +503,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/free-runner-disk
+      - uses: $/.github/actions/free-runner-disk
         if: matrix.goals == 'test-native-runtime'
-      - uses: ./.github/actions/setup-disposable-ci
+      - uses: $/.github/actions/setup-disposable-ci
       - name: Verify the real mtg release and FakeTLS configuration
         run: sudo env "PATH=$PATH" make test-mtg-native-compatibility
       - name: Install checksum-verified Alertmanager and amtool
@@ -527,7 +528,7 @@ jobs:
         run: make native-naive-build
       - name: Build exact transport semantic parser fixtures
         run: make native-transport-semantics-build
-      - uses: ./.github/actions/apt-update
+      - uses: $/.github/actions/apt-update
       - name: Install native parser and protocol fixtures
         run: |
           sudo apt-get install -y --no-install-recommends \
@@ -611,7 +612,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-ci-python
+      - uses: $/.github/actions/setup-ci-python
         with:
           galaxy: "true"
       - name: Create the isolated native transport systemd environment
@@ -688,12 +689,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-disposable-ci
+      - uses: $/.github/actions/setup-disposable-ci
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
           go-version: "1.27.5"
           cache: false
-      - uses: ./.github/actions/apt-update
+      - uses: $/.github/actions/apt-update
       - name: Build exact native source pairs and verified protocol artifacts
         run: |
           sudo apt-get install -y --no-install-recommends libmnl-dev
@@ -808,8 +809,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/setup-ci-python
-      - uses: ./.github/actions/apt-update
+      - uses: $/.github/actions/setup-ci-python
+      - uses: $/.github/actions/apt-update
       - name: Install bats and encrypted transaction tools
         run: |
           sudo apt-get install -y bats ssss age
@@ -852,7 +853,7 @@ jobs:
     needs: selection
     if: ${{ fromJSON(needs.selection.outputs.checks)['vpnd-test'] }}
     name: vpnd-test
-    uses: ./.github/workflows/_python-vpnd.yml
+    uses: $/.github/workflows/_python-vpnd.yml
     with:
       command: test
       cross-platform: true
@@ -861,7 +862,7 @@ jobs:
     needs: selection
     if: ${{ fromJSON(needs.selection.outputs.checks)['vpnd-lint'] }}
     name: vpnd-lint
-    uses: ./.github/workflows/_python-vpnd.yml
+    uses: $/.github/workflows/_python-vpnd.yml
     with:
       command: lint
       cross-platform: false
@@ -870,7 +871,7 @@ jobs:
     needs: selection
     if: ${{ fromJSON(needs.selection.outputs.checks)['vpnd-install'] }}
     name: vpnd-install
-    uses: ./.github/workflows/_python-vpnd.yml
+    uses: $/.github/workflows/_python-vpnd.yml
     with:
       command: install
       cross-platform: true
@@ -879,7 +880,7 @@ jobs:
     needs: selection
     if: ${{ fromJSON(needs.selection.outputs.checks)['vpnd-dependency'] }}
     name: vpnd-dependency
-    uses: ./.github/workflows/_python-vpnd.yml
+    uses: $/.github/workflows/_python-vpnd.yml
     with:
       command: dependency
       cross-platform: false
@@ -917,9 +918,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/free-runner-disk
+      - uses: $/.github/actions/free-runner-disk
         if: startsWith(matrix.role, 'observability_')
-      - uses: ./.github/actions/setup-ci-python
+      - uses: $/.github/actions/setup-ci-python
         with:
           galaxy: "true"
       - name: molecule test -s ${{ matrix.scenario }}
@@ -946,7 +947,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: ./.github/actions/setup-ci-python
+      - uses: $/.github/actions/setup-ci-python
         with:
           galaxy: "true"
 
@@ -966,7 +967,7 @@ jobs:
   tf-policy:
     needs: selection
     if: ${{ fromJSON(needs.selection.outputs.checks)['tf-policy'] }}
-    uses: ./.github/workflows/tf-policy.yml
+    uses: $/.github/workflows/tf-policy.yml
 
   image-scan:
     needs: selection
@@ -974,22 +975,22 @@ jobs:
     permissions:
       contents: read
       security-events: write
-    uses: ./.github/workflows/image-scan.yml
+    uses: $/.github/workflows/image-scan.yml
 
   contract-sync:
     needs: selection
     if: ${{ fromJSON(needs.selection.outputs.checks)['contract-sync'] }}
-    uses: ./.github/workflows/contract-sync.yml
+    uses: $/.github/workflows/contract-sync.yml
 
   reproducible-build:
     needs: selection
     if: ${{ fromJSON(needs.selection.outputs.checks)['reproducible-build'] }}
-    uses: ./.github/workflows/reproducible-build.yml
+    uses: $/.github/workflows/reproducible-build.yml
 
   engine-interop:
     needs: selection
     if: ${{ fromJSON(needs.selection.outputs.checks)['engine-interop'] }}
-    uses: ./.github/workflows/engine-interop.yml
+    uses: $/.github/workflows/engine-interop.yml
 
   required:
     timeout-minutes: 3
