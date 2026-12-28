@@ -28,6 +28,8 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 import pytest
 
+from tests.tls_fixtures import issue_ca
+
 ROLE = Path(__file__).resolve().parents[2] / "ansible/roles/observability_control_plane"
 OWNER_TOKEN = "a1" * 32
 SENDER_TOKEN = "b2" * 32
@@ -39,17 +41,7 @@ def _tls(tmp_path: Path):
     ca_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
     name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "fixture-backend-ca")])
     now = datetime.now(UTC)
-    ca = (
-        x509.CertificateBuilder()
-        .subject_name(name)
-        .issuer_name(name)
-        .public_key(ca_key.public_key())
-        .serial_number(x509.random_serial_number())
-        .not_valid_before(now - timedelta(minutes=1))
-        .not_valid_after(now + timedelta(days=1))
-        .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
-        .sign(ca_key, hashes.SHA256())
-    )
+    ca = issue_ca(name, ca_key, now)
     (tmp_path / "ca.pem").write_bytes(ca.public_bytes(serialization.Encoding.PEM))
     for purpose, eku in [
         ("server", ExtendedKeyUsageOID.SERVER_AUTH),
@@ -70,6 +62,9 @@ def _tls(tmp_path: Path):
                     [x509.IPAddress(ipaddress.ip_address("127.0.0.1"))]
                 ),
                 critical=False,
+            )
+            .add_extension(
+                x509.AuthorityKeyIdentifier.from_issuer_public_key(ca_key.public_key()), critical=False
             )
             .sign(ca_key, hashes.SHA256())
         )
