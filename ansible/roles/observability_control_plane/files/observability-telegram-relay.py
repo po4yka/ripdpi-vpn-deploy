@@ -126,6 +126,17 @@ def parse_payload(raw: bytes, maximum: int = MAX_PAYLOAD_BYTES) -> dict[str, obj
         "externalURL",
         "alerts",
     }
+    if isinstance(value, dict) and set(value) == required | {"notification_reason", "routeLabels"}:
+        reason = _bounded_string(value.pop("notification_reason"), maximum=64)
+        if reason not in {
+            "first notification",
+            "new alerts added",
+            "some alerts resolved",
+            "all alerts resolved",
+            "repeat interval elapsed",
+        }:
+            raise Refusal("payload-contract")
+        _bounded_mapping(value.pop("routeLabels"))
     if not isinstance(value, dict) or set(value) != required:
         raise Refusal("payload-contract")
     if value["version"] != "4" or value["status"] not in {"firing", "resolved"}:

@@ -826,6 +826,31 @@ def test_relay_requires_authenticated_loopback_webhook_before_delivery() -> None
     assert delivered[0].startswith("<b>FIRING</b>")
 
 
+@pytest.mark.parametrize("reason", [
+    "first notification", "new alerts added", "some alerts resolved",
+    "all alerts resolved", "repeat interval elapsed",
+])
+def test_relay_validates_and_discards_alertmanager_route_metadata(reason: str) -> None:
+    relay = _relay()
+    payload = _payload()
+    extended = {**payload, "notification_reason": reason, "routeLabels": {"team": "internal"}}
+    assert relay.parse_payload(json.dumps(extended).encode()) == payload
+
+
+@pytest.mark.parametrize("metadata", [
+    {"routeLabels": {}},
+    {"notification_reason": "first notification"},
+    {"routeLabels": [], "notification_reason": "first notification"},
+    {"routeLabels": {"team": "x" * 161}, "notification_reason": "first notification"},
+    {"routeLabels": {}, "notification_reason": "unexpected"},
+    {"routeLabels": {}, "notification_reason": "first notification", "extra": True},
+])
+def test_relay_refuses_ambiguous_or_invalid_route_metadata(metadata: dict) -> None:
+    relay = _relay()
+    with pytest.raises(relay.Refusal, match="payload-contract"):
+        relay.parse_payload(json.dumps({**_payload(), **metadata}).encode())
+
+
 def test_relay_rejects_oversize_or_unbounded_payloads() -> None:
     relay = _relay()
     with pytest.raises(relay.Refusal, match="payload-contract"):

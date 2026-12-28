@@ -9,6 +9,8 @@ Make bounded alert delivery, producer freshness, desired coverage and observer b
 
 The relay MUST accept the generated URLs of current Prometheus rules within its bounded webhook request, without rendering those URLs or following them.
 
+The relay MUST accept the previous webhook v4 format and the Alertmanager 0.35.1 format. The latter adds both `notification_reason` and `routeLabels`. The relay MUST validate the reason and bounded label map, then discard both fields before it selects a destination or builds a message. It MUST refuse partial extensions and unknown fields.
+
 #### Scenario: Long expression fires or resolves
 
 - **WHEN** a current long-expression alert produces a generator URL above 256 characters
