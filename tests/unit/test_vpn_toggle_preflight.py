@@ -90,7 +90,7 @@ def test_real_ansible_refuses_an_incomplete_map_and_a_removed_cohort(tmp_path, c
     (ansible / "playbooks/tasks").symlink_to(PLAYBOOKS / "tasks")
     marker = tmp_path / "changed"
     (ansible / "playbooks/play.yml").write_text(yaml.safe_dump([{
-        "hosts": "vpn", "gather_facts": False,
+        "hosts": "vpn", "gather_facts": False, "become": False,
         "tasks": [{"ansible.builtin.import_tasks": PREFLIGHT},
                   {"ansible.builtin.copy": {"dest": str(marker), "content": "x", "mode": "0600"}}]}]))
     arguments = []
