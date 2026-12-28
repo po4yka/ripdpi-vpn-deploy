@@ -2,6 +2,7 @@
 """Build fixed stable sources with the patched compiler, outside managed nodes."""
 
 import argparse
+from datetime import datetime, timezone
 import hashlib
 import json
 import os
@@ -73,7 +74,8 @@ def build(output):
             if name == "hysteria":
                 package = "github.com/apernet/hysteria/app/v2/cmd."
                 values = dict(appVersion=component["version"], appCommit=component["commit"],
-                              appDate="2026-11-02T00:00:00Z", appType="release",
+                              appDate=datetime.fromtimestamp(pins["source_date_epoch"], timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                              appType="release",
                               appToolchain="go" + pins["go_version"],
                               appPlatform="linux", appArch=arch)
                 flags += " " + " ".join("-X " + package + key + "=" + value for key, value in values.items())
