@@ -217,7 +217,7 @@
 
         - name: Require the current B2-capable rclone pin
           ansible.builtin.assert:
-            that: backup_rclone_reinstalled.stdout_lines[0] == 'rclone v1.75.2'
+            that: backup_rclone_reinstalled.stdout_lines[0] == 'rclone v1.76.1'
 
         - name: Require dpkg ownership of the rclone executable
           ansible.builtin.command:

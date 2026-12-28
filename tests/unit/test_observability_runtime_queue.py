@@ -268,6 +268,17 @@ def sender_area(area, monkeypatch):
     return sender, unit, active, make
 
 
+def test_sender_profile_limits_queue_recovery_to_reviewed_versions(sender_area):
+    sender, *_ = sender_area
+    values = {'install_root': '/opt/observability-vmagent', 'receiver': 'https://collector.example.invalid'}
+    for version in ('v1.155.0', 'v1.159.0'):
+        profile = dict(values, version=version)
+        assert sender.profile(profile) == profile
+    for version in ('v1.159.0-rc1', 'v1.159.1', None):
+        with pytest.raises(sender.Refusal, match='sender-profile'):
+            sender.profile(dict(values, version=version))
+
+
 def test_sender_publication_failure_restores_queue_before_old_readiness(area, sender_area):
     import base64
     state, data, sub, _ = area

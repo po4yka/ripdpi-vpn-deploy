@@ -112,13 +112,13 @@ def test_hysteria_molecule_uses_verified_local_artifacts() -> None:
     upgraded = yaml.safe_load(VERIFY.read_text())[0]
     override = next(task['vars']['hysteria'] for task in upgraded['tasks']
                     if task['name'] == 'Upgrade Hysteria through runtime-release')
-    assert override['version'] == 'v2.13.0'
+    assert override['version'] == 'v2.14.1'
     for architecture in ('amd64', 'arm64'):
         suffix = '-arm64' if architecture == 'arm64' else ''
-        artifact = artifacts['/var/tmp/hysteria-molecule/hysteria-v2.13.0-go1.27.3'+suffix]
+        artifact = artifacts['/var/tmp/hysteria-molecule/hysteria-v2.14.1-go1.27.5'+suffix]
         assert artifact['checksum'] == 'sha256:'+override['linux_'+architecture+'_sha256']
         assert artifact['url'] == ('https://github.com/po4yka/ripdpi-vpn-deploy/releases/download/'
-                                   'runtime-go1.27.3-20261102/hysteria-linux-' + architecture)
+                                   'runtime-go1.27.5-20261228/hysteria-linux-' + architecture)
     assert not any('content' in task.get('ansible.builtin.copy', {}) for task in converge['pre_tasks'])
 
 
@@ -182,14 +182,14 @@ def test_hysteria_molecule_runs_check_mode_in_a_global_ansible_process() -> None
     )
     assert include["ansible.builtin.include_role"]["name"] == "hysteria"
     variables = check_mode["vars"]
-    assert variables["hysteria"]["version"] == "v2.13.0"
-    assert variables["hysteria_release_urls"]["amd64"].endswith("hysteria-v2.13.0-go1.27.3")
-    assert variables["hysteria_release_urls"]["arm64"].endswith("hysteria-v2.13.0-go1.27.3-arm64")
+    assert variables["hysteria"]["version"] == "v2.14.1"
+    assert variables["hysteria_release_urls"]["amd64"].endswith("hysteria-v2.14.1-go1.27.5")
+    assert variables["hysteria_release_urls"]["arm64"].endswith("hysteria-v2.14.1-go1.27.5-arm64")
     assert variables["hysteria"]["linux_amd64_sha256"] == (
-        "f0488797bd269a238af3fdeedb07560c27c806984980c6ea2bd7d73963723274"
+        "b7313647c541bc211b4cac398979383dcada541e55706b781d02232489089e44"
     )
     assert variables["hysteria"]["linux_arm64_sha256"] == (
-        "a737d68a8b02ea74d196e8b78db408c43afc9716c899e5d1cb9fa6dc05a1c821"
+        "1b392323d43dbe36c0a4bf05e7ce2711c105a9871608f54fef513eca945bac6e"
     )
     state_assertion = next(
         task
@@ -208,4 +208,4 @@ def test_hysteria_molecule_runs_check_mode_in_a_global_ansible_process() -> None
                  for task in converge['pre_tasks'] if 'ansible.builtin.get_url' in task}
     for architecture in ('amd64', 'arm64'):
         suffix = '-arm64' if architecture == 'arm64' else ''
-        assert artifacts['/var/tmp/hysteria-molecule/hysteria-v2.13.0-go1.27.3'+suffix]['checksum'] == 'sha256:'+variables['hysteria']['linux_'+architecture+'_sha256']
+        assert artifacts['/var/tmp/hysteria-molecule/hysteria-v2.14.1-go1.27.5'+suffix]['checksum'] == 'sha256:'+variables['hysteria']['linux_'+architecture+'_sha256']

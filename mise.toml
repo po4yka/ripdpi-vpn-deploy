@@ -1,5 +1,5 @@
 [tools]
-go = "1.27.3"
+go = "1.27.5"
 # opentofu/setup-opentofu with tofu_version: "1.13.13" in ci.yml, tf-policy.yml
 # and .github/actions/setup-disposable-ci.
 opentofu = "1.13.13"

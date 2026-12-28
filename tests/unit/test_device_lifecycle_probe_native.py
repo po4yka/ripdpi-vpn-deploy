@@ -58,7 +58,7 @@ def native_tools(snell_binary):
     for binary in (xray, hysteria, naive):
         assert binary.is_file(), "missing admitted native lifecycle runtime"
     assert b"26.10.31" in command([xray, "version"])
-    assert b"v2.13.0" in command([hysteria, "version"])
+    assert b"v2.14.1" in command([hysteria, "version"])
     info = command([naive, "build-info"])
     assert b"v2.11.7" in info and b"c096d6a00cb2" in info
     directory = Path("/usr/local/libexec") / ("device-probe-test-" + uuid4().hex)

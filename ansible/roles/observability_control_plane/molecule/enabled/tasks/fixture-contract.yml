@@ -100,13 +100,13 @@
       relay_queue_dir: /var/lib/observability-prometheus/relay-queue
       relay_series_per_node: 30000
       relay:
-        version: v1.155.0
+        version: v1.159.0
         urls:
-          amd64: https://github.com/VictoriaMetrics/VictoriaMetrics/releases/download/v1.155.0/vmutils-linux-amd64-v1.155.0.tar.gz
-          arm64: https://github.com/VictoriaMetrics/VictoriaMetrics/releases/download/v1.155.0/vmutils-linux-arm64-v1.155.0.tar.gz
+          amd64: https://github.com/VictoriaMetrics/VictoriaMetrics/releases/download/v1.159.0/vmutils-linux-amd64-v1.159.0.tar.gz
+          arm64: https://github.com/VictoriaMetrics/VictoriaMetrics/releases/download/v1.159.0/vmutils-linux-arm64-v1.159.0.tar.gz
         sha256:
-          amd64: b6181fc16cf19835706ea5d67215eea56c1fe87350fdfd82a5ff803ea2c1a907
-          arm64: 45fa04b8d616dd644c33c00698f22bbe67f9402bc474a1e6df8025f7e649d78f
+          amd64: e1a46285b8336b9f626a4e4291c8dc51d690f69e2dc7405bc6c14ec052c8715b
+          arm64: 314c108d5858f5c8e1d5c3fa21cfb2fb77594374926ad0a9c646b921cdf26b16
         archive_members:
           amd64: vmagent-prod
           arm64: vmagent-prod

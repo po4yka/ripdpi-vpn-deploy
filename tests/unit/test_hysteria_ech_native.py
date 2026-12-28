@@ -182,7 +182,7 @@ def test_actual_ech_clients_traffic_privacy_trust_and_resources(
         port = lab.free_port(socketserver.socket.SOCK_DGRAM)
         variables["hysteria_port"] = port
         variables["hysteria"].update(
-            version="v2.13.0",
+            version="v2.14.1",
             ech=ech,
             resource_profile=profile,
             cert_pem=cert.read_text(),

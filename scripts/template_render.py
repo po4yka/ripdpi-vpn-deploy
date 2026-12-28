@@ -79,6 +79,7 @@ def merge_render_vars() -> dict:
     merged.update(SYNTHETIC_FACTS)
     merged.setdefault("xray_arch", "64")
     merged.setdefault("xray_sha256", "0" * 64)
+    merged['hysteria_runtime_release_version'] = merged['hysteria_runtime_builds'][merged['hysteria']['version']]['version']
     merged.setdefault("hysteria_arch", "amd64")
     merged.setdefault("hysteria_sha256", "0" * 64)
     merged.setdefault("node_manifest_source_revision", "1" * 40)

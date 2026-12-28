@@ -1,11 +1,11 @@
 {
   "hysteria": {
-    "version": "v2.13.0",
-    "published_at": "2026-10-05T04:31:35Z",
+    "version": "v2.14.1",
+    "published_at": "2026-12-16T00:46:19Z",
     "sha256": {
-      "linux-amd64": "907ba8c9693edb104b20582681fb7dc15639d5b64a9cbb616a7b539190a86691",
-      "linux-arm64": "a68a61a84452ca250ce0368202521965ca9cc9d801a404f1dc9008ac6cf677a7",
-      "darwin-arm64": "c8c3589239ce4ecf335c07a3f6ec11b3ef8fbdfe9e5a5ea0ef8ba8ce50d2bb90"
+      "linux-amd64": "365d2ad2c8c3c5318930ed85f9ed2c204154af4159da327d44253f66fc200115",
+      "linux-arm64": "01dc94b66fbe0b59e8ccfcc9884bf86436f705aa85d5ad91b41e4392edc2ac18",
+      "darwin-arm64": "d2f91dcd20f87a18b7747c80b916cc43574ce8c3ac924ba80ecd104638208ddb"
     }
   },
   "sing_box": {

@@ -9,6 +9,8 @@ Provide private, bounded small-fleet monitoring as deployable source with positi
 
 The implementation MUST enforce collector MemoryMax 512 MiB/CPUQuota 20%, agent MemoryMax 192 MiB/CPUQuota 10%, no swap, finite cardinality, a pinned single-worker vmagent queue, finite collector retention and a persistent filesystem-reserve latch. VPN units MUST remain outside monitoring slices. Queue/retention settings MUST NOT be described as filesystem quotas or lossless durability guarantees.
 
+The sender MUST recognize the accepted v1.155.0 release and the v1.159.0 candidate. Both MUST use the same queue recovery checks. An unknown version MUST fail the profile check.
+
 #### Scenario: Restart, overload and filesystem pressure
 
 - **WHEN** isolated real runtimes encounter clean or abrupt sender restart, queue saturation or allocated-block pressure

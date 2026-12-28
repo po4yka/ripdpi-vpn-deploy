@@ -10,8 +10,8 @@ repo_root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
   echo 'explicit isolated native fixture ownership is required' >&2
   exit 1
 }
-[[ "$(go env GOVERSION)" == go1.27.3 ]] || {
-  echo 'native transport builds require repository-pinned Go 1.27.3' >&2
+[[ "$(go env GOVERSION)" == go1.27.5 ]] || {
+  echo 'native transport builds require repository-pinned Go 1.27.5' >&2
   exit 1
 }
 native_root="${repo_root}/.cache/native-transport-semantics"
@@ -32,7 +32,7 @@ PY
   echo 'native source fixture pins are invalid' >&2
   exit 1
 }
-[[ "$hysteria_version" == v2.13.0 ]] || {
+[[ "$hysteria_version" == v2.14.1 ]] || {
   echo 'Hysteria native version and asset digest must be reviewed together' >&2
   exit 1
 }
@@ -70,10 +70,10 @@ make -C "${native_root}/amneziawg-tools-${tools_commit}/src" -j2
 native_download="$(mktemp -d "${native_root}/download.XXXXXXXX")"
 trap 'rm -rf -- "$native_download"' EXIT
 curl -fsSL --connect-timeout 10 --max-time 120 \
-  'https://github.com/po4yka/ripdpi-vpn-deploy/releases/download/runtime-go1.27.3-20261102/hysteria-linux-amd64' \
+  'https://github.com/po4yka/ripdpi-vpn-deploy/releases/download/runtime-go1.27.5-20261228/hysteria-linux-amd64' \
   -o "$native_download/hysteria"
 printf '%s  %s\n' \
-  'f0488797bd269a238af3fdeedb07560c27c806984980c6ea2bd7d73963723274' \
+  'b7313647c541bc211b4cac398979383dcada541e55706b781d02232489089e44' \
   "$native_download/hysteria" | sha256sum -c -
 install -m 0755 "$native_download/hysteria" "$native_root/bin/hysteria"
 "$native_root/bin/hysteria" version

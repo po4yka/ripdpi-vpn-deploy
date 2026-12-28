@@ -18,14 +18,14 @@ backup_snapshot_max_age_hours: 36
 
 backup_role_enabled: true
 
-backup_rclone_version: "1.75.2+go1.27.3-1"
+backup_rclone_version: "1.76.1+go1.27.5-1"
 backup_rclone_binary_sha256:
-  amd64: 8ff248bef3adbef0612fb4c3b0e5e50517bab032b25ef010a12b90f7e4319574
-  arm64: 0bb4de3061aadf6f51639aa02800f91474ca5de87a984e90868076609e5e9562
+  amd64: 53bd82d880f0ea34137ca73f040f487e5737959f04b0a1ac7256ee98cb2a06d8
+  arm64: 9a334831ec54c1a0e76612a946f425106eb8d796d577094cf91763788e809425
 backup_rclone_packages:
   amd64:
-    url: https://github.com/po4yka/ripdpi-vpn-deploy/releases/download/runtime-go1.27.3-20261102/rclone-1.75.2+go1.27.3-1-linux-amd64.deb
-    sha256: 2de89cdb74ad9d756b850ade35bd3613954eee00b4bb2fd7df1e4f3ac916f412
+    url: https://github.com/po4yka/ripdpi-vpn-deploy/releases/download/runtime-go1.27.5-20261228/rclone-1.76.1+go1.27.5-1-linux-amd64.deb
+    sha256: 10ba58760ecc418b97d329ae4eab2b54a1b948182bd045e115754132a3d9612c
   arm64:
-    url: https://github.com/po4yka/ripdpi-vpn-deploy/releases/download/runtime-go1.27.3-20261102/rclone-1.75.2+go1.27.3-1-linux-arm64.deb
-    sha256: 7ca72896b20cc647012f759f103dabce74d8fc87e9afc30fa5a1402ce5734e9d
+    url: https://github.com/po4yka/ripdpi-vpn-deploy/releases/download/runtime-go1.27.5-20261228/rclone-1.76.1+go1.27.5-1-linux-arm64.deb
+    sha256: 7d7af395cfe78a4957977facacff446b4f77f22a25f90ce82846aea42fb8af04

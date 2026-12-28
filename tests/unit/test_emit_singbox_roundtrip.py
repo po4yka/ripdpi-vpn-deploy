@@ -835,7 +835,7 @@ def test_emit_bundle_roundtrip_preserves_singbox_args_and_extension(tmp_path):
                 "type": "salamander",
                 "password": "fixture-salamander-password-not-real",
             },
-            "salamander_upstream_tag": "v2.13.0",
+            "salamander_upstream_tag": "v2.14.1",
         }
     }
     assert ripdpi["topology"] == {

@@ -591,7 +591,7 @@ def test_enabled_role_requires_relay_pins_in_the_receiver_contract(
         role["relay_series_per_node"] = series_per_node
     if relay_pinned:
         role["relay"] = {
-            "version": "v1.155.0", "urls": archive, "sha256": digest,
+            "version": "v1.159.0", "urls": archive, "sha256": digest,
             "archive_members": {"amd64": "vmagent-prod", "arm64": "vmagent-prod"},
         }
     playbook = tmp_path / "relay-contract.yml"

@@ -101,8 +101,8 @@
       register: _backup_rclone_version
       changed_when: false
       failed_when: >-
-        _backup_rclone_version.stdout_lines | first != 'rclone v1.75.2' or
-        '- go/version: go1.27.3' not in _backup_rclone_version.stdout_lines
+        _backup_rclone_version.stdout_lines | first != 'rclone v1.76.1' or
+        '- go/version: go1.27.5' not in _backup_rclone_version.stdout_lines
       when: not ansible_check_mode
 
     - name: Read the installed rclone executable bytes

@@ -283,12 +283,12 @@ def test_rclone_package_pin_and_package_manager_ownership():
     import yaml
     root = Path(__file__).resolve().parents[2]
     defaults = yaml.safe_load((root / "ansible/roles/backup/defaults/main.yml").read_text())
-    assert defaults["backup_rclone_version"] == "1.75.2+go1.27.3-1"
+    assert defaults["backup_rclone_version"] == "1.76.1+go1.27.5-1"
     assert defaults["backup_rclone_packages"] == {
-        "amd64": {"url": "https://github.com/po4yka/ripdpi-vpn-deploy/releases/download/runtime-go1.27.3-20261102/rclone-1.75.2+go1.27.3-1-linux-amd64.deb",
-                  "sha256": "2de89cdb74ad9d756b850ade35bd3613954eee00b4bb2fd7df1e4f3ac916f412"},
-        "arm64": {"url": "https://github.com/po4yka/ripdpi-vpn-deploy/releases/download/runtime-go1.27.3-20261102/rclone-1.75.2+go1.27.3-1-linux-arm64.deb",
-                  "sha256": "7ca72896b20cc647012f759f103dabce74d8fc87e9afc30fa5a1402ce5734e9d"},
+        "amd64": {"url": "https://github.com/po4yka/ripdpi-vpn-deploy/releases/download/runtime-go1.27.5-20261228/rclone-1.76.1+go1.27.5-1-linux-amd64.deb",
+                  "sha256": "10ba58760ecc418b97d329ae4eab2b54a1b948182bd045e115754132a3d9612c"},
+        "arm64": {"url": "https://github.com/po4yka/ripdpi-vpn-deploy/releases/download/runtime-go1.27.5-20261228/rclone-1.76.1+go1.27.5-1-linux-arm64.deb",
+                  "sha256": "7d7af395cfe78a4957977facacff446b4f77f22a25f90ce82846aea42fb8af04"},
     }
     tasks = yaml.safe_load((root / "ansible/roles/backup/tasks/install-rclone.yml").read_text())
     installation = next(task for task in tasks[0]["block"] if "block" in task)
@@ -305,7 +305,7 @@ def test_rclone_package_pin_and_package_manager_ownership():
     ("amd64", None, True, True),
     ("amd64", "install ok installed\t1.60.1\tamd64", True, True),
     ("arm64", "install ok installed\t1.75.2\tarm64", True, True),
-    ("arm64", "install ok installed\t1.75.2+go1.27.3-1\tarm64", False, True),
+    ("arm64", "install ok installed\t1.76.1+go1.27.5-1\tarm64", False, True),
     ("amd64", "deinstall ok config-files\t1.75.2\tamd64", True, True),
     ("s390x", None, False, False),
 ])
@@ -343,9 +343,9 @@ def test_real_rclone_check_mode_without_facts_or_package_writes(tmp_path, archit
 
 
 @pytest.mark.parametrize('output,accepted', [
-    ('rclone v1.75.2\n- go/version: go1.27.3', True),
-    ('rclone v1.75.2\n- go/version: go1.27.2', False),
-    ('rclone v1.75.1\n- go/version: go1.27.3', False),
+    ('rclone v1.76.1\n- go/version: go1.27.5', True),
+    ('rclone v1.76.1\n- go/version: go1.27.2', False),
+    ('rclone v1.75.1\n- go/version: go1.27.5', False),
     ('', False),
 ])
 def test_native_rclone_guard_requires_application_and_compiler(tmp_path, output, accepted):
@@ -382,7 +382,7 @@ def test_rclone_byte_guard_refuses_drift_under_unchanged_package_identity(tmp_pa
     tasks = yaml.safe_load((root / 'ansible/roles/backup/tasks/install-rclone.yml').read_text())
     guard = next(task for task in tasks[0]['block']
                  if task['name'] == 'Require the exact root-owned patched executable')
-    digest = '8ff248bef3adbef0612fb4c3b0e5e50517bab032b25ef010a12b90f7e4319574'
+    digest = '53bd82d880f0ea34137ca73f040f487e5737959f04b0a1ac7256ee98cb2a06d8'
     observed = dict(isreg=True, islnk=False, uid=0, gid=0, mode='0755', nlink=1, checksum=digest)
     observed.update(override)
     play = tmp_path / 'byte-admission.yml'

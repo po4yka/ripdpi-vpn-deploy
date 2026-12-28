@@ -486,7 +486,7 @@ def hysteria_profile_errors(raw):
     tuning = raw.get('resource_profile')
     if 'resource_profile' in raw and tuning not in ('bandwidth-capped', 'bbr-conservative', 'bbr-standard'):
         errors.append(('hysteria.resource_profile', 'unsupported resource profile'))
-    if tuning is not None and raw.get('version') != 'v2.13.0':
+    if tuning is not None and raw.get('version') not in ('v2.13.0', 'v2.14.1'):
         errors.append(('hysteria.resource_profile', 'exact supported runtime required'))
     for field in ('bandwidth_up', 'bandwidth_down'):
         value = raw.get(field)
@@ -501,7 +501,7 @@ def hysteria_profile_errors(raw):
     try:
         if not isinstance(ech, dict) or set(ech) != fields or ech['profile'] != 'ech-required':
             raise ValueError()
-        if raw.get('version') != 'v2.13.0' or raw.get('salamander_enabled', False) is not False:
+        if raw.get('version') not in ('v2.13.0', 'v2.14.1') or raw.get('salamander_enabled', False) is not False:
             raise ValueError()
         names = ech_config(ech['config_list'])
         if (not hostname_valid(ech['inner_name']) or ech['inner_name'] == ech['public_name']

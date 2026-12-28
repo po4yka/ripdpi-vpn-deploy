@@ -252,7 +252,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         if: matrix.roles == 'naive'
         with:
-          go-version: "1.27.3"
+          go-version: "1.27.5"
           cache: false
 
       - name: Build exact composite for Naive role acceptance
@@ -521,7 +521,7 @@ jobs:
             alertmanager-0.35.1.linux-amd64/alertmanager alertmanager-0.35.1.linux-amd64/amtool
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
-          go-version: "1.27.3"
+          go-version: "1.27.5"
           cache: false
       - name: Build exact native Naive composite
         run: make native-naive-build
@@ -691,7 +691,7 @@ jobs:
       - uses: ./.github/actions/setup-disposable-ci
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
         with:
-          go-version: "1.27.3"
+          go-version: "1.27.5"
           cache: false
       - uses: ./.github/actions/apt-update
       - name: Build exact native source pairs and verified protocol artifacts

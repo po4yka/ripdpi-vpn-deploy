@@ -33,7 +33,7 @@ XRAY_PINS = {
 }
 HYSTERIA_PINS = {
     'v2.8.2': 'b11bf0fb5f84a3f5c6baff3696e899539e68af4cee868c9203cfb896784ad3b0',
-    'v2.13.0': 'f0488797bd269a238af3fdeedb07560c27c806984980c6ea2bd7d73963723274',
+    'v2.14.1': 'b7313647c541bc211b4cac398979383dcada541e55706b781d02232489089e44',
 }
 
 ARM_XRAY_PINS = {
@@ -42,7 +42,7 @@ ARM_XRAY_PINS = {
 }
 ARM_HYSTERIA_PINS = {
     'v2.8.2': '802d77ae3ca37bdc235ec848edfaaa7cb9109007d9044f50b0746239269cb8cf',
-    'v2.13.0': 'a737d68a8b02ea74d196e8b78db408c43afc9716c899e5d1cb9fa6dc05a1c821',
+    'v2.14.1': '1b392323d43dbe36c0a4bf05e7ce2711c105a9871608f54fef513eca945bac6e',
 }
 ARCH = 'arm64' if os.uname().machine == 'aarch64' else 'amd64'
 XRAY_PINS = ARM_XRAY_PINS if ARCH == 'arm64' else XRAY_PINS
@@ -97,11 +97,11 @@ def artifacts(directory):
     directory.mkdir(mode=0o755, parents=True, exist_ok=True)
     for name, pins in [('xray', XRAY_PINS), ('hysteria', HYSTERIA_PINS)]:
         for version, digest in pins.items():
-            identity = HYSTERIA_RELEASE_ID if name == 'hysteria' and version == 'v2.13.0' else version
+            identity = HYSTERIA_RELEASE_ID if name == 'hysteria' and version == 'v2.14.1' else version
             path = directory / (name + '-' + identity + ('.zip' if name == 'xray' else ''))
             if not path.exists():
                 url = ('https://github.com/XTLS/Xray-core/releases/download/' + version + '/Xray-linux-' + ('arm64-v8a' if ARCH == 'arm64' else '64') + '.zip'
-                       if name == 'xray' else ('https://github.com/po4yka/ripdpi-vpn-deploy/releases/download/runtime-go1.27.3-20261102/' if version == 'v2.13.0' else 'https://github.com/apernet/hysteria/releases/download/app/' + version + '/') + 'hysteria-linux-' + ARCH)
+                       if name == 'xray' else ('https://github.com/po4yka/ripdpi-vpn-deploy/releases/download/runtime-go1.27.5-20261228/' if version == 'v2.14.1' else 'https://github.com/apernet/hysteria/releases/download/app/' + version + '/') + 'hysteria-linux-' + ARCH)
                 command(['curl', '--fail', '--silent', '--show-error', '--location', '--retry', '4', '--retry-delay', '10',
                          '--retry-max-time', '480', '--connect-timeout', '10', '--max-time', '120', url,
                          '--output', str(path)], timeout=610)
@@ -392,8 +392,8 @@ server.serve_forever()
             self.context['xray_runtime_release_urls'] = dict.fromkeys(('amd64','arm64'), 'file://' + str(self.artifacts / 'xray-v26.5.3.zip'))
         else:
             self.context['hysteria_runtime_release_version'] = HYSTERIA_RELEASE_ID
-            self.context['hysteria'].update(version='v2.13.0', linux_amd64_sha256=HYSTERIA_PINS['v2.13.0'],
-                                           linux_arm64_sha256=HYSTERIA_PINS['v2.13.0'])
+            self.context['hysteria'].update(version='v2.14.1', linux_amd64_sha256=HYSTERIA_PINS['v2.14.1'],
+                                           linux_arm64_sha256=HYSTERIA_PINS['v2.14.1'])
             self.context['hysteria_release_urls'] = dict.fromkeys(('amd64','arm64'), 'file://' + str(self.artifacts / ('hysteria-' + HYSTERIA_RELEASE_ID)))
 
     def enable_hysteria_hopping(self):

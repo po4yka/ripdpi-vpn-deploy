@@ -103,11 +103,17 @@ def test_full_stack_hysteria_pins_match_the_selected_rebuilt_release() -> None:
     pins = json.loads((REPO_ROOT / 'scripts/security-runtime-artifacts.json').read_text())
     defaults = yaml.safe_load((REPO_ROOT / 'ansible/roles/hysteria/defaults/main.yml').read_text())
     fixture = yaml.safe_load((REPO_ROOT / 'ansible/molecule/full-stack/test-secrets.yaml').read_text())['hysteria']
-    assert fixture['version'] == 'v2.13.0'
-    assert defaults['hysteria_runtime_release_version'] == pins['hysteria_release_identity']
+    assert fixture['version'] == 'v2.14.1'
+    from jinja2 import Template
+    context = {**defaults, 'hysteria': fixture}
+    assert Template(defaults['hysteria_runtime_release_version']).render(context) == pins['hysteria_release_identity']
+    previous = {**defaults, 'hysteria': {'version': 'v2.13.0'}}
+    assert Template(defaults['hysteria_runtime_release_version']).render(previous) == 'v2.13.0-go1.27.3'
     for architecture in ('amd64', 'arm64'):
         assert fixture['linux_' + architecture + '_sha256'] == pins['artifacts']['hysteria-linux-' + architecture]
-        assert '/download/' + pins['release'] + '/' in defaults['hysteria_release_urls'][architecture]
+        url = Template(defaults['hysteria_release_urls'][architecture])
+        assert '/download/' + pins['release'] + '/hysteria-linux-' + architecture in url.render(context)
+        assert '/download/runtime-go1.27.3-20261102/hysteria-linux-' + architecture in url.render(previous)
 
 
 def test_full_stack_scenarios_repeat_convergence_before_verification() -> None:
