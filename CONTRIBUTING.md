@@ -100,8 +100,7 @@ install -m 0644 "$setup_xray_dir/geoip.dat" "$setup_xray_dir/geosite.dat" "$HOME
 rm -r "$setup_xray_dir"
 export PATH="$HOME/.local/bin:$PATH"
 export ANSIBLE_COLLECTIONS_PATH="$PWD/.ansible/collections"
-mise exec "${setup_gate_tools[@]}" -- ansible-galaxy collection install \
-  -r requirements.yml --collections-path "$ANSIBLE_COLLECTIONS_PATH"
+mise exec "${setup_gate_tools[@]}" -- make ansible-collections
 mise exec "${setup_gate_tools[@]}" -- make terraform-init
 mise exec "${setup_gate_tools[@]}" -- make check-prereqs
 ```
@@ -113,6 +112,11 @@ Notes on that block:
   macOS workstation install the matching `Xray-macos-arm64-v8a.zip` or
   `Xray-macos-64.zip` asset of the same release, verified against its
   `.dgst` file; the templates-render commit hook needs the binary on `PATH`.
+- `make check` and CI use the same collection installer. After three failed
+  attempts, a final Galaxy HTTP 5xx response permits a download from pinned
+  upstream commits. The installer checks archive hashes before extraction and
+  verifies the versions against `requirements.yml`. Local validation refreshes
+  schemas before it runs `ansible-lint --offline` with the installed collections.
 - `make terraform-init` downloads the provider plugins of every root without
   touching remote state. `make check` also runs it.
 - Terraform-specific commit hooks also invoke `terraform-docs` and
