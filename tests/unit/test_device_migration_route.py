@@ -28,11 +28,16 @@ def tls_server(tmp_path, monkeypatch):
     ca, ca_key = tmp_path / 'ca.pem', tmp_path / 'ca.key'
     cert, key, csr = tmp_path / 'leaf.pem', tmp_path / 'leaf.key', tmp_path / 'leaf.csr'
     extensions = tmp_path / 'extensions.cnf'
-    extensions.write_text('subjectAltName=DNS:' + HOSTNAME + '\nextendedKeyUsage=serverAuth\n')
+    extensions.write_text(
+        f'subjectAltName=DNS:{HOSTNAME}\nextendedKeyUsage=serverAuth\n'
+        'basicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\n'
+        'subjectKeyIdentifier=hash\nauthorityKeyIdentifier=keyid:always\n'
+    )
     commands = [
         ['openssl', 'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256',
          '-nodes', '-days', '1', '-subj', '/CN=migration-route-test-ca',
-         '-addext', 'basicConstraints=critical,CA:TRUE', '-keyout', str(ca_key), '-out', str(ca)],
+         '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign,cRLSign',
+         '-addext', 'subjectKeyIdentifier=hash', '-keyout', str(ca_key), '-out', str(ca)],
         ['openssl', 'req', '-new', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:P-256',
          '-nodes', '-subj', '/CN=' + HOSTNAME, '-keyout', str(key), '-out', str(csr)],
         ['openssl', 'x509', '-req', '-in', str(csr), '-CA', str(ca), '-CAkey', str(ca_key),
