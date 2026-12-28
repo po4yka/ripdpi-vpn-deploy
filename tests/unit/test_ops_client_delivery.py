@@ -167,7 +167,7 @@ def test_issuance_and_rotation_deliver_each_enabled_transport(ops, device, tmp_p
         expected.add("tablet.xray.json.age")
         xray = json.loads(decrypt_for(device[0], out / "tablet.xray.json.age"))
         assert xray["outbounds"][1]["streamSettings"]["network"] == "xhttp"
-        user = xray["outbounds"][1]["settings"]["vnext"][0]["users"][0]
+        user = xray["outbounds"][1]["settings"]
         assert user["id"] == current["xray"]["clients"][-1]["uuid"] != old["xray"]["clients"][-1]["uuid"]
     if cohort != "p1-web":
         expected.add("tablet.json.age")
@@ -248,7 +248,7 @@ def test_xhttp_only_profile_delivers_native_xray(ops, device, tmp_path, capsys):
     assert all(row["protocol"] == "vless" and row["streamSettings"]["network"] == "xhttp" for row in proxies)
     for env, row in zip(("prod", "standby"), proxies, strict=True):
         client = next(c for c in decrypt(ops, env)["xray"]["clients"] if c["name"] == "new-phone")
-        assert row["settings"]["vnext"][0]["users"][0]["id"] == client["uuid"]
+        assert row["settings"]["id"] == client["uuid"]
 
 
 def test_mixed_profiles_deliver_each_native_format(ops, device, tmp_path, capsys):
@@ -266,7 +266,7 @@ def test_mixed_profiles_deliver_each_native_format(ops, device, tmp_path, capsys
     assert {row["server"] for row in singbox["outbounds"] if row["type"] == "vless"} == {"192.0.2.10"}
     proxies = [row for row in xray["outbounds"] if row["protocol"] == "vless"]
     assert len(proxies) == 1 and proxies[0]["streamSettings"]["network"] == "xhttp"
-    assert proxies[0]["settings"]["vnext"][0]["address"] == "192.0.2.11"
+    assert proxies[0]["settings"]["address"] == "192.0.2.11"
 
 
 @pytest.mark.parametrize("targets", [("node-a", "node-b"), ("node-b", "node-a")])

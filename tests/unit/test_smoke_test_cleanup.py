@@ -116,14 +116,14 @@ if name == 'systemd-run':
     assert stat.S_IMODE(config.parent.stat().st_mode) == 0o700
     if config.suffix == '.json' and 'xray' in config.name:
         document = json.loads(config.read_text())
-        targets = [row['port'] for outbound in document['outbounds']
-                   for row in outbound.get('settings', {}).get('vnext', [])]
+        targets = [outbound['settings']['port'] for outbound in document['outbounds']
+                   if outbound['protocol'] == 'vless']
         if os.environ.get('SMOKE_TRANSPORT') == 'xhttp':
             inbound, = document['inbounds']
             assert inbound['listen'] == '127.0.0.1' and inbound['port'] == 31080
             outbound, = document['outbounds']
-            target, = outbound['settings']['vnext']
-            assert target['address'] == '127.0.0.1' and target['users'][0]['id'] == 'fixture-private-client'
+            target = outbound['settings']
+            assert target['address'] == '127.0.0.1' and target['id'] == 'fixture-private-client'
             stream = outbound['streamSettings']
             assert outbound['protocol'] == 'vless' and stream['network'] == 'xhttp' and stream['security'] == 'tls'
             assert stream['tlsSettings']['allowInsecure'] is False

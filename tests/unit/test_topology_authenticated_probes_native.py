@@ -167,13 +167,13 @@ def test_cohort_only_reality_delivers_every_listener_and_rejects_wrong_uuid():
         values['xray']['reality_public_key'] = stack.reality_password
         document = json.loads(render_template(
             ROOT / 'ansible/roles/watchdog/templates/reality-probe.json.j2', values))
-        assert [outbound['settings']['vnext'][0]['port'] for outbound in document['outbounds']] == [2443, 2444]
+        assert [outbound['settings']['port'] for outbound in document['outbounds']] == [2443, 2444]
         path = stack.file('health-reality.json', json.dumps(document), 'x')
         stack.unit('health-reality', [stack.xray, 'run', '-config', str(path)], 'x')
         for inbound in document['inbounds']:
             request(stack, cert, inbound['port'])
         for index, outbound in enumerate(document['outbounds']):
-            outbound['settings']['vnext'][0]['users'][0]['id'] = '11111111-2222-4333-8444-555555555555'
+            outbound['settings']['id'] = '11111111-2222-4333-8444-555555555555'
             document['inbounds'][index]['port'] += 100
         path = stack.file('health-reality-invalid.json', json.dumps(document), 'x')
         stack.unit('health-reality-invalid', [stack.xray, 'run', '-config', str(path)], 'x')

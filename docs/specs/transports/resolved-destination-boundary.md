@@ -10,6 +10,8 @@ Preserve that isolation while failing over TCP connection attempts across one im
 
 Every authenticated P0, P1 and Hysteria2 recipient-selected destination MUST be checked against the same documented IPv4 and IPv6 isolation policy before any connection or packet is sent. Literal address and domain representations MUST have equivalent outcomes.
 
+The supervisor MUST match the entire SOCKS endpoint and account to the selected gateway. It MUST refuse a mix of flat and nested settings.
+
 #### Scenario: Public forwarding completes
 
 - **WHEN** a synthetic authorized client requests controlled public TCP and supported UDP destinations by address and name

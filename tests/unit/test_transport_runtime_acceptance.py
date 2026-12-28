@@ -480,8 +480,8 @@ def test_reality_acceptance_client_preserves_typed_candidate_mask(monkeypatch, f
     client_stream = generated['streamSettings']
     assert ('finalmask' in client_stream) is masked
     assert generated['mux']['enabled'] is (not bool(flow))
-    assert generated['settings']['vnext'][0]['users'][0] == {
-        **({'flow': flow} if flow else {}), 'id': user['id'], 'encryption': 'none'}
+    assert generated['settings'] == {
+        'address': '127.0.0.1', 'port': 443, **({'flow': flow} if flow else {}), 'id': user['id'], 'encryption': 'none'}
     assert 'sockopt' not in client_stream
     if masked:
         assert client_stream['finalmask'] == stream['finalmask']

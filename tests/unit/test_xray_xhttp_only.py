@@ -191,9 +191,9 @@ def test_installed_ansible_smoke_client_uses_the_shared_mux_and_finalmask_shape(
     assert result.returncode == 0, result.stdout + result.stderr
     config_json = json.loads(destination.read_text())
     outbound = config_json["outbounds"][0]
-    assert outbound["settings"]["vnext"][0]["port"] == expected_port
-    assert outbound["settings"]["vnext"][0]["users"][0]["id"] == "fixture-uuid"
-    assert "flow" not in outbound["settings"]["vnext"][0]["users"][0]
+    assert outbound["settings"]["port"] == expected_port
+    assert outbound["settings"]["id"] == "fixture-uuid"
+    assert "flow" not in outbound["settings"]
     assert outbound["mux"] == {"enabled": True, "concurrency": 8}
     assert outbound["streamSettings"]["finalmask"] == {"tcp": [{"type": "sudoku", "settings": {}}]}
 
@@ -350,7 +350,7 @@ def _validation_binary(path: Path, trace: Path) -> None:
         "assert (assets / 'fixture.dat').read_text() == 'validation asset'\n"
         f"Path({str(trace)!r}).write_text(json.dumps({{'argv': sys.argv[1:], 'assets': str(assets)}}))\n"
         "config = json.loads(Path(sys.argv[4]).read_text())\n"
-        "assert config['outbounds'][0]['settings']['servers'][0]['users'][0]['pass'] in {'synthetic-outgoing-authority-00000000000000000000', 'synthetic-incoming-authority-00000000000000000000'}\n"
+        "assert config['outbounds'][0]['settings']['pass'] in {'synthetic-outgoing-authority-00000000000000000000', 'synthetic-incoming-authority-00000000000000000000'}\n"
     )
     path.chmod(0o755)
 

@@ -72,7 +72,7 @@ def test_four_profiles_are_materialized_with_only_named_client_material():
     assert {o["type"] for o in standard["outbounds"]} == {"hysteria2"}
     assert xray["inbounds"][0]["settings"]["udp"] is True
     reality = xray["outbounds"][0]
-    assert reality["settings"]["vnext"][0]["users"][0]["flow"] == "xtls-rprx-vision"
+    assert reality["settings"]["flow"] == "xtls-rprx-vision"
     assert reality["streamSettings"]["security"] == "reality"
     assert reality["streamSettings"]["realitySettings"] == {"serverName": "cover.example", "publicKey": "public-reality-key", "shortId": "0011223344556677", "fingerprint": "chrome"}
     assert all(i["listen"] == "127.0.0.1" and i["type"] == "socks" for i in standard["inbounds"])
@@ -80,7 +80,7 @@ def test_four_profiles_are_materialized_with_only_named_client_material():
     assert xray["outbounds"][1]["streamSettings"]["network"] == "xhttp"
     assert xray["outbounds"][1]["streamSettings"]["tlsSettings"]["allowInsecure"] is False
     assert xray["outbounds"][1]["streamSettings"]["tlsSettings"]["useSystemCA"] is True
-    assert xray["outbounds"][0]["settings"]["vnext"][0]["users"][0]["id"] == args["secrets_doc"]["xray"]["clients"][0]["uuid"]
+    assert xray["outbounds"][0]["settings"]["id"] == args["secrets_doc"]["xray"]["clients"][0]["uuid"]
     assert f"PrivateKey = {key(1)}" in awg and f"PublicKey = {key(5)}" in awg
     assert f"PresharedKey = {key(3)}" in awg and key(4) not in awg
     assert "Jc = 0" in awg and "Jmin = 21" in awg and "Jmax = 70" in awg
@@ -336,7 +336,7 @@ def test_profile_variants_preserve_every_endpoint_and_port():
     args["ripdpi_doc"]["outbounds"].append(p1)
     built = module.build_profiles(**args)
     assert built["runtime"]["xray"]["profiles"]["p1-xhttp"] == [18182, 18183]
-    assert [o["settings"]["vnext"][0]["port"] for o in built["files"]["xray.json"]["outbounds"]] == [443, 443, 8443]
+    assert [o["settings"]["port"] for o in built["files"]["xray.json"]["outbounds"]] == [443, 443, 8443]
 
 
 def test_non_awg_selection_does_not_derive_or_emit_awg_material():

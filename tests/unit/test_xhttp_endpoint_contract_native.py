@@ -109,10 +109,11 @@ def exported_outbound(stack, endpoint="primary", *, native=False):
                                   None, None, no_key, str(stack.library), awg_defaults={}, awg_cohort={})
         outbounds = profiles["files"]["xray.json"]["outbounds"]
         outbound = next(v for v in outbounds if v["tag"].endswith(":alternate") == (endpoint == "alternate"))
-        server = outbound["settings"]["vnext"][0]
+        server = outbound["settings"]
         assert server["address"] == "192.0.2.90" and server["port"] == stack.values[
             "nginx_xhttp_fallback_port" if endpoint == "alternate" else "nginx_xhttp_public_port"]
-        assert server["users"] == [{"id": stack.uuid, "encryption": "none"}]
+        assert server["id"] == stack.uuid and server["encryption"] == "none"
+        assert set(server) == {"id", "encryption", "address", "port"}
         return outbound
     finally:
         metadata.write_bytes(previous)

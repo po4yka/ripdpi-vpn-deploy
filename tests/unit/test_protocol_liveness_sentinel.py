@@ -341,8 +341,8 @@ def _xray_document(ports: list[int]) -> dict:
                       "tag": f"probe-{index}", "settings": {"udp": False}}
                      for index, port in enumerate(ports)],
         "outbounds": [{"protocol": "vless", "tag": "p1-xhttp",
-                       "settings": {"vnext": [{"address": "192.0.2.1", "port": 443,
-                         "users": [{"id": "00000000-0000-4000-8000-000000000001", "encryption": "none"}]}]},
+                       "settings": {"address": "192.0.2.1", "port": 443,
+                         "id": "00000000-0000-4000-8000-000000000001", "encryption": "none"},
                        "streamSettings": {"network": "xhttp", "security": "tls",
                          "tlsSettings": {"serverName": "probe.example", "allowInsecure": False},
                          "xhttpSettings": {"path": "/probe", "host": "probe.example"}}}],

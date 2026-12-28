@@ -44,6 +44,8 @@ Xray runtime acquisition MUST treat every `env` as production unless it is `stag
 
 The watchdog REALITY and XHTTP probe clients and the smoke REALITY client MUST present the configured `xray_utls_fingerprint` that recipient profiles carry, defaulting to `chrome`.
 
+Native Xray clients and probes MUST put the VLESS endpoint, identity and encryption in `settings`. The optional `flow` MUST match the inbound. The SOCKS gateway MUST use one loopback endpoint and one account. Rollback MAY read the previous nested gateway format with the same constraints. Mixed formats MUST fail validation.
+
 #### Scenario: Operator fingerprint override
 
 - **WHEN** an operator sets `xray_utls_fingerprint: firefox`

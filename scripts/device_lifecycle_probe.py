@@ -72,8 +72,8 @@ def render_profiles(document, cohort, client, host, endpoint, *, include_disable
             user = {"id": identity, "encryption": "none"}
             if flow:
                 user["flow"] = flow
-            outbound = {"protocol": "vless", "settings": {"vnext": [
-                {"address": endpoint, "port": stream.pop("port"), "users": [user]}]},
+            outbound = {"protocol": "vless", "settings": {
+                "address": endpoint, "port": stream.pop("port"), **user},
                 "streamSettings": stream}
             if mux:
                 outbound["mux"] = {"enabled": True, "concurrency": 8}

@@ -182,8 +182,7 @@ def xray_clients(document, port, client_name, timeout=30):
         candidates.append({'log': {'loglevel': 'none'}, 'inbounds': [{
             'listen': '127.0.0.1', 'port': port, 'protocol': 'socks', 'settings': {'udp': True}}],
             'outbounds': [{'protocol': 'vless', 'mux': {'enabled': stream.get('security') == 'reality' and not user.get('flow')},
-                          'settings': {'vnext': [{
-                'address': '127.0.0.1', 'port': inbound['port'], 'users': [user]}]}, 'streamSettings': stream}]})
+                          'settings': {'address': '127.0.0.1', 'port': inbound['port'], **user}, 'streamSettings': stream}]})
     if not candidates:
         raise ProbeRefused('frontend-shape-unsupported')
     return candidates

@@ -392,8 +392,10 @@ class Controller:
                     if len(matching) != 1:
                         raise Refusal('generation-frontend-authority-invalid')
                     expected = by_name[name]
-                    server = matching[0]['settings']['servers'][0]
-                    if server['address'] != expected['address'] or server['port'] != expected['port'] or server['users'] != [{'user': expected['username'], 'pass': expected['password']}]:
+                    settings = matching[0]['settings']
+                    account = {'user': expected['username'], 'pass': expected['password']}
+                    endpoint = {'address': expected['address'], 'port': expected['port']}
+                    if settings not in ({**endpoint, **account}, {'servers': [{**endpoint, 'users': [account]}]}):
                         raise Refusal('generation-frontend-credential-mismatch')
             else:
                 server = hysteria_outbound(raw)

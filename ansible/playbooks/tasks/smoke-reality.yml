@@ -60,15 +60,11 @@
               "tag": "smoke-reality",
               "protocol": "vless",
               "settings": {
-                "vnext": [{
-                  "address": "127.0.0.1",
-                  "port": {{ smoketest_reality_cohort.port }},
-                  "users": [{
-                    "id": "{{ smoketest_client.uuid }}",
-                    "encryption": "none"{% if _smoke_shape.client_flow %},
-                    "flow": "{{ _smoke_shape.client_flow }}"{% endif %}
-                  }]
-                }]
+                "address": "127.0.0.1",
+                "port": {{ smoketest_reality_cohort.port }},
+                "id": "{{ smoketest_client.uuid }}",
+                "encryption": "none"{% if _smoke_shape.client_flow %},
+                "flow": "{{ _smoke_shape.client_flow }}"{% endif %}
               },
               "streamSettings": {
                 "network": "raw",
