@@ -1045,6 +1045,22 @@ Done when:
 
 <sub>priority high</sub>
 
+### Qualify sing-box 1.14.12 for sentinel and recipient profiles
+
+The [stable 1.14.12 release](https://github.com/SagerNet/sing-box/releases/tag/v1.14.12) changes two behaviours used here: [QUIC BBR throughput](https://github.com/SagerNet/sing-box/commit/297a9d4efbfb1bf0a6b935774c92e84540c55ddc) through sing-quic's [bandwidth sampler and pacer fix](https://github.com/SagerNet/sing-quic/commit/bde8d2c8158b6fd9af5aebb359dc46ccb171ba95), and the [URLTest timer](https://github.com/SagerNet/sing-box/commit/f7f915d51b505491544568390dd5e5466f663a74), which skipped alternate scheduled tests. The supported Hysteria2 ECH and BBR recipient pair and the liveness sentinel still pin 1.14.11; the standard artifact uses a 30-minute URLTest interval. The fixes justify qualification, not a claim about measured throughput or a changed filter. The native RIPDPI QUIC and selector engines are separate.
+
+Done when:
+
+- Review the upstream stable release and verify the exact amd64 and arm64 archive digests; record provenance and keep the previous binary and profile available for rollback.
+- In an isolated test with the same Hysteria 2.14.1 server and fixed workloads, compare 1.14.11 and 1.14.12 for useful transfer, stalls and completion under bounded delay and loss. Record repeated results for BBR conservative, BBR standard and bandwidth-capped profiles, without claiming a field result.
+- Verify P0 authentication, P2 classical and ECH-required profiles, wrong ECH generation refusal, the full payload liveness check, and existing listener, DNS and full-device kill-switch contracts with the candidate engine. Keep the ECH and BBR RIPDPI export refusal unchanged.
+- Exercise repeated scheduled URLTest passes against a local test endpoint with an accelerated test interval; show that the candidate does not skip alternate passes. Retain the production 30-minute cadence and the rule that latency-only HEAD results do not prove payload health.
+- If the candidate meets the same acceptance gates, align the runtime pins, fixtures, package digests and references in one reviewed change; keep the minimum P0 recipient version a separate contract. If qualification fails, retain 1.14.11 and record the blocker. Do not change a live node or recipient profile as part of qualification.
+
+Tracking: [#1064](https://github.com/po4yka/ripdpi-vpn-deploy/issues/1064).
+
+<sub>priority medium · risk standard</sub>
+
 ### Move more than one datagram per turn in the egress normalizer
 
 The UDP relay loop builds a new selector and moves at most one datagram in each direction for each turn. The 256 KiB receive buffer keeps a burst, but the loop still limits sustained UDP throughput for Hysteria2 and for P0 and P1 UDP.
