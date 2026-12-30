@@ -1045,6 +1045,22 @@ Done when:
 
 <sub>priority high</sub>
 
+### Qualify the next Xray release against DTLS advisories and XHTTP stream regressions
+
+The [2026-12-29 upstream report](https://github.com/XTLS/Xray-core/issues/7814) confirms that v26.12.22 still carries Pion DTLS 3.1.5. Inspection of the embedded Go build information in both checksum-verified Linux amd64 archives (the v26.10.31 repository pin and v26.12.22 staging candidate) confirms the same version. The upstream [peer impersonation advisory](https://github.com/pion/dtls/security/advisories/GHSA-7c2r-jhm9-43vf) is fixed in 3.1.13 and the [session authentication advisory](https://github.com/pion/dtls/security/advisories/GHSA-hhpj-h56m-9f2p) in 3.1.14. This is evidence of an affected dependency, not evidence of a reachable DTLS handshake or compromise in the deployed profiles. The paired RIPDPI libXray v26.11.9 [module manifest](https://github.com/XTLS/libXray/blob/v26.11.9/go.mod) already selects 3.1.15; verify produced AARs separately.
+
+The v26.12.22 XHTTP dialer uses Xray's new internal HTTP/2 implementation rather than the older external Go transport. [Upstream #7821](https://github.com/XTLS/Xray-core/pull/7821), merged 2026-12-30 after that tag, fixes queue stalls and eventual closure of retired busy connections. Its regression tests justify qualifying a subsequent stable tag; they do not establish that the old pinned runtime has this defect or that a filter caused a stall.
+
+Done when:
+
+- Inspect checksum-verified amd64 and arm64 binaries for the current and candidate releases; record embedded module versions and advisory applicability to supported configuration paths. Require a candidate with the two DTLS fixes and check all other current advisories rather than treating a tag or absence of a scanner finding as proof. If a reachable path is found, record a separately reviewed remediation. Do not activate an experimental transport or weaken a trust check.
+- Select a GitHub-tagged Latest release that includes the HTTP/2 fixes, or retain the current reviewed pin with the concrete blocker recorded. Do not promote v26.12.22 merely to match Latest or build an unreviewed fork.
+- Extend the owned local XHTTP delivery matrix with an independent server stream-limit case and an XMUX retirement case; run the same authenticated workloads against the current and candidate engines, verify bounded completion and closure of connections after active streams finish, and distinguish a local failure from filtered-path evidence. Retain existing wrong-auth, rollback, and useful-payload checks.
+- Recheck the paired libXray release and all supported ABI build records when evaluating a client update; do not infer Android exposure from the standalone server archive or change RIPDPI's native Rust transport on that basis.
+- Only after the existing release-line admission, native compatibility and 48-hour staging requirements pass, propose the reviewed pin, digests and rollback update. No live rollout, credential access or recipient changes as part of research.
+
+<sub>priority high · risk high</sub>
+
 ### Qualify sing-box 1.14.12 for sentinel and recipient profiles
 
 The [stable 1.14.12 release](https://github.com/SagerNet/sing-box/releases/tag/v1.14.12) changes two behaviours used here: [QUIC BBR throughput](https://github.com/SagerNet/sing-box/commit/297a9d4efbfb1bf0a6b935774c92e84540c55ddc) through sing-quic's [bandwidth sampler and pacer fix](https://github.com/SagerNet/sing-quic/commit/bde8d2c8158b6fd9af5aebb359dc46ccb171ba95), and the [URLTest timer](https://github.com/SagerNet/sing-box/commit/f7f915d51b505491544568390dd5e5466f663a74), which skipped alternate scheduled tests. The supported Hysteria2 ECH and BBR recipient pair and the liveness sentinel still pin 1.14.11; the standard artifact uses a 30-minute URLTest interval. The fixes justify qualification, not a claim about measured throughput or a changed filter. The native RIPDPI QUIC and selector engines are separate.
