@@ -167,7 +167,7 @@
     "parse5": "8.1.1",
     "parse5-htmlparser2-tree-adapter": "8.0.2",
     "parse5-parser-stream": "8.1.1",
-    "tar": "8.0.5",
+    "tar": "8.2.3",
     "ws": "$ws",
     "@mapbox/node-pre-gyp": "2.0.3"
   }
