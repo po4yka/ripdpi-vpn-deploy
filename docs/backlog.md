@@ -1061,15 +1061,20 @@ Done when:
 
 <sub>priority high · risk high</sub>
 
-### Qualify sing-box 1.14.12 for sentinel and recipient profiles
+### Qualify sing-box 1.14.13 for sentinel and recipient profiles
 
 The [stable 1.14.12 release](https://github.com/SagerNet/sing-box/releases/tag/v1.14.12) changes two behaviours used here: [QUIC BBR throughput](https://github.com/SagerNet/sing-box/commit/297a9d4efbfb1bf0a6b935774c92e84540c55ddc) through sing-quic's [bandwidth sampler and pacer fix](https://github.com/SagerNet/sing-quic/commit/bde8d2c8158b6fd9af5aebb359dc46ccb171ba95), and the [URLTest timer](https://github.com/SagerNet/sing-box/commit/f7f915d51b505491544568390dd5e5466f663a74), which skipped alternate scheduled tests. The supported Hysteria2 ECH and BBR recipient pair and the liveness sentinel still pin 1.14.11; the standard artifact uses a 30-minute URLTest interval. The fixes justify qualification, not a claim about measured throughput or a changed filter. The native RIPDPI QUIC and selector engines are separate.
+
+The [stable 1.14.13 release](https://github.com/SagerNet/sing-box/releases/tag/v1.14.13) retains those fixes and includes [Hysteria2 verification and SNI handling](https://github.com/SagerNet/sing-box/commit/36f6b2e7dd613b70b46e26086cbb6ba369c00e88), [UDP sniffing deadlines](https://github.com/SagerNet/sing-box/commit/1608c8d434c7f23ab5586c66a7184c92ef358d02) and [empty UDP datagram handling](https://github.com/SagerNet/sing-box/commit/0aaf842a). The emitted Hysteria2 payload sets a verified server name and does not set disable_sni; the fix is a candidate regression check, not proof that current emitted profiles have a TLS verification defect.
+
+Both official Linux archives were downloaded and their published SHA-256 verified: amd64 `330664c1c5e10594ca2800a92365459afff3edaf1fae23d8231704f9c136bdb6`, arm64 `7575d2f2cbf7b94a69d3d2d14e7c999eb1f26ead5b8fed0679e3170a0fe70b6b`. Both embedded build records still contain Pion DTLS 3.1.5; the [peer impersonation](https://github.com/pion/dtls/security/advisories/GHSA-7c2r-jhm9-43vf) and [session authentication](https://github.com/pion/dtls/security/advisories/GHSA-hhpj-h56m-9f2p) advisories require 3.1.13 and 3.1.14 respectively. Determine applicability to actual supported paths; a linked module is not evidence that a DTLS handshake is reachable. Keep the reviewed 1.14.11 pin until qualification and security review are complete.
 
 Done when:
 
 - Review the upstream stable release and verify the exact amd64 and arm64 archive digests; record provenance and keep the previous binary and profile available for rollback.
-- In an isolated test with the same Hysteria 2.14.1 server and fixed workloads, compare 1.14.11 and 1.14.12 for useful transfer, stalls and completion under bounded delay and loss. Record repeated results for BBR conservative, BBR standard and bandwidth-capped profiles, without claiming a field result.
+- In an isolated test with the same Hysteria 2.14.1 server and fixed workloads, compare 1.14.11, 1.14.12 and 1.14.13 for useful transfer, stalls and completion under bounded delay and loss. Record repeated results for BBR conservative, BBR standard and bandwidth-capped profiles, without claiming a field result.
 - Verify P0 authentication, P2 classical and ECH-required profiles, wrong ECH generation refusal, the full payload liveness check, and existing listener, DNS and full-device kill-switch contracts with the candidate engine. Keep the ECH and BBR RIPDPI export refusal unchanged.
+- With the existing owned TLS and Hysteria2 control, verify valid identity, incorrect hostname and untrusted chain rejection, classical and ECH-required behavior; exercise empty and nonempty UDP datagrams and bounded idle/sniffing deadlines separately from lost payload. Do not enable disable_sni or relax trust. Verify the candidate dependency advisory reachability before promotion and record any remaining blocker.
 - Exercise repeated scheduled URLTest passes against a local test endpoint with an accelerated test interval; show that the candidate does not skip alternate passes. Retain the production 30-minute cadence and the rule that latency-only HEAD results do not prove payload health.
 - If the candidate meets the same acceptance gates, align the runtime pins, fixtures, package digests and references in one reviewed change; keep the minimum P0 recipient version a separate contract. If qualification fails, retain 1.14.11 and record the blocker. Do not change a live node or recipient profile as part of qualification.
 
