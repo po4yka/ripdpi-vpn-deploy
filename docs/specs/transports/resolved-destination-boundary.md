@@ -200,6 +200,13 @@ Test: `tests/unit/test_transport_destination_boundary.py::test_unanswered_lookup
 
 Test: `tests/unit/test_transport_destination_boundary.py::test_full_resolver_replaces_only_the_process_with_the_oldest_lookup`
 
+#### Scenario: A resolver process cannot start
+
+- **WHEN** a replacement resolver process or its reader cannot start while another resolver process has a free place
+- **THEN** the name resolves through the running process, no unread process stays behind, and the next lookup tries the replacement again
+
+Test: `tests/unit/test_transport_destination_boundary.py::test_failed_resolver_start_leaves_the_other_process_in_service`
+
 ### Requirement: REQ-PROTO-RDB-DIRECT — Direct-dialing transports cannot reach hidden local listeners
 
 A recipient transport that dials destinations without the normalizer (Naive, Snell) MUST NOT originate a connection to an address of its own node, except to loopback and to a port in the public listener contract. The guard MUST be active before the service accepts a recipient, and the service MUST NOT start without it.
