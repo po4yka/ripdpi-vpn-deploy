@@ -331,7 +331,13 @@ class ResolverPool:
                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                        close_fds=True)
             self.lookups[process] = {}
-            threading.Thread(target=self._read, args=(process,), daemon=True).start()
+            try:
+                threading.Thread(target=self._read, args=(process,), daemon=True).start()
+            except RuntimeError:
+                self._retire(process)
+                process.wait()
+                process.stdout.close()
+                raise
 
     def _read(self, process):
         with suppress(OSError, ValueError, TypeError, KeyError):
@@ -364,7 +370,11 @@ class ResolverPool:
                 raise NormalizerError("resolution-unavailable")
             if all(len(held) >= MAX_WORKER_LOOKUPS for held in self.lookups.values()) and self.lookups:
                 self._retire(min(self.lookups, key=lambda process: min(self.lookups[process])))
-            self._fill()
+            try:
+                self._fill()
+            except (OSError, RuntimeError):
+                if all(len(held) >= MAX_WORKER_LOOKUPS for held in self.lookups.values()):
+                    raise
             process = min(self.lookups, key=lambda process: len(self.lookups[process]))
             self.counter += 1
             self.lookups[process][self.counter] = lookup

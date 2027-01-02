@@ -608,6 +608,36 @@ def test_full_resolver_replaces_only_the_process_with_the_oldest_lookup(monkeypa
             assert not thread.is_alive()
 
 
+@pytest.mark.parametrize("failure", ["process", "thread"])
+def test_failed_resolver_start_leaves_the_other_process_in_service(monkeypatch, failure):
+    with resolver_pool(monkeypatch) as pool:
+        lost, kept = pool.lookups
+        lost.kill()
+        deadline = time.monotonic() + 5
+        while lost in pool.lookups and time.monotonic() < deadline:
+            time.sleep(0.01)
+        started, popen = [], normalizer.subprocess.Popen
+
+        def start_process(*args, **kwargs):
+            if failure == "process":
+                raise BlockingIOError("synthetic process limit")
+            started.append(popen(*args, **kwargs))
+            return started[-1]
+
+        def start_thread(_thread):
+            raise RuntimeError("synthetic thread limit")
+
+        with monkeypatch.context() as limited:
+            limited.setattr(normalizer.subprocess, "Popen", start_process)
+            limited.setattr(normalizer.threading.Thread, "start", start_thread)
+            for _ in range(3):
+                assert pool.resolve("public.test.", 9000, "udp") == ["192.0.2.80"]
+                assert list(pool.lookups) == [kept]
+        assert len(started) == (3 if failure == "thread" else 0)
+        assert all(process.poll() is not None and process.stdout.closed for process in started)
+        assert pool.resolve("public.test.", 9000, "udp") == ["192.0.2.80"] and len(pool.lookups) == 2
+
+
 def test_resolver_bounds_one_lookup_and_survives_a_lost_process(monkeypatch):
     with resolver_pool(monkeypatch) as pool:
         assert pool.resolve("public.test.", 9000, "udp") == ["192.0.2.80"]
