@@ -1082,6 +1082,22 @@ Tracking: [#1064](https://github.com/po4yka/ripdpi-vpn-deploy/issues/1064).
 
 <sub>priority medium · risk standard</sub>
 
+### Qualify Hysteria 2.14.2 for server restart and transfer recovery
+
+The [stable 2.14.2 release](https://github.com/HyNetworks/hysteria/releases/tag/app/v2.14.2) (2027-01-02 00:23 UTC) includes [server shutdown notification](https://github.com/HyNetworks/hysteria/pull/1760) and [BBR startup after ACK-only traffic](https://github.com/HyNetworks/hysteria/pull/1764). These affect the server restart and BBR resource profiles used here. Upstream also reports less per-packet allocation and fixes for its own client's address changes and share-URI handling. A fix in the standalone client does not establish a fix in the independent RIPDPI or sing-box engines. Neither release notes nor a local test establish filtered-path reachability.
+
+The tag resolves to `a9dfca791f2eaa5ea8e7e15b16ceb84d24769241`. Both upstream Linux binaries were downloaded and their published SHA-256 verified: amd64 `32c9acba1ac1f4b86b1d9b89934a0748064226cab228f06e351db62561f4d359`, arm64 `32b3427eb3b809318d289e311fe19dc30c8864e7427451d4c8add4b10144d2a3`. Both contain Go 1.27.5 and the exact fork `github.com/apernet/quic-go v0.67.1-0.20261229013026-da3c4c8ccae4`, not a standalone upstream quic-go tag. These upstream assets do not substitute for the repository's rebuilt `v2.14.1-go1.27.5` production runtime. Keep the current reviewed pin.
+
+Done when:
+
+- Verify current release and advisory metadata, the exact source commit and published architecture digests. Build the candidate via the existing security-runtime producer with the reviewed compiler and locked modules; record reproducible hashes and embedded build identities for both Linux architectures. Review the full dependency graph and the QUIC fork's applicable advisories. The existing 48-hour publication eligibility check must pass; the release cannot qualify for production before January 4, 2027 00:23 UTC. Missing evidence stays a blocker.
+- Compare the pinned 2.14.1 server and candidate under the same owned isolated traffic controls with the fixed supported recipient parsers; the separate sing-box promotion is not a prerequisite. Measure authenticated reconnect time after controlled shutdown and restart, useful payload completion, and repeated recovery, not continuity of an existing connection. Test rollback, unchanged convergence and failed candidate readiness.
+- Compare a download followed by an upload, sustained bidirectional transfer and UDP reception for BBR conservative, BBR standard and bandwidth-capped profiles under the same bounded delay and loss. Record delivery, rate, latency, receive drops, CPU, memory and multiple-client fairness against the existing resource bounds. Distinguish server effects from recipient effects and expected loss; do not infer a field bypass.
+- Run the exact-version parser, authenticated TCP/UDP/DNS, port-hopping, native activation and Molecule acceptance; verify classical and ECH-required supported profiles, wrong trust and generation rejection, authentication refusal, guarded outbound policy and fallback/rollback. Retain the existing ECH and BBR RIPDPI export refusal and keep client-only Mimic changes out of scope. No change to live hosts, client policy or recipient export is authorized by qualification.
+- After the existing [stable-runtime specification](specs/transports/hysteria-stable-runtime.md) gates and separate reviewed acceptance pass, align the runtime producer, source and artifact contracts, role version maps, admitted profiles, test fixtures and references in one reviewed implementation PR; retain the old matching binary and configuration for rollback. If qualification fails, retain 2.14.1 and record the blocker.
+
+<sub>priority medium · risk standard</sub>
+
 ### Move more than one datagram per turn in the egress normalizer
 
 The UDP relay loop builds a new selector and moves at most one datagram in each direction for each turn. The 256 KiB receive buffer keeps a burst, but the loop still limits sustained UDP throughput for Hysteria2 and for P0 and P1 UDP.
