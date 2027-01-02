@@ -169,6 +169,7 @@
   ansible.builtin.file:
     path: "{{ item }}"
     state: directory
+    follow: false
     owner: vpn-bootstrap
     group: vpn-bootstrap
     mode: "0700"

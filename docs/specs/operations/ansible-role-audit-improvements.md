@@ -172,6 +172,13 @@ PR review corrections MUST close descriptors on every failure path, preserve no-
 - **WHEN** descriptor inspection or publication fails, or a template contains special characters
 - **THEN** every acquired descriptor closes, foreign bytes remain unchanged, markup is escaped only for HTML/XML, and native protocol probes retain valid typed configuration
 
+#### Scenario: Converge a path inside a service-writable directory
+
+- **WHEN** a service account replaces a managed file or directory inside its own directory with a symbolic link
+- **THEN** the root convergence refuses the link and leaves the owner and mode of the link target unchanged
+
+Test: `tests/unit/test_role_service_directory_authority.py::test_root_never_follows_a_link_inside_a_service_writable_directory`
+
 ### Requirement: REQ-AUDIT-SYSTEMD — Retain systemd isolation diagnostics
 
 The existing explicit audit MUST run `systemd-analyze security` without a pager
