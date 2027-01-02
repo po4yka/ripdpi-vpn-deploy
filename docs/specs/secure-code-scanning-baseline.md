@@ -24,6 +24,13 @@ the Xray exporter as the file owner.
 - **WHEN** an existing `vpn_xray.prom` is world-readable
 - **THEN** the next monitoring convergence removes world access without leaving stale ownership or preventing a subsequent atomic exporter update
 
+#### Scenario: A linked metric path is refused
+
+- **WHEN** an account with write access to the shared textfile directory puts a symbolic link at `vpn_xray.prom`
+- **THEN** convergence leaves the owner, mode and content of the link target unchanged
+
+Test: `tests/unit/test_xray_observability.py::test_monitoring_role_runs_xray_exporter_as_the_textfile_reader`
+
 #### Scenario: Xray diagnostics are disabled
 
 - **WHEN** no enabled transport requires Xray diagnostics
