@@ -181,6 +181,7 @@ override PAYLOAD_PORT_LITERAL := $(value PORT)
 override PAYLOAD_SIZES_LITERAL := $(value SIZES)
 override PAYLOAD_ASN_LITERAL := $(value ASN)
 override PAYLOAD_SOCKS_PORT_LITERAL := $(value SOCKS_PORT)
+override PAYLOAD_SOCKS_CONFIG_LITERAL := $(value SOCKS_CONFIG)
 override PAYLOAD_UPLOAD_LITERAL := $(value UPLOAD)
 override PAYLOAD_CA_FILE_LITERAL := $(value CA_FILE)
 override PAYLOAD_SCHEME_LITERAL := $(value SCHEME)
@@ -192,8 +193,8 @@ override PAYLOAD_STREAM_TOTAL_LITERAL := $(value STREAM_TOTAL)
 override PAYLOAD_STREAM_CHUNK_LITERAL := $(value STREAM_CHUNK)
 override PAYLOAD_UPLOAD_SIZES_LITERAL := $(value UPLOAD_SIZES)
 override PAYLOAD_IDLE_LITERAL := $(value IDLE)
-export PAYLOAD_HOST_LITERAL PAYLOAD_PORT_LITERAL PAYLOAD_SIZES_LITERAL PAYLOAD_ASN_LITERAL PAYLOAD_SOCKS_PORT_LITERAL PAYLOAD_UPLOAD_LITERAL PAYLOAD_CA_FILE_LITERAL PAYLOAD_SCHEME_LITERAL PAYLOAD_ECHO_PATH_LITERAL PAYLOAD_TIMEOUT_LITERAL PAYLOAD_NO_STATE_LITERAL PAYLOAD_CONNECTION_LITERAL PAYLOAD_STREAM_TOTAL_LITERAL PAYLOAD_STREAM_CHUNK_LITERAL PAYLOAD_UPLOAD_SIZES_LITERAL PAYLOAD_IDLE_LITERAL
-unexport HOST PORT SIZES ASN SOCKS_PORT UPLOAD CA_FILE SCHEME ECHO_PATH TIMEOUT NO_STATE CONNECTION STREAM_TOTAL STREAM_CHUNK UPLOAD_SIZES IDLE MAKEFLAGS MFLAGS
+export PAYLOAD_HOST_LITERAL PAYLOAD_PORT_LITERAL PAYLOAD_SIZES_LITERAL PAYLOAD_ASN_LITERAL PAYLOAD_SOCKS_PORT_LITERAL PAYLOAD_SOCKS_CONFIG_LITERAL PAYLOAD_UPLOAD_LITERAL PAYLOAD_CA_FILE_LITERAL PAYLOAD_SCHEME_LITERAL PAYLOAD_ECHO_PATH_LITERAL PAYLOAD_TIMEOUT_LITERAL PAYLOAD_NO_STATE_LITERAL PAYLOAD_CONNECTION_LITERAL PAYLOAD_STREAM_TOTAL_LITERAL PAYLOAD_STREAM_CHUNK_LITERAL PAYLOAD_UPLOAD_SIZES_LITERAL PAYLOAD_IDLE_LITERAL
+unexport HOST PORT SIZES ASN SOCKS_PORT SOCKS_CONFIG UPLOAD CA_FILE SCHEME ECHO_PATH TIMEOUT NO_STATE CONNECTION STREAM_TOTAL STREAM_CHUNK UPLOAD_SIZES IDLE MAKEFLAGS MFLAGS
 MAKEOVERRIDES :=
 .PHONY: probe-payload-throttle
 probe-payload-throttle:
@@ -204,6 +205,7 @@ probe-payload-throttle:
 	  if test -n "$${PAYLOAD_SIZES_LITERAL}"; then set -- "$$@" --sizes "$${PAYLOAD_SIZES_LITERAL}"; fi; \
 	  if test -n "$${PAYLOAD_ASN_LITERAL}"; then set -- "$$@" --asn "$${PAYLOAD_ASN_LITERAL}"; fi; \
 	  if test -n "$${PAYLOAD_SOCKS_PORT_LITERAL}"; then set -- "$$@" --socks-port "$${PAYLOAD_SOCKS_PORT_LITERAL}"; fi; \
+	  if test -n "$${PAYLOAD_SOCKS_CONFIG_LITERAL}"; then set -- "$$@" --socks-config "$${PAYLOAD_SOCKS_CONFIG_LITERAL}"; fi; \
 	  case "$${PAYLOAD_UPLOAD_LITERAL:-0}" in 1) set -- "$$@" --upload ;; 0) ;; *) echo "UPLOAD must be 0 or 1" >&2; exit 2 ;; esac; \
 	  if test -n "$${PAYLOAD_CA_FILE_LITERAL}"; then set -- "$$@" --ca-file "$${PAYLOAD_CA_FILE_LITERAL}"; fi; \
 	  if test -n "$${PAYLOAD_SCHEME_LITERAL}"; then set -- "$$@" --scheme "$${PAYLOAD_SCHEME_LITERAL}"; fi; \
@@ -944,7 +946,7 @@ help:
 	@echo "  promote-spare OTP=…        Consume OTP and swing traffic to GREEN_ENV"
 	@echo ""
 	@echo "── CLIENT / DELIVERY ──────────────────────────────────────────────────"
-	@echo "  emit-xray CLIENT=…         Native Xray P1 JSON (one loopback SOCKS listener per endpoint)"
+	@echo "  emit-xray CLIENT=…         Native Xray P1 JSON (one password-protected loopback SOCKS listener per endpoint)"
 	@echo "  emit-singbox CLIENT=…      Official sing-box P0/P2 JSON (multi-host + cohort aware)"
 	@echo "  emit-incy CLIENT=… OUTPUT=…  INCY P0/P1/Hysteria2 share links in a new owner-only file"
 	@echo "  emit-incy-config RECIPIENT=… OUTPUT=…  Four-line INCY config for a recipient from an issued artifact"

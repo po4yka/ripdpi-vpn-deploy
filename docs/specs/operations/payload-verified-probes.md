@@ -38,6 +38,13 @@ canary MUST provide the canonical content for operator-owned endpoints.
 - **WHEN** NO_PROXY or ALL_PROXY conflicts with the explicit transport
 - **THEN** actual traffic still uses the explicit route and cannot escape to direct
 
+#### Scenario: The selected listener requires an account
+
+- **WHEN** the operator selects a listener of a native Xray export together with that export
+- **THEN** every transfer and connection check authenticates with the account of that listener, and an export without a usable account for the port is refused before network traffic
+
+Test: `tests/unit/test_probe_payload_throttle.py::test_password_protected_socks_uses_the_account_of_the_client_export`
+
 #### Scenario: Incomplete observations
 
 - **WHEN** only small samples exist or a response cannot be authenticated as the expected payload

@@ -18,7 +18,7 @@ Each loopback listener of a native export MUST require a password. The password 
 - **WHEN** a program on the recipient's computer connects to an exported listener without the account
 - **THEN** Xray refuses the SOCKS5 and the HTTP proxy request, and the same request with the account from the export completes
 
-Test: `tests/unit/test_xhttp_alternate_profiles.py::test_native_format_protects_each_local_listener_with_a_device_password`
+Test: `tests/unit/test_device_lifecycle_probe_native.py::test_actual_xray_export_refuses_a_program_without_the_listener_account`
 
 #### Scenario: Canonical path forwards
 

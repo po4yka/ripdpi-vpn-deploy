@@ -9,6 +9,7 @@ from __future__ import annotations
 import copy
 from contextlib import contextmanager
 import hashlib
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
@@ -16,11 +17,13 @@ import shutil
 import socket
 import subprocess
 import sys
+import threading
 import time
 from uuid import uuid4
 
 import pytest
 
+import client_payload
 import device_lifecycle_probe as renderer
 import device_lifecycle_probe_worker as worker
 from template_render import render_template
@@ -76,6 +79,62 @@ def native_tools(snell_binary):
         yield binaries
     finally:
         shutil.rmtree(directory)
+
+
+def test_actual_xray_export_refuses_a_program_without_the_listener_account(native_tools, tmp_path):
+    served = []
+
+    class Origin(BaseHTTPRequestHandler):
+        def do_GET(self):
+            served.append(self.path)
+            self.send_response(204)
+            self.end_headers()
+
+        def log_message(self, *_):
+            return
+
+    config = client_payload._native_xray_config([{
+        "tag": "p1", "server": "origin.example.test", "server_port": 443, "uuid": str(uuid4()),
+        "tls": {"server_name": "origin.example.test", "utls": {"fingerprint": "chrome"}},
+        "transport": {"type": "xhttp", "mode": "auto", "path": "/synthetic"}}])
+    listener = config["inbounds"][0]
+    with socket.socket() as reservation:
+        reservation.bind(("127.0.0.1", 0))
+        listener["port"] = reservation.getsockname()[1]
+    with ThreadingHTTPServer(("127.0.0.1", 0), Origin) as origin:
+        threading.Thread(target=origin.serve_forever, daemon=True).start()
+        config["outbounds"] = [{"protocol": "freedom", "tag": "p1", "settings": {
+            "redirect": f"127.0.0.1:{origin.server_port}"}}]
+        path = tmp_path / "xray.json"
+        path.write_text(json.dumps(config))
+        process = subprocess.Popen([native_tools["xray"], "run", "-config", str(path)],
+                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+        def status(scheme, *account):
+            return subprocess.run([native_tools["curl"], "--disable", "--silent", "--max-time", "5", "--noproxy", "",
+                                   "--proxy", f"{scheme}://127.0.0.1:{listener['port']}", *account, "--output", os.devnull,
+                                   "--write-out", "%{http_code}", "http://198.51.100.1/" + scheme],
+                                  capture_output=True, text=True, timeout=10).stdout
+
+        try:
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                with socket.socket() as ready:
+                    if ready.connect_ex(("127.0.0.1", listener["port"])) == 0:
+                        break
+                time.sleep(0.05)
+            account = listener["settings"]["accounts"][0]
+            wrong = ("--proxy-user", f"{account['user']}:wrong")
+            assert [status("socks5h"), status("socks5h", *wrong)] == ["000", "000"]
+            assert [status("http"), status("http", *wrong)] == ["407", "407"]
+            assert served == []
+            right = ("--proxy-user", f"{account['user']}:{account['pass']}")
+            assert [status("socks5h", *right), status("http", *right)] == ["204", "204"]
+            assert served == ["/socks5h", "/http"]
+        finally:
+            process.terminate()
+            process.wait(5)
+            origin.shutdown()
 
 
 @pytest.fixture
