@@ -3,6 +3,7 @@
   ansible.builtin.file:
     path: "{{ item }}"
     state: directory
+    follow: false
     owner: public-site
     group: www-data
     mode: "2750"
