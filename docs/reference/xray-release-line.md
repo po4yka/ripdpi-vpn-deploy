@@ -89,6 +89,21 @@ The [stable release](https://github.com/XTLS/Xray-core/releases/tag/v26.12.22) u
 
 Generate new profiles before the upgrade. This release removes nested VLESS, SOCKS and Trojan outbound settings. The current server and the candidate accept the flat format. Keep the production allowlist, SOPS inputs and interop pin at the accepted version until native checks, rollback rehearsal and the 48-hour staging soak pass. The November exception applied only to v26.10.31.
 
+## v26.12.31 — 2026-12-31 (upstream Latest; qualification blocked)
+
+The [stable release](https://github.com/XTLS/Xray-core/releases/tag/v26.12.31) was published at 04:53 UTC. The [comparison with v26.12.22](https://github.com/XTLS/Xray-core/compare/v26.12.22...v26.12.31) includes the [HTTP/2 stream-queue fix](https://github.com/XTLS/Xray-core/pull/7821) and the [replacement of Gorilla WebSocket](https://github.com/XTLS/Xray-core/pull/7835) with an internal implementation. Neither establishes filtered-path performance.
+
+The following archive SHA-256 values match the published digests. Inspection of the embedded Go build information in both archives confirms Pion DTLS `v3.1.5`; Gorilla WebSocket is absent from that information. The [tagged module manifest](https://github.com/XTLS/Xray-core/blob/v26.12.31/go.mod) still selects DTLS `v3.1.5`. The two blocking [DTLS peer impersonation](https://github.com/pion/dtls/security/advisories/GHSA-7c2r-jhm9-43vf) and [session authentication](https://github.com/pion/dtls/security/advisories/GHSA-hhpj-h56m-9f2p) fixes require `v3.1.13` and `v3.1.14` respectively. The module evidence does not establish a reachable handshake or compromise in the supported profiles. Do not promote this release.
+
+| Archive | SHA-256 |
+| --- | --- |
+| `Xray-linux-64.zip` | `0bbcb82064445b3bac014f36769a5edb0450572648663980b37348c4ecd2b6dd` |
+| `Xray-linux-arm64-v8a.zip` | `4ec39fc76592cc756f213157852600e2b973721367f84cae63015ddffa8b3b03` |
+
+**Breaking optional Finalmask change:** [upstream #7531](https://github.com/XTLS/Xray-core/pull/7531) removes `sudoku` and adds the incompatible `tsudoku` codec. The optional P0 shape still renders the old `sudoku` type, and the default shapes leave Finalmask off. The [RIPDPI native compatibility reference](https://github.com/po4yka/RIPDPI/blob/420d20a2dda2c59f5dc681a6b46678db02c2560b/docs/native/finalmask-compatibility.md) describes the older codec, not `tsudoku`. A new Xray pin requires an explicit versioned client and server contract for this optional feature. Reject a configuration requesting the removed mask before publication or activation unless a separately qualified paired contract supports it. Do not alias the names or silently change existing traffic. Retain the reviewed pin and current defaults while qualification is blocked.
+
+The latest [libXray v26.12.22 module manifest](https://github.com/XTLS/libXray/blob/v26.12.22/go.mod) selects DTLS `v3.1.16`; this is not a new paired release or proof of any installed Android ABI. Check the actual paired artifacts before drawing a client conclusion. The [release qualification backlog](../backlog.md#qualify-the-next-xray-release-against-dtls-advisories-and-xhttp-stream-regressions) records the remaining checks.
+
 The fenced registry below is the machine-readable source for CI. `always` rules apply before an upgrade when the migration is backwards-compatible; `pinned-at-least` rules activate only when `xray.version` reaches the declared release. Selectors must match at least one object and assertions apply to every match.
 
 ```yaml xray-ci-guards
