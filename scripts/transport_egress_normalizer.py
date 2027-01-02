@@ -30,6 +30,7 @@ MAX_CONFIG = 131072
 SHA256 = re.compile(r"[0-9a-f]{64}")
 MAX_STREAM_BUFFER = 65536
 MAX_RESOLVER_RESPONSE = 8192
+MAX_WORKER_LOOKUPS = 64
 MAX_CONNECT_CANDIDATES = 8
 MAX_CONNECT_CONTROLS = 2
 CONNECT_STAGGER_SECONDS = 0.25
@@ -267,115 +268,131 @@ def validate_runtime_environment(config):
         raise NormalizerError("unsealed-resolver-ipc")
 
 
+def _answer_lookup(line, output):
+    job = {}
+    try:
+        job = json.loads(line)
+        _keys(job, {"id", "host", "port", "network"})
+        _integer(job["id"], 1, 2**63 - 1)
+        _integer(job["port"], 1, 65535)
+        host = canonical_name(job["host"])
+        if host != job["host"] or job["network"] not in ("tcp", "udp"):
+            raise NormalizerError("invalid-resolver-request")
+        rows = socket.getaddrinfo(host, job["port"], socket.AF_UNSPEC,
+                                  socket.SOCK_STREAM if job["network"] == "tcp" else socket.SOCK_DGRAM, 0, 0)
+        addresses = sorted({str(normalize_address(row[4][0])) for row in rows})
+        if len(addresses) > 64:
+            raise NormalizerError("oversized-resolver-answer")
+        result = {"id": job["id"], "addresses": addresses}
+    except (ValueError, KeyError, OSError, TypeError):
+        identifier = job.get("id", 0) if isinstance(job, dict) else 0
+        result = {"id": identifier if type(identifier) is int and 1 <= identifier < 2**63 else 0,
+                  "addresses": []}
+    with output:
+        sys.stdout.write(json.dumps(result, separators=(",", ":")) + "\n")
+        sys.stdout.flush()
+
+
 def resolver_worker():
+    output = threading.Lock()
     while True:
         line = sys.stdin.buffer.readline(1025)
         if not line:
             return 0
         if len(line) > 1024 or not line.endswith(b"\n"):
             return 1
-        job = {}
-        try:
-            job = json.loads(line)
-            _keys(job, {"id", "host", "port", "network"})
-            _integer(job["id"], 1, 2**63 - 1)
-            _integer(job["port"], 1, 65535)
-            host = canonical_name(job["host"])
-            if host != job["host"] or job["network"] not in ("tcp", "udp"):
-                raise NormalizerError("invalid-resolver-request")
-            rows = socket.getaddrinfo(host, job["port"], socket.AF_UNSPEC,
-                                      socket.SOCK_STREAM if job["network"] == "tcp" else socket.SOCK_DGRAM, 0, 0)
-            addresses = sorted({str(normalize_address(row[4][0])) for row in rows})
-            if len(addresses) > 64:
-                raise NormalizerError("oversized-resolver-answer")
-            result = {"id": job["id"], "addresses": addresses}
-        except (ValueError, KeyError, OSError, TypeError):
-            identifier = job.get("id", 0) if isinstance(job, dict) else 0
-            result = {"id": identifier if type(identifier) is int and 1 <= identifier < 2**63 else 0,
-                      "addresses": []}
-        sys.stdout.write(json.dumps(result, separators=(",", ":")) + "\n")
-        sys.stdout.flush()
+        threading.Thread(target=_answer_lookup, args=(line, output), daemon=True).start()
+
+
+class _Lookup:
+    __slots__ = ("done", "addresses")
+
+    def __init__(self):
+        self.done = threading.Event()
+        self.addresses = None
 
 
 class ResolverPool:
-    """Fixed subprocess slots; timeout/cancellation kills the owning worker."""
+    """Fixed subprocesses with bounded parallel lookups; a full pool replaces the one with the oldest lookup."""
     def __init__(self, config, stopped):
         self.config, self.stopped = config, stopped
-        self.condition = threading.Condition()
-        self.available = deque()
-        self.processes = set()
+        self.lock = threading.Lock()
+        self.lookups = {}
         self.counter = 0
         try:
-            for _ in range(config["workers"]):
-                self.available.append(self._spawn())
-        except OSError:
+            self._fill()
+        except (OSError, RuntimeError):
             self.close()
             raise NormalizerError("resolver-unavailable") from None
 
-    def _spawn(self):
-        process = subprocess.Popen([sys.executable, "-Es", str(Path(__file__).resolve()), "--resolver-worker"],
-                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                   bufsize=0, close_fds=True)
-        self.processes.add(process)
-        return process
+    def _fill(self):
+        while len(self.lookups) < self.config["workers"]:
+            process = subprocess.Popen([sys.executable, "-Es", str(Path(__file__).resolve()), "--resolver-worker"],
+                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                       close_fds=True)
+            self.lookups[process] = {}
+            threading.Thread(target=self._read, args=(process,), daemon=True).start()
+
+    def _read(self, process):
+        with suppress(OSError, ValueError, TypeError, KeyError):
+            for line in iter(lambda: process.stdout.readline(MAX_RESOLVER_RESPONSE), b""):
+                value = json.loads(line)
+                _keys(value, {"id", "addresses"})
+                if not isinstance(value["addresses"], list) or len(value["addresses"]) > 64:
+                    raise NormalizerError("resolution-unavailable")
+                addresses = [str(normalize_address(address)) for address in value["addresses"]]
+                with self.lock:
+                    lookup = self.lookups[process].pop(value["id"])
+                lookup.addresses = addresses
+                lookup.done.set()
+        with self.lock:
+            self._retire(process)
+        process.wait()
+        process.stdout.close()
+
+    def _retire(self, process):
+        for lookup in self.lookups.pop(process, {}).values():
+            lookup.done.set()
+        process.kill()
+        with suppress(OSError):
+            process.stdin.close()
+
+    def _submit(self, host, port, network):
+        lookup = _Lookup()
+        with self.lock:
+            if self.stopped.is_set():
+                raise NormalizerError("resolution-unavailable")
+            if all(len(held) >= MAX_WORKER_LOOKUPS for held in self.lookups.values()) and self.lookups:
+                self._retire(min(self.lookups, key=lambda process: min(self.lookups[process])))
+            self._fill()
+            process = min(self.lookups, key=lambda process: len(self.lookups[process]))
+            self.counter += 1
+            self.lookups[process][self.counter] = lookup
+            process.stdin.write(json.dumps({"id": self.counter, "host": host, "port": port,
+                                            "network": network}).encode() + b"\n")
+            process.stdin.flush()
+        return lookup
 
     def resolve(self, host, port, network, cancelled=lambda: False):
         deadline = time.monotonic() + self.config["lookup_timeout_seconds"]
-        process = None
-        with self.condition:
-            while not self.available:
-                if self.stopped.is_set() or cancelled() or time.monotonic() >= deadline:
-                    raise NormalizerError("resolution-unavailable")
-                self.condition.wait(min(0.1, max(0.001, deadline - time.monotonic())))
-            process = self.available.popleft()
-            self.counter += 1
-            job_id = self.counter
-        good = False
         try:
-            process.stdin.write(json.dumps({"id": job_id, "host": host, "port": port, "network": network}).encode() + b"\n")
-            output = bytearray()
-            while b"\n" not in output:
-                if self.stopped.is_set() or cancelled() or time.monotonic() >= deadline:
-                    raise NormalizerError("resolution-unavailable")
-                if not _wait([process.stdout], timeout=0.1)[0]:
-                    continue
-                chunk = os.read(process.stdout.fileno(), 1024)
-                if not chunk or len(output) + len(chunk) > MAX_RESOLVER_RESPONSE:
-                    raise NormalizerError("resolution-unavailable")
-                output.extend(chunk)
-            value = json.loads(output)
-            _keys(value, {"id", "addresses"})
-            if value["id"] != job_id or not isinstance(value["addresses"], list) or len(value["addresses"]) > 64:
-                raise NormalizerError("resolution-unavailable")
-            addresses = [str(normalize_address(address)) for address in value["addresses"]]
-            good = True
-            return addresses
-        except (OSError, ValueError, TypeError):
+            lookup = self._submit(host, port, network)
+        except (OSError, RuntimeError):
             raise NormalizerError("resolution-unavailable") from None
-        finally:
-            with self.condition:
-                if not good or self.stopped.is_set():
-                    self._close(process)
-                    if not self.stopped.is_set():
-                        self.available.append(self._spawn())
-                else:
-                    self.available.append(process)
-                self.condition.notify()
-
-    def _close(self, process):
-        if process.poll() is None:
-            process.kill()
-        process.wait(timeout=1)
-        process.stdin.close()
-        process.stdout.close()
-        self.processes.discard(process)
+        while not lookup.done.wait(0.1):
+            if self.stopped.is_set() or cancelled() or time.monotonic() >= deadline:
+                break
+        if lookup.addresses is None:
+            raise NormalizerError("resolution-unavailable")
+        return lookup.addresses
 
     def close(self):
-        with self.condition:
-            for process in tuple(self.processes):
-                self._close(process)
-            self.available.clear()
-            self.condition.notify_all()
+        with self.lock:
+            processes = tuple(self.lookups)
+            for process in processes:
+                self._retire(process)
+        for process in processes:
+            process.wait(timeout=1)
 
 
 def _frame(connection, parser, deadline=None):

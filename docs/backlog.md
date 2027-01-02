@@ -1095,7 +1095,7 @@ Done when:
 
 ### Give the egress normalizer a per-device connection share
 
-The normalizer sees one SOCKS identity for each frontend, not for each device, so its ceilings are shared by every recipient of a node. `REQ-PROTO-RDB-CAPACITY` lets a full pool serve a new request by displacing the least recently active one, but one credential that keeps many streams active, or opens requests fast enough to hold the displacement bound, can still close other recipients' idle streams and cause refusals. Fast association churn can also still hold the UDP port quarantine. A per-device bound needs the device identity at the normalizer or a bound in each frontend.
+The normalizer sees one SOCKS identity for each frontend, not for each device, so its ceilings are shared by every recipient of a node. `REQ-PROTO-RDB-CAPACITY` lets a full pool serve a new request by displacing the least recently active one, but one credential that keeps many streams active, or opens requests fast enough to hold the displacement bound, can still close other recipients' idle streams and cause refusals. Fast association churn can also still hold the UDP port quarantine. Name lookups have as many places as connections, so they are not a narrower limit, but they have no per-device share either. A per-device bound needs the device identity at the normalizer or a bound in each frontend.
 
 Done when:
 
