@@ -131,7 +131,7 @@ def test_subscription_routes_inherit_the_complete_no_store_header_baseline() -> 
         REPO_ROOT / "ansible/roles/subscription-host/templates/subscription.conf.j2"
     )
     rendered = renderer.render_template(template, variables)
-    server_scope, locations = rendered.split("    location ", 1)
+    server_scope, locations = rendered.rsplit("server {\n", 1)[1].split("    location ", 1)
     for header in (
         "Strict-Transport-Security",
         "Content-Security-Policy",
@@ -947,6 +947,20 @@ def test_each_tls_port_has_a_default_server_that_hides_the_certificate_and_the_t
         assert "try_files" not in block
         assert "access_log off;" in block
     assert rendered.count("ssl http2 default_server;") == 2 * len(ports)
+
+
+def test_subscription_port_has_a_default_server_that_hides_the_certificate() -> None:
+    template = REPO_ROOT / "ansible/roles/subscription-host/templates/subscription.conf.j2"
+    rendered = renderer.render_template(template, renderer.merge_render_vars())
+    _, default, site = rendered.split("server {\n")
+    port = re.search(r"listen (\d+) ssl http2 default_server;", default).group(1)
+    assert f"listen [::]:{port} ssl http2 default_server;" in default
+    assert "server_name _;" in default and "ssl_reject_handshake on;" in default
+    assert "ssl_certificate" not in default and "proxy_pass" not in default
+    assert re.search(r"location / \{\s*return 404;", default)
+    assert f"listen {port} ssl http2;" in site and "default_server" not in site
+    policy = re.compile(r"^ +ssl_(?!certificate|reject).*;$", re.MULTILINE)
+    assert policy.findall(default) == policy.findall(site) and len(policy.findall(site)) == 7
 
 
 def test_xhttp_path_without_trailing_slash_is_an_ordinary_404() -> None:

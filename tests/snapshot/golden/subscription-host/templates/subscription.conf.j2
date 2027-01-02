@@ -1,4 +1,30 @@
 server {
+    listen 8444 ssl http2 default_server;
+    listen [::]:8444 ssl http2 default_server;
+    server_name _;
+    ssl_reject_handshake on;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_ecdh_curve      X25519:prime256v1:secp384r1;
+    ssl_ciphers         ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384;
+    ssl_prefer_server_ciphers off;
+    ssl_session_cache   shared:vpn:10m;
+    ssl_session_timeout 1d;
+    ssl_session_tickets off;
+
+    server_tokens off;
+    access_log off;
+    error_log /dev/null crit;
+    root /var/www/public-site;
+    error_page 404 /404.html;
+    location = /404.html {
+        internal;
+    }
+    location / {
+        return 404;
+    }
+}
+
+server {
     listen 8444 ssl http2;
     listen [::]:8444 ssl http2;
 
