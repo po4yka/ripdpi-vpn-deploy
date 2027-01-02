@@ -295,6 +295,16 @@ def test_relay_drops_series_outside_the_sender_allowlist(pushed: dict[str, str])
     assert _relabel(_relay_rules(), {"job": "node-exporter", **pushed, INGRESS: "vpn-p0"}) is None
 
 
+@pytest.mark.parametrize("sender", ["vpn-p2", "vpn-p0"])
+@pytest.mark.parametrize("node,role", [
+    ("observability-control-plane", "control-plane-adapter"),
+    ("protocol-liveness", "liveness-published-evidence"),
+])
+def test_relay_names_adapter_evidence_by_its_sender(sender: str, node: str, role: str) -> None:
+    pushed = {"__name__": "vpn_observability_evidence_timestamp_seconds", "job": "node-exporter", "node": node, "role": role}
+    assert _relabel(_relay_rules(), {**pushed, INGRESS: sender}) == {**pushed, "node": sender}
+
+
 def test_relay_keeps_allowed_series_and_only_allowed_labels() -> None:
     rules = _relay_rules()
 
