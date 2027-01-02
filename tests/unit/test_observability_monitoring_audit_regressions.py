@@ -683,6 +683,12 @@ def test_collector_adapter_absence_uses_reviewed_enablement_and_recovers(
             "values": "_x9 600+60x6",
         }
         for _node, role in clocks
+    ] + [
+        {
+            "series": f'vpn_observability_evidence_timestamp_seconds{{node="edge-prod",role="{role}"}}',
+            "values": "0+60x15",
+        }
+        for _node, role in clocks
     ]
     _run_rule_cases(
         tmp_path,

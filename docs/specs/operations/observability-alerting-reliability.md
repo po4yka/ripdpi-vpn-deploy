@@ -57,6 +57,13 @@ Central evaluation MUST use bounded producer/completion timestamps rather than f
 - **WHEN** an adapter stops or cannot publish and its previous successful metrics continue arriving
 - **THEN** evaluation reports evidence unavailable after the reviewed producer-specific deadline; fresh valid recovery resolves the incident.
 
+#### Scenario: Another node publishes the role of a collector adapter
+
+- **WHEN** an enabled collector adapter never publishes while another node pushes the same evidence family with the same role
+- **THEN** the missing-adapter incident still fires, and only evidence from the collector identity resolves it.
+
+Test: `tests/unit/test_observability_monitoring_audit_regressions.py::test_collector_adapter_absence_uses_reviewed_enablement_and_recovers`
+
 ### Requirement: REQ-TARGET-PRESENCE — Match expected targets to actual families
 
 Expected-target presence MUST be derived from the reviewed required producer families or a genuinely installed adaptation, without assuming unscheduled generic evidence-state output.

@@ -208,11 +208,11 @@ Reason: the range keeps a vanished probe series for six hours. A stopped probe t
 
 Applies to: `ansible/roles/observability_control_plane/templates/observability-alert-rules.yml.j2`.
 
-#### Optional adapters are identified by role
+#### Optional adapters are identified by role and collector identity
 
-`ObservabilityOptionalAdapterCompletionMissing` uses only the `role` label in its `absent()` selector.
+`ObservabilityOptionalAdapterCompletionMissing` selects the adapter `role` and the collector `observability_push.node_id` in its `absent()` selector.
 
-Reason: the ingress relay sets `node` to the collector identity, so `node` cannot tell the adapters apart.
+Reason: the ingress relay sets `node` to the identity of the sender. `role` tells the collector adapters apart, and `node` stops a series with the same `role` from another node from hiding a missing adapter. The `node` value that the adapter writes never reaches Prometheus, so a selector on that value would alert permanently.
 
 Applies to: `ansible/roles/observability_control_plane/templates/observability-alert-rules.yml.j2`.
 
