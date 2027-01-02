@@ -107,7 +107,7 @@ Variables (override on command line):
   promote-spare OTP=…        Consume OTP and swing traffic to GREEN_ENV
 
 ── CLIENT / DELIVERY ──────────────────────────────────────────────────
-  emit-xray CLIENT=…         Native Xray P1 JSON (one loopback SOCKS listener per endpoint)
+  emit-xray CLIENT=…         Native Xray P1 JSON (one password-protected loopback SOCKS listener per endpoint)
   emit-singbox CLIENT=…      Official sing-box P0/P2 JSON (multi-host + cohort aware)
   emit-incy CLIENT=… OUTPUT=…  INCY P0/P1/Hysteria2 share links in a new owner-only file
   emit-incy-config RECIPIENT=… OUTPUT=…  Four-line INCY config for a recipient from an issued artifact

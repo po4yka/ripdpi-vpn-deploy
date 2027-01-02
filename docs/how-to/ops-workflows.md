@@ -151,7 +151,7 @@ A request that specifies a device name accepts only `[a-z0-9][a-z0-9-]{0,31}`. F
 | Transport | Encrypted file |
 | --- | --- |
 | REALITY and Hysteria2 | `<device>.json.age` for sing-box |
-| XHTTP | `<device>.xray.json.age` for native Xray |
+| XHTTP | `<device>.xray.json.age` for native Xray; each loopback listener requires the account in its `settings.accounts` |
 | AmneziaWG | `<device>.<provider>.<env>.awg.conf.age` with the matching device key |
 | Naive | `<device>.<provider>.<env>.naive.txt.age` |
 

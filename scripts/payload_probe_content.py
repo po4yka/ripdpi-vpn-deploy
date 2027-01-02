@@ -45,6 +45,19 @@ class Parser(argparse.ArgumentParser):
         raise ValueError("invalid-arguments")
 
 
+def socks_account(path: Path, port: int | None) -> tuple[str, str]:
+    """Return the account of the listener on this port from a native Xray client export."""
+    try:
+        listener = next(item for item in json.loads(path.read_bytes())["inbounds"] if item["port"] == port)
+        account = listener["settings"]["accounts"][0]
+        user, password = account["user"], account["pass"]
+        if not all(re.fullmatch(r"[A-Za-z0-9_-]{1,255}", value) for value in (user, password)):
+            raise ValueError
+    except (OSError, ValueError, KeyError, IndexError, TypeError, StopIteration):
+        raise ValueError("invalid-proxy-config") from None
+    return user, password
+
+
 def arguments(argv):
     parser = Parser(description="Verify exact payload download and optional upload through an explicit path.")
     parser.add_argument("--host", required=True)
@@ -56,6 +69,7 @@ def arguments(argv):
     parser.add_argument("--asn")
     parser.add_argument("--no-state", action="store_true")
     parser.add_argument("--socks-port", type=int)
+    parser.add_argument("--socks-config", type=Path)
     parser.add_argument("--upload", action="store_true")
     parser.add_argument("--ca-file", type=Path)
     parser.add_argument("--connection-checks", action="store_true")
@@ -75,6 +89,7 @@ def arguments(argv):
         raise ValueError("invalid-bounds")
     if args.socks_port is not None and not 1 <= args.socks_port <= 65535:
         raise ValueError("invalid-proxy")
+    args.socks_account = None if args.socks_config is None else socks_account(args.socks_config, args.socks_port)
     host = args.host
     try:
         ipaddress.ip_address(host)
@@ -108,6 +123,10 @@ def transfer(args, size: int, directory: Path, upload: bool = False) -> dict:
         command += ["--proxy", "", "--noproxy", "*"]
     else:
         command += ["--noproxy", "", "--socks5-hostname", f"127.0.0.1:{args.socks_port}"]
+        if args.socks_account is not None:
+            settings = directory / "curl"
+            settings.write_text('proxy-user = "{}:{}"\n'.format(*args.socks_account))
+            command += ["--config", str(settings)]
     if args.ca_file is not None:
         command += ["--cacert", str(args.ca_file)]
     if upload:
@@ -235,9 +254,15 @@ def socks_connect(args):
                     raise Mismatch("proxy-failure")
                 data += piece
             return data
-        sock.sendall(b"\x05\x01\x00")
-        if read(2) != b"\x05\x00":
+        method = 0 if args.socks_account is None else 2
+        sock.sendall(bytes([5, 1, method]))
+        if read(2) != bytes([5, method]):
             raise Mismatch("proxy-failure")
+        if args.socks_account is not None:
+            user, password = (value.encode() for value in args.socks_account)
+            sock.sendall(bytes([1, len(user)]) + user + bytes([len(password)]) + password)
+            if read(2) != b"\x01\x00":
+                raise Mismatch("proxy-failure")
         name = args.host.encode()
         sock.sendall(b"\x05\x01\x00\x03" + bytes([len(name)]) + name + args.port.to_bytes(2, "big"))
         version, status, _, kind = read(4)

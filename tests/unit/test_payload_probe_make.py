@@ -10,7 +10,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 
-@pytest.mark.parametrize("name", ["HOST", "PORT", "SIZES", "ASN", "SOCKS_PORT", "UPLOAD", "CA_FILE", "SCHEME", "ECHO_PATH", "TIMEOUT", "NO_STATE", "CONNECTION", "STREAM_TOTAL", "STREAM_CHUNK", "UPLOAD_SIZES", "IDLE"])
+@pytest.mark.parametrize("name", ["HOST", "PORT", "SIZES", "ASN", "SOCKS_PORT", "SOCKS_CONFIG", "UPLOAD", "CA_FILE", "SCHEME", "ECHO_PATH", "TIMEOUT", "NO_STATE", "CONNECTION", "STREAM_TOTAL", "STREAM_CHUNK", "UPLOAD_SIZES", "IDLE"])
 @pytest.mark.parametrize("value", ["$(shell touch injected)", "$(touch injected)", "1; touch injected", "1`touch injected`"])
 def test_probe_make_preserves_literal_inputs(tmp_path, name, value):
     shutil.copy2(ROOT / "Makefile", tmp_path / "Makefile")

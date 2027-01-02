@@ -22,6 +22,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts/probe-payload-throttle.sh"
 sys.path.insert(0, str(ROOT / "scripts"))
+import client_payload  # noqa: E402
 import payload_probe_content as probe  # noqa: E402
 
 spec = importlib.util.spec_from_file_location("payload_canary", ROOT / "scripts/serve-payload-probe.py")
@@ -137,8 +138,20 @@ class Socks(socketserver.BaseRequestHandler):
         client.settimeout(5)
         version, count = receive_exact(client, 2)
         assert version == 5
-        assert 0 in receive_exact(client, count)
-        client.sendall(b"\x05\x00")
+        methods = receive_exact(client, count)
+        if self.server.account is None:
+            assert 0 in methods
+            client.sendall(b"\x05\x00")
+        elif 2 not in methods:
+            client.sendall(b"\x05\xff")
+            return
+        else:
+            client.sendall(b"\x05\x02")
+            assert receive_exact(client, 1) == b"\x01"
+            account = tuple(receive_exact(client, receive_exact(client, 1)[0]).decode() for _ in range(2))
+            client.sendall(b"\x01\x00" if account == self.server.account else b"\x01\x01")
+            if account != self.server.account:
+                return
         header = receive_exact(client, 4)
         assert header == b"\x05\x01\x00\x03"
         length = receive_exact(client, 1)[0]
@@ -162,10 +175,11 @@ class Socks(socketserver.BaseRequestHandler):
 
 
 @contextmanager
-def socks():
+def socks(account=None):
     server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), Socks)
     server.daemon_threads = True
     server.targets = []
+    server.account = account
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
@@ -174,6 +188,38 @@ def socks():
         server.shutdown()
         server.server_close()
         thread.join(timeout=2)
+
+
+def test_password_protected_socks_uses_the_account_of_the_client_export(tmp_path):
+    account = client_payload._local_proxy_account("11111111-2222-4333-8444-555555555555")
+    with origin(canary.Handler) as port, socks((account["user"], account["pass"])) as proxy:
+        listener = proxy.server_address[1]
+        export = tmp_path / "xray.json"
+        export.write_text(json.dumps({"inbounds": [
+            {"port": listener + 1, "settings": {"accounts": [{"user": "other", "pass": "other"}]}},
+            {"port": listener, "settings": {"auth": "password", "accounts": [account]}}]}))
+        request = ("--sizes", "1024", "--upload", "--connection-checks", "--idle", "1", "--timeout", "3",
+                   "--asn", "AS64496", "--socks-port", str(listener))
+        refused = run_probe(tmp_path, port, *request)
+        assert proxy.targets == []
+        accepted = run_probe(tmp_path, port, *request, "--socks-config", str(export))
+        assert set(proxy.targets) == {("localhost", port)}
+    assert not any(row["completed"] for row in refused["sizes"])
+    assert {row.get("error_kind") for row in steps(refused).values()} == {"proxy-failure"}
+    assert all(row["completed"] for row in [*accepted["sizes"], *steps(accepted).values()])
+    assert account["pass"] not in json.dumps(accepted)
+
+
+@pytest.mark.parametrize("document", ["", "{}", '{"inbounds": [{"port": 1081, "settings": {"accounts": [{"user": "a", "pass": "b"}]}}]}',
+                                      '{"inbounds": [{"port": 1080, "settings": {"auth": "noauth"}}]}',
+                                      '{"inbounds": [{"port": 1080, "settings": {"accounts": [{"user": "a", "pass": "b\\"\\nurl = x"}]}}]}'])
+def test_socks_config_without_a_usable_account_is_refused_before_network(tmp_path, document):
+    handler = type("Response", (Fault,), {"requests": []})
+    export = tmp_path / "xray.json"
+    export.write_text(document)
+    with origin(handler) as port:
+        result = run_probe(tmp_path, port, "--asn", "AS64496", "--socks-port", "1080", "--socks-config", str(export))
+    assert result["verdict"] == "error" and handler.requests == []
 
 
 def test_real_socks_dns_and_upload_ignore_proxy_environment(tmp_path):
