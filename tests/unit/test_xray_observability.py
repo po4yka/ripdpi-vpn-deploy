@@ -173,10 +173,12 @@ def test_monitoring_role_runs_xray_exporter_as_the_textfile_reader() -> None:
     assert reader["notify"] == "Restart node_exporter"
     transfer = task_by_name[
         "Transfer existing Xray diagnostic textfile to the exporter account"
-    ]["ansible.builtin.file"]
-    assert transfer == {
+    ]
+    assert transfer["when"] == ["_xray_stats_textfile.stat.isreg | default(false)"]
+    assert transfer["ansible.builtin.file"] == {
         "path": "{{ monitoring.node_exporter_textfile_dir | default('/var/lib/node_exporter/textfile') }}/vpn_xray.prom",
         "state": "file",
+        "follow": False,
         "owner": "{{ monitoring.node_exporter_user | default('prometheus') }}",
         "group": "{{ monitoring.node_exporter_textfile_group | default('node_exporter_textfile') }}",
         "mode": "0600",

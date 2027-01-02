@@ -192,11 +192,12 @@
   ansible.builtin.file:
     path: "{{ monitoring.node_exporter_textfile_dir | default('/var/lib/node_exporter/textfile') }}/vpn_xray.prom"
     state: file
+    follow: false
     owner: "{{ monitoring.node_exporter_user | default('prometheus') }}"
     group: "{{ monitoring.node_exporter_textfile_group | default('node_exporter_textfile') }}"
     mode: "0600"
   when:
-    - _xray_stats_textfile.stat.exists | default(false)
+    - _xray_stats_textfile.stat.isreg | default(false)
 
 - name: Collect initial redacted Xray diagnostics through the hardened unit
   ansible.builtin.systemd_service:
