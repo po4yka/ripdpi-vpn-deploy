@@ -172,6 +172,26 @@ def test_native_format_retains_typed_tuning_and_routes_each_endpoint(inputs):
         assert outbound['streamSettings']['xhttpSettings']['mode'] == mode
 
 
+def test_native_format_protects_each_local_listener_with_a_device_password(inputs):
+    document, _, options, _ = inputs
+    options['format'] = 'xray'
+    device = next(row for row in document['xray']['clients'] if row['name'] == 'laptop')
+
+    def accounts():
+        payload, _ = client_payload.materialize('laptop', copy.deepcopy(options),
+            documents={str(Path('fixture').absolute()): copy.deepcopy(document)}, source_paths=['fixture'])
+        assert all(v['protocol'] == 'socks' and v['settings']['auth'] == 'password' and v['settings']['udp'] is False
+                   for v in payload['inbounds'])
+        return [v['settings']['accounts'] for v in payload['inbounds']]
+
+    first = accounts()
+    assert len(first) == 2 and first == accounts()
+    assert all(len(rows) == 1 and rows[0]['user'] == 'local' and len(rows[0]['pass']) == 32 for rows in first)
+    assert device['uuid'] not in json.dumps(first)
+    device['uuid'] = '00000000-0000-4000-8000-0000000000ff'
+    assert accounts()[0][0]['pass'] != first[0][0]['pass']
+
+
 @pytest.mark.parametrize('field,limit', [('max_connections', 4)])
 @pytest.mark.parametrize('kind', ['zero', 'overflow', 'bool', 'text', 'float', 'missing'])
 def test_tuning_bounds_refuse_before_materialization(inputs, field, limit, kind):
