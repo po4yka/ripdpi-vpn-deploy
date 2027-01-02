@@ -154,13 +154,28 @@
         executable: /bin/bash
       changed_when: false
 
+    - name: Resolve the delivery name to the local listener
+      ansible.builtin.lineinfile:
+        path: /etc/hosts
+        line: 127.0.0.1 sub.example.test
+        unsafe_writes: true
+      changed_when: false
+
+    - name: A handshake without the delivery name gets no certificate
+      ansible.builtin.command:
+        argv: [openssl, s_client, -connect, "127.0.0.1:8444", -noservername]
+        stdin: ""
+      register: unnamed_handshake
+      changed_when: false
+      failed_when: >-
+        'BEGIN CERTIFICATE' in unnamed_handshake.stdout
+        or 'unrecognized name' not in unnamed_handshake.stderr
+
     - name: Delivery routes retain inherited headers on success and errors
       ansible.builtin.uri:
-        url: "https://127.0.0.1:8444/{{ item.route }}/molecule_header_probe_token"
+        url: "https://sub.example.test:8444/{{ item.route }}/molecule_header_probe_token"
         validate_certs: false
         status_code: "{{ item.status }}"
-        headers:
-          Host: sub.example.test
       loop:
         - {route: sub, status: 200}
         - {route: bootstrap, status: 410}
@@ -194,14 +209,13 @@
 
     - name: Field-report route answers by token and method
       ansible.builtin.uri:
-        url: https://127.0.0.1:8444/v1/field-report
+        url: https://sub.example.test:8444/v1/field-report
         method: "{{ item.method }}"
         validate_certs: false
         body_format: json
         body: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../../../../../contract/client-field-report.golden.json') | from_json }}"
         status_code: "{{ item.status }}"
         headers:
-          Host: sub.example.test
           Authorization: "Bearer {{ item.token }}"
       loop:
         - {method: POST, token: "{{ field_report.cohort_token }}", status: 202}

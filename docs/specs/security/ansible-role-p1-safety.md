@@ -42,6 +42,13 @@ keep raw bearer material out of Ansible results and diffs.
 - **WHEN** a synthetic bearer bundle is converged with verbose callbacks
 - **THEN** its token is absent from all visible task results and diffs.
 
+#### Scenario: Handshake that does not name the delivery host
+
+- **WHEN** a TLS client connects to the subscription port without SNI or with a foreign name
+- **THEN** nginx refuses the handshake and sends no certificate, and a foreign `Host` after a correct handshake gets the site 404
+
+Test: `tests/unit/test_subscription_nginx_native.py::test_certificate_is_sent_only_to_a_handshake_that_names_the_host`
+
 ### Requirement: REQ-P1-BACKUP — Effective-profile snapshot inputs
 
 Backups MUST include effective enabled service configuration and MUST reject

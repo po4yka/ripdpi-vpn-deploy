@@ -14,6 +14,7 @@ import urllib.request
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
+from unittest import mock
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
@@ -143,7 +144,13 @@ def nginx_server(*, routes_enabled=True, upstream=None, rate="5r/m", burst=1, ne
                 time.sleep(0.05)
         else:
             pytest.fail("owned nginx listener did not become ready")
-        yield f"https://127.0.0.1:{port}", base
+        resolve = socket.getaddrinfo
+
+        def local(host, *args, **kwargs):
+            return resolve("127.0.0.1" if host == "sub.example.test" else host, *args, **kwargs)
+
+        with mock.patch.object(socket, "getaddrinfo", local):
+            yield f"https://sub.example.test:{port}", base
     finally:
         process.terminate()
         process.wait(timeout=10)
@@ -191,6 +198,28 @@ def test_bearer_rate_and_upstream_failures_keep_only_categorical_diagnostics(rou
         assert all(marker in logs for marker in ("status=404", "status=502", "limit=REJECTED")), (
             "categorical diagnostics must retain rejected, upstream and rate-limit outcomes"
         )
+
+
+def test_certificate_is_sent_only_to_a_handshake_that_names_the_host():
+    with nginx_server() as (origin, base):
+        port = urlsplit(origin).port
+        tls = ssl._create_unverified_context()
+
+        def certificate(server_name):
+            with (
+                socket.create_connection(("127.0.0.1", port), timeout=2) as raw,
+                tls.wrap_socket(raw, server_hostname=server_name) as connection,
+            ):
+                return ssl.DER_cert_to_PEM_cert(connection.getpeercert(binary_form=True))
+
+        assert certificate("sub.example.test").strip() == (base / "certificate.pem").read_text().strip()
+        for server_name in (None, "127.0.0.1", "other.example.test"):
+            with pytest.raises(ssl.SSLError, match="UNRECOGNIZED_NAME|unrecognized name"):
+                certificate(server_name)
+        foreign = urllib.request.Request(origin + "/sub/SyntheticBearerBoundary00000003", headers={"Host": "other.example.test"})
+        with pytest.raises(urllib.error.HTTPError) as refused:
+            urllib.request.urlopen(foreign, context=tls, timeout=2)
+        assert (refused.value.code, refused.value.read()) == (404, b"synthetic-site-not-found")
 
 
 def test_rate_limit_counts_an_ipv6_network_and_a_whole_ipv4_address():
