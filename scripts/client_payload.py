@@ -455,6 +455,11 @@ def _snell_outbounds(client, document, profile, ip, host_tag):
     return outbounds
 
 
+def _local_proxy_account(uuid):
+    """Return the loopback listener account; the one-way derivation keeps repeated exports equal and hides the UUID."""
+    return dict(user='local') | {'pass': hmac.new(uuid.encode(), b'ripdpi-local-proxy', 'sha256').hexdigest()[:32]}
+
+
 def _native_xray_config(outbounds):
     """Return the native Xray configuration for XHTTP-only outbounds."""
     if len(outbounds) > 16 or len({outbound['tag'] for outbound in outbounds}) != len(outbounds):
@@ -470,7 +475,8 @@ def _native_xray_config(outbounds):
                 allowInsecure=False, fingerprint=tls['utls']['fingerprint']),
                 xhttpSettings={key: value for key, value in transport.items() if key != 'type'})))
         inbounds.append(dict(tag=tag, listen='127.0.0.1', port=1080 + index,
-                             protocol='socks', settings=dict(udp=False)))
+                             protocol='socks', settings=dict(
+                                 auth='password', accounts=[_local_proxy_account(outbound['uuid'])], udp=False)))
         rules.append(dict(type='field', inboundTag=[tag], outboundTag=tag))
     return dict(log=dict(loglevel='warning'), inbounds=inbounds,
                 outbounds=[dict(protocol='blackhole', tag='block'), *native_out],

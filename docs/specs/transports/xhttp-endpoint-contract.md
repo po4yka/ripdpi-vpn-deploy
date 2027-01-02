@@ -11,6 +11,15 @@ Every accepted XHTTP path MUST follow one strict canonical grammar consumed iden
 
 Native XHTTP client exports MUST put the endpoint and VLESS identity directly in outbound settings. They MUST omit the Vision flow.
 
+Each loopback listener of a native export MUST require a password. The password MUST come from a one-way derivation of the device UUID, so that repeated exports are equal and the password does not reveal the UUID.
+
+#### Scenario: Another local program cannot use the listener
+
+- **WHEN** a program on the recipient's computer connects to an exported listener without the account
+- **THEN** Xray refuses the SOCKS5 and the HTTP proxy request, and the same request with the account from the export completes
+
+Test: `tests/unit/test_xhttp_alternate_profiles.py::test_native_format_protects_each_local_listener_with_a_device_password`
+
 #### Scenario: Canonical path forwards
 
 - **WHEN** an accepted path is rendered exported and used by the exact supported XHTTP client
