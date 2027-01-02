@@ -32,6 +32,14 @@ Why: `prepare` runs as the normalizer unit's `ExecStartPre`. If it stops the nor
 
 Applies to: `ansible/roles/transport-egress/files/generation.py`, `ansible/roles/transport-egress/templates/normalizer.service.j2`.
 
+#### Resolver processes run many lookups, and a full pool replaces one process
+
+Each resolver process starts one thread for each lookup. A lookup that no request waits for keeps its place until the resolver answers. When every place is held, the pool stops the process with the oldest lookup and starts a new one.
+
+Why: with one lookup for each process, a recipient that asked for a few names without an answer took all four places and delayed every other recipient. `getaddrinfo` cannot be cancelled and can exceed its configured timeout, so only the end of a process frees a stuck lookup. New lookups go to the process with the fewest lookups, so the replaced process holds the oldest ones and a name that gets an answer is rarely affected. A kill at each timeout or disconnect would let one recipient stop the lookups of others.
+
+Applies to: `scripts/transport_egress_normalizer.py`, `ansible/roles/transport-egress/templates/normalizer.service.j2`.
+
 #### The controller rechecks published frontend credentials
 
 In addition to the syntax and topology validation that the frontend roles do, the generation controller compares the private gateway credentials in each frontend's published configuration with the current generation. A mismatch refuses with `generation-frontend-credential-mismatch`.

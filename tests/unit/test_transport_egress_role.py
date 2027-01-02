@@ -765,7 +765,7 @@ def test_native_identity_refusal_fixture_uses_valid_input_only_authority():
     sys.path.insert(0, str(ROOT / 'scripts'))
     try:
         from transport_egress_config import build
-        from transport_egress_normalizer import validate_config, NormalizerError
+        from transport_egress_normalizer import MAX_WORKER_LOOKUPS, validate_config, NormalizerError
         context = {'vpn': complete_vpn(**{'enable_xray_reality': True, 'enable_nginx_xhttp': False,
                           'enable_hysteria': False, 'enable_warp_outbound': False}),
                    'secrets': {'direct_gateway_password': 'synthetic gateway authority ' + 'a' * 32,
@@ -773,6 +773,7 @@ def test_native_identity_refusal_fixture_uses_valid_input_only_authority():
                    'owned_addresses': [], 'management_tcp_ports': [22], 'management_udp_ports': []}
         raw = build(context, input_only=True)['normalizer']
         assert validate_config(raw, input_only=True) is raw
+        assert raw['resolver']['workers'] * MAX_WORKER_LOOKUPS >= raw['limits']['max_connections']
         assert 'runtime_uid' not in raw and all('frontend_uid' not in row for row in raw['listeners'])
         final = build({**context, 'normalizer_uid': 1001, 'gateway_uid': 1002,
                        'frontend_uids': {'xray': 1003}})['normalizer']
@@ -884,7 +885,8 @@ def test_normalizer_unit_binds_only_the_pinned_digest_files():
     import transport_egress_normalizer
     evictions = transport_egress_normalizer.MAX_PENDING_EVICTIONS
     handshakes = transport_egress_normalizer.MAX_UNAUTHENTICATED
-    assert f'TasksMax={1 + 1 + 16 + evictions + handshakes}' in enabled.splitlines()
+    resolver = 2 + transport_egress_normalizer.MAX_WORKER_LOOKUPS
+    assert f'TasksMax={1 + resolver + 16 + evictions + handshakes}' in enabled.splitlines()
     assert f'LimitNOFILE={4 + 11 + 128 + 5 * evictions + 2 * handshakes}' in enabled.splitlines()
 
 

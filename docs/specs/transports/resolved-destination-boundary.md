@@ -163,6 +163,8 @@ Malformed policy, unavailable resolution or unsupported runtime semantics MUST r
 
 The normalizer MUST keep its configured connection and association ceilings without refusing a new recipient request only because older requests hold every place. When a pool is full, admission MUST shut down the least recently active request in that pool, in any phase, and serve the newcomer. Only a request that has passed frontend authentication MAY displace another; requests that have not yet authenticated hold a separate fixed bound and displace nobody. The number of requests that are still closing MUST be bounded; at that bound admission is refused until one of them has closed. The service task and descriptor limits MUST include both bounds, and a worker that cannot start MUST return its place without stopping the service. Each UDP relay socket MUST request a receive buffer of 256 KiB, so that a burst that arrives between two turns of the relay loop is kept, and the full association ceiling stays inside a known memory bound.
 
+Name lookups MUST NOT be a narrower shared limit than the connection ceiling. An admitted request MUST hold at most one lookup place, and the generated configuration MUST give the resolver at least as many places as there are connection places. A lookup that a closed, displaced or expired request leaves behind keeps its place until the resolver answers. When such lookups hold every place, the normalizer MUST replace only the resolver process with the oldest lookup and serve the new request. The service task limit MUST include the lookup places.
+
 #### Scenario: Held connections cannot lock out a new request
 
 - **WHEN** every connection place is held and one held stream has been silent longer than the others
@@ -183,6 +185,20 @@ The normalizer MUST keep its configured connection and association ceilings with
 
 - **WHEN** 64 datagrams with a payload of 1350 bytes arrive at a relay socket before the relay reads it
 - **THEN** the relay reads all 64 datagrams
+
+#### Scenario: Unanswered names cannot delay other names
+
+- **WHEN** one recipient holds all lookup places but one with names that get no answer
+- **THEN** a lookup of an answered name completes at once and no resolver process is replaced
+
+Test: `tests/unit/test_transport_destination_boundary.py::test_unanswered_lookups_leave_places_for_other_recipients`
+
+#### Scenario: A full resolver serves a new name
+
+- **WHEN** unanswered lookups hold every lookup place
+- **THEN** only the resolver process with the oldest lookup is replaced, its requests get a bounded failure, and the new name resolves
+
+Test: `tests/unit/test_transport_destination_boundary.py::test_full_resolver_replaces_only_the_process_with_the_oldest_lookup`
 
 ### Requirement: REQ-PROTO-RDB-DIRECT — Direct-dialing transports cannot reach hidden local listeners
 

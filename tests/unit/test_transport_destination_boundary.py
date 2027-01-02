@@ -1,7 +1,7 @@
 """Policy and real socket helper behavior; fixture gateways are not native proof."""
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 import copy
 import errno
 import hashlib
@@ -542,27 +542,88 @@ def test_binding_exhaustion_and_wrong_source_cannot_reassign_association():
             client.close()
 
 
-def test_resolver_workers_are_killed_and_replaced_on_deadline(tmp_path, monkeypatch):
-    worker = tmp_path / "worker.py"
-    worker.write_text("import json,sys,time\nfor line in sys.stdin:\n j=json.loads(line)\n"
-                      " if j['host']=='slow.test.': time.sleep(30)\n"
-                      " print(json.dumps({'id':j['id'],'addresses':['192.0.2.80']}),flush=True)\n")
+@contextmanager
+def resolver_pool(monkeypatch, **settings):
+    worker = ("import sys,time;sys.path.insert(0,%r);import transport_egress_normalizer as n\n"
+              "def answer(host,port,*_):\n"
+              " if host.startswith('slow'): time.sleep(30)\n"
+              " if host.startswith('broken'): n.os._exit(1)\n"
+              " return [(2,1,6,'',('192.0.2.80',port))]\n"
+              "n.socket.getaddrinfo=answer;sys.exit(n.resolver_worker())" % str(ROOT / "scripts"))
     actual = subprocess.Popen
-    monkeypatch.setattr(normalizer.subprocess, "Popen", lambda *args, **kwargs: actual([sys.executable, str(worker)], **kwargs))
+    monkeypatch.setattr(normalizer.subprocess, "Popen",
+                        lambda *args, **kwargs: actual([sys.executable, "-c", worker], **kwargs))
     stopped = threading.Event()
-    pool = normalizer.ResolverPool(config()["resolver"], stopped)
-    old = tuple(pool.processes)
+    pool = normalizer.ResolverPool({**config()["resolver"], **settings}, stopped)
     try:
+        yield pool
+    finally:
+        stopped.set()
+        pool.close()
+
+
+def hold_lookups(pool, count, prefix="slow"):
+    before = sum(map(len, pool.lookups.values()))
+    release = threading.Event()
+
+    def lookup(name):
+        with suppress(normalizer.NormalizerError):
+            pool.resolve(name, 9000, "tcp", release.is_set)
+
+    threads = [threading.Thread(target=lookup, args=(f"{prefix}{index}.test.",), daemon=True) for index in range(count)]
+    for thread in threads:
+        thread.start()
+    deadline = time.monotonic() + 5
+    while sum(map(len, pool.lookups.values())) < before + count and time.monotonic() < deadline:
+        time.sleep(0.01)
+    return release, threads
+
+
+def test_unanswered_lookups_leave_places_for_other_recipients(monkeypatch):
+    with resolver_pool(monkeypatch, lookup_timeout_seconds=5) as pool:
+        processes = set(pool.lookups)
+        release, threads = hold_lookups(pool, 2 * normalizer.MAX_WORKER_LOOKUPS - 1)
+        for _ in range(3):
+            started = time.monotonic()
+            assert pool.resolve("public.test.", 9000, "tcp") == ["192.0.2.80"]
+            assert time.monotonic() - started < 1
+        assert set(pool.lookups) == processes
+        release.set()
+        for thread in threads:
+            thread.join(2)
+            assert not thread.is_alive()
+
+
+def test_full_resolver_replaces_only_the_process_with_the_oldest_lookup(monkeypatch):
+    with resolver_pool(monkeypatch, lookup_timeout_seconds=5) as pool:
+        release, threads = hold_lookups(pool, 2 * normalizer.MAX_WORKER_LOOKUPS)
+        oldest = min(pool.lookups, key=lambda process: min(pool.lookups[process]))
+        kept = next(process for process in pool.lookups if process is not oldest)
+        assert pool.resolve("public.test.", 9000, "tcp") == ["192.0.2.80"]
+        assert oldest.wait(2) != 0 and oldest not in pool.lookups
+        assert len(pool.lookups) == 2 and len(pool.lookups[kept]) == normalizer.MAX_WORKER_LOOKUPS
+        release.set()
+        for thread in threads:
+            thread.join(2)
+            assert not thread.is_alive()
+
+
+def test_resolver_bounds_one_lookup_and_survives_a_lost_process(monkeypatch):
+    with resolver_pool(monkeypatch) as pool:
         assert pool.resolve("public.test.", 9000, "udp") == ["192.0.2.80"]
         started = time.monotonic()
         with pytest.raises(normalizer.NormalizerError, match="resolution-unavailable"):
             pool.resolve("slow.test.", 9000, "udp")
         assert time.monotonic() - started < 2
-        assert len(pool.processes) == 2 and any(process.poll() is not None for process in old)
-        assert pool.resolve("public.test.", 9000, "udp") == ["192.0.2.80"]
-    finally:
-        stopped.set()
-        pool.close()
+        for _ in range(3):
+            with pytest.raises(normalizer.NormalizerError, match="resolution-unavailable"):
+                pool.resolve("broken.test.", 9000, "udp")
+            assert pool.resolve("public.test.", 9000, "udp") == ["192.0.2.80"]
+        assert len(pool.lookups) == 2
+        processes = tuple(pool.lookups)
+    assert all(process.poll() is not None for process in processes)
+    with pytest.raises(normalizer.NormalizerError, match="resolution-unavailable"):
+        pool.resolve("public.test.", 9000, "udp")
 
 
 def test_short_udp_sessions_release_active_slots_but_keep_both_ports_reserved():
