@@ -174,7 +174,7 @@ PR review corrections MUST close descriptors on every failure path, preserve no-
 
 #### Scenario: Converge a path inside a service-writable directory
 
-- **WHEN** a service account replaces a managed file or directory inside its own directory with a symbolic link
+- **WHEN** a service account replaces a managed file or directory with a symbolic link inside its own directory, or inside a parent that Ansible created for it
 - **THEN** the root convergence refuses the link and leaves the owner and mode of the link target unchanged
 
 Test: `tests/unit/test_role_service_directory_authority.py::test_root_never_follows_a_link_inside_a_service_writable_directory`

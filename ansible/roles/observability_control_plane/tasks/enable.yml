@@ -557,6 +557,7 @@
       ansible.builtin.file:
         path: "{{ observability_control_plane.relay_queue_dir }}"
         state: directory
+        follow: false
         owner: "{{ observability_control_plane.service_user }}"
         group: "{{ observability_control_plane.service_group }}"
         mode: '0700'
